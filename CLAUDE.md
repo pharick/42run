@@ -1,0 +1,19 @@
+# 42run — rules for Claude Code
+
+- Educational project: never write game/engine/platform code bodies unless explicitly asked.
+- Allowed to write: CMake, CI, tests scaffolding, Python tooling, docs.
+- C++20, no exceptions in hot paths, no raw new/delete, warnings are errors.
+- OpenGL 4.1 core profile only (macOS ceiling); every GL call goes through the GL loader in src/engine/gl/.
+- Conventions: Y up, track runs toward -Z, lanes at x = -2/0/+2, 1 unit = 1 m (see assets/README.md).
+- Python tooling: `uv run ...`; code must pass `uv run ruff format --check tools`, `uv run ruff check tools` and `uv run pyright`.
+- Review mode: diff-level comments, cite the line, suggest the smallest fix.
+
+## Context
+
+- Plan with milestones and "done when" checks: PLAN.md. Tick boxes there as steps finish;
+  add a dated note under a milestone when deviating from it.
+- Layering: game -> engine -> platform -> OS. game/ and engine/ never include OS headers;
+  src/main.cpp is the only TU that sees all three layers.
+- third_party/ holds Khronos spec headers only (no code, no libraries). No GLFW/SDL/glad/GLEW.
+- Per step: explain concepts (<= 10 lines), list pitfalls, propose the public interface
+  (header, no bodies), then wait for the user's implementation and review it without rewriting.

@@ -1,0 +1,29 @@
+# clangd reads flags from compile_commands.json, symlinked to the repo root by CMake (M0.2).
+# Until a build exists, the fallback flags below are enough to open the headers.
+CompileFlags:
+  Add: [-std=c++20, -Wall, -Wextra, -I./third_party]
+  Compiler: clang++
+
+Diagnostics:
+  UnusedIncludes: Strict
+  ClangTidy:
+    Add: [bugprone-*, performance-*, modernize-*, readability-*, cppcoreguidelines-*]
+    Remove:
+      - modernize-use-trailing-return-type
+      - readability-identifier-length          # x, y, z, dt, w, h are fine
+      - readability-magic-numbers              # matrices and shaders are made of them
+      - cppcoreguidelines-avoid-magic-numbers
+      - cppcoreguidelines-pro-bounds-constant-array-index
+      - cppcoreguidelines-pro-type-reinterpret-cast   # glVertexAttribPointer offsets
+      - cppcoreguidelines-pro-bounds-pointer-arithmetic
+      - cppcoreguidelines-owning-memory
+
+---
+# Khronos spec headers are not ours to lint
+If:
+  PathMatch: third_party/.*
+Diagnostics:
+  Suppress: "*"
+  UnusedIncludes: None
+  ClangTidy:
+    Remove: ["*"]

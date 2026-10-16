@@ -1,0 +1,913 @@
+{
+  "units": "metres",
+  "up": "Y",
+  "forward": "-Z",
+  "lanes": [-2.0, 0.0, 2.0],
+  "lane_width": 2.0,
+  "chunk_length": 12.0,
+  "wall_height": 3.0,
+  "palette": {
+    "file": "palette.png",
+    "cols": 8,
+    "rows": 6,
+    "swatches": {
+      "cream": {
+        "col": 0,
+        "row": 0,
+        "rgb": [240, 240, 238],
+        "uv": [0.0625, 0.9166666666666666]
+      },
+      "warm_gray": {
+        "col": 1,
+        "row": 0,
+        "rgb": [208, 208, 206],
+        "uv": [0.1875, 0.9166666666666666]
+      },
+      "charcoal": {
+        "col": 2,
+        "row": 0,
+        "rgb": [31, 31, 33],
+        "uv": [0.3125, 0.9166666666666666]
+      },
+      "tile_light": {
+        "col": 3,
+        "row": 0,
+        "rgb": [218, 216, 210],
+        "uv": [0.4375, 0.9166666666666666]
+      },
+      "tile_dark": {
+        "col": 4,
+        "row": 0,
+        "rgb": [190, 188, 182],
+        "uv": [0.5625, 0.9166666666666666]
+      },
+      "concrete": {
+        "col": 5,
+        "row": 0,
+        "rgb": [140, 140, 140],
+        "uv": [0.6875, 0.9166666666666666]
+      },
+      "wood": {
+        "col": 6,
+        "row": 0,
+        "rgb": [201, 173, 123],
+        "uv": [0.8125, 0.9166666666666666]
+      },
+      "wood_dark": {
+        "col": 7,
+        "row": 0,
+        "rgb": [122, 96, 62],
+        "uv": [0.9375, 0.9166666666666666]
+      },
+      "black": {
+        "col": 0,
+        "row": 1,
+        "rgb": [24, 24, 26],
+        "uv": [0.0625, 0.75]
+      },
+      "screen_glow": {
+        "col": 1,
+        "row": 1,
+        "rgb": [120, 214, 222],
+        "uv": [0.1875, 0.75]
+      },
+      "screen_dark": {
+        "col": 2,
+        "row": 1,
+        "rgb": [26, 40, 56],
+        "uv": [0.3125, 0.75]
+      },
+      "silver": {
+        "col": 3,
+        "row": 1,
+        "rgb": [214, 216, 218],
+        "uv": [0.4375, 0.75]
+      },
+      "chair_blue": {
+        "col": 4,
+        "row": 1,
+        "rgb": [45, 79, 180],
+        "uv": [0.5625, 0.75]
+      },
+      "chair_black": {
+        "col": 5,
+        "row": 1,
+        "rgb": [44, 46, 50],
+        "uv": [0.6875, 0.75]
+      },
+      "leaf": {
+        "col": 6,
+        "row": 1,
+        "rgb": [119, 138, 108],
+        "uv": [0.8125, 0.75]
+      },
+      "leaf_dark": {
+        "col": 7,
+        "row": 1,
+        "rgb": [78, 98, 70],
+        "uv": [0.9375, 0.75]
+      },
+      "gold": {
+        "col": 0,
+        "row": 2,
+        "rgb": [228, 178, 54],
+        "uv": [0.0625, 0.5833333333333333]
+      },
+      "thai_red": {
+        "col": 1,
+        "row": 2,
+        "rgb": [176, 44, 48],
+        "uv": [0.1875, 0.5833333333333333]
+      },
+      "jade": {
+        "col": 2,
+        "row": 2,
+        "rgb": [52, 140, 120],
+        "uv": [0.3125, 0.5833333333333333]
+      },
+      "saffron": {
+        "col": 3,
+        "row": 2,
+        "rgb": [242, 140, 59],
+        "uv": [0.4375, 0.5833333333333333]
+      },
+      "white": {
+        "col": 4,
+        "row": 2,
+        "rgb": [248, 248, 246],
+        "uv": [0.5625, 0.5833333333333333]
+      },
+      "terracotta": {
+        "col": 5,
+        "row": 2,
+        "rgb": [178, 96, 66],
+        "uv": [0.6875, 0.5833333333333333]
+      },
+      "navy": {
+        "col": 6,
+        "row": 2,
+        "rgb": [34, 46, 84],
+        "uv": [0.8125, 0.5833333333333333]
+      },
+      "sign_white": {
+        "col": 7,
+        "row": 2,
+        "rgb": [236, 238, 240],
+        "uv": [0.9375, 0.5833333333333333]
+      },
+      "skin": {
+        "col": 0,
+        "row": 3,
+        "rgb": [232, 196, 164],
+        "uv": [0.0625, 0.41666666666666663]
+      },
+      "hair": {
+        "col": 1,
+        "row": 3,
+        "rgb": [58, 42, 34],
+        "uv": [0.1875, 0.41666666666666663]
+      },
+      "shirt": {
+        "col": 2,
+        "row": 3,
+        "rgb": [34, 34, 38],
+        "uv": [0.3125, 0.41666666666666663]
+      },
+      "pants": {
+        "col": 3,
+        "row": 3,
+        "rgb": [52, 54, 60],
+        "uv": [0.4375, 0.41666666666666663]
+      },
+      "shoes": {
+        "col": 4,
+        "row": 3,
+        "rgb": [244, 244, 244],
+        "uv": [0.5625, 0.41666666666666663]
+      },
+      "hazard_yel": {
+        "col": 5,
+        "row": 3,
+        "rgb": [240, 196, 36],
+        "uv": [0.6875, 0.41666666666666663]
+      },
+      "hazard_blk": {
+        "col": 6,
+        "row": 3,
+        "rgb": [34, 34, 36],
+        "uv": [0.8125, 0.41666666666666663]
+      },
+      "coin": {
+        "col": 7,
+        "row": 3,
+        "rgb": [250, 206, 70],
+        "uv": [0.9375, 0.41666666666666663]
+      },
+      "cardboard": {
+        "col": 0,
+        "row": 4,
+        "rgb": [205, 164, 108],
+        "uv": [0.0625, 0.25]
+      },
+      "cardboard_dk": {
+        "col": 1,
+        "row": 4,
+        "rgb": [160, 120, 72],
+        "uv": [0.1875, 0.25]
+      },
+      "glass": {
+        "col": 2,
+        "row": 4,
+        "rgb": [166, 214, 226],
+        "uv": [0.3125, 0.25]
+      },
+      "slate": {
+        "col": 3,
+        "row": 4,
+        "rgb": [111, 122, 123],
+        "uv": [0.4375, 0.25]
+      },
+      "teal": {
+        "col": 4,
+        "row": 4,
+        "rgb": [26, 160, 164],
+        "uv": [0.5625, 0.25]
+      },
+      "sky": {
+        "col": 5,
+        "row": 4,
+        "rgb": [150, 200, 238],
+        "uv": [0.6875, 0.25]
+      },
+      "trunk": {
+        "col": 6,
+        "row": 4,
+        "rgb": [107, 75, 46],
+        "uv": [0.8125, 0.25]
+      },
+      "bark_dark": {
+        "col": 7,
+        "row": 4,
+        "rgb": [70, 48, 30],
+        "uv": [0.9375, 0.25]
+      },
+      "cat": {
+        "col": 0,
+        "row": 5,
+        "rgb": [22, 22, 26],
+        "uv": [0.0625, 0.08333333333333337]
+      },
+      "cat_eye": {
+        "col": 1,
+        "row": 5,
+        "rgb": [222, 228, 80],
+        "uv": [0.1875, 0.08333333333333337]
+      },
+      "tea": {
+        "col": 2,
+        "row": 5,
+        "rgb": [232, 137, 58],
+        "uv": [0.3125, 0.08333333333333337]
+      },
+      "tea_cream": {
+        "col": 3,
+        "row": 5,
+        "rgb": [245, 230, 200],
+        "uv": [0.4375, 0.08333333333333337]
+      },
+      "flower": {
+        "col": 4,
+        "row": 5,
+        "rgb": [244, 208, 63],
+        "uv": [0.5625, 0.08333333333333337]
+      },
+      "flower_core": {
+        "col": 5,
+        "row": 5,
+        "rgb": [224, 123, 32],
+        "uv": [0.6875, 0.08333333333333337]
+      },
+      "lantern": {
+        "col": 6,
+        "row": 5,
+        "rgb": [216, 48, 58],
+        "uv": [0.8125, 0.08333333333333337]
+      },
+      "knee_gray": {
+        "col": 7,
+        "row": 5,
+        "rgb": [140, 140, 140],
+        "uv": [0.9375, 0.08333333333333337]
+      }
+    }
+  },
+  "assets": {
+    "floor_tile_a": {
+      "file": "floor_tile_a.obj",
+      "category": "architecture",
+      "verts": 8,
+      "tris": 12,
+      "size": [2.0, 0.1, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.0, 1.0],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m. Alternate with floor_tile_b for a checker."
+    },
+    "floor_tile_b": {
+      "file": "floor_tile_b.obj",
+      "category": "architecture",
+      "verts": 8,
+      "tris": 12,
+      "size": [2.0, 0.1, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.0, 1.0],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": ""
+    },
+    "wall": {
+      "file": "wall.obj",
+      "category": "architecture",
+      "verts": 24,
+      "tris": 36,
+      "size": [2.0, 3.0, 0.24],
+      "bounds_min": [-1.0, 0.0, -0.12],
+      "bounds_max": [1.0, 3.0, 0.12],
+      "collider": "none (outside track)",
+      "attach": {},
+      "instanced": true,
+      "notes": "2x3 m panel, lies in the XY plane; rotate 90\u00b0 about Y for side walls."
+    },
+    "wall_window": {
+      "file": "wall_window.obj",
+      "category": "architecture",
+      "verts": 64,
+      "tris": 120,
+      "size": [2.0, 3.0, 0.24],
+      "bounds_min": [-1.0, 0.0, -0.12],
+      "bounds_max": [1.0, 3.0, 0.12],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Same footprint as wall."
+    },
+    "pillar": {
+      "file": "pillar.obj",
+      "category": "architecture",
+      "verts": 24,
+      "tris": 36,
+      "size": [0.6, 3.0, 0.6],
+      "bounds_min": [-0.3, 0.0, -0.3],
+      "bounds_max": [0.3, 3.0, 0.3],
+      "collider": "box 0.5x3x0.5 (if placed in a lane)",
+      "attach": {},
+      "instanced": true,
+      "notes": "Square pillar. Gold band = Thai accent, keep it on every pillar."
+    },
+    "door": {
+      "file": "door.obj",
+      "category": "architecture",
+      "verts": 56,
+      "tris": 96,
+      "size": [2.0, 3.0, 0.24],
+      "bounds_min": [-1.0, 0.0, -0.12],
+      "bounds_max": [1.0, 3.0, 0.12],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Drop-in replacement for a wall panel."
+    },
+    "stairs": {
+      "file": "stairs.obj",
+      "category": "architecture",
+      "verts": 50,
+      "tris": 96,
+      "size": [2.0, 1.015, 2.0],
+      "bounds_min": [-1.0, 0.0, -2.0],
+      "bounds_max": [1.0, 1.015, -0.0],
+      "collider": "ramp y = 0.5*(-z) over z in [0,-2]",
+      "attach": {},
+      "instanced": true,
+      "notes": "Rises toward -Z. Pivot at bottom-centre of the first step."
+    },
+    "ceiling_beam": {
+      "file": "ceiling_beam.obj",
+      "category": "architecture",
+      "verts": 8,
+      "tris": 12,
+      "size": [2.0, 0.2, 0.2],
+      "bounds_min": [-1.0, 0.0, -0.1],
+      "bounds_max": [1.0, 0.2, 0.1],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "2 m segment hanging under the ceiling: place at y=2.8 (not 3.0, or it z-fights the ceiling tiles). Instance across the width."
+    },
+    "ceiling_tile": {
+      "file": "ceiling_tile.obj",
+      "category": "architecture",
+      "verts": 8,
+      "tris": 12,
+      "size": [2.0, 0.1, 2.0],
+      "bounds_min": [-1.0, 0.0, -1.0],
+      "bounds_max": [1.0, 0.1, 1.0],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m, place at y=3.0 (underside is what the player sees)."
+    },
+    "ceiling_light": {
+      "file": "ceiling_light.obj",
+      "category": "architecture",
+      "verts": 16,
+      "tris": 24,
+      "size": [1.2, 0.1, 0.3],
+      "bounds_min": [-0.6, -0.1, -0.15],
+      "bounds_max": [0.6, 0.0, 0.15],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Hangs from the ceiling: pivot at the ceiling contact point, place at y=3.0. Make 'white' emissive in your shader."
+    },
+    "thai_gable": {
+      "file": "thai_gable.obj",
+      "category": "architecture",
+      "verts": 22,
+      "tris": 32,
+      "size": [2.1, 1.0, 0.12],
+      "bounds_min": [-1.05, -0.05, -0.06],
+      "bounds_max": [1.05, 0.95, 0.06],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Decorative. Sits on top of a door or wall panel (y=3.0) to Thai-ify an entrance."
+    },
+    "desk": {
+      "file": "desk.obj",
+      "category": "props",
+      "verts": 32,
+      "tris": 48,
+      "size": [1.6, 0.75, 0.8],
+      "bounds_min": [-0.8, 0.0, -0.4],
+      "bounds_max": [0.8, 0.75, 0.4],
+      "collider": "box 1.6x0.75x0.8",
+      "attach": {},
+      "instanced": true,
+      "notes": "Front edge faces +Z. Pair with imac + chair."
+    },
+    "imac": {
+      "file": "imac.obj",
+      "category": "props",
+      "verts": 36,
+      "tris": 60,
+      "size": [0.6, 0.537, 0.164],
+      "bounds_min": [-0.3, 0.0, -0.084],
+      "bounds_max": [0.3, 0.537, 0.08],
+      "collider": "none (sits on desk)",
+      "attach": {},
+      "instanced": true,
+      "notes": "Screen faces +Z. Place at y=0.75 on a desk."
+    },
+    "chair": {
+      "file": "chair.obj",
+      "category": "props",
+      "verts": 52,
+      "tris": 80,
+      "size": [0.56, 0.95, 0.484],
+      "bounds_min": [-0.28, 0.0, -0.242],
+      "bounds_max": [0.28, 0.95, 0.242],
+      "collider": "box 0.5x0.95x0.5",
+      "attach": {},
+      "instanced": true,
+      "notes": "Faces +Z (back at -Z)."
+    },
+    "plant": {
+      "file": "plant.obj",
+      "category": "props",
+      "verts": 52,
+      "tris": 80,
+      "size": [0.597, 1.05, 0.69],
+      "bounds_min": [-0.216, 0.0, -0.345],
+      "bounds_max": [0.381, 1.05, 0.345],
+      "collider": "cylinder r=0.25 h=1.05",
+      "attach": {},
+      "instanced": true,
+      "notes": "Decorative; fine as a lane obstacle too."
+    },
+    "sign": {
+      "file": "sign.obj",
+      "category": "props",
+      "verts": 48,
+      "tris": 72,
+      "size": [0.9, 2.0, 0.16],
+      "bounds_min": [-0.45, 0.0, -0.08],
+      "bounds_max": [0.45, 2.0, 0.08],
+      "collider": "box 0.9x2x0.2",
+      "attach": {},
+      "instanced": true,
+      "notes": "Faces +Z."
+    },
+    "locker": {
+      "file": "locker.obj",
+      "category": "props",
+      "verts": 40,
+      "tris": 60,
+      "size": [0.4, 1.8, 0.54],
+      "bounds_min": [-0.2, 0.0, -0.25],
+      "bounds_max": [0.2, 1.8, 0.29],
+      "collider": "box 0.4x1.8x0.5",
+      "attach": {},
+      "instanced": true,
+      "notes": "Line up against walls. Jade = Thai accent colour."
+    },
+    "spirit_house": {
+      "file": "spirit_house.obj",
+      "category": "props",
+      "verts": 50,
+      "tris": 76,
+      "size": [0.52, 1.95, 0.52],
+      "bounds_min": [-0.26, 0.0, -0.26],
+      "bounds_max": [0.26, 1.95, 0.26],
+      "collider": "box 0.5x1.95x0.5",
+      "attach": {},
+      "instanced": true,
+      "notes": "Thai spirit house on a pedestal. One per 'entrance' chunk, never in a lane."
+    },
+    "crate": {
+      "file": "crate.obj",
+      "category": "obstacles",
+      "verts": 64,
+      "tris": 156,
+      "size": [1.02, 1.0, 1.02],
+      "bounds_min": [-0.51, 0.0, -0.51],
+      "bounds_max": [0.51, 1.0, 0.51],
+      "collider": "box 1x1x1",
+      "attach": {},
+      "instanced": true,
+      "notes": "Jump over. One lane."
+    },
+    "barrier": {
+      "file": "barrier.obj",
+      "category": "obstacles",
+      "verts": 60,
+      "tris": 120,
+      "size": [1.8, 1.0, 0.6],
+      "bounds_min": [-0.9, 0.0, -0.3],
+      "bounds_max": [0.9, 1.0, 0.3],
+      "collider": "box 1.8x1x0.6",
+      "attach": {},
+      "instanced": true,
+      "notes": "Jump over OR change lane. One lane wide."
+    },
+    "chair_stack": {
+      "file": "chair_stack.obj",
+      "category": "obstacles",
+      "verts": 156,
+      "tris": 240,
+      "size": [0.676, 1.65, 0.676],
+      "bounds_min": [-0.338, 0.0, -0.338],
+      "bounds_max": [0.338, 1.65, 0.338],
+      "collider": "box 0.6x1.7x0.6",
+      "attach": {},
+      "instanced": true,
+      "notes": "Too tall to jump; forces a lane change."
+    },
+    "low_bar": {
+      "file": "low_bar.obj",
+      "category": "obstacles",
+      "verts": 24,
+      "tris": 36,
+      "size": [3.8, 0.45, 0.3],
+      "bounds_min": [-1.9, 0.0, -0.15],
+      "bounds_max": [1.9, 0.45, 0.15],
+      "collider": "box 3.8x0.45x0.3",
+      "attach": {},
+      "instanced": true,
+      "notes": "Spans two lanes; jump it."
+    },
+    "coin": {
+      "file": "coin.obj",
+      "category": "collectibles",
+      "verts": 32,
+      "tris": 52,
+      "size": [0.554, 0.554, 0.1],
+      "bounds_min": [-0.277, -0.307, -0.04],
+      "bounds_max": [0.277, 0.247, 0.06],
+      "collider": "sphere r=0.3",
+      "attach": {},
+      "instanced": true,
+      "notes": "Pivot = centre (hover at y\u22481.0 and spin about Y)."
+    },
+    "wall_glass": {
+      "file": "wall_glass.obj",
+      "category": "architecture",
+      "verts": 48,
+      "tris": 84,
+      "size": [2.0, 3.0, 0.12],
+      "bounds_min": [-1.0, 0.0, -0.06],
+      "bounds_max": [1.0, 3.0, 0.06],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Glass curtain wall, same footprint as wall. Alpha-blend 'glass' in the shader if you want, opaque is fine too."
+    },
+    "railing": {
+      "file": "railing.obj",
+      "category": "architecture",
+      "verts": 32,
+      "tris": 48,
+      "size": [2.0, 1.12, 0.08],
+      "bounds_min": [-1.0, 0.0, -0.04],
+      "bounds_max": [1.0, 1.12, 0.04],
+      "collider": "box 2x1.1x0.1",
+      "attach": {},
+      "instanced": true,
+      "notes": "Sky-walk balustrade. Place along the track edges at x = \u00b13.2."
+    },
+    "pillar_42": {
+      "file": "pillar_42.obj",
+      "category": "architecture",
+      "verts": 124,
+      "tris": 216,
+      "size": [0.98, 3.0, 0.84],
+      "bounds_min": [-0.49, 0.0, -0.42],
+      "bounds_max": [0.49, 3.0, 0.42],
+      "collider": "box 0.8x3x0.8",
+      "attach": {},
+      "instanced": true,
+      "notes": "Signature black pillar with white 42 logo. Use at chunk entrances, never in a lane."
+    },
+    "floor_outdoor": {
+      "file": "floor_outdoor.obj",
+      "category": "architecture",
+      "verts": 22,
+      "tris": 36,
+      "size": [2.0, 0.101, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.001, 1.0],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m outdoor paving slab with grout lines (top at y=0)."
+    },
+    "tree": {
+      "file": "tree.obj",
+      "category": "props",
+      "verts": 52,
+      "tris": 80,
+      "size": [1.8, 2.8, 1.8],
+      "bounds_min": [-0.9, 0.0, -0.9],
+      "bounds_max": [0.9, 2.8, 0.9],
+      "collider": "cylinder r=0.2 (trunk)",
+      "attach": {},
+      "instanced": true,
+      "notes": "2.8 m tree. Scale 1.4x outdoors."
+    },
+    "planter_bench": {
+      "file": "planter_bench.obj",
+      "category": "props",
+      "verts": 72,
+      "tris": 132,
+      "size": [2.6, 0.55, 2.6],
+      "bounds_min": [-1.3, 0.0, -1.3],
+      "bounds_max": [1.3, 0.55, 1.3],
+      "collider": "cylinder r=1.3 h=0.53",
+      "attach": {},
+      "instanced": true,
+      "notes": "Put a 'tree' at its centre (y=0.45). Outside the lanes (x = \u00b15)."
+    },
+    "bench": {
+      "file": "bench.obj",
+      "category": "props",
+      "verts": 40,
+      "tris": 60,
+      "size": [1.6, 0.47, 0.54],
+      "bounds_min": [-0.8, 0.0, -0.22],
+      "bounds_max": [0.8, 0.47, 0.32],
+      "collider": "box 1.6x0.47x0.56",
+      "attach": {},
+      "instanced": true,
+      "notes": "Outdoor slat bench."
+    },
+    "ring_light": {
+      "file": "ring_light.obj",
+      "category": "architecture",
+      "verts": 72,
+      "tris": 132,
+      "size": [2.0, 0.11, 2.0],
+      "bounds_min": [-1.0, -0.11, -1.0],
+      "bounds_max": [1.0, 0.0, 1.0],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Pivot at ceiling contact; place at y=3.0 (emissive 'white')."
+    },
+    "lantern": {
+      "file": "lantern.obj",
+      "category": "props",
+      "verts": 64,
+      "tris": 108,
+      "size": [0.44, 1.15, 0.44],
+      "bounds_min": [-0.22, -1.15, -0.22],
+      "bounds_max": [0.22, 0.0, 0.22],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Pivot at the ceiling hook; place at y=3.0 (Thai area)."
+    },
+    "turnstile": {
+      "file": "turnstile.obj",
+      "category": "obstacles",
+      "verts": 56,
+      "tris": 84,
+      "size": [1.8, 1.02, 1.0],
+      "bounds_min": [-0.9, 0.0, -0.5],
+      "bounds_max": [0.9, 1.02, 0.5],
+      "collider": "box 1.8x1x1",
+      "attach": {},
+      "instanced": true,
+      "notes": "Entrance gate. Jump over (1.0 m) or change lane. Line three across for an 'entrance' chunk with one left open."
+    },
+    "box": {
+      "file": "box.obj",
+      "category": "obstacles",
+      "verts": 24,
+      "tris": 36,
+      "size": [0.6, 0.606, 0.62],
+      "bounds_min": [-0.3, -0.001, -0.31],
+      "bounds_max": [0.3, 0.605, 0.31],
+      "collider": "box 0.6x0.6x0.6",
+      "attach": {},
+      "instanced": true,
+      "notes": "Small box, jump."
+    },
+    "box_stack": {
+      "file": "box_stack.obj",
+      "category": "obstacles",
+      "verts": 40,
+      "tris": 60,
+      "size": [1.0, 1.405, 0.92],
+      "bounds_min": [-0.5, 0.0, -0.46],
+      "bounds_max": [0.5, 1.405, 0.46],
+      "collider": "box 1x1.4x0.9",
+      "attach": {},
+      "instanced": true,
+      "notes": "1.4 m - forces a lane change."
+    },
+    "fallen_monitor": {
+      "file": "fallen_monitor.obj",
+      "category": "obstacles",
+      "verts": 52,
+      "tris": 84,
+      "size": [1.14, 0.364, 0.999],
+      "bounds_min": [-0.55, -0.061, -0.699],
+      "bounds_max": [0.59, 0.303, 0.3],
+      "collider": "box 1x0.6x0.8",
+      "attach": {},
+      "instanced": true,
+      "notes": "Low obstacle, jump."
+    },
+    "thai_tea": {
+      "file": "thai_tea.obj",
+      "category": "collectibles",
+      "verts": 56,
+      "tris": 96,
+      "size": [0.222, 0.466, 0.222],
+      "bounds_min": [-0.111, -0.15, -0.111],
+      "bounds_max": [0.111, 0.316, 0.111],
+      "collider": "sphere r=0.3",
+      "attach": {},
+      "instanced": true,
+      "notes": "Pivot = centre; hover + spin like the coin."
+    },
+    "thai_flower": {
+      "file": "thai_flower.obj",
+      "category": "collectibles",
+      "verts": 116,
+      "tris": 176,
+      "size": [0.46, 0.527, 0.428],
+      "bounds_min": [-0.23, -0.3, -0.214],
+      "bounds_max": [0.23, 0.227, 0.214],
+      "collider": "sphere r=0.3",
+      "attach": {},
+      "instanced": true,
+      "notes": "Pivot = centre of the bloom."
+    },
+    "royal_emblem": {
+      "file": "royal_emblem.obj",
+      "category": "collectibles",
+      "verts": 68,
+      "tris": 124,
+      "size": [0.52, 0.72, 0.52],
+      "bounds_min": [-0.26, -0.3, -0.26],
+      "bounds_max": [0.26, 0.42, 0.26],
+      "collider": "sphere r=0.35",
+      "attach": {},
+      "instanced": true,
+      "notes": "Rare collectible; pivot = centre."
+    },
+    "char_head": {
+      "file": "char_head.obj",
+      "category": "character",
+      "verts": 56,
+      "tris": 84,
+      "size": [0.38, 0.42, 0.5],
+      "bounds_min": [-0.19, 0.0, -0.3],
+      "bounds_max": [0.19, 0.42, 0.2],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Pivot = neck (bottom). Bun at the back."
+    },
+    "char_torso": {
+      "file": "char_torso.obj",
+      "category": "character",
+      "verts": 110,
+      "tris": 180,
+      "size": [0.5, 0.64, 0.42],
+      "bounds_min": [-0.25, 0.0, -0.24],
+      "bounds_max": [0.25, 0.64, 0.18],
+      "collider": null,
+      "attach": {
+        "neck": [0, 0.64, 0],
+        "shoulder_l": [-0.31, 0.52, 0],
+        "shoulder_r": [0.31, 0.52, 0],
+        "hip_l": [-0.13, 0, 0],
+        "hip_r": [0.13, 0, 0]
+      },
+      "instanced": false,
+      "notes": "Root part. Place at y=0.80 (leg length) for the standing pose."
+    },
+    "char_arm": {
+      "file": "char_arm.obj",
+      "category": "character",
+      "verts": 24,
+      "tris": 36,
+      "size": [0.17, 0.64, 0.18],
+      "bounds_min": [-0.085, -0.64, -0.09],
+      "bounds_max": [0.085, 0.0, 0.09],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Pivot = shoulder; hangs down -Y."
+    },
+    "char_leg": {
+      "file": "char_leg.obj",
+      "category": "character",
+      "verts": 40,
+      "tris": 60,
+      "size": [0.245, 0.8, 0.31],
+      "bounds_min": [-0.13, -0.8, -0.115],
+      "bounds_max": [0.115, 0.0, 0.195],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Pivot = hip. Leg length 0.80 m => torso root at y=0.80."
+    },
+    "cat_body": {
+      "file": "cat_body.obj",
+      "category": "character",
+      "verts": 48,
+      "tris": 72,
+      "size": [0.22, 0.34, 0.47],
+      "bounds_min": [-0.11, 0.0, -0.26],
+      "bounds_max": [0.11, 0.34, 0.21],
+      "collider": null,
+      "attach": {
+        "neck": [0, 0.32, 0.2],
+        "tail": [0, 0.3, -0.26]
+      },
+      "instanced": false,
+      "notes": "Companion root. Runs beside the player in the same lane (offset x +0.6)."
+    },
+    "cat_head": {
+      "file": "cat_head.obj",
+      "category": "character",
+      "verts": 40,
+      "tris": 60,
+      "size": [0.23, 0.284, 0.205],
+      "bounds_min": [-0.115, -0.04, 0.0],
+      "bounds_max": [0.115, 0.244, 0.205],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Pivot = neck; attach at cat_body.attach.neck."
+    },
+    "cat_tail": {
+      "file": "cat_tail.obj",
+      "category": "character",
+      "verts": 8,
+      "tris": 12,
+      "size": [0.05, 0.274, 0.213],
+      "bounds_min": [-0.025, -0.014, -0.193],
+      "bounds_max": [0.025, 0.26, 0.02],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Pivot = base; wag with Rz(sin(t))."
+    }
+  }
+}

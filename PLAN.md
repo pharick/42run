@@ -1,0 +1,420 @@
+# 42run Implementation Plan
+
+Oct 16, 2026 · Artem Forkunov
+
+A C++20 / OpenGL 4.1 endless runner for 42 Bangkok, built in five milestones so that a
+defensible mandatory submission exists by the end of M2. The game layer is written once;
+the platform layer is hand-written per OS (Cocoa on macOS, Win32 on Windows, X11 on Linux)
+— no GLFW, no SDL. Educational project: you write the code; Claude Code explains, reviews
+and scaffolds glue only.
+
+## How to use this plan with Claude Code
+
+Every step is sized for one sitting and ends with a **done when** check you can run yourself.
+You type the game, engine and platform code; Claude Code is a tutor and reviewer, not an author.
+
+**Claude Code may write:** build glue (`CMakeLists.txt`, `CMakePresets.json`, CI workflow,
+`.gitignore`, `.clang-format`), test scaffolding and test data (math test skeleton, tiny OBJ
+fixture), throwaway Python tooling (asset conversion, chunk validation).
+
+**You write** (everything the subject grades): the platform layer, the GL loader, the math
+library, shaders, mesh/texture loaders, renderer, and all game code.
+
+**Prompt pattern for a step:**
+
+```
+Context: 42run, C++20 / OpenGL 4.1, plan in PLAN.md, repo conventions in CLAUDE.md.
+I am implementing step M1.3 (shader program class). I write the code myself.
+For this step: (1) explain the concepts I need in <= 10 lines, (2) list the pitfalls,
+(3) propose the public interface only (header, no bodies), (4) wait.
+After I paste my implementation: review it, point at bugs and style issues,
+do not rewrite it.
+```
+
+Tick the boxes as you go; add a dated note under a milestone when you deviate from it.
+
+## Fixed decisions
+
+| Decision                 | Choice                                                                                                         | Why                                                                                   |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Language / standard      | C++20, `-Wall -Wextra -Werror` (`/W4 /WX` on MSVC); Objective-C++ for the macOS backend only                   | Warnings-as-errors keeps three compilers honest                                       |
+| Graphics API             | OpenGL **4.1 core** on all three OSes                                                                          | macOS ceiling, satisfies the subject's ≥ 4.0; no compute, no `glDebugMessageCallback` |
+| GL function loading      | Hand-written loader (`gl.hpp`, ~80 pointers) fed by each backend's `glGetProcAddress`                          | Keeps the "direct OpenGL" rule unambiguous; no glad/GLEW                              |
+| Window / input / context | Native OS APIs, written by you: Cocoa + NSOpenGLContext, Win32 + WGL, Xlib + GLX; Wayland + EGL optional later | No window library at all; real OS code, strong portfolio material                     |
+| Build                    | CMake ≥ 3.25 + `CMakePresets.json`, system libraries only (no FetchContent)                                    | One command per OS, works in CI                                                       |
+| Math                     | Own `vec2/vec3/vec4/mat4` header, column-major, unit-tested                                                    | Subject requires own matrices; tests catch the transpose bug early                    |
+| Mesh format              | OBJ (triangulated, `v/vt/vn`), own parser                                                                      | The asset kit already exports it                                                      |
+| Texture format           | 24-bit uncompressed **BMP**, own loader                                                                        | PNG needs inflate; the palette is 128×96 px                                           |
+| Chunk data               | Own line-based `.chunk` text format converted from `chunks.json` by Python                                     | Avoids a JSON library in C++                                                          |
+| HUD text                 | Digit meshes (0–9, `m`) in orthographic projection                                                             | No font library; reuses the mesh pipeline                                             |
+| Assets at runtime        | `assets/` copied next to the binary; path resolved relative to the executable                                  | Same code on all OSes, incl. the `.app` bundle                                        |
+
+**Conventions** (match `assets/README.md`): metres, Y up, right-handed, CCW front faces,
+track runs toward −Z, lanes at x = −2/0/+2, chunk length 12 m, floor top at y = 0, ceiling at
+y = 3, props modelled facing +Z, runner root rotated 180°.
+
+## Architecture
+
+Dependencies point one way: **game → engine → platform → OS**.
+
+- `game/` — player, track, chunk loader, generator, collision, collectibles, HUD, rig.
+  `Game::update(dt, input)` and `Game::render(renderer)`; sees only engine headers.
+- `engine/` — GL loader, vec/mat4, shader, mesh + OBJ, texture + BMP, camera, renderer.
+  Every GL call goes through `gl.hpp`; no window, no input, no file paths.
+- `platform/` — `platform.hpp` interface, exactly one backend compiled per build
+  (Cocoa M0.4, X11 M0.5, Win32 M0.6, Wayland M5.6). Window + GL 4.1 context, key edges,
+  monotonic time, exe-relative asset root.
+- `main.cpp` — the only TU that sees all three layers: creates the Platform, loads GL
+  pointers, runs the frame loop.
+
+### Repository layout
+
+```
+42run/
+├─ CMakeLists.txt CMakePresets.json CLAUDE.md PLAN.md README.md
+├─ cmake/            warnings.cmake, backend.cmake, package.cmake
+├─ assets/           *.obj, palette.bmp, chunks/*.chunk, shaders/*.glsl
+├─ tools/            kitgen.py, chunks.py, json2chunk.py, png2bmp.py
+├─ third_party/      KHR/ GL/ — Khronos spec headers only
+├─ src/
+│  ├─ platform/      platform.hpp, cocoa/platform_cocoa.mm, win32/platform_win32.cpp,
+│  │                 x11/platform_x11.cpp, wayland/ (later), fs_{posix,win}.cpp
+│  ├─ engine/        gl/{gl.hpp,gl.cpp}, math/{vec,mat4,transform}.hpp, shader, mesh, texture,
+│  │                 obj_loader.cpp, bmp_loader.cpp, camera.hpp, renderer, debug_draw.hpp
+│  ├─ game/          game, player, track, chunk, chunk_loader, generator, collision,
+│  │                 collectibles, hud, character_rig, assets
+│  └─ main.cpp
+├─ tests/            math, obj parser, chunk parser, collision
+└─ .github/workflows/ci.yml
+```
+
+### Platform interface
+
+```cpp
+// src/platform/platform.hpp
+struct WindowDesc { int width = 1280, height = 720; const char* title = "42run"; bool vsync = true; };
+
+enum class Key : uint8_t { Left, Right, Up, Down, Space, Escape, Enter, R, F1, Count };
+
+struct InputState {
+    bool down[(int)Key::Count]{};     // held this frame
+    bool pressed[(int)Key::Count]{};  // went down this frame (edge)
+};
+
+class Platform {
+public:
+    virtual ~Platform() = default;
+    virtual bool init(const WindowDesc&) = 0;        // window + GL 4.1 core context, current on this thread
+    virtual void pollEvents(InputState& out) = 0;    // drains the OS queue, fills edges/held, sets shouldClose
+    virtual void swapBuffers() = 0;
+    virtual bool shouldClose() const = 0;
+    virtual void framebufferSize(int& w, int& h) const = 0;  // pixels, not points (HiDPI!)
+    virtual double now() const = 0;                  // seconds, monotonic
+    virtual void* glGetProcAddress(const char* name) = 0;    // wgl / glX / dlsym
+    virtual std::string assetRoot() const = 0;       // absolute path of assets/ next to the exe
+};
+
+std::unique_ptr<Platform> createPlatform();          // defined by whichever backend is compiled in
+```
+
+Each backend maps OS virtual keys to `Key` in one table; no `HWND`, `NSWindow*` or `Display*`
+leaks into the interface.
+
+### Main loop
+
+```cpp
+int main() {
+    auto platform = createPlatform();
+    if (!platform->init({})) return 1;
+    gl::load([&](const char* n) { return platform->glGetProcAddress(n); });
+    Renderer renderer; Game game(platform->assetRoot());
+    double last = platform->now(); InputState in;
+    while (!platform->shouldClose()) {
+        platform->pollEvents(in);
+        double t = platform->now(); float dt = std::min(float(t - last), 1.0f / 20); last = t;
+        game.update(dt, in);
+        int w, h; platform->framebufferSize(w, h);
+        renderer.beginFrame(w, h); game.render(renderer); renderer.endFrame();
+        platform->swapBuffers();
+    }
+}
+```
+
+A fixed-step accumulator is an M4 refinement; a clamped variable step is enough for M2.
+
+## Build system and cross-platform matrix
+
+`cmake/backend.cmake` picks the backend from `CMAKE_SYSTEM_NAME` (override with
+`-DRUN_PLATFORM=x11|wayland` on Linux) and links only that OS's libraries.
+
+| Platform                       | Toolchain                                     | Backend                                   | Link                                                             | Packaging                                   |
+| ------------------------------ | --------------------------------------------- | ----------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------- |
+| macOS 13+ (arm64 + x86_64)     | Apple clang 15+, Ninja, Xcode CLT             | `platform_cocoa.mm`                       | `-framework Cocoa -framework OpenGL`, `-DGL_SILENCE_DEPRECATION` | `42run.app`, assets in `Contents/Resources` |
+| Windows 10/11 x64              | MSVC 2022 (`/std:c++20 /W4 /WX /permissive-`) | `platform_win32.cpp`                      | `opengl32 gdi32 user32 shcore`                                   | `42run.exe` + `assets/` zip                 |
+| Linux (Ubuntu 22.04+, NixOS)   | GCC 13 / clang 17, Ninja                      | `platform_x11.cpp` (Wayland via XWayland) | `X11 GL` (+ `Xext`)                                              | tarball, optional AppImage                  |
+| Linux Wayland (optional, M5.6) | same                                          | `platform_wayland.cpp`                    | `wayland-client wayland-egl EGL xkbcommon`                       | same tarball, chosen by `WAYLAND_DISPLAY`   |
+
+**Key CMake pieces** (Claude Code may write; you read every line):
+
+- `cmake/backend.cmake`: Apple → Cocoa + frameworks (enable `OBJCXX` only here); WIN32 →
+  Win32 + `opengl32 gdi32 user32`; else → X11 + `find_package(X11)` + `find_package(OpenGL)`.
+- `cmake/warnings.cmake`: interface target `project_warnings` linked into all three libraries.
+- Post-build copy of `assets/` next to the binary (into the bundle on macOS).
+- Presets: `macos-debug`, `macos-release`, `windows-debug`, `windows-release`, `linux-debug`,
+  `linux-asan`, `linux-release`, `linux-wayland`; build presets with the same names.
+- `enable_testing()` + `add_test` per test; `--frames N --screenshot file.bmp` flag so Linux
+  CI runs the game under `xvfb-run` (llvmpipe) and diffs the frame.
+
+**CI**: matrix ubuntu / windows / macos — checkout, `cmake --preset`, `cmake --build --preset`,
+`ctest --preset`. Linux installs `libx11-dev libgl1-mesa-dev xvfb`. Linux job also runs the
+game for 10 frames under `xvfb-run` and uploads the screenshot.
+
+**Daily workflow**: develop on the Mac, build Linux in the NixOS VM (X11/Wayland check, ASan),
+build Windows on a VM or cluster machine before each milestone gate.
+
+## M0 — Repo, build skeleton, blank window
+
+Goal: `cmake --preset <os>-debug && cmake --build --preset <os>-debug` opens a 1280×720 window
+with a 4.1 core context on all three OSes using only OS APIs, and CI is green. Mac first,
+then X11, then Win32.
+
+- [x] **M0.1** Repo with the layout above, `CLAUDE.md`, `PLAN.md`, `.clang-format`,
+      `.gitignore`, `.editorconfig`, Khronos headers in `third_party/`. _Claude Code may write._
+
+    > **2026-10-17 note:** asset kit v0.2 imported. The generator scripts live in `tools/`, the generated
+    > files (46 OBJ, `palette.png`, `kit.json`, `chunks.json`, kit `README.md`) in `assets/`, and the
+    > reference renders + concept board in `docs/kit/`. The kit has **46** meshes, not 49 (M3.1 adjusted).
+
+- [ ] **M0.2** Top-level CMake with the three libraries + executable, `project_warnings`,
+      presets, `cmake/backend.cmake`; `CMAKE_EXPORT_COMPILE_COMMANDS=ON` with
+      `compile_commands.json` symlinked to the repo root for clangd. _Claude Code may write; you review._
+      Done when: an empty `main.cpp` builds with zero warnings on the Mac.
+- [ ] **M0.3** `platform.hpp` (yours) plus a `KeyMap` comment listing OS codes per `Key`.
+      Done when: `main.cpp` compiles against it with a stub backend whose `init` returns false.
+- [ ] **M0.4 macOS backend** (`platform_cocoa.mm`): `NSApplication` with
+      `NSApplicationActivationPolicyRegular` + `finishLaunching`; `NSWindow` (titled, closable,
+      resizable) holding an `NSView` subclass (`acceptsFirstResponder` → YES, `keyDown:`/`keyUp:`
+      via `keyCode` → `Key`, ignore `isARepeat`); `NSOpenGLPixelFormat` with
+      `NSOpenGLProfileVersion4_1Core`, double buffer, depth 24; `NSOpenGLContext` with
+      `wantsBestResolutionOpenGLSurface = YES`; pump with
+      `nextEventMatchingMask:NSEventMaskAny untilDate:[NSDate distantPast]` + `sendEvent:`;
+      `windowShouldClose:` sets the flag; `[ctx flushBuffer]`; vsync via
+      `NSOpenGLContextParameterSwapInterval`; `now()` = `clock_gettime(CLOCK_MONOTONIC)`;
+      `dlsym(RTLD_DEFAULT, name)`; framebuffer = `convertRectToBacking:`; `[ctx update]` on resize.
+      Done when: opens from Finder and Terminal, Escape closes, Retina reports 2560×1440 for
+      1280×720, `GL_VERSION` starts with `4.1`.
+- [ ] **M0.5 Linux X11 backend** (`platform_x11.cpp`): `XOpenDisplay`; `glXChooseFBConfig` →
+      `glXGetVisualFromFBConfig` → `XCreateColormap` + `XCreateWindow` (Key press/release,
+      StructureNotify); `glXCreateContextAttribsARB` (4.1 core) via `glXGetProcAddressARB`;
+      `WM_DELETE_WINDOW`; `XkbSetDetectableAutoRepeat`; `XLookupKeysym` → `Key`;
+      `ConfigureNotify` size; `glXSwapBuffers`, `glXSwapIntervalEXT` if present.
+      Done when: runs in the NixOS VM under X11 and Wayland (XWayland), and
+      `LIBGL_ALWAYS_SOFTWARE=1` still gives 4.1+.
+- [ ] **M0.6 Windows backend** (`platform_win32.cpp`): per-monitor-v2 DPI awareness first;
+      dummy window + legacy context only to fetch `wglChoosePixelFormatARB`,
+      `wglCreateContextAttribsARB`, `wglSwapIntervalEXT`; real `WS_OVERLAPPEDWINDOW` window with a
+      4.1 core context; `WndProc` for `WM_KEYDOWN/UP` (ignore lParam bit 30), `WM_SIZE`, `WM_CLOSE`;
+      `PeekMessageW` loop; `SwapBuffers`; QPC timing; `wglGetProcAddress` with
+      `GetProcAddress(opengl32.dll)` fallback; `NOMINMAX` + `WIN32_LEAN_AND_MEAN`.
+      Done when: crisp 1920×1080 framebuffer on a 150 % display and `/W4 /WX` passes.
+- [ ] **M0.7** `fs_posix.cpp` / `fs_win.cpp`: exe directory (`_NSGetExecutablePath` + `realpath`,
+      `GetModuleFileNameW`, `readlink("/proc/self/exe")`) → `assetRoot()`; `.app/Contents/MacOS/`
+      → `../Resources/assets`; `readFile(path) -> std::vector<uint8_t>`.
+      Done when: a test reads `assets/palette.bmp` from the build dir on each OS.
+- [ ] **M0.8** Temporary `glClearColor(0.16, 0.17, 0.20, 1)` + `glClear` via a raw function
+      pointer. Commit a screenshot per OS to `docs/progress/m0/`.
+- [ ] **M0.9** CI workflow (three OSes, build + ctest, Linux `xvfb-run` smoke).
+      _Claude Code may write._ Done when: all three jobs green on a pushed branch.
+- [ ] **M0.10** Tag `v0.0-window`. Record toolchain and OS versions in `README.md`.
+
+Concepts: why a GL context needs a pixel format first (and Windows' dummy window), why
+`wglGetProcAddress`/`glXGetProcAddressARB` exist and what `dlsym` does on macOS, what core
+profile forbids, macOS forward-compatible 4.1 core + deprecation silencing, points vs pixels
+per OS, the Objective-C++ bridge (`.mm`, ARC, `@autoreleasepool` per frame), X11 autorepeat,
+XWayland.
+
+## M1 — Graphics foundation
+
+Goal: a textured kit OBJ spins under a camera you control, lit by your shader, with your
+matrices. All in `engine/`; `game/` still empty.
+
+- [ ] **M1.1 GL loader** (`gl.hpp/.cpp`): X-macro list of ~80 GL 4.1 functions, typedefs from
+      `<GL/glcorearb.h>`, `gl::load(getProc)` fails loudly on null, `GL_CHECK(expr)` in Debug.
+      Done when: 0 missing functions on all three OSes.
+- [ ] **M1.2 Math** (`vec.hpp`, `mat4.hpp`, `transform.hpp`): vec ops, `dot/cross/normalize/length`;
+      column-major `mat4` with `operator*`, `identity`, `translate`, `scale`, `rotateX/Y/Z`,
+      `perspective`, `lookAt`, `ortho`, `inverse`, `transpose`. Done when: `tests/test_math.cpp`
+      passes — `M * inverse(M) ≈ I`; perspective maps z = −near → −1, z = −far → +1; lookAt from
+      (0,0,5) puts origin at camera z = −5; rotation order matches the kit's `T @ RY @ RX`.
+- [ ] **M1.3 Shader class**: compile/link from two sources, uniform cache (`setMat4/Vec3/Float/Int`),
+      info log, mtime-based `reloadIfChanged()`. Done when: a bad shader prints the GLSL error with
+      the file name and the program survives.
+- [ ] **M1.4 First triangle**: VAO + VBO, `#version 410 core`. Done when: renders on all three
+      OSes (screenshots in `docs/`).
+- [ ] **M1.5 Mesh + OBJ loader**: `Mesh` owns VAO/VBO/EBO, interleaved pos/normal/uv; parse
+      `v/vt/vn`, `f a/b/c`, dedupe with a hash map, triangles only. Done when: `tests/test_obj.cpp`
+      loads `desk.obj` → 32 vertices / 48 triangles; draws in solid colour.
+- [ ] **M1.6 Camera**: `{ pos, target, fovY }` → view/projection; debug orbit on mouse drag.
+      Done when: desk orbits without distortion across window resizes.
+- [ ] **M1.7 BMP loader + Texture**: 54-byte header, bottom-up rows, BGR, `GL_RGB8`,
+      `GL_NEAREST`, no mipmaps; run `tools/png2bmp.py` for `assets/palette.bmp`.
+      Done when: desk shows wood and charcoal, not a blurred average.
+- [ ] **M1.8 Lighting**: directional Lambert, then the 3-step toon ramp from `assets/README.md`;
+      normal matrix = `transpose(inverse(mat3(model)))`. Done when: rotating `spirit_house` shows
+      three distinct bands.
+- [ ] **M1.9 Renderer skeleton**: `beginFrame(w,h)` (viewport, clear, depth, culling),
+      `submit(mesh, model)`, `endFrame()` sorted by mesh. Done when: 200 desks at 60 fps in Debug.
+
+Concepts: column-major `m[col*4+row]`, homogeneous coords and the perspective divide,
+inverse-transpose normals, VAO/VBO ownership and rule of five, `GL_NEAREST` and the palette trick.
+
+## M2 — Ugly but complete 42run
+
+Goal: every mandatory requirement works with coloured cubes (single `cube.obj` + palette).
+At the end of M2 the project is defensible.
+
+- [ ] **M2.1 Game skeleton**: `Game::update/render`, `GameState { Running, GameOver }`, `Timer`.
+      Done when: loop runs, Escape quits.
+- [ ] **M2.2 Player on lanes**: `{ lane, x, y, vy, state }`; x eases to `lane * 2` with
+      `x += (target - x) * (1 - exp(-k*dt))`; Space jumps if grounded; gravity. Camera at
+      `(0, 2.5, z + 3)` looking at `(0, 1.1, z - 8)`. Done when: smooth lane changes, lands on y = 0
+      without jitter, jump clears 1.0 m and lasts ≈ 0.6 s.
+- [ ] **M2.3 Endless track**: z decreases at `speed`; ring buffer of `Chunk`s recycled to the
+      front. Done when: ten minutes with no gaps and no per-frame allocation (`operator new` counter).
+- [ ] **M2.4 Chunk format + loader**: `json2chunk.py` → `assets/chunks/<name>.chunk`
+      (`asset x y z rotY scale`, `#` comments, `tags:` / `exit_y:` headers); parser with
+      `std::getline` + `std::from_chars`; three hand-written cube chunks.
+      Done when: `tests/test_chunk.cpp` round-trips a fixture and rejects a bad line with `file:line`.
+- [ ] **M2.5 Generator**: seeded `std::mt19937` (log the seed), pick by tag, never two `feature`
+      chunks in a row, first two chunks after restart obstacle-free.
+      Done when: a fixed seed gives the same sequence twice.
+- [ ] **M2.6 Collision**: AABBs from `kit.json` bounds (swap x/z for 90° rotY); player AABB
+      0.5 × 1.7 × 0.4; test current + next chunk; collectibles use spheres.
+      Done when: `tests/test_collision.cpp` covers miss, lane hit, jump-over clear, land-on-top;
+      F1 wireframes match the cubes.
+- [ ] **M2.7 Game over + restart**: hit → GameOver, speed 0, camera stops; R/Enter restarts
+      with a new seed. Done when: ten restarts leak nothing.
+- [ ] **M2.8 Distance meter**: `distance += speed * dt`; digit meshes (`tools/digits.py`) in
+      ortho, top-right, depth off. Done when: matches a stopwatch within 1 % over 60 s.
+- [ ] **M2.9 Difficulty curve**: `speed = min(base + distance * k, maxSpeed)`; density via tags.
+      Done when: a first-time player survives ≈ 30–60 s.
+- [ ] **M2.10 Gate review**: tick every subject line (see appendix) against a feature; tag
+      `v0.2-mandatory`. **Hard gate before M3.**
+
+Concepts: frame-rate-independent easing, ring buffer vs `std::deque`, seeded RNG vs `rand()`,
+swept vs discrete AABB (discrete is fine; cap dt).
+
+## M3 — Art integration
+
+Goal: cubes become the 42 Bangkok kit; runner is the hoodie character with the cat; the eight
+chunk prefabs are the track. No new engine features.
+
+- [ ] **M3.1 Asset registry**: `assets.cpp` loads every OBJ from `assets/kit.txt`
+      (`name file tris`) into `std::vector<Mesh>` + `unordered_map<string, MeshId>`.
+      Done when: all 46 meshes load in < 200 ms (Release); log prints the triangle total.
+- [ ] **M3.2 Prefab chunks**: all eight prefabs (`filler`, `lab`, `corridor`, `elevation`,
+      `atrium`, `bridge`, `thai`, `start`); `stairs` carries `exit_y`, track keeps `baseY`; add
+      `stairs_down`. Done when: a 5-minute run shows all types and no stair clipping
+      (ramp `y_floor = baseY + 0.5 * (z0 - z)`).
+- [ ] **M3.3 Character rig**: six parts from `kit.json` attach offsets;
+      `root = T(x, 0.8 + jumpY, z) * Ry(180°)`, limbs `Rx(±A sin(ωt))`, head bob, jump pose.
+      Done when: reads as running at 8 m/s, feet don't sink.
+- [ ] **M3.4 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
+- [ ] **M3.5 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
+      spin + bob, 0.15 s pop, recycle; HUD shows distance + score.
+      Done when: never double-counts across a chunk recycle.
+- [ ] **M3.6 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
+      turnstile) vs `dodge` (chair_stack, box_stack); always a solvable lane; low_bar spans two lanes.
+- [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
+      emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
+- [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
+      (far plane 80 m, clear colour = fog colour).
+
+Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
+pooling, interleaved vs separate vertex buffers.
+
+## M4 — Rendering polish and bonuses
+
+One screenshot per item in `docs/progress/`.
+
+- [ ] **M4.1 Distance fog** (linear, view-space depth). Done when: no visible chunk edge on spawn.
+- [ ] **M4.2 Fixed timestep** (120 Hz accumulator, interpolated render).
+      Done when: lane changes identical at 30 and 144 fps.
+- [ ] **M4.3 Instanced rendering** (per-instance `mat4`, divisor 1, `glDrawElementsInstanced`).
+      Done when: draw calls ~400 → ~50 and Debug frame time halves.
+- [ ] **M4.4 Shadow map** (ortho sun fitted to next 30 m, PCF 3×3, slope-scaled bias).
+      Done when: runner shadow follows the jump, no acne.
+- [ ] **M4.5 Origin rebasing** (shift +500 when `player.z < -500`).
+      Done when: no jitter after 30 minutes.
+- [ ] **M4.6 Post-process** (FBO, full-screen triangle, vignette, grade, optional outline).
+- [ ] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
+- [ ] **M4.8 Slide** (Down → 0.8 m AABB for 0.5 s; `duct` overhead obstacle via `kitgen.py`).
+- [ ] **M4.9 Sound** (optional; behind `Platform::playSound`, or miniaudio declared in README).
+
+Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
+accumulator + render interpolation.
+
+## M5 — Packaging and release
+
+- [ ] **M5.1 macOS**: `MACOSX_BUNDLE`, `Info.plist` (`NSHighResolutionCapable`), assets in
+      `Contents/Resources`, ad-hoc `codesign --force --deep -s -`; universal binary if cluster
+      Macs are Intel.
+- [ ] **M5.2 Windows**: `WIN32_EXECUTABLE` (`/ENTRY:mainCRTStartup`), `/MT`, zip with assets;
+      test on a clean VM.
+- [ ] **M5.3 Linux**: tarball + `run.sh`, optional AppImage; document XWayland.
+- [ ] **M5.4 CI release job** on `v*` tags. _Claude Code may write._
+- [ ] **M5.5 README for the evaluation**: build per OS, controls, bonuses, asset pipeline,
+      platform layer design, screenshots.
+- [ ] **M5.6 Optional Wayland backend** (xdg-shell via `wayland-scanner`, `wl_egl_window` + EGL
+      4.1 core, xkbcommon, frame callbacks); chosen when `WAYLAND_DISPLAY` is set. Only after M4.
+
+## Risks and platform gotchas
+
+| Risk                      | Where it bites                                                 | Mitigation                                                 |
+| ------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------- |
+| GL 4.1 ceiling on macOS   | Compute, `glBufferStorage`, debug callback, `layout(binding=)` | `GL_CHECK`; bind units with `glUniform1i`                  |
+| Native backends cost time | M0 is three OS APIs                                            | Mac → X11 → Win32; stub backend keeps `main.cpp` compiling |
+| Windows context creation  | Pixel format set once; ARB entry points need a legacy context  | Dummy window (M0.6)                                        |
+| Windows GL loading        | `wglGetProcAddress` null for GL 1.1                            | Fall back to `GetProcAddress(opengl32.dll)`                |
+| macOS GL deprecated       | Warnings, no new features                                      | `GL_SILENCE_DEPRECATION`; Metal backend is a later project |
+| HiDPI                     | Retina, Windows scaling                                        | Always use framebuffer size for viewport/aspect            |
+| Linux VM GPU              | Parallels may not expose 4.1 core                              | `LIBGL_ALWAYS_SOFTWARE=1`; test speed on cluster           |
+| Wayland-only desktops     | No XWayland                                                    | Document, or M5.6                                          |
+| X11 autorepeat            | Release/press pairs                                            | `XkbSetDetectableAutoRepeat`                               |
+| Asset path                | IDE vs bundle vs `build/`                                      | Exe-relative `assetRoot()`, never cwd                      |
+| MSVC strictness           | `/permissive-`, `min/max` macros                               | Build on Windows at every gate; `NOMINMAX`                 |
+| Float precision           | z < −1000                                                      | Origin rebasing (M4.5)                                     |
+| Scope creep               | Bonuses before mandatory                                       | M2.10 is a hard gate                                       |
+| Time                      | Beside a job                                                   | M0–M2 are the degree; M3 portfolio; M4–M5 extras           |
+
+**Debugging toolkit**: macOS — Xcode Capture GPU Workload, Instruments. Windows — RenderDoc,
+VS graphics diagnostics. Linux — RenderDoc, apitrace, `MESA_DEBUG=1`, `LIBGL_DEBUG=verbose`,
+ASan/UBSan (`linux-asan`). Everywhere — `GL_CHECK`, shader hot reload, F1 AABB overlay, seeded
+run log, `--screenshot <file>`.
+
+## Appendix — subject checklist (42run v4.0) for the M2.10 gate
+
+Mandatory elements:
+
+- [ ] A set with a cool perspective
+- [ ] A set that moves forward to give an impression of movement
+- [ ] A randomly generated set from a limited number of 3D elements and obstacles glued together
+- [ ] A set inspired by the architectural elements of the campus
+- [ ] A character in the foreground that can move laterally and jump
+- [ ] Obstacles to avoid and to jump over, otherwise the game stops
+- [ ] A distance meter
+
+Technical constraints:
+
+- [ ] Binary is called `42run`, produced by a compilation mechanism (Makefile-like)
+- [ ] Modern OpenGL ≥ 4.0 with shaders
+- [ ] Meshes created or loaded by own code
+- [ ] Own shaders
+- [ ] OpenGL API used directly, no library on top of it
+- [ ] Own transformation matrices
+- [ ] Windowing/events library only (here: none — native OS APIs)
+- [ ] No gameplay library
+- [ ] Image loading: only single-format libraries (here: own BMP loader)
+- [ ] Playable on the cluster computers
+
+Bonus is only evaluated if the mandatory part is perfect.
