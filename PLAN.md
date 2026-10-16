@@ -185,7 +185,7 @@ then X11, then Win32.
     > files (46 OBJ, `palette.png`, `kit.json`, `chunks.json`, kit `README.md`) in `assets/`, and the
     > reference renders + concept board in `docs/kit/`. The kit has **46** meshes, not 49 (M3.1 adjusted).
 
-- [ ] **M0.2** Top-level CMake with the three libraries + executable, `project_warnings`,
+- [x] **M0.2** Top-level CMake with the three libraries + executable, `project_warnings`,
       presets, `cmake/backend.cmake`; `CMAKE_EXPORT_COMPILE_COMMANDS=ON` with
       `compile_commands.json` symlinked to the repo root for clangd. _Claude Code may write; you review._
       Done when: an empty `main.cpp` builds with zero warnings on the Mac.

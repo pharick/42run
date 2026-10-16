@@ -1,0 +1,164 @@
+{
+  "version": 6,
+  "cmakeMinimumRequired": { "major": 3, "minor": 25, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/${presetName}",
+      "cacheVariables": { "CMAKE_EXPORT_COMPILE_COMMANDS": "ON" }
+    },
+    {
+      "name": "debug",
+      "hidden": true,
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
+    },
+    {
+      "name": "release",
+      "hidden": true,
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "RelWithDebInfo" }
+    },
+
+    {
+      "name": "macos",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Darwin"
+      }
+    },
+    {
+      "name": "windows",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      },
+      "architecture": { "value": "x64", "strategy": "external" },
+      "toolset": { "value": "host=x64", "strategy": "external" },
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "cl" }
+    },
+    {
+      "name": "linux",
+      "hidden": true,
+      "inherits": "base",
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Linux"
+      }
+    },
+
+    {
+      "name": "macos-debug",
+      "inherits": ["macos", "debug"],
+      "displayName": "macOS Debug"
+    },
+    {
+      "name": "macos-release",
+      "inherits": ["macos", "release"],
+      "displayName": "macOS Release"
+    },
+
+    {
+      "name": "windows-debug",
+      "inherits": ["windows", "debug"],
+      "displayName": "Windows Debug (MSVC, run from a Developer prompt)"
+    },
+    {
+      "name": "windows-release",
+      "inherits": ["windows", "release"],
+      "displayName": "Windows Release (MSVC)"
+    },
+
+    {
+      "name": "linux-debug",
+      "inherits": ["linux", "debug"],
+      "displayName": "Linux Debug (X11)"
+    },
+    {
+      "name": "linux-release",
+      "inherits": ["linux", "release"],
+      "displayName": "Linux Release (X11)"
+    },
+    {
+      "name": "linux-asan",
+      "inherits": ["linux", "debug"],
+      "displayName": "Linux Debug + ASan/UBSan",
+      "cacheVariables": {
+        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
+        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
+      }
+    },
+    {
+      "name": "linux-wayland",
+      "inherits": ["linux", "debug"],
+      "displayName": "Linux Debug (Wayland backend, M5.6)",
+      "cacheVariables": { "RUN_PLATFORM": "wayland" }
+    }
+  ],
+
+  "buildPresets": [
+    { "name": "macos-debug", "configurePreset": "macos-debug" },
+    { "name": "macos-release", "configurePreset": "macos-release" },
+    { "name": "windows-debug", "configurePreset": "windows-debug" },
+    { "name": "windows-release", "configurePreset": "windows-release" },
+    { "name": "linux-debug", "configurePreset": "linux-debug" },
+    { "name": "linux-release", "configurePreset": "linux-release" },
+    { "name": "linux-asan", "configurePreset": "linux-asan" },
+    { "name": "linux-wayland", "configurePreset": "linux-wayland" }
+  ],
+
+  "testPresets": [
+    {
+      "name": "base-test",
+      "hidden": true,
+      "output": { "outputOnFailure": true }
+    },
+    {
+      "name": "macos-debug",
+      "inherits": "base-test",
+      "configurePreset": "macos-debug"
+    },
+    {
+      "name": "macos-release",
+      "inherits": "base-test",
+      "configurePreset": "macos-release"
+    },
+    {
+      "name": "windows-debug",
+      "inherits": "base-test",
+      "configurePreset": "windows-debug"
+    },
+    {
+      "name": "windows-release",
+      "inherits": "base-test",
+      "configurePreset": "windows-release"
+    },
+    {
+      "name": "linux-debug",
+      "inherits": "base-test",
+      "configurePreset": "linux-debug"
+    },
+    {
+      "name": "linux-release",
+      "inherits": "base-test",
+      "configurePreset": "linux-release"
+    },
+    {
+      "name": "linux-asan",
+      "inherits": "base-test",
+      "configurePreset": "linux-asan"
+    },
+    {
+      "name": "linux-wayland",
+      "inherits": "base-test",
+      "configurePreset": "linux-wayland"
+    }
+  ]
+}
