@@ -1,4 +1,54 @@
-// Placeholder translation unit so the platform library links before a backend exists.
-// M0.3 turns this into the stub backend (init() returns false); cmake/backend.cmake
-// selects it with -DRUN_PLATFORM=stub or whenever the host backend is not written yet.
-namespace platform {}
+#include "platform/platform.hpp"
+
+namespace {
+
+class PlatformStub final : public Platform {
+public:
+    [[nodiscard]] bool init(const WindowDesc& desc) override;
+
+    void pollEvents(InputState& input) override;
+    void swapBuffers() override;
+
+    void* glGetProcAddress(const char* name) override;
+
+    [[nodiscard]] Dimension framebufferSize() const override;
+    [[nodiscard]] bool shouldClose() const override;
+    [[nodiscard]] double now() const override;
+    [[nodiscard]] std::string assetRoot() const override;
+};
+
+bool PlatformStub::init(const WindowDesc& /*desc*/) {
+    return false;
+}
+
+void PlatformStub::pollEvents(InputState& /*input*/) {}
+
+void PlatformStub::swapBuffers() {}
+
+void* PlatformStub::glGetProcAddress(const char* /*name*/) {
+    return nullptr;
+}
+
+Dimension PlatformStub::framebufferSize() const {
+    return {
+        .width = 0,
+        .height = 0,
+    };
+}
+
+bool PlatformStub::shouldClose() const {
+    return true;
+}
+
+double PlatformStub::now() const {
+    return 0.0;
+}
+std::string PlatformStub::assetRoot() const {
+    return "";
+}
+
+} // namespace
+
+std::unique_ptr<Platform> createPlatform() {
+    return std::make_unique<PlatformStub>();
+}

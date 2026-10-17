@@ -10,6 +10,7 @@ Diagnostics:
     Add: [bugprone-*, performance-*, modernize-*, readability-*, cppcoreguidelines-*]
     Remove:
       - modernize-use-trailing-return-type
+      - bugprone-easily-swappable-parameters   # (x, y, z), (w, h): all of graphics code
       - readability-identifier-length          # x, y, z, dt, w, h are fine
       - readability-magic-numbers              # matrices and shaders are made of them
       - cppcoreguidelines-avoid-magic-numbers
