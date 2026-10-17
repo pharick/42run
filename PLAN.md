@@ -189,9 +189,9 @@ then X11, then Win32.
       presets, `cmake/backend.cmake`; `CMAKE_EXPORT_COMPILE_COMMANDS=ON` with
       `compile_commands.json` symlinked to the repo root for clangd. _Claude Code may write; you review._
       Done when: an empty `main.cpp` builds with zero warnings on the Mac.
-- [ ] **M0.3** `platform.hpp` (yours) plus a `KeyMap` comment listing OS codes per `Key`.
+- [x] **M0.3** `platform.hpp` (yours) plus a `KeyMap` comment listing OS codes per `Key`.
       Done when: `main.cpp` compiles against it with a stub backend whose `init` returns false.
-- [ ] **M0.4 macOS backend** (`platform_cocoa.mm`): `NSApplication` with
+- [x] **M0.4 macOS backend** (`platform_cocoa.mm`): `NSApplication` with
       `NSApplicationActivationPolicyRegular` + `finishLaunching`; `NSWindow` (titled, closable,
       resizable) holding an `NSView` subclass (`acceptsFirstResponder` → YES, `keyDown:`/`keyUp:`
       via `keyCode` → `Key`, ignore `isARepeat`); `NSOpenGLPixelFormat` with
@@ -203,6 +203,10 @@ then X11, then Win32.
       `dlsym(RTLD_DEFAULT, name)`; framebuffer = `convertRectToBacking:`; `[ctx update]` on resize.
       Done when: opens from Finder and Terminal, Escape closes, Retina reports 2560×1440 for
       1280×720, `GL_VERSION` starts with `4.1`.
+> **2026-10-17 note:** M0.7 and M0.8 are done on the Mac right after M0.4; M0.5 (NixOS VM) and
+> M0.6 (Windows) follow as separate sessions on those machines. M0.7's test reads `assets/kit.json`
+> because `palette.bmp` only exists after M1.7.
+
 - [ ] **M0.5 Linux X11 backend** (`platform_x11.cpp`): `XOpenDisplay`; `glXChooseFBConfig` →
       `glXGetVisualFromFBConfig` → `XCreateColormap` + `XCreateWindow` (Key press/release,
       StructureNotify); `glXCreateContextAttribsARB` (4.1 core) via `glXGetProcAddressARB`;

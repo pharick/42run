@@ -12,8 +12,7 @@
     "--background-index",
     "--clang-tidy",
     "--completion-style=detailed",
-    "--header-insertion=never",
-    "--compile-commands-dir=${workspaceFolder}"
+    "--header-insertion=never"
   ],
   "[cpp]": {
     "editor.defaultFormatter": "llvm-vs-code-extensions.vscode-clangd",
