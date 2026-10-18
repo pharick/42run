@@ -207,7 +207,12 @@ then X11, then Win32.
 > M0.6 (Windows) follow as separate sessions on those machines. M0.7's test reads `assets/kit.json`
 > because `palette.bmp` only exists after M1.7.
 
-- [ ] **M0.5 Linux X11 backend** (`platform_x11.cpp`): `XOpenDisplay`; `glXChooseFBConfig` →
+> **2026-10-18 note (M0.5):** the Fedora VM's GPU path is virgl (Mesa, 4.0 core max), so the 4.1 request is
+> refused there; `LIBGL_ALWAYS_SOFTWARE=1` (llvmpipe, 4.6 core) is the VM dev setting. Open decision for
+> M1.3: stay at 4.1 / `#version 410` (plan) or drop to 4.0 / `#version 400`, which the subject allows and
+> would run hardware-accelerated in the VM.
+
+- [x] **M0.5 Linux X11 backend** (`platform_x11.cpp`): `XOpenDisplay`; `glXChooseFBConfig` →
       `glXGetVisualFromFBConfig` → `XCreateColormap` + `XCreateWindow` (Key press/release,
       StructureNotify); `glXCreateContextAttribsARB` (4.1 core) via `glXGetProcAddressARB`;
       `WM_DELETE_WINDOW`; `XkbSetDetectableAutoRepeat`; `XLookupKeysym` → `Key`;

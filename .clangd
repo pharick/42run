@@ -1,9 +1,10 @@
-# clangd reads flags from compile_commands.json, symlinked to the repo root by CMake (M0.2).
+# clangd reads flags from the build directory's compile_commands.json; each machine names its
+# own build dir in clangd's user config (see README). The Add flags are the no-database fallback.
 # Headers borrow the flags of a nearby source file. When that source is Objective-C++
 # (platform_cocoa.mm), clangd drops every -std= flag during the hand-over, including one
 # added here, so the standard is passed as an -Xclang pass-through, which survives.
 CompileFlags:
-  Add: [-Xclang, -std=c++20, -Wall, -Wextra, -I./third_party]
+  Add: [-Xclang, -std=c++20, -Wall, -Wextra, -I./src, -I./third_party]
   Compiler: clang++
 
 Diagnostics:

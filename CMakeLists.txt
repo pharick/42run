@@ -26,14 +26,10 @@ endif()
 # Keep every binary in one place so `assets/` sits next to the executable.
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
-# clangd looks for compile_commands.json at the repo root (see .clangd / .vscode/settings.json).
-# The link points at the most recently configured build directory. Not on Windows: symlinks
-# need Developer Mode there, and the copy fallback runs before the file exists.
-if(CMAKE_EXPORT_COMPILE_COMMANDS AND NOT WIN32)
-    file(CREATE_LINK ${CMAKE_BINARY_DIR}/compile_commands.json
-         ${CMAKE_SOURCE_DIR}/compile_commands.json
-         SYMBOLIC)
-endif()
+# compile_commands.json is written into each build directory. clangd is pointed at the right one
+# per machine through its user config (CompileFlags: CompilationDatabase), not a symlink here:
+# the source tree is shared between macOS and the Linux/Windows VMs, and a single link at the
+# root can only be right for one of them.
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(warnings)   # defines project_warnings (INTERFACE)
