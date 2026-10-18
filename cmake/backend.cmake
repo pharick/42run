@@ -54,8 +54,9 @@ elseif(RUN_BACKEND STREQUAL "x11")
     set(_backend_src x11/platform_x11.cpp)
     if(EXISTS ${_platform_dir}/${_backend_src})
         find_package(X11 REQUIRED)
+        set(OpenGL_GL_PREFERENCE GLVND)   # libOpenGL + libGLX (the modern split); silences CMP0072
         find_package(OpenGL REQUIRED)
-        list(APPEND RUN_BACKEND_LIBS X11::X11 OpenGL::GL)
+        list(APPEND RUN_BACKEND_LIBS X11::X11 OpenGL::GL OpenGL::GLX)
     endif()
 
 elseif(RUN_BACKEND STREQUAL "wayland")

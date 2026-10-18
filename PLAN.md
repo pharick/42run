@@ -221,6 +221,8 @@ then X11, then Win32.
       `PeekMessageW` loop; `SwapBuffers`; QPC timing; `wglGetProcAddress` with
       `GetProcAddress(opengl32.dll)` fallback; `NOMINMAX` + `WIN32_LEAN_AND_MEAN`.
       Done when: crisp 1920×1080 framebuffer on a 150 % display and `/W4 /WX` passes.
+> **2026-10-18 note:** the Linux VM is Fedora (not NixOS); packages via dnf, see README at M0.10.
+>
 > **2026-10-18 note:** tests use Catch2 v3 (amalgamated pair vendored in `third_party/catch2/`, test-only)
 > and Claude Code writes all of them; the user writes the code under test.
 >
