@@ -1,6 +1,5 @@
+#include "engine/gl/gl.hpp"
 #include "platform/platform.hpp"
-
-#include <GL/glcorearb.h>
 
 #include <iostream>
 
@@ -16,27 +15,31 @@ int main() {
 
     std::cout << "Platform initialized successfully\n";
 
-    InputState input{};
-    Dimension dimension = platform->framebufferSize();
-    std::cout << dimension.width << "x" << dimension.height << "\n";
-
-    auto clearColor =
-        reinterpret_cast<PFNGLCLEARCOLORPROC>(platform->glGetProcAddress("glClearColor"));
-    auto clear = reinterpret_cast<PFNGLCLEARPROC>(platform->glGetProcAddress("glClear"));
-
-    if (clearColor == nullptr || clear == nullptr) {
-        std::cerr << "Failed to load OpenGL functions\n";
+    const auto missing =
+        gl::load([&](const char* name) { return platform->glGetProcAddress(name); });
+    if (!missing.empty()) {
+        std::cerr << "Failed to load OpenGL functions:\n";
+        for (const auto& name : missing) {
+            std::cerr << "  " << name << "\n";
+        }
         return 1;
     }
 
-    clearColor(0.16F, 0.17F, 0.20F, 1.0F);
+    std::cout << "OpenGL functions loaded successfully, GL version: " << gl::GetString(GL_VERSION)
+              << "\n";
+
+    InputState input{};
+    Dimension dimension = platform->framebufferSize();
+    std::cout << "Framebuffer size: " << dimension.width << "x" << dimension.height << "\n";
+
+    gl::ClearColor(0.16F, 0.17F, 0.20F, 1.0F);
 
     while (!platform->shouldClose()) {
         platform->pollEvents(input);
         if (input.pressed[keyIndex(Key::Escape)]) {
             break;
         }
-        clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        GL_CHECK(gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
         platform->swapBuffers();
     }
 

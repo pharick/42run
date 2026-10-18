@@ -255,7 +255,7 @@ XWayland.
 Goal: a textured kit OBJ spins under a camera you control, lit by your shader, with your
 matrices. All in `engine/`; `game/` still empty.
 
-- [ ] **M1.1 GL loader** (`gl.hpp/.cpp`): X-macro list of ~80 GL 4.1 functions, typedefs from
+- [x] **M1.1 GL loader** (`gl.hpp/.cpp`): X-macro list of ~80 GL 4.1 functions, typedefs from
       `<GL/glcorearb.h>`, `gl::load(getProc)` fails loudly on null, `GL_CHECK(expr)` in Debug.
       Done when: 0 missing functions on all three OSes.
 - [ ] **M1.2 Math** (`vec.hpp`, `mat4.hpp`, `transform.hpp`): vec ops, `dot/cross/normalize/length`;

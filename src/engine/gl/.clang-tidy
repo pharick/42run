@@ -1,0 +1,4 @@
+# src/engine/gl/ is the GL function-pointer table: ~80 globals written once by gl::load() and
+# read by the whole engine. That is the design, so the non-const-global check is off here only.
+InheritParentConfig: true
+Checks: '-cppcoreguidelines-avoid-non-const-global-variables'

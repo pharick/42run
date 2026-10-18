@@ -35,5 +35,10 @@ CheckOptions:
   cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
   # if (ptr) is idiomatic; integers (Win32 BOOL, ATOM) still need an explicit comparison
   readability-implicit-bool-conversion.AllowPointerConditions: true
+  # X-macros (GL_FUNCTIONS + GL_DECLARE/GL_DEFINE/GL_LOAD) generate declarations; GL_CHECK needs
+  # #expr/__FILE__/__LINE__. Neither has a template equivalent.
+  cppcoreguidelines-macro-usage.AllowedRegexp: '^GL_'
+  # gl::load is one X-macro expansion; its per-function `if` must not count as branches
+  readability-function-cognitive-complexity.IgnoreMacros: true
 HeaderFilterRegex: '(src|tests)/.*'
 FormatStyle: file

@@ -20,3 +20,6 @@ endfunction()
 # so the test needs the assets/ copy that 42run's post-build step puts there.
 run_add_test(test_fs test_fs.cpp LIBS platform)
 add_dependencies(test_fs 42run)
+
+# M1.1: GL loader + GL_CHECK, with a faked proc lookup (no context needed).
+run_add_test(test_gl_loader test_gl_loader.cpp)
