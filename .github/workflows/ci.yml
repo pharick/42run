@@ -1,0 +1,84 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-gcc,    os: ubuntu-latest,  preset: linux-debug }
+          - { name: windows-msvc, os: windows-latest, preset: windows-debug }
+          - { name: macos-clang,  os: macos-latest,   preset: macos-debug }
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build libx11-dev libxext-dev libgl1-mesa-dev mesa-utils xvfb
+
+      - name: Install dependencies (macOS)
+        if: runner.os == 'macOS'
+        run: brew install ninja
+
+      - name: Install dependencies (Windows)
+        if: runner.os == 'Windows'
+        run: choco install ninja --no-progress -y
+
+      # Ninja + cl needs the MSVC environment (what a "Developer Command Prompt" sets up).
+      - name: MSVC environment
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: cmake --preset ${{ matrix.preset }}
+
+      - name: Build
+        run: cmake --build --preset ${{ matrix.preset }}
+
+      - name: Test
+        run: ctest --preset ${{ matrix.preset }}
+
+      # TODO(M0.5): once the X11 backend and a `--frames N --screenshot` flag exist, run the game
+      # for a few frames under xvfb with LIBGL_ALWAYS_SOFTWARE=1 (llvmpipe) and upload the frame.
+
+  lint:
+    name: lint (ruff, pyright, clang-format)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Python tooling
+        run: |
+          uv sync
+          uv run ruff format --check tools
+          uv run ruff check tools
+          uv run pyright
+
+      # The .clang-format file uses clang-format >= 21 keys; Ubuntu's apt package is older.
+      - name: clang-format
+        run: |
+          git ls-files 'src/*.cpp' 'src/*.hpp' 'src/*.mm' 'tests/*.cpp' \
+            | xargs uvx 'clang-format>=21,<22' --dry-run -Werror
