@@ -26,11 +26,12 @@ endif()
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 
 # clangd looks for compile_commands.json at the repo root (see .clangd / .vscode/settings.json).
-# The link points at the most recently configured build directory.
-if(CMAKE_EXPORT_COMPILE_COMMANDS)
+# The link points at the most recently configured build directory. Not on Windows: symlinks
+# need Developer Mode there, and the copy fallback runs before the file exists.
+if(CMAKE_EXPORT_COMPILE_COMMANDS AND NOT WIN32)
     file(CREATE_LINK ${CMAKE_BINARY_DIR}/compile_commands.json
          ${CMAKE_SOURCE_DIR}/compile_commands.json
-         SYMBOLIC COPY_ON_ERROR)
+         SYMBOLIC)
 endif()
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)

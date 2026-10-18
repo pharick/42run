@@ -36,3 +36,4 @@ __pycache__/
 
 # Kit render scratch
 /docs/kit/_tmp_sheet/
+.vs/

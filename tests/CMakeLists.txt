@@ -1,9 +1,8 @@
 # ctest suite on Catch2 v3 (amalgamated two-file form vendored in third_party/catch2).
-# Catch2 is compiled once into a static library and linked into test executables only;
-# the 42run binary never sees it. No warnings-as-errors on third-party code.
+# Catch2 is compiled once into a static library (it includes Catch2's default main) and linked
+# into test executables only; the 42run binary never sees it. No warnings-as-errors on it.
 add_library(catch2 STATIC
-    ${CMAKE_SOURCE_DIR}/third_party/catch2/catch_amalgamated.cpp
-    catch_main.cpp)
+    ${CMAKE_SOURCE_DIR}/third_party/catch2/catch_amalgamated.cpp)
 target_include_directories(catch2 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party)
 target_compile_features(catch2 PUBLIC cxx_std_20)
 
