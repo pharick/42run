@@ -242,7 +242,7 @@ then X11, then Win32.
       pointer. Commit a screenshot per OS to `docs/progress/m0/`.
 - [x] **M0.9** CI workflow (three OSes, build + ctest, Linux `xvfb-run` smoke).
       _Claude Code may write._ Done when: all three jobs green on a pushed branch.
-- [ ] **M0.10** Tag `v0.0-window`. Record toolchain and OS versions in `README.md`.
+- [x] **M0.10** Tag `v0.0-window`. Record toolchain and OS versions in `README.md`.
 
 Concepts: why a GL context needs a pixel format first (and Windows' dummy window), why
 `wglGetProcAddress`/`glXGetProcAddressARB` exist and what `dlsym` does on macOS, what core
