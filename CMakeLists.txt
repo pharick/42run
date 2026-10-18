@@ -40,6 +40,11 @@ include(tidy)       # sets CMAKE_CXX_CLANG_TIDY when RUN_CLANG_TIDY is ON
 # Khronos spec headers only (glcorearb.h & co.). SYSTEM keeps our warnings out of them.
 add_library(khronos_headers INTERFACE)
 target_include_directories(khronos_headers SYSTEM INTERFACE ${CMAKE_SOURCE_DIR}/third_party)
+# On Windows glcorearb.h includes <windows.h> for APIENTRY, so every TU that sees the GL
+# headers (engine, tests, main.cpp) also sees its min/max macros unless NOMINMAX is set.
+# Catch2 and <algorithm> break on them. Attached here so the definition follows the include.
+target_compile_definitions(khronos_headers INTERFACE
+    $<$<PLATFORM_ID:Windows>:NOMINMAX;WIN32_LEAN_AND_MEAN>)
 
 # ---------------------------------------------------------------- layers
 # Dependencies point one way: game -> engine -> platform -> OS (see PLAN.md).

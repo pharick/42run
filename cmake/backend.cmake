@@ -47,7 +47,7 @@ elseif(RUN_BACKEND STREQUAL "win32")
     set(_backend_src win32/platform_win32.cpp)
     if(EXISTS ${_platform_dir}/${_backend_src})
         list(APPEND RUN_BACKEND_LIBS opengl32 gdi32 user32 shcore)
-        list(APPEND RUN_BACKEND_DEFS NOMINMAX WIN32_LEAN_AND_MEAN UNICODE _UNICODE)
+        list(APPEND RUN_BACKEND_DEFS UNICODE _UNICODE)   # NOMINMAX etc. come from khronos_headers
     endif()
 
 elseif(RUN_BACKEND STREQUAL "x11")
