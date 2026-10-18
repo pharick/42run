@@ -1,12 +1,22 @@
-# ctest suite. Each test is a tiny executable with its own main(); no framework.
-# Usage, once a test file exists:
-#   run_add_test(test_math test_math.cpp)          # links engine
-#   run_add_test(test_fs   test_fs.cpp LIBS platform)
+# ctest suite on Catch2 v3 (amalgamated two-file form vendored in third_party/catch2).
+# Catch2 is compiled once into a static library and linked into test executables only;
+# the 42run binary never sees it. No warnings-as-errors on third-party code.
+add_library(catch2 STATIC
+    ${CMAKE_SOURCE_DIR}/third_party/catch2/catch_amalgamated.cpp
+    catch_main.cpp)
+target_include_directories(catch2 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party)
+target_compile_features(catch2 PUBLIC cxx_std_20)
+
+# run_add_test(<name> <sources...> [LIBS <extra targets>]): one executable, one ctest entry.
+# Every test links engine; add LIBS platform for tests that touch the platform layer.
 function(run_add_test name)
     cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
     add_executable(${name} ${ARG_UNPARSED_ARGUMENTS})
-    target_link_libraries(${name} PRIVATE engine ${ARG_LIBS} project_warnings)
-    add_test(NAME ${name} COMMAND ${name} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+    target_link_libraries(${name} PRIVATE engine ${ARG_LIBS} catch2 project_warnings)
+    add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
-# Tests land from M0.7 (fs) and M1.2 (math) onwards.
+# M0.7: asset root + readFile. assetRoot() is exe-relative and all binaries land in bin/,
+# so the test needs the assets/ copy that 42run's post-build step puts there.
+run_add_test(test_fs test_fs.cpp LIBS platform)
+add_dependencies(test_fs 42run)

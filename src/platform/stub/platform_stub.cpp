@@ -1,3 +1,4 @@
+#include "platform/fs/fs.hpp"
 #include "platform/platform.hpp"
 
 namespace {
@@ -43,8 +44,9 @@ bool PlatformStub::shouldClose() const {
 double PlatformStub::now() const {
     return 0.0;
 }
+
 std::string PlatformStub::assetRoot() const {
-    return "";
+    return platform::fs::assetRoot();
 }
 
 } // namespace

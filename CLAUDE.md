@@ -1,7 +1,8 @@
 # 42run — rules for Claude Code
 
 - Educational project: never write game/engine/platform code bodies unless explicitly asked.
-- Allowed to write: CMake, CI, tests scaffolding, Python tooling, docs.
+- Allowed to write: CMake, CI, Python tooling, docs, and **all tests**: Catch2 v3 (vendored in
+  third_party/catch2), one `tests/test_<topic>.cpp` per step, wired with `run_add_test`, run via ctest.
 - C++20, no exceptions in hot paths, no raw new/delete, warnings are errors.
 - OpenGL 4.1 core profile only (macOS ceiling); every GL call goes through the GL loader in src/engine/gl/.
 - Conventions: Y up, track runs toward -Z, lanes at x = -2/0/+2, 1 unit = 1 m (see assets/README.md).
@@ -14,6 +15,7 @@
   add a dated note under a milestone when deviating from it.
 - Layering: game -> engine -> platform -> OS. game/ and engine/ never include OS headers;
   src/main.cpp is the only TU that sees all three layers.
-- third_party/ holds Khronos spec headers only (no code, no libraries). No GLFW/SDL/glad/GLEW.
+- third_party/ holds Khronos spec headers and the Catch2 amalgamation (tests only, never linked
+  into 42run). No GLFW/SDL/glad/GLEW.
 - Per step: explain concepts (<= 10 lines), list pitfalls, propose the public interface
   (header, no bodies), then wait for the user's implementation and review it without rewriting.

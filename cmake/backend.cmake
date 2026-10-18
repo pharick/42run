@@ -81,11 +81,12 @@ if(NOT EXISTS ${_platform_dir}/${_backend_src})
 endif()
 list(APPEND RUN_BACKEND_SOURCES ${_backend_src})
 
-# Filesystem helpers (M0.7): exe-relative asset root + readFile. Optional until they exist.
+# Filesystem helpers (M0.7): exe-relative asset root, shared by every backend of an OS
+# family (src/platform/fs/). Optional until the file exists.
 if(WIN32)
-    set(_fs_src fs_win.cpp)
+    set(_fs_src fs/fs_win.cpp)
 else()
-    set(_fs_src fs_posix.cpp)
+    set(_fs_src fs/fs_posix.cpp)
 endif()
 if(EXISTS ${_platform_dir}/${_fs_src})
     list(APPEND RUN_BACKEND_SOURCES ${_fs_src})

@@ -1,3 +1,4 @@
+#include "platform/fs/fs.hpp"
 #include "platform/platform.hpp"
 
 #import <Cocoa/Cocoa.h>
@@ -195,7 +196,7 @@ double PlatformCocoa::now() const {
 }
 
 std::string PlatformCocoa::assetRoot() const {
-    return {};
+    return platform::fs::assetRoot();
 }
 
 void PlatformCocoa::onKey(unsigned int keyCode, bool down, bool isRepeat) {

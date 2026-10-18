@@ -221,7 +221,13 @@ then X11, then Win32.
       `PeekMessageW` loop; `SwapBuffers`; QPC timing; `wglGetProcAddress` with
       `GetProcAddress(opengl32.dll)` fallback; `NOMINMAX` + `WIN32_LEAN_AND_MEAN`.
       Done when: crisp 1920×1080 framebuffer on a 150 % display and `/W4 /WX` passes.
-- [ ] **M0.7** `fs_posix.cpp` / `fs_win.cpp`: exe directory (`_NSGetExecutablePath` + `realpath`,
+> **2026-10-18 note:** tests use Catch2 v3 (amalgamated pair vendored in `third_party/catch2/`, test-only)
+> and Claude Code writes all of them; the user writes the code under test.
+>
+> **2026-10-17 note:** the fs helpers live in `src/platform/fs/` (`fs.hpp`, `fs_posix.cpp`, `fs_win.cpp`);
+> `readFile` is portable standard C++ and lives in `engine/io.{hpp,cpp}` instead of the platform layer.
+
+- [x] **M0.7** `fs_posix.cpp` / `fs_win.cpp`: exe directory (`_NSGetExecutablePath` + `realpath`,
       `GetModuleFileNameW`, `readlink("/proc/self/exe")`) → `assetRoot()`; `.app/Contents/MacOS/`
       → `../Resources/assets`; `readFile(path) -> std::vector<uint8_t>`.
       Done when: a test reads `assets/palette.bmp` from the build dir on each OS.
