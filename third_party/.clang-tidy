@@ -1,0 +1,2 @@
+# Vendored spec headers and Catch2 are not ours to lint.
+Checks: '-*'

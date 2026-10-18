@@ -1,0 +1,39 @@
+# Shared by clangd (VS Code), Visual Studio's clang-tidy integration and the clang-tidy CLI.
+# Removed checks, with reasons:
+#   modernize-use-trailing-return-type            style choice, not used in this codebase
+#   bugprone-easily-swappable-parameters          (x, y, z), (w, h): all of graphics code
+#   readability-identifier-length                 x, y, z, dt, w, h are fine
+#   readability-magic-numbers, *-avoid-magic-numbers   matrices and shaders are made of them
+#   cppcoreguidelines-pro-type-reinterpret-cast   glVertexAttribPointer offsets, proc addresses
+#   cppcoreguidelines-pro-bounds-*                raw GL buffers; indices derived from enums
+#     (…avoid-unchecked-container-access exists from clang-tidy 22; older versions warn "unknown check")
+#   cppcoreguidelines-owning-memory               unique_ptr factory is the rule already
+#   cppcoreguidelines-avoid-do-while              do { } while (0) is the macro idiom (GL_CHECK)
+#   cppcoreguidelines-pro-type-vararg             std::printf in tests and diagnostics
+Checks: >
+  bugprone-*,
+  performance-*,
+  modernize-*,
+  readability-*,
+  cppcoreguidelines-*,
+  -modernize-use-trailing-return-type,
+  -bugprone-easily-swappable-parameters,
+  -readability-identifier-length,
+  -readability-magic-numbers,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-pro-type-reinterpret-cast,
+  -cppcoreguidelines-pro-bounds-constant-array-index,
+  -cppcoreguidelines-pro-bounds-pointer-arithmetic,
+  -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
+  -cppcoreguidelines-owning-memory,
+  -cppcoreguidelines-avoid-do-while,
+  -cppcoreguidelines-pro-type-vararg
+WarningsAsErrors: ''
+CheckOptions:
+  # Backends inherit deleted copy/move from Platform; a user dtor alone is then fine
+  cppcoreguidelines-special-member-functions.AllowImplicitlyDeletedCopyOrMove: true
+  cppcoreguidelines-special-member-functions.AllowMissingMoveFunctionsWhenCopyIsDeleted: true
+  # if (ptr) is idiomatic; integers (Win32 BOOL, ATOM) still need an explicit comparison
+  readability-implicit-bool-conversion.AllowPointerConditions: true
+HeaderFilterRegex: '(src|tests)/.*'
+FormatStyle: file

@@ -214,7 +214,7 @@ then X11, then Win32.
       `ConfigureNotify` size; `glXSwapBuffers`, `glXSwapIntervalEXT` if present.
       Done when: runs in the NixOS VM under X11 and Wayland (XWayland), and
       `LIBGL_ALWAYS_SOFTWARE=1` still gives 4.1+.
-- [ ] **M0.6 Windows backend** (`platform_win32.cpp`): per-monitor-v2 DPI awareness first;
+- [x] **M0.6 Windows backend** (`platform_win32.cpp`): per-monitor-v2 DPI awareness first;
       dummy window + legacy context only to fetch `wglChoosePixelFormatARB`,
       `wglCreateContextAttribsARB`, `wglSwapIntervalEXT`; real `WS_OVERLAPPEDWINDOW` window with a
       4.1 core context; `WndProc` for `WM_KEYDOWN/UP` (ignore lParam bit 30), `WM_SIZE`, `WM_CLOSE`;
@@ -233,7 +233,7 @@ then X11, then Win32.
       Done when: a test reads `assets/palette.bmp` from the build dir on each OS.
 - [x] **M0.8** Temporary `glClearColor(0.16, 0.17, 0.20, 1)` + `glClear` via a raw function
       pointer. Commit a screenshot per OS to `docs/progress/m0/`.
-- [ ] **M0.9** CI workflow (three OSes, build + ctest, Linux `xvfb-run` smoke).
+- [x] **M0.9** CI workflow (three OSes, build + ctest, Linux `xvfb-run` smoke).
       _Claude Code may write._ Done when: all three jobs green on a pushed branch.
 - [ ] **M0.10** Tag `v0.0-window`. Record toolchain and OS versions in `README.md`.
 

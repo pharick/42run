@@ -142,6 +142,11 @@ bool PlatformCocoa::init(const WindowDesc& desc) {
 
     using GetStringFn = const unsigned char* (*)(unsigned int);
     auto getString = reinterpret_cast<GetStringFn>(glGetProcAddress("glGetString"));
+    if (getString == nullptr) {
+        std::cerr << "Failed to get glGetString function pointer\n";
+        return false;
+    }
+
     const unsigned char* version = getString(0x1F02);
 
     if (version == nullptr) {

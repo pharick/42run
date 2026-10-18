@@ -8,20 +8,7 @@ CompileFlags:
 
 Diagnostics:
   UnusedIncludes: Strict
-  ClangTidy:
-    Add: [bugprone-*, performance-*, modernize-*, readability-*, cppcoreguidelines-*]
-    Remove:
-      - modernize-use-trailing-return-type
-      - bugprone-easily-swappable-parameters   # (x, y, z), (w, h): all of graphics code
-      - readability-identifier-length          # x, y, z, dt, w, h are fine
-      - readability-magic-numbers              # matrices and shaders are made of them
-      - cppcoreguidelines-avoid-magic-numbers
-      - cppcoreguidelines-pro-bounds-constant-array-index
-      - cppcoreguidelines-pro-type-reinterpret-cast   # glVertexAttribPointer offsets
-      - cppcoreguidelines-pro-bounds-pointer-arithmetic
-      - cppcoreguidelines-owning-memory
-      - cppcoreguidelines-avoid-do-while         # do { } while (0) is the macro idiom (CHECK, GL_CHECK)
-      - cppcoreguidelines-pro-type-vararg        # std::printf in tests and diagnostics
+  # clang-tidy checks live in .clang-tidy (shared with Visual Studio and the CLI)
 
 ---
 # Khronos spec headers are not ours to lint
@@ -30,5 +17,3 @@ If:
 Diagnostics:
   Suppress: "*"
   UnusedIncludes: None
-  ClangTidy:
-    Remove: ["*"]

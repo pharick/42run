@@ -5,6 +5,7 @@ add_library(catch2 STATIC
     ${CMAKE_SOURCE_DIR}/third_party/catch2/catch_amalgamated.cpp)
 target_include_directories(catch2 SYSTEM PUBLIC ${CMAKE_SOURCE_DIR}/third_party)
 target_compile_features(catch2 PUBLIC cxx_std_20)
+set_target_properties(catch2 PROPERTIES CXX_CLANG_TIDY "")   # never lint vendored code
 
 # run_add_test(<name> <sources...> [LIBS <extra targets>]): one executable, one ctest entry.
 # Every test links engine; add LIBS platform for tests that touch the platform layer.
