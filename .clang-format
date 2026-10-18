@@ -14,7 +14,7 @@ IncludeBlocks: Regroup
 IncludeCategories:
   - Regex: '^"' # project headers
     Priority: 1
-  - Regex: "^<(GL|KHR)/" # Khronos spec headers
+  - Regex: "^<(GL|KHR|catch2)/" # third_party/ headers
     Priority: 2
   - Regex: "^<" # system / standard
     Priority: 3

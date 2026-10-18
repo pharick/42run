@@ -231,7 +231,7 @@ then X11, then Win32.
       `GetModuleFileNameW`, `readlink("/proc/self/exe")`) → `assetRoot()`; `.app/Contents/MacOS/`
       → `../Resources/assets`; `readFile(path) -> std::vector<uint8_t>`.
       Done when: a test reads `assets/palette.bmp` from the build dir on each OS.
-- [ ] **M0.8** Temporary `glClearColor(0.16, 0.17, 0.20, 1)` + `glClear` via a raw function
+- [x] **M0.8** Temporary `glClearColor(0.16, 0.17, 0.20, 1)` + `glClear` via a raw function
       pointer. Commit a screenshot per OS to `docs/progress/m0/`.
 - [ ] **M0.9** CI workflow (three OSes, build + ctest, Linux `xvfb-run` smoke).
       _Claude Code may write._ Done when: all three jobs green on a pushed branch.
