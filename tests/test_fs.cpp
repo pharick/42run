@@ -5,12 +5,15 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <system_error>
+#include <vector>
 
 namespace fs = std::filesystem;
+using Bytes = std::vector<std::uint8_t>;
 
 TEST_CASE("executablePath is absolute and names this test binary", "[platform][fs]") {
     const fs::path exe = platform::fs::executablePath();
@@ -32,12 +35,14 @@ TEST_CASE("assetRoot is the assets/ directory next to the binary", "[platform][f
 TEST_CASE("readFile", "[engine][io]") {
     SECTION("reads kit.json completely") {
         const fs::path path = fs::path(platform::fs::assetRoot()) / "kit.json";
-        const auto bytes = engine::readFile(path);
-        REQUIRE(bytes.has_value());
-        REQUIRE_FALSE(bytes->empty());
-        CHECK(bytes->front() == '{');
+        const auto result = engine::readFile(path);
+        REQUIRE(result.has_value());
+        // value_or: clang-tidy's unchecked-optional-access does not see REQUIRE as a guard
+        const Bytes bytes = result.value_or(Bytes{});
+        REQUIRE_FALSE(bytes.empty());
+        CHECK(bytes.front() == '{');
         std::error_code ec;
-        CHECK(bytes->size() == fs::file_size(path, ec));
+        CHECK(bytes.size() == fs::file_size(path, ec));
     }
 
     SECTION("missing file is nullopt") {
@@ -55,9 +60,9 @@ TEST_CASE("readFile", "[engine][io]") {
         {
             std::ofstream touch(path, std::ios::binary);
         }
-        const auto bytes = engine::readFile(path);
+        const auto result = engine::readFile(path);
         fs::remove(path, ec);
-        REQUIRE(bytes.has_value());
-        CHECK(bytes->empty());
+        REQUIRE(result.has_value());
+        CHECK(result.value_or(Bytes{1}).empty()); // the fallback is non-empty on purpose
     }
 }

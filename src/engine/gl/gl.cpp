@@ -5,9 +5,11 @@
 
 namespace gl {
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): defined here, set once by load()
 #define GL_DEFINE(name, type) type name = nullptr;
 GL_FUNCTIONS(GL_DEFINE)
 #undef GL_DEFINE
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 std::vector<const char*> load(const GetProcFn& getProc) {
     std::vector<const char*> missing;

@@ -45,9 +45,12 @@
 
 namespace gl {
 
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the function table, set once by
+// load()
 #define GL_DECLARE(name, type) extern type name;
 GL_FUNCTIONS(GL_DECLARE)
 #undef GL_DECLARE
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 using GetProcFn = std::function<void*(const char*)>;
 
