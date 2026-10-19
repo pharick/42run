@@ -23,3 +23,6 @@ add_dependencies(test_fs 42run)
 
 # M1.1: GL loader + GL_CHECK, with a faked proc lookup (no context needed).
 run_add_test(test_gl_loader test_gl_loader.cpp)
+
+# M1.2: vectors, column-major Mat4, transforms; conventions from assets/README.md + tools/kitgen.py.
+run_add_test(test_math test_math.cpp)

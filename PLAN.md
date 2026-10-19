@@ -258,7 +258,7 @@ matrices. All in `engine/`; `game/` still empty.
 - [x] **M1.1 GL loader** (`gl.hpp/.cpp`): X-macro list of ~80 GL 4.1 functions, typedefs from
       `<GL/glcorearb.h>`, `gl::load(getProc)` fails loudly on null, `GL_CHECK(expr)` in Debug.
       Done when: 0 missing functions on all three OSes.
-- [ ] **M1.2 Math** (`vec.hpp`, `mat4.hpp`, `transform.hpp`): vec ops, `dot/cross/normalize/length`;
+- [x] **M1.2 Math** (`vec.hpp`, `mat4.hpp`, `transform.hpp`): vec ops, `dot/cross/normalize/length`;
       column-major `mat4` with `operator*`, `identity`, `translate`, `scale`, `rotateX/Y/Z`,
       `perspective`, `lookAt`, `ortho`, `inverse`, `transpose`. Done when: `tests/test_math.cpp`
       passes — `M * inverse(M) ≈ I`; perspective maps z = −near → −1, z = −far → +1; lookAt from
