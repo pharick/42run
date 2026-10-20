@@ -24,7 +24,7 @@ jobs:
           - { name: windows-msvc, os: windows-latest, preset: windows-debug }
           - { name: macos-clang,  os: macos-latest,   preset: macos-debug }
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       - name: Install dependencies (Linux)
         if: runner.os == 'Linux'
@@ -57,16 +57,22 @@ jobs:
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
 
-      # TODO(M0.5): once the X11 backend and a `--frames N --screenshot` flag exist, run the game
-      # for a few frames under xvfb with LIBGL_ALWAYS_SOFTWARE=1 (llvmpipe) and upload the frame.
+      # Real-driver smoke test (M1.4): the X11 backend under Xvfb, Mesa llvmpipe for the 4.1 core
+      # context. Compiles the real GLSL files (a bad shader exits 1) and draws a few frames; GL_CHECK
+      # errors show up in the step log.
+      - name: Smoke test (xvfb + llvmpipe)
+        if: runner.os == 'Linux'
+        env:
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: xvfb-run -a -s "-screen 0 1280x720x24" ./build/${{ matrix.preset }}/bin/42run --frames 3
 
   lint:
     name: lint (ruff, pyright, clang-format)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
 

@@ -274,6 +274,12 @@ matrices. All in `engine/`; `game/` still empty.
 
 - [ ] **M1.4 First triangle**: VAO + VBO, `#version 410 core`. Done when: renders on all three
       OSes (screenshots in `docs/`).
+> **2026-10-20 note (M1.4):** macOS done (`docs/progress/m1/macos-triangle*.png`, the second one after a
+> live edit of `triangle.frag`); Windows and Fedora screenshots to follow. Added on the way: `--frames N`
+> (exit after N frames) and a Linux CI smoke step that runs the game under Xvfb + llvmpipe, so every push
+> compiles the real GLSL; Debug builds read `assets/` from the source tree (`RUN_DEV_ASSET_DIR`) so hot
+> reload sees edits, Release and the tests keep the exe-relative copy.
+
 - [ ] **M1.5 Mesh + OBJ loader**: `Mesh` owns VAO/VBO/EBO, interleaved pos/normal/uv; parse
       `v/vt/vn`, `f a/b/c`, dedupe with a hash map, triangles only. Done when: `tests/test_obj.cpp`
       loads `desk.obj` → 32 vertices / 48 triangles; draws in solid colour.

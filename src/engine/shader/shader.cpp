@@ -15,10 +15,11 @@ std::string shaderLog(GLuint shader) {
     if (infoLogLength == 0) {
         return {};
     }
-    std::string infoLog(static_cast<size_t>(infoLogLength), '\0');
+    std::string infoLog(static_cast<std::size_t>(infoLogLength), '\0');
     GLsizei actualLength{};
     GL_CHECK(gl::GetShaderInfoLog(shader, infoLogLength, &actualLength, infoLog.data()));
-    infoLog.resize(static_cast<size_t>(actualLength));
+    infoLog.resize(static_cast<std::size_t>(actualLength));
+    infoLog.erase(infoLog.find_last_not_of("\r\n") + 1);
     return infoLog;
 }
 
@@ -28,10 +29,11 @@ std::string programLog(GLuint program) {
     if (infoLogLength == 0) {
         return {};
     }
-    std::string infoLog(static_cast<size_t>(infoLogLength), '\0');
+    std::string infoLog(static_cast<std::size_t>(infoLogLength), '\0');
     GLsizei actualLength{};
     GL_CHECK(gl::GetProgramInfoLog(program, infoLogLength, &actualLength, infoLog.data()));
-    infoLog.resize(static_cast<size_t>(actualLength));
+    infoLog.resize(static_cast<std::size_t>(actualLength));
+    infoLog.erase(infoLog.find_last_not_of("\r\n") + 1);
     return infoLog;
 }
 
@@ -143,6 +145,8 @@ bool ShaderProgram::reloadIfChanged() {
 
     const GLuint newProgram = buildProgram(vertPath_, fragPath_);
     if (newProgram == 0) {
+        std::cerr << vertPath_.string() << " + " << fragPath_.string()
+                  << ": keeping old program due to compile/link failure\n";
         return false;
     }
 
@@ -152,6 +156,9 @@ bool ShaderProgram::reloadIfChanged() {
 
     program_ = newProgram;
     locations_.clear(); // uniform locations are program-specific, so clear the cache
+
+    std::cout << "reloaded " << vertPath_.filename().string() << " + "
+              << fragPath_.filename().string() << "\n";
 
     return true;
 }

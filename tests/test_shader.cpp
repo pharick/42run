@@ -38,8 +38,9 @@ struct FakeGl {
     // Scripted behaviour.
     std::set<GLenum> failingStages; // stage types whose compile reports GL_FALSE
     bool linkOk{true};
-    std::string compileLog{"ERROR: 0:3: 'oops' : syntax error, unexpected IDENTIFIER"};
-    std::string linkLog{"error: fragment shader input 'vColor' has no matching output"};
+    // Real drivers terminate their logs with a newline (Apple, Mesa); the fakes do the same.
+    std::string compileLog{"ERROR: 0:3: 'oops' : syntax error, unexpected IDENTIFIER\n"};
+    std::string linkLog{"error: fragment shader input 'vColor' has no matching output\n"};
     std::map<std::string, GLint> uniforms; // name -> location; anything else is -1
 
     // Observed behaviour.
@@ -330,7 +331,8 @@ TEST_CASE("load fails cleanly", "[engine][shader]") {
         CHECK_FALSE(program.has_value());
         INFO("stderr: " << err.str());
         CHECK(contains(err.str(), files.frag.filename().string()));
-        CHECK(contains(err.str(), g.compileLog));
+        CHECK(contains(err.str(), "syntax error, unexpected IDENTIFIER"));
+        CHECK_FALSE(contains(err.str(), "\n\n")); // the log's own newline is trimmed, no blank line
         CHECK(g.liveShaders.empty());  // the vertex shader that compiled fine is cleaned up too
         CHECK(g.livePrograms.empty()); // no program was created
     }
@@ -341,7 +343,8 @@ TEST_CASE("load fails cleanly", "[engine][shader]") {
         const auto program = ShaderProgram::load(files.vert, files.frag);
         CHECK_FALSE(program.has_value());
         INFO("stderr: " << err.str());
-        CHECK(contains(err.str(), g.linkLog));
+        CHECK(contains(err.str(), "has no matching output"));
+        CHECK_FALSE(contains(err.str(), "\n\n"));
         CHECK(contains(err.str(), files.vert.filename().string()));
         CHECK(contains(err.str(), files.frag.filename().string()));
         CHECK(g.liveShaders.empty());
@@ -437,7 +440,7 @@ TEST_CASE("reloadIfChanged swaps on success and keeps the old program on failure
         CHECK(program.id() == first);
         CHECK(g.livePrograms == std::set<GLuint>{first});
         CHECK(g.liveShaders.empty());
-        CHECK(contains(err.str(), g.compileLog));
+        CHECK(contains(err.str(), "syntax error, unexpected IDENTIFIER"));
         CHECK(contains(err.str(), files.frag.filename().string()));
 
         const int shadersBefore = g.createShaderCalls;

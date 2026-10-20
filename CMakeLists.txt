@@ -56,6 +56,12 @@ add_subdirectory(src/game)
 add_executable(42run src/main.cpp)
 target_link_libraries(42run PRIVATE game engine platform project_warnings)
 
+# Development path: Debug builds read assets/ straight from the source tree when it exists, so
+# shader hot reload (M1.3) sees edits without a rebuild. Release builds and the tests use the
+# exe-relative copy below, which is also what ships.
+target_compile_definitions(42run PRIVATE
+    $<$<CONFIG:Debug>:RUN_DEV_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets">)
+
 # assets/ next to the binary, so Platform::assetRoot() finds it on every OS.
 add_custom_command(TARGET 42run POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
