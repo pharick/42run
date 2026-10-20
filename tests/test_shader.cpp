@@ -227,12 +227,15 @@ void writeFile(const fs::path& path, std::string_view text) {
     out << text;
 }
 
-// Deterministic "the editor saved the file": push the mtime forward instead of sleeping.
+// Deterministic "the editor saved the file": set a strictly increasing mtime instead of sleeping.
+// Absolute, not relative to the file's current time: two writes within ~15 ms share the same
+// file time on Windows, so "+2 s from the current mtime" could collide across rewrites.
+int g_bumps = 0; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+
 void bumpMtime(const fs::path& path) {
     std::error_code ec;
-    const auto t = fs::last_write_time(path, ec);
-    REQUIRE_FALSE(ec);
-    fs::last_write_time(path, t + std::chrono::seconds(2), ec);
+    const auto t = fs::file_time_type::clock::now() + std::chrono::minutes(++g_bumps);
+    fs::last_write_time(path, t, ec);
     REQUIRE_FALSE(ec);
 }
 
