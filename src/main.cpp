@@ -3,6 +3,7 @@
 #include "platform/platform.hpp"
 
 #include <array>
+#include <charconv>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
@@ -13,9 +14,14 @@
 namespace {
 
 int run(int argc, char** argv) {
-    int maxFrames{-1};
+    long maxFrames{-1};
     if (argc >= 3 && std::string_view(argv[1]) == "--frames") {
-        maxFrames = std::atoi(argv[2]);
+        std::string_view arg = argv[2];
+        const auto [ptr, ec] = std::from_chars(arg.data(), arg.data() + arg.size(), maxFrames);
+        if (ec != std::errc{} || ptr != arg.data() + arg.size()) {
+            std::cerr << "Invalid --frames argument: " << arg << "\n";
+            return 1;
+        }
     }
 
     auto platform = createPlatform();
@@ -85,7 +91,7 @@ int run(int argc, char** argv) {
     GL_CHECK(gl::BindVertexArray(0));
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
 
-    int frameCount{0};
+    long frameCount{0};
     while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
         platform->pollEvents(input);
         if (input.pressed[keyIndex(Key::Escape)]) {

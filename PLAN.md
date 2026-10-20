@@ -272,10 +272,10 @@ matrices. All in `engine/`; `game/` still empty.
 > file name, old program survives, no rebuild every frame) is proven by `tests/test_shader.cpp` against a
 > fake GL table; the first real-driver run is M1.4, where the first `.vert`/`.frag` exist.
 
-- [ ] **M1.4 First triangle**: VAO + VBO, `#version 410 core`. Done when: renders on all three
+- [x] **M1.4 First triangle**: VAO + VBO, `#version 410 core`. Done when: renders on all three
       OSes (screenshots in `docs/`).
-> **2026-10-20 note (M1.4):** macOS done (`docs/progress/m1/macos-triangle*.png`, the second one after a
-> live edit of `triangle.frag`); Windows and Fedora screenshots to follow. Added on the way: `--frames N`
+> **2026-10-20 note (M1.4):** done on all three OSes (`docs/progress/m1/*-triangle.png`; the macOS
+> `-reloaded` one is after a live edit of `triangle.frag`). Added on the way: `--frames N`
 > (exit after N frames) and a Linux CI smoke step that runs the game under Xvfb + llvmpipe, so every push
 > compiles the real GLSL; Debug builds read `assets/` from the source tree (`RUN_DEV_ASSET_DIR`) so hot
 > reload sees edits, Release and the tests keep the exe-relative copy.

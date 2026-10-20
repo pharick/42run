@@ -20,7 +20,7 @@ namespace platform::fs {
 std::string executablePath() {
     constexpr std::size_t maxPathSize =
         32768; // custom maximum path length because MAX_PATH is not sufficient for all cases
-    std::array<wchar_t, maxPathSize> buffer;
+    std::array<wchar_t, maxPathSize> buffer{};
     DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
     if (length == 0 || length == buffer.size()) {
         std::cerr << "Failed to get executable path\n";
