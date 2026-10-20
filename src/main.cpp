@@ -14,7 +14,7 @@
 namespace {
 
 int run(int argc, char** argv) {
-    long maxFrames{-1};
+    int maxFrames{-1};
     if (argc >= 3 && std::string_view(argv[1]) == "--frames") {
         std::string_view arg = argv[2];
         const auto [ptr, ec] = std::from_chars(arg.data(), arg.data() + arg.size(), maxFrames);
@@ -91,7 +91,7 @@ int run(int argc, char** argv) {
     GL_CHECK(gl::BindVertexArray(0));
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
 
-    long frameCount{0};
+    int frameCount{0};
     while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
         platform->pollEvents(input);
         if (input.pressed[keyIndex(Key::Escape)]) {
