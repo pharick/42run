@@ -6,42 +6,44 @@
 #include <vector>
 
 #define GL_FUNCTIONS(X)                                                                            \
-    X(GetString, PFNGLGETSTRINGPROC)                                                               \
-    X(GetError, PFNGLGETERRORPROC)                                                                 \
-    X(Enable, PFNGLENABLEPROC)                                                                     \
-    X(Disable, PFNGLDISABLEPROC)                                                                   \
-    X(Viewport, PFNGLVIEWPORTPROC)                                                                 \
-    X(ClearColor, PFNGLCLEARCOLORPROC)                                                             \
-    X(Clear, PFNGLCLEARPROC)                                                                       \
-    X(GenBuffers, PFNGLGENBUFFERSPROC)                                                             \
-    X(DeleteBuffers, PFNGLDELETEBUFFERSPROC)                                                       \
+    X(AttachShader, PFNGLATTACHSHADERPROC)                                                         \
     X(BindBuffer, PFNGLBINDBUFFERPROC)                                                             \
-    X(BufferData, PFNGLBUFFERDATAPROC)                                                             \
-    X(GenVertexArrays, PFNGLGENVERTEXARRAYSPROC)                                                   \
-    X(DeleteVertexArrays, PFNGLDELETEVERTEXARRAYSPROC)                                             \
     X(BindVertexArray, PFNGLBINDVERTEXARRAYPROC)                                                   \
-    X(EnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC)                                   \
-    X(VertexAttribPointer, PFNGLVERTEXATTRIBPOINTERPROC)                                           \
+    X(BufferData, PFNGLBUFFERDATAPROC)                                                             \
+    X(Clear, PFNGLCLEARPROC)                                                                       \
+    X(ClearColor, PFNGLCLEARCOLORPROC)                                                             \
+    X(CompileShader, PFNGLCOMPILESHADERPROC)                                                       \
+    X(CreateProgram, PFNGLCREATEPROGRAMPROC)                                                       \
+    X(CreateShader, PFNGLCREATESHADERPROC)                                                         \
+    X(DeleteBuffers, PFNGLDELETEBUFFERSPROC)                                                       \
+    X(DeleteProgram, PFNGLDELETEPROGRAMPROC)                                                       \
+    X(DeleteShader, PFNGLDELETESHADERPROC)                                                         \
+    X(DeleteVertexArrays, PFNGLDELETEVERTEXARRAYSPROC)                                             \
+    X(DetachShader, PFNGLDETACHSHADERPROC)                                                         \
+    X(Disable, PFNGLDISABLEPROC)                                                                   \
     X(DrawArrays, PFNGLDRAWARRAYSPROC)                                                             \
     X(DrawElements, PFNGLDRAWELEMENTSPROC)                                                         \
-    X(CreateShader, PFNGLCREATESHADERPROC)                                                         \
-    X(ShaderSource, PFNGLSHADERSOURCEPROC)                                                         \
-    X(CompileShader, PFNGLCOMPILESHADERPROC)                                                       \
-    X(GetShaderiv, PFNGLGETSHADERIVPROC)                                                           \
-    X(GetShaderInfoLog, PFNGLGETSHADERINFOLOGPROC)                                                 \
-    X(DeleteShader, PFNGLDELETESHADERPROC)                                                         \
-    X(CreateProgram, PFNGLCREATEPROGRAMPROC)                                                       \
-    X(AttachShader, PFNGLATTACHSHADERPROC)                                                         \
-    X(LinkProgram, PFNGLLINKPROGRAMPROC)                                                           \
-    X(GetProgramiv, PFNGLGETPROGRAMIVPROC)                                                         \
+    X(Enable, PFNGLENABLEPROC)                                                                     \
+    X(EnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC)                                   \
+    X(GenBuffers, PFNGLGENBUFFERSPROC)                                                             \
+    X(GenVertexArrays, PFNGLGENVERTEXARRAYSPROC)                                                   \
+    X(GetError, PFNGLGETERRORPROC)                                                                 \
     X(GetProgramInfoLog, PFNGLGETPROGRAMINFOLOGPROC)                                               \
-    X(UseProgram, PFNGLUSEPROGRAMPROC)                                                             \
-    X(DeleteProgram, PFNGLDELETEPROGRAMPROC)                                                       \
+    X(GetProgramiv, PFNGLGETPROGRAMIVPROC)                                                         \
+    X(GetShaderInfoLog, PFNGLGETSHADERINFOLOGPROC)                                                 \
+    X(GetShaderiv, PFNGLGETSHADERIVPROC)                                                           \
+    X(GetString, PFNGLGETSTRINGPROC)                                                               \
     X(GetUniformLocation, PFNGLGETUNIFORMLOCATIONPROC)                                             \
-    X(Uniform1i, PFNGLUNIFORM1IPROC)                                                               \
+    X(LinkProgram, PFNGLLINKPROGRAMPROC)                                                           \
+    X(ShaderSource, PFNGLSHADERSOURCEPROC)                                                         \
     X(Uniform1f, PFNGLUNIFORM1FPROC)                                                               \
+    X(Uniform1i, PFNGLUNIFORM1IPROC)                                                               \
+    X(Uniform3f, PFNGLUNIFORM3FPROC)                                                               \
     X(Uniform3fv, PFNGLUNIFORM3FVPROC)                                                             \
-    X(UniformMatrix4fv, PFNGLUNIFORMMATRIX4FVPROC)
+    X(UniformMatrix4fv, PFNGLUNIFORMMATRIX4FVPROC)                                                 \
+    X(UseProgram, PFNGLUSEPROGRAMPROC)                                                             \
+    X(VertexAttribPointer, PFNGLVERTEXATTRIBPOINTERPROC)                                           \
+    X(Viewport, PFNGLVIEWPORTPROC)
 
 namespace gl {
 

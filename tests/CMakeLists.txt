@@ -26,3 +26,6 @@ run_add_test(test_gl_loader test_gl_loader.cpp)
 
 # M1.2: vectors, column-major Mat4, transforms; conventions from assets/README.md + tools/kitgen.py.
 run_add_test(test_math test_math.cpp)
+
+# M1.3: ShaderProgram through a fake GL table (compile/link results scripted, no context).
+run_add_test(test_shader test_shader.cpp)

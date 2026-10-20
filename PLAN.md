@@ -263,9 +263,15 @@ matrices. All in `engine/`; `game/` still empty.
       `perspective`, `lookAt`, `ortho`, `inverse`, `transpose`. Done when: `tests/test_math.cpp`
       passes — `M * inverse(M) ≈ I`; perspective maps z = −near → −1, z = −far → +1; lookAt from
       (0,0,5) puts origin at camera z = −5; rotation order matches the kit's `T @ RY @ RX`.
-- [ ] **M1.3 Shader class**: compile/link from two sources, uniform cache (`setMat4/Vec3/Float/Int`),
+- [x] **M1.3 Shader class**: compile/link from two sources, uniform cache (`setMat4/Vec3/Float/Int`),
       info log, mtime-based `reloadIfChanged()`. Done when: a bad shader prints the GLSL error with
       the file name and the program survives.
+> **2026-10-20 note (M1.3):** GL version decision closed: stay at 4.1 / `#version 410 core`; all three
+> targets already give 4.1 and dropping to 4.0 only buys hardware virgl in one VM. The class is
+> `engine::ShaderProgram` (`src/engine/shader/`). Its done-when (bad shader prints the GLSL log with the
+> file name, old program survives, no rebuild every frame) is proven by `tests/test_shader.cpp` against a
+> fake GL table; the first real-driver run is M1.4, where the first `.vert`/`.frag` exist.
+
 - [ ] **M1.4 First triangle**: VAO + VBO, `#version 410 core`. Done when: renders on all three
       OSes (screenshots in `docs/`).
 - [ ] **M1.5 Mesh + OBJ loader**: `Mesh` owns VAO/VBO/EBO, interleaved pos/normal/uv; parse
