@@ -23,3 +23,9 @@ endif()
 message(STATUS "clang-tidy: ${CLANG_TIDY_EXE}")
 # Applies to every target created after this point; catch2 clears it.
 set(CMAKE_CXX_CLANG_TIDY "${CLANG_TIDY_EXE}")
+if(MSVC)
+    # With cl, CMake runs clang-tidy in cl driver mode and the /EHsc that CMake itself puts on the
+    # compile line does not reach the tidy front end: `try`/`throw` become "exceptions disabled"
+    # errors. Passing the flag to clang-tidy directly restores the compiler's actual mode.
+    list(APPEND CMAKE_CXX_CLANG_TIDY "--extra-arg=/EHsc")
+endif()
