@@ -14,6 +14,7 @@
 #include <array>
 #include <chrono>
 #include <cstddef>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -22,7 +23,6 @@
 #include <memory>
 #include <optional>
 #include <set>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -265,7 +265,8 @@ ShaderProgram loadOrFail(const ShaderFiles& files) {
     auto program = ShaderProgram::load(files.vert, files.frag);
     REQUIRE(program.has_value());
     if (!program.has_value()) {
-        throw std::logic_error("unreachable: REQUIRE above failed");
+        std::abort(); // unreachable: REQUIRE above throws; noreturn keeps clang-tidy's flow
+                      // analysis happy
     }
     return std::move(*program);
 }
