@@ -23,7 +23,7 @@ def import_obj(path):
 
 reset()
 report = {}
-for path in sorted(glob.glob(os.path.join(OUT, "*.obj"))):
+for path in sorted(glob.glob(os.path.join(OUT, "models", "*.obj"))):
     name = os.path.basename(path)[:-4]
     objs = import_obj(path)
     o = objs[0]

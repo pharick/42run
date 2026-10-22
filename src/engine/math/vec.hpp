@@ -112,6 +112,22 @@ constexpr Vec3& operator*=(Vec3& a, float b) noexcept {
     return v * (1.0F / std::sqrt(len2));
 }
 
+[[nodiscard]] constexpr Vec3 min(Vec3 a, Vec3 b) noexcept {
+    return {
+        .x = a.x < b.x ? a.x : b.x,
+        .y = a.y < b.y ? a.y : b.y,
+        .z = a.z < b.z ? a.z : b.z,
+    };
+}
+
+[[nodiscard]] constexpr Vec3 max(Vec3 a, Vec3 b) noexcept {
+    return {
+        .x = a.x > b.x ? a.x : b.x,
+        .y = a.y > b.y ? a.y : b.y,
+        .z = a.z > b.z ? a.z : b.z,
+    };
+}
+
 /** A 4D vector. */
 struct Vec4 {
     float x{0.0F};

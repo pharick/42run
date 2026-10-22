@@ -303,7 +303,7 @@
   },
   "assets": {
     "floor_tile_a": {
-      "file": "floor_tile_a.obj",
+      "file": "models/floor_tile_a.obj",
       "category": "architecture",
       "verts": 8,
       "tris": 12,
@@ -316,7 +316,7 @@
       "notes": "2x2 m. Alternate with floor_tile_b for a checker."
     },
     "floor_tile_b": {
-      "file": "floor_tile_b.obj",
+      "file": "models/floor_tile_b.obj",
       "category": "architecture",
       "verts": 8,
       "tris": 12,
@@ -329,7 +329,7 @@
       "notes": ""
     },
     "wall": {
-      "file": "wall.obj",
+      "file": "models/wall.obj",
       "category": "architecture",
       "verts": 24,
       "tris": 36,
@@ -342,7 +342,7 @@
       "notes": "2x3 m panel, lies in the XY plane; rotate 90\u00b0 about Y for side walls."
     },
     "wall_window": {
-      "file": "wall_window.obj",
+      "file": "models/wall_window.obj",
       "category": "architecture",
       "verts": 64,
       "tris": 120,
@@ -355,7 +355,7 @@
       "notes": "Same footprint as wall."
     },
     "pillar": {
-      "file": "pillar.obj",
+      "file": "models/pillar.obj",
       "category": "architecture",
       "verts": 24,
       "tris": 36,
@@ -368,7 +368,7 @@
       "notes": "Square pillar. Gold band = Thai accent, keep it on every pillar."
     },
     "door": {
-      "file": "door.obj",
+      "file": "models/door.obj",
       "category": "architecture",
       "verts": 56,
       "tris": 96,
@@ -381,7 +381,7 @@
       "notes": "Drop-in replacement for a wall panel."
     },
     "stairs": {
-      "file": "stairs.obj",
+      "file": "models/stairs.obj",
       "category": "architecture",
       "verts": 50,
       "tris": 96,
@@ -394,7 +394,7 @@
       "notes": "Rises toward -Z. Pivot at bottom-centre of the first step."
     },
     "ceiling_beam": {
-      "file": "ceiling_beam.obj",
+      "file": "models/ceiling_beam.obj",
       "category": "architecture",
       "verts": 8,
       "tris": 12,
@@ -407,7 +407,7 @@
       "notes": "2 m segment hanging under the ceiling: place at y=2.8 (not 3.0, or it z-fights the ceiling tiles). Instance across the width."
     },
     "ceiling_tile": {
-      "file": "ceiling_tile.obj",
+      "file": "models/ceiling_tile.obj",
       "category": "architecture",
       "verts": 8,
       "tris": 12,
@@ -420,7 +420,7 @@
       "notes": "2x2 m, place at y=3.0 (underside is what the player sees)."
     },
     "ceiling_light": {
-      "file": "ceiling_light.obj",
+      "file": "models/ceiling_light.obj",
       "category": "architecture",
       "verts": 16,
       "tris": 24,
@@ -433,7 +433,7 @@
       "notes": "Hangs from the ceiling: pivot at the ceiling contact point, place at y=3.0. Make 'white' emissive in your shader."
     },
     "thai_gable": {
-      "file": "thai_gable.obj",
+      "file": "models/thai_gable.obj",
       "category": "architecture",
       "verts": 22,
       "tris": 32,
@@ -446,7 +446,7 @@
       "notes": "Decorative. Sits on top of a door or wall panel (y=3.0) to Thai-ify an entrance."
     },
     "desk": {
-      "file": "desk.obj",
+      "file": "models/desk.obj",
       "category": "props",
       "verts": 32,
       "tris": 48,
@@ -459,7 +459,7 @@
       "notes": "Front edge faces +Z. Pair with imac + chair."
     },
     "imac": {
-      "file": "imac.obj",
+      "file": "models/imac.obj",
       "category": "props",
       "verts": 36,
       "tris": 60,
@@ -472,7 +472,7 @@
       "notes": "Screen faces +Z. Place at y=0.75 on a desk."
     },
     "chair": {
-      "file": "chair.obj",
+      "file": "models/chair.obj",
       "category": "props",
       "verts": 52,
       "tris": 80,
@@ -485,7 +485,7 @@
       "notes": "Faces +Z (back at -Z)."
     },
     "plant": {
-      "file": "plant.obj",
+      "file": "models/plant.obj",
       "category": "props",
       "verts": 52,
       "tris": 80,
@@ -498,7 +498,7 @@
       "notes": "Decorative; fine as a lane obstacle too."
     },
     "sign": {
-      "file": "sign.obj",
+      "file": "models/sign.obj",
       "category": "props",
       "verts": 48,
       "tris": 72,
@@ -511,7 +511,7 @@
       "notes": "Faces +Z."
     },
     "locker": {
-      "file": "locker.obj",
+      "file": "models/locker.obj",
       "category": "props",
       "verts": 40,
       "tris": 60,
@@ -524,7 +524,7 @@
       "notes": "Line up against walls. Jade = Thai accent colour."
     },
     "spirit_house": {
-      "file": "spirit_house.obj",
+      "file": "models/spirit_house.obj",
       "category": "props",
       "verts": 50,
       "tris": 76,
@@ -537,7 +537,7 @@
       "notes": "Thai spirit house on a pedestal. One per 'entrance' chunk, never in a lane."
     },
     "crate": {
-      "file": "crate.obj",
+      "file": "models/crate.obj",
       "category": "obstacles",
       "verts": 64,
       "tris": 156,
@@ -550,7 +550,7 @@
       "notes": "Jump over. One lane."
     },
     "barrier": {
-      "file": "barrier.obj",
+      "file": "models/barrier.obj",
       "category": "obstacles",
       "verts": 60,
       "tris": 120,
@@ -563,7 +563,7 @@
       "notes": "Jump over OR change lane. One lane wide."
     },
     "chair_stack": {
-      "file": "chair_stack.obj",
+      "file": "models/chair_stack.obj",
       "category": "obstacles",
       "verts": 156,
       "tris": 240,
@@ -576,7 +576,7 @@
       "notes": "Too tall to jump; forces a lane change."
     },
     "low_bar": {
-      "file": "low_bar.obj",
+      "file": "models/low_bar.obj",
       "category": "obstacles",
       "verts": 24,
       "tris": 36,
@@ -589,7 +589,7 @@
       "notes": "Spans two lanes; jump it."
     },
     "coin": {
-      "file": "coin.obj",
+      "file": "models/coin.obj",
       "category": "collectibles",
       "verts": 32,
       "tris": 52,
@@ -602,7 +602,7 @@
       "notes": "Pivot = centre (hover at y\u22481.0 and spin about Y)."
     },
     "wall_glass": {
-      "file": "wall_glass.obj",
+      "file": "models/wall_glass.obj",
       "category": "architecture",
       "verts": 48,
       "tris": 84,
@@ -615,7 +615,7 @@
       "notes": "Glass curtain wall, same footprint as wall. Alpha-blend 'glass' in the shader if you want, opaque is fine too."
     },
     "railing": {
-      "file": "railing.obj",
+      "file": "models/railing.obj",
       "category": "architecture",
       "verts": 32,
       "tris": 48,
@@ -628,7 +628,7 @@
       "notes": "Sky-walk balustrade. Place along the track edges at x = \u00b13.2."
     },
     "pillar_42": {
-      "file": "pillar_42.obj",
+      "file": "models/pillar_42.obj",
       "category": "architecture",
       "verts": 124,
       "tris": 216,
@@ -641,7 +641,7 @@
       "notes": "Signature black pillar with white 42 logo. Use at chunk entrances, never in a lane."
     },
     "floor_outdoor": {
-      "file": "floor_outdoor.obj",
+      "file": "models/floor_outdoor.obj",
       "category": "architecture",
       "verts": 22,
       "tris": 36,
@@ -654,7 +654,7 @@
       "notes": "2x2 m outdoor paving slab with grout lines (top at y=0)."
     },
     "tree": {
-      "file": "tree.obj",
+      "file": "models/tree.obj",
       "category": "props",
       "verts": 52,
       "tris": 80,
@@ -667,7 +667,7 @@
       "notes": "2.8 m tree. Scale 1.4x outdoors."
     },
     "planter_bench": {
-      "file": "planter_bench.obj",
+      "file": "models/planter_bench.obj",
       "category": "props",
       "verts": 72,
       "tris": 132,
@@ -680,7 +680,7 @@
       "notes": "Put a 'tree' at its centre (y=0.45). Outside the lanes (x = \u00b15)."
     },
     "bench": {
-      "file": "bench.obj",
+      "file": "models/bench.obj",
       "category": "props",
       "verts": 40,
       "tris": 60,
@@ -693,7 +693,7 @@
       "notes": "Outdoor slat bench."
     },
     "ring_light": {
-      "file": "ring_light.obj",
+      "file": "models/ring_light.obj",
       "category": "architecture",
       "verts": 72,
       "tris": 132,
@@ -706,7 +706,7 @@
       "notes": "Pivot at ceiling contact; place at y=3.0 (emissive 'white')."
     },
     "lantern": {
-      "file": "lantern.obj",
+      "file": "models/lantern.obj",
       "category": "props",
       "verts": 64,
       "tris": 108,
@@ -719,7 +719,7 @@
       "notes": "Pivot at the ceiling hook; place at y=3.0 (Thai area)."
     },
     "turnstile": {
-      "file": "turnstile.obj",
+      "file": "models/turnstile.obj",
       "category": "obstacles",
       "verts": 56,
       "tris": 84,
@@ -732,7 +732,7 @@
       "notes": "Entrance gate. Jump over (1.0 m) or change lane. Line three across for an 'entrance' chunk with one left open."
     },
     "box": {
-      "file": "box.obj",
+      "file": "models/box.obj",
       "category": "obstacles",
       "verts": 24,
       "tris": 36,
@@ -745,7 +745,7 @@
       "notes": "Small box, jump."
     },
     "box_stack": {
-      "file": "box_stack.obj",
+      "file": "models/box_stack.obj",
       "category": "obstacles",
       "verts": 40,
       "tris": 60,
@@ -758,7 +758,7 @@
       "notes": "1.4 m - forces a lane change."
     },
     "fallen_monitor": {
-      "file": "fallen_monitor.obj",
+      "file": "models/fallen_monitor.obj",
       "category": "obstacles",
       "verts": 52,
       "tris": 84,
@@ -771,7 +771,7 @@
       "notes": "Low obstacle, jump."
     },
     "thai_tea": {
-      "file": "thai_tea.obj",
+      "file": "models/thai_tea.obj",
       "category": "collectibles",
       "verts": 56,
       "tris": 96,
@@ -784,7 +784,7 @@
       "notes": "Pivot = centre; hover + spin like the coin."
     },
     "thai_flower": {
-      "file": "thai_flower.obj",
+      "file": "models/thai_flower.obj",
       "category": "collectibles",
       "verts": 116,
       "tris": 176,
@@ -797,7 +797,7 @@
       "notes": "Pivot = centre of the bloom."
     },
     "royal_emblem": {
-      "file": "royal_emblem.obj",
+      "file": "models/royal_emblem.obj",
       "category": "collectibles",
       "verts": 68,
       "tris": 124,
@@ -810,7 +810,7 @@
       "notes": "Rare collectible; pivot = centre."
     },
     "char_head": {
-      "file": "char_head.obj",
+      "file": "models/char_head.obj",
       "category": "character",
       "verts": 56,
       "tris": 84,
@@ -823,7 +823,7 @@
       "notes": "Pivot = neck (bottom). Bun at the back."
     },
     "char_torso": {
-      "file": "char_torso.obj",
+      "file": "models/char_torso.obj",
       "category": "character",
       "verts": 110,
       "tris": 180,
@@ -842,7 +842,7 @@
       "notes": "Root part. Place at y=0.80 (leg length) for the standing pose."
     },
     "char_arm": {
-      "file": "char_arm.obj",
+      "file": "models/char_arm.obj",
       "category": "character",
       "verts": 24,
       "tris": 36,
@@ -855,7 +855,7 @@
       "notes": "Pivot = shoulder; hangs down -Y."
     },
     "char_leg": {
-      "file": "char_leg.obj",
+      "file": "models/char_leg.obj",
       "category": "character",
       "verts": 40,
       "tris": 60,
@@ -868,7 +868,7 @@
       "notes": "Pivot = hip. Leg length 0.80 m => torso root at y=0.80."
     },
     "cat_body": {
-      "file": "cat_body.obj",
+      "file": "models/cat_body.obj",
       "category": "character",
       "verts": 48,
       "tris": 72,
@@ -884,7 +884,7 @@
       "notes": "Companion root. Runs beside the player in the same lane (offset x +0.6)."
     },
     "cat_head": {
-      "file": "cat_head.obj",
+      "file": "models/cat_head.obj",
       "category": "character",
       "verts": 40,
       "tris": 60,
@@ -897,7 +897,7 @@
       "notes": "Pivot = neck; attach at cat_body.attach.neck."
     },
     "cat_tail": {
-      "file": "cat_tail.obj",
+      "file": "models/cat_tail.obj",
       "category": "character",
       "verts": 8,
       "tris": 12,

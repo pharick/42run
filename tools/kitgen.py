@@ -12,7 +12,7 @@ Conventions (match them in your engine):
     whose pivot sits at the joint so you can rotate them in code.
   * Triangulated faces, flat normals, "v/vt/vn" indices, one object per file.
 
-Run:  python3 kitgen.py            -> writes out/*.obj, out/palette.png, out/kit.json
+Run:  python3 kitgen.py            -> writes assets/models/*.obj (+ palette.mtl), assets/palette.png, assets/kit.json
 """
 
 import json
@@ -629,11 +629,13 @@ def build_kit():
 
 # --------------------------------------------------------------------------- export
 def export():
-    os.makedirs(OUT, exist_ok=True)
+    os.makedirs(os.path.join(OUT, "models"), exist_ok=True)
     build_kit()
     write_palette(os.path.join(OUT, "palette.png"))
-    with open(os.path.join(OUT, "palette.mtl"), "w") as f:
-        f.write("newmtl palette\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nmap_Kd palette.png\n")
+    # The .mtl sits next to the meshes (OBJ resolves mtllib relative to itself); the PNG stays
+    # at the asset root for the game, hence the ../ in map_Kd.
+    with open(os.path.join(OUT, "models", "palette.mtl"), "w") as f:
+        f.write("newmtl palette\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nmap_Kd ../palette.png\n")
     manifest: dict[str, Any] = dict(
         units="metres",
         up="Y",
@@ -654,10 +656,10 @@ def export():
         assets={},
     )
     for name, a in KIT.items():
-        nv, nf = a["mesh"].write_obj(os.path.join(OUT, name + ".obj"), name)
+        nv, nf = a["mesh"].write_obj(os.path.join(OUT, "models", name + ".obj"), name)
         size = [round(b - a_, 3) for a_, b in zip(a["bounds_min"], a["bounds_max"], strict=True)]
         manifest["assets"][name] = dict(
-            file=name + ".obj",
+            file="models/" + name + ".obj",
             category=a["category"],
             verts=nv,
             tris=nf,

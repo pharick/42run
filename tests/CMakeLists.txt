@@ -29,3 +29,8 @@ run_add_test(test_math test_math.cpp)
 
 # M1.3: ShaderProgram through a fake GL table (compile/link results scripted, no context).
 run_add_test(test_shader test_shader.cpp)
+
+# M1.5: OBJ parser on inline snippets and the kit (needs the assets/ copy next to the binaries),
+# Mesh through a fake GL table.
+run_add_test(test_obj test_obj.cpp LIBS platform)
+add_dependencies(test_obj 42run)

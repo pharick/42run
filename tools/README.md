@@ -5,7 +5,7 @@ directly into `../assets/`, and their renders go to `../docs/kit/`.
 
 | Script                           | Output                                                   | Needs                     |
 | -------------------------------- | -------------------------------------------------------- | ------------------------- |
-| `kitgen.py` (+ `kit_concept.py`) | `assets/*.obj`, `palette.png`, `palette.mtl`, `kit.json` | numpy, pillow             |
+| `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `kit.json` | numpy, pillow             |
 | `chunks.py`                      | `assets/chunks.json`                                     | —                         |
 | `preview.py`                     | `docs/kit/preview_*.png` (quick software raster)         | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |

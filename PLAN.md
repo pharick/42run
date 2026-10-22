@@ -73,7 +73,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 42run/
 ├─ CMakeLists.txt CMakePresets.json CLAUDE.md PLAN.md README.md
 ├─ cmake/            warnings.cmake, backend.cmake, package.cmake
-├─ assets/           *.obj, palette.bmp, chunks/*.chunk, shaders/*.glsl
+├─ assets/           models/*.obj, palette.bmp, chunks/*.chunk, shaders/*.glsl
 ├─ tools/            kitgen.py, chunks.py, json2chunk.py, png2bmp.py
 ├─ third_party/      KHR/ GL/ — Khronos spec headers only
 ├─ src/
@@ -280,9 +280,15 @@ matrices. All in `engine/`; `game/` still empty.
 > compiles the real GLSL; Debug builds read `assets/` from the source tree (`RUN_DEV_ASSET_DIR`) so hot
 > reload sees edits, Release and the tests keep the exe-relative copy.
 
-- [ ] **M1.5 Mesh + OBJ loader**: `Mesh` owns VAO/VBO/EBO, interleaved pos/normal/uv; parse
+- [x] **M1.5 Mesh + OBJ loader**: `Mesh` owns VAO/VBO/EBO, interleaved pos/normal/uv; parse
       `v/vt/vn`, `f a/b/c`, dedupe with a hash map, triangles only. Done when: `tests/test_obj.cpp`
       loads `desk.obj` → 32 vertices / 48 triangles; draws in solid colour.
+> **2026-10-22 note (M1.5):** split into `engine/mesh/obj.*` (CPU: `Vertex`, `MeshData`, `parseObj`/`loadObj`)
+> and `engine/mesh/mesh.*` (GPU `Mesh`), so the parser is unit-tested without a context. desk.obj's
+> "32 vertices" are the `v` lines; after v/vt/vn deduplication it is 96 GPU vertices / 144 indices.
+> The kit's meshes moved to `assets/models/` (+ `palette.mtl`), kit.json and the Python tools follow.
+> `tests/test_obj.cpp` also drives `Mesh` through the fake GL table.
+
 - [ ] **M1.6 Camera**: `{ pos, target, fovY }` → view/projection; debug orbit on mouse drag.
       Done when: desk orbits without distortion across window resizes.
 - [ ] **M1.7 BMP loader + Texture**: 54-byte header, bottom-up rows, BGR, `GL_RGB8`,

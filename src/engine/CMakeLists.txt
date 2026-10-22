@@ -4,6 +4,8 @@ add_library(engine STATIC
     gl/gl.cpp
     io/io.cpp
     shader/shader.cpp
+    mesh/obj.cpp
+    mesh/mesh.cpp
 )
 
 target_include_directories(engine PUBLIC ${CMAKE_SOURCE_DIR}/src)

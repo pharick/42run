@@ -1,10 +1,11 @@
 #include "engine/gl/gl.hpp"
+#include "engine/math/transform.hpp"
+#include "engine/mesh/mesh.hpp"
+#include "engine/mesh/obj.hpp"
 #include "engine/shader/shader.hpp"
 #include "platform/platform.hpp"
 
-#include <array>
 #include <charconv>
-#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -64,34 +65,26 @@ int run(int argc, char** argv) {
 #endif
 
     auto shaderProgram =
-        engine::ShaderProgram::load(root / "shaders/triangle.vert", root / "shaders/triangle.frag");
+        engine::ShaderProgram::load(root / "shaders/mesh.vert", root / "shaders/mesh.frag");
 
     if (!shaderProgram) {
         std::cerr << "Failed to load shader program\n";
         return 1;
     }
 
-    const std::array<float, 9> vertices = {
-        -0.6F, -0.5F, 0.0F, // left
-        0.6F,  -0.5F, 0.0F, // right
-        0.0F,  0.6F,  0.0F  // top
-    };
+    const auto meshData = engine::loadObj(root / "models/desk.obj");
+    if (!meshData) {
+        std::cerr << "Failed to load mesh data\n";
+        return 1;
+    }
+    const auto mesh = engine::Mesh(meshData.value());
 
-    GLuint vao{};
-    GLuint vbo{};
-    GL_CHECK(gl::GenVertexArrays(1, &vao));
-    GL_CHECK(gl::BindVertexArray(vao));
-    GL_CHECK(gl::GenBuffers(1, &vbo));
-    GL_CHECK(gl::BindBuffer(GL_ARRAY_BUFFER, vbo));
-    GL_CHECK(gl::BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(sizeof(vertices)),
-                            vertices.data(), GL_STATIC_DRAW));
-    GL_CHECK(gl::VertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE,
-                                     static_cast<GLsizei>(3 * sizeof(float)), nullptr));
-    GL_CHECK(gl::EnableVertexAttribArray(0));
-    GL_CHECK(gl::BindVertexArray(0));
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
+    GL_CHECK(gl::Enable(GL_CULL_FACE));
 
     int frameCount{0};
+    const double startTime = platform->now();
+
     while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
         platform->pollEvents(input);
         if (input.pressed[keyIndex(Key::Escape)]) {
@@ -104,18 +97,25 @@ int run(int argc, char** argv) {
         GL_CHECK(gl::Viewport(0, 0, framebufferSize.width, framebufferSize.height));
         GL_CHECK(gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 
+        const float aspectRatio =
+            static_cast<float>(framebufferSize.width) / static_cast<float>(framebufferSize.height);
+        const auto projection = math::perspective(math::radians(50.0F), aspectRatio, 0.1F, 100.0F);
+        const auto view =
+            math::lookAt({.x = 2.5F, .y = 2.0F, .z = 3.0F}, {.x = 0.0F, .y = 0.4F, .z = 0.0F},
+                         {.x = 0.0F, .y = 1.0F, .z = 0.0F});
+        const auto model = math::rotateY(static_cast<float>(platform->now() - startTime));
+        const auto mvp = projection * view * model;
+
         shaderProgram->use();
         shaderProgram->setVec3("uColor", {.x = 0.95F, .y = 0.55F, .z = 0.15F});
-        GL_CHECK(gl::BindVertexArray(vao));
-        GL_CHECK(gl::DrawArrays(GL_TRIANGLES, 0, 3));
+        shaderProgram->setMat4("uMvp", mvp);
+
+        mesh.draw();
 
         platform->swapBuffers();
 
         ++frameCount;
     }
-
-    GL_CHECK(gl::DeleteBuffers(1, &vbo));
-    GL_CHECK(gl::DeleteVertexArrays(1, &vao));
 
     return 0;
 }

@@ -10,6 +10,8 @@
 #   cppcoreguidelines-owning-memory               unique_ptr factory is the rule already
 #   cppcoreguidelines-avoid-do-while              do { } while (0) is the macro idiom (GL_CHECK)
 #   cppcoreguidelines-pro-type-vararg             std::printf in tests and diagnostics
+#   performance-no-int-to-ptr                     glVertexAttribPointer / glDrawElements take a byte
+#     offset typed as const void*; the integer-to-pointer cast is the API, not a choice (M1.5)
 #   bugprone-exception-escape                     diagnostics use iostreams, whose operator<< is not
 #     noexcept; the check then flags every noexcept function and main() that prints. Stream
 #     exceptions are off by default, and main() has a catch-all. Decided 2026-10-20.
@@ -31,6 +33,7 @@ Checks: >
   -cppcoreguidelines-owning-memory,
   -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-pro-type-vararg,
+  -performance-no-int-to-ptr,
   -bugprone-exception-escape
 WarningsAsErrors: ''
 CheckOptions:
