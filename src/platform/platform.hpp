@@ -40,9 +40,20 @@ constexpr std::size_t keyIndex(Key key) noexcept {
     return static_cast<std::size_t>(key);
 }
 
+struct MouseState {
+    float x{0.0F};
+    float y{0.0F};
+    float dx{0.0F};
+    float dy{0.0F};
+    float scroll{0.0F};
+    bool leftButtonDown{false};
+    bool rightButtonDown{false};
+};
+
 struct InputState {
     std::array<bool, kKeyCount> down{};    // held during this poll
     std::array<bool, kKeyCount> pressed{}; // went down since previous poll
+    MouseState mouse{};                    // mouse state during this poll
 };
 
 class Platform {

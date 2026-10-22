@@ -289,8 +289,15 @@ matrices. All in `engine/`; `game/` still empty.
 > The kit's meshes moved to `assets/models/` (+ `palette.mtl`), kit.json and the Python tools follow.
 > `tests/test_obj.cpp` also drives `Mesh` through the fake GL table.
 
-- [ ] **M1.6 Camera**: `{ pos, target, fovY }` → view/projection; debug orbit on mouse drag.
+- [x] **M1.6 Camera**: `{ pos, target, fovY }` → view/projection; debug orbit on mouse drag.
       Done when: desk orbits without distortion across window resizes.
+> **2026-10-23 note (M1.6):** `engine/camera/`: `Camera {position, target, up, fovY, zNear, zFar}` with
+> `view()/projection(aspect)/viewProjection(aspect)`, and `OrbitCamera {target, distance, yaw, pitch}` for the
+> debug orbit (yaw 0 / pitch 0 = behind the target on +Z; pitch clamped to +-89 deg). Mouse input added to the
+> platform layer on all three backends: `InputState::mouse` = position (window points, top-left origin),
+> per-poll dx/dy/scroll, left/right button. Grab convention in main: the desk follows the mouse.
+> `tests/test_camera.cpp` covers both structs.
+
 - [ ] **M1.7 BMP loader + Texture**: 54-byte header, bottom-up rows, BGR, `GL_RGB8`,
       `GL_NEAREST`, no mipmaps; run `tools/png2bmp.py` for `assets/palette.bmp`.
       Done when: desk shows wood and charcoal, not a blurred average.

@@ -10,6 +10,7 @@
 #endif
 
 #include <windows.h>
+#include <windowsx.h>
 // GL headers need windows.h first
 #include <GL/GL.h>
 #include <GL/wglext.h>
@@ -74,13 +75,17 @@ private:
     PFNWGLCREATECONTEXTATTRIBSARBPROC wglCreateContextAttribsARB_{nullptr};
     PFNWGLSWAPINTERVALEXTPROC wglSwapIntervalEXT_{nullptr};
     double qpcPeriod_{0.0};
-    InputState input_{};
+    InputState inputState_{};
     bool shouldClose_{false};
 
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     LRESULT handleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     bool loadWglExtensions();
+
     void onKey(WPARAM vk, bool down, bool repeat) noexcept;
+    void onMouseMove(float x, float y) noexcept;
+    void onMouseButton(bool left, bool down) noexcept;
+    void onMouseScroll(float notches) noexcept;
 };
 
 bool PlatformWin32::init(const WindowDesc& desc) {
@@ -214,14 +219,18 @@ bool PlatformWin32::init(const WindowDesc& desc) {
     return true;
 }
 
-void PlatformWin32::pollEvents(InputState& input) {
-    input_.pressed.fill(false);
+void PlatformWin32::pollEvents(InputState& inputState) {
+    inputState_.pressed.fill(false);
+    inputState_.mouse.dx = 0.0F;
+    inputState_.mouse.dy = 0.0F;
+    inputState_.mouse.scroll = 0.0F;
+
     MSG msg{};
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE) != 0) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
-    input = input_;
+    inputState = inputState_;
 }
 
 void PlatformWin32::swapBuffers() {
@@ -311,6 +320,36 @@ LRESULT PlatformWin32::handleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
         shouldClose_ = true;
         return 0;
     }
+    case WM_MOUSEMOVE: {
+        onMouseMove(static_cast<float>(GET_X_LPARAM(lParam)),
+                    static_cast<float>(GET_Y_LPARAM(lParam)));
+        return 0;
+    }
+    case WM_LBUTTONDOWN: {
+        SetCapture(hwnd); // keep receiving moves/up while the drag leaves the client area
+        onMouseButton(/*left=*/true, /*down=*/true);
+        return 0;
+    }
+    case WM_LBUTTONUP: {
+        onMouseButton(/*left=*/true, /*down=*/false);
+        ReleaseCapture();
+        return 0;
+    }
+    case WM_RBUTTONDOWN: {
+        SetCapture(hwnd);
+        onMouseButton(/*left=*/false, /*down=*/true);
+        return 0;
+    }
+    case WM_RBUTTONUP: {
+        onMouseButton(/*left=*/false, /*down=*/false);
+        ReleaseCapture();
+        return 0;
+    }
+    case WM_MOUSEWHEEL: {
+        onMouseScroll(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) /
+                      static_cast<float>(WHEEL_DELTA));
+        return 0;
+    }
     default: {
         return DefWindowProcW(hwnd, msg, wParam, lParam);
     }
@@ -389,11 +428,30 @@ void PlatformWin32::onKey(WPARAM vk, bool down, bool repeat) noexcept {
     }
 
     auto i = keyIndex(*key);
-    input_.down[i] = down;
+    inputState_.down[i] = down;
 
     if (down) {
-        input_.pressed[i] = true;
+        inputState_.pressed[i] = true;
     }
+}
+
+void PlatformWin32::onMouseMove(float x, float y) noexcept {
+    inputState_.mouse.dx += x - inputState_.mouse.x;
+    inputState_.mouse.dy += y - inputState_.mouse.y;
+    inputState_.mouse.x = x;
+    inputState_.mouse.y = y;
+}
+
+void PlatformWin32::onMouseButton(bool left, bool down) noexcept {
+    if (left) {
+        inputState_.mouse.leftButtonDown = down;
+    } else {
+        inputState_.mouse.rightButtonDown = down;
+    }
+}
+
+void PlatformWin32::onMouseScroll(float notches) noexcept {
+    inputState_.mouse.scroll += notches;
 }
 
 } // namespace

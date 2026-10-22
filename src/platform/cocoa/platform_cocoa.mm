@@ -64,6 +64,10 @@ public:
     [[nodiscard]] std::string assetRoot() const override;
 
     void onKey(unsigned int keyCode, bool down, bool isRepeat);
+    void onMouseMove(float x, float y) noexcept;
+    void onMouseButton(bool left, bool down) noexcept;
+    void onMouseScroll(float notches) noexcept;
+
     void onClose();
     void onResize();
 
@@ -91,6 +95,7 @@ bool PlatformCocoa::init(const WindowDesc& desc) {
     window_.title = [NSString stringWithUTF8String:desc.title];
     window_.releasedWhenClosed = NO;
     [window_ center];
+    [window_ setAcceptsMouseMovedEvents:YES];
 
     view_ = [[RunView alloc] initWithFrame:rect];
     view_.owner = this;
@@ -161,6 +166,9 @@ bool PlatformCocoa::init(const WindowDesc& desc) {
 
 void PlatformCocoa::pollEvents(InputState& input) {
     inputState_.pressed.fill(false);
+    inputState_.mouse.dx = 0.0F;
+    inputState_.mouse.dy = 0.0F;
+    inputState_.mouse.scroll = 0.0F;
 
     @autoreleasepool {
         while (NSEvent* event = [NSApp nextEventMatchingMask:NSEventMaskAny
@@ -223,6 +231,25 @@ void PlatformCocoa::onKey(unsigned int keyCode, bool down, bool isRepeat) {
     }
 }
 
+void PlatformCocoa::onMouseMove(float x, float y) noexcept {
+    inputState_.mouse.dx += x - inputState_.mouse.x;
+    inputState_.mouse.dy += y - inputState_.mouse.y;
+    inputState_.mouse.x = x;
+    inputState_.mouse.y = y;
+}
+
+void PlatformCocoa::onMouseButton(bool left, bool down) noexcept {
+    if (left) {
+        inputState_.mouse.leftButtonDown = down;
+    } else {
+        inputState_.mouse.rightButtonDown = down;
+    }
+}
+
+void PlatformCocoa::onMouseScroll(float notches) noexcept {
+    inputState_.mouse.scroll += notches;
+}
+
 void PlatformCocoa::onClose() {
     shouldClose_ = true;
 }
@@ -242,6 +269,36 @@ void PlatformCocoa::onResize() {
 }
 - (void)keyUp:(NSEvent*)event {
     _owner->onKey(event.keyCode, /*down=*/false, event.isARepeat);
+}
+- (void)mouseDown:(NSEvent*)event {
+    _owner->onMouseButton(/*left=*/true, /*down=*/true);
+}
+- (void)mouseUp:(NSEvent*)event {
+    _owner->onMouseButton(/*left=*/true, /*down=*/false);
+}
+- (void)rightMouseDown:(NSEvent*)event {
+    _owner->onMouseButton(/*left=*/false, /*down=*/true);
+}
+- (void)rightMouseUp:(NSEvent*)event {
+    _owner->onMouseButton(/*left=*/false, /*down=*/false);
+}
+- (void)forwardMouse:(NSEvent*)event {
+    const NSPoint p = [self convertPoint:event.locationInWindow fromView:nil];
+    _owner->onMouseMove(static_cast<float>(p.x), static_cast<float>(self.bounds.size.height - p.y));
+}
+- (void)mouseMoved:(NSEvent*)event {
+    [self forwardMouse:event];
+}
+- (void)mouseDragged:(NSEvent*)event {
+    [self forwardMouse:event];
+}
+- (void)rightMouseDragged:(NSEvent*)event {
+    [self forwardMouse:event];
+}
+- (void)scrollWheel:(NSEvent*)event {
+    const CGFloat lines =
+        event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 10.0 : event.scrollingDeltaY;
+    _owner->onMouseScroll(static_cast<float>(lines));
 }
 @end
 

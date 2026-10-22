@@ -34,3 +34,6 @@ run_add_test(test_shader test_shader.cpp)
 # Mesh through a fake GL table.
 run_add_test(test_obj test_obj.cpp LIBS platform)
 add_dependencies(test_obj 42run)
+
+# M1.6: Camera + OrbitCamera (pure math).
+run_add_test(test_camera test_camera.cpp)

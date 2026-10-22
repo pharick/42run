@@ -1,3 +1,4 @@
+#include "engine/camera/camera.hpp"
 #include "engine/gl/gl.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/mesh/mesh.hpp"
@@ -6,6 +7,7 @@
 #include "platform/platform.hpp"
 
 #include <charconv>
+#include <cmath>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -13,6 +15,8 @@
 #include <system_error>
 
 namespace {
+
+constexpr float kRadiansPerPoint = 0.005F;
 
 int run(int argc, char** argv) {
     int maxFrames{-1};
@@ -72,6 +76,8 @@ int run(int argc, char** argv) {
         return 1;
     }
 
+    engine::OrbitCamera orbitCamera;
+
     const auto meshData = engine::loadObj(root / "models/desk.obj");
     if (!meshData) {
         std::cerr << "Failed to load mesh data\n";
@@ -83,12 +89,18 @@ int run(int argc, char** argv) {
     GL_CHECK(gl::Enable(GL_CULL_FACE));
 
     int frameCount{0};
-    const double startTime = platform->now();
 
     while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
         platform->pollEvents(input);
         if (input.pressed[keyIndex(Key::Escape)]) {
             break;
+        }
+        if (input.mouse.leftButtonDown) {
+            orbitCamera.rotate(-input.mouse.dx * kRadiansPerPoint,
+                               input.mouse.dy * kRadiansPerPoint);
+        }
+        if (input.mouse.scroll != 0.0F) {
+            orbitCamera.zoom(std::pow(0.9F, input.mouse.scroll));
         }
 
         shaderProgram->reloadIfChanged();
@@ -97,14 +109,12 @@ int run(int argc, char** argv) {
         GL_CHECK(gl::Viewport(0, 0, framebufferSize.width, framebufferSize.height));
         GL_CHECK(gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 
+        const auto camera = orbitCamera.camera();
+
         const float aspectRatio =
             static_cast<float>(framebufferSize.width) / static_cast<float>(framebufferSize.height);
-        const auto projection = math::perspective(math::radians(50.0F), aspectRatio, 0.1F, 100.0F);
-        const auto view =
-            math::lookAt({.x = 2.5F, .y = 2.0F, .z = 3.0F}, {.x = 0.0F, .y = 0.4F, .z = 0.0F},
-                         {.x = 0.0F, .y = 1.0F, .z = 0.0F});
-        const auto model = math::rotateY(static_cast<float>(platform->now() - startTime));
-        const auto mvp = projection * view * model;
+
+        const auto mvp = camera.viewProjection(aspectRatio);
 
         shaderProgram->use();
         shaderProgram->setVec3("uColor", {.x = 0.95F, .y = 0.55F, .z = 0.15F});

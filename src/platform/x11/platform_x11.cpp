@@ -68,10 +68,13 @@ private:
     Atom wmDeleteWindow_{0};
     GLXContext context_{nullptr};
     PFNGLXSWAPINTERVALEXTPROC glXSwapIntervalEXT_{nullptr};
-    InputState input_{};
+    InputState inputState_{};
     bool shouldClose_{false};
 
     void onKey(KeySym ks, bool down) noexcept;
+    void onMouseMove(float x, float y) noexcept;
+    void onMouseButton(unsigned int button, bool down) noexcept;
+    void onMouseScroll(float notches) noexcept;
 };
 
 bool PlatformX11::init(const WindowDesc& desc) {
@@ -124,7 +127,8 @@ bool PlatformX11::init(const WindowDesc& desc) {
 
     XSetWindowAttributes swa{};
     swa.colormap = colormap_;
-    swa.event_mask = KeyPressMask | KeyReleaseMask | StructureNotifyMask;
+    swa.event_mask = KeyPressMask | KeyReleaseMask | ButtonPressMask | ButtonReleaseMask |
+                     PointerMotionMask | StructureNotifyMask;
     window_ =
         XCreateWindow(display_, rootWindow, 0, 0, static_cast<unsigned int>(desc.dimension.width),
                       static_cast<unsigned int>(desc.dimension.height), 0, vi->depth, InputOutput,
@@ -209,8 +213,12 @@ bool PlatformX11::init(const WindowDesc& desc) {
 }
 
 // NOLINTBEGIN(cppcoreguidelines-pro-type-union-access): XEvent is a tagged union by API design
-void PlatformX11::pollEvents(InputState& input) {
-    input_.pressed.fill(false);
+void PlatformX11::pollEvents(InputState& inputState) {
+    inputState_.pressed.fill(false);
+    inputState_.mouse.dx = 0.0F;
+    inputState_.mouse.dy = 0.0F;
+    inputState_.mouse.scroll = 0.0F;
+
     while (XPending(display_) > 0) {
         XEvent e{};
         XNextEvent(display_, &e);
@@ -226,11 +234,20 @@ void PlatformX11::pollEvents(InputState& input) {
                 shouldClose_ = true;
             }
         } break;
+        case MotionNotify: {
+            onMouseMove(static_cast<float>(e.xmotion.x), static_cast<float>(e.xmotion.y));
+        } break;
+        case ButtonPress: {
+            onMouseButton(e.xbutton.button, /*down=*/true);
+        } break;
+        case ButtonRelease: {
+            onMouseButton(e.xbutton.button, /*down=*/false);
+        } break;
         default:
             break;
         }
     }
-    input = input_;
+    inputState = inputState_;
 }
 // NOLINTEND(cppcoreguidelines-pro-type-union-access)
 
@@ -271,11 +288,45 @@ void PlatformX11::onKey(KeySym ks, bool down) noexcept {
         return;
     }
     const auto i = keyIndex(*key);
-    const bool repeat = down && input_.down[i];
-    input_.down[i] = down;
+    const bool repeat = down && inputState_.down[i];
+    inputState_.down[i] = down;
     if (down && !repeat) {
-        input_.pressed[i] = true;
+        inputState_.pressed[i] = true;
     }
+}
+
+void PlatformX11::onMouseMove(float x, float y) noexcept {
+    inputState_.mouse.dx += x - inputState_.mouse.x;
+    inputState_.mouse.dy += y - inputState_.mouse.y;
+    inputState_.mouse.x = x;
+    inputState_.mouse.y = y;
+}
+
+void PlatformX11::onMouseButton(unsigned int button, bool down) noexcept {
+    switch (button) {
+    case Button1:
+        inputState_.mouse.leftButtonDown = down;
+        break;
+    case Button3:
+        inputState_.mouse.rightButtonDown = down;
+        break;
+    case Button4: // wheel away from the user
+        if (down) {
+            onMouseScroll(1.0F);
+        }
+        break;
+    case Button5: // wheel toward the user
+        if (down) {
+            onMouseScroll(-1.0F);
+        }
+        break;
+    default:
+        break;
+    }
+}
+
+void PlatformX11::onMouseScroll(float notches) noexcept {
+    inputState_.mouse.scroll += notches;
 }
 
 PlatformX11::~PlatformX11() {
