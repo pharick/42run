@@ -61,9 +61,13 @@ struct FakeGl {
     std::vector<std::pair<GLint, int>> ints;
 };
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables,
-// bugprone-throwing-static-initialization)
-FakeGl g; // test fixture; reset by installFakeGl()
+// Test fixture, reset by installFakeGl(). Two suppressions, one per line, so clang-format
+// cannot wrap a marker away from the declaration it applies to.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
+FakeGl g;
+// NOLINTEND(bugprone-throwing-static-initialization)
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 void copyLog(const std::string& log, GLsizei bufSize, GLsizei* length, GLchar* out) {
     const std::size_t room = bufSize > 0 ? static_cast<std::size_t>(bufSize) - 1 : 0;

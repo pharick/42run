@@ -139,9 +139,13 @@ struct FakeGl {
     std::vector<Draw> draws;
 };
 
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables,
-// bugprone-throwing-static-initialization)
-FakeGl g; // test fixture; reset by installFakeGl()
+// Test fixture, reset by installFakeGl(). Two suppressions, one per line, so clang-format
+// cannot wrap a marker away from the declaration it applies to.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
+FakeGl g;
+// NOLINTEND(bugprone-throwing-static-initialization)
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* arrays) {
     for (GLsizei i = 0; i < n; ++i) {
