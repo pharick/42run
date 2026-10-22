@@ -139,7 +139,9 @@ struct FakeGl {
     std::vector<Draw> draws;
 };
 
-FakeGl g; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables,
+// bugprone-throwing-static-initialization)
+FakeGl g; // test fixture; reset by installFakeGl()
 
 void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* arrays) {
     for (GLsizei i = 0; i < n; ++i) {
@@ -405,7 +407,7 @@ TEST_CASE("Mesh uploads the interleaved layout and draws with the EBO", "[engine
         REQUIRE(g.attribs.size() == 3);
         for (const AttribCall& a : g.attribs) {
             CHECK(a.type == GL_FLOAT);
-            CHECK(a.normalized == GL_FALSE);
+            CHECK(a.normalized == static_cast<GLboolean>(GL_FALSE));
             CHECK(a.stride == static_cast<GLsizei>(sizeof(Vertex)));
             CHECK(g.enabledAttribs.contains(a.index));
         }

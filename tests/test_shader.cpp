@@ -61,7 +61,9 @@ struct FakeGl {
     std::vector<std::pair<GLint, int>> ints;
 };
 
-FakeGl g; // NOLINT(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables,
+// bugprone-throwing-static-initialization)
+FakeGl g; // test fixture; reset by installFakeGl()
 
 void copyLog(const std::string& log, GLsizei bufSize, GLsizei* length, GLchar* out) {
     const std::size_t room = bufSize > 0 ? static_cast<std::size_t>(bufSize) - 1 : 0;
@@ -386,7 +388,7 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
     REQUIRE(g.mat4s.size() == 2);
     CHECK(g.mat4s[0].first == 3);
     CHECK(g.mat4s[0].second == model.m); // column-major bytes as stored
-    CHECK(g.mat4Transpose[0] == GL_FALSE);
+    CHECK(g.mat4Transpose[0] == static_cast<GLboolean>(GL_FALSE));
 
     REQUIRE(g.vec3s.size() == 1);
     CHECK(g.vec3s[0] == std::pair<GLint, std::array<float, 3>>{7, {0.1F, 0.2F, 0.3F}});
