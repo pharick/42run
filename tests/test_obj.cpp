@@ -147,6 +147,8 @@ FakeGl g;
 // NOLINTEND(bugprone-throwing-static-initialization)
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
+constexpr GLsizei kVertexStride = static_cast<GLsizei>(sizeof(Vertex)); // 32 bytes, interleaved
+
 void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* arrays) {
     for (GLsizei i = 0; i < n; ++i) {
         arrays[i] = g.nextId++;
@@ -412,7 +414,7 @@ TEST_CASE("Mesh uploads the interleaved layout and draws with the EBO", "[engine
         for (const AttribCall& a : g.attribs) {
             CHECK(a.type == GL_FLOAT);
             CHECK(a.normalized == static_cast<GLboolean>(GL_FALSE));
-            CHECK(a.stride == static_cast<GLsizei>(sizeof(Vertex)));
+            CHECK(a.stride == kVertexStride);
             CHECK(g.enabledAttribs.contains(a.index));
         }
         CHECK(g.attribs[0].index == Mesh::kPositionLocation);
