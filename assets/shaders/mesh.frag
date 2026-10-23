@@ -1,10 +1,13 @@
 #version 410 core
 
-uniform vec3 uColor;
+uniform sampler2D uPalette;
+
+in vec2 vUv;
 
 out vec4 fragColor;
 
 void main()
 {
-    fragColor = vec4(uColor, 1.0);
+    vec3 color = texture(uPalette, vUv).rgb;
+    fragColor = vec4(color, 1.0);
 }

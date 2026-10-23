@@ -37,3 +37,7 @@ add_dependencies(test_obj 42run)
 
 # M1.6: Camera + OrbitCamera (pure math).
 run_add_test(test_camera test_camera.cpp)
+
+# M1.7: BMP parser on hand-built files and assets/palette.bmp (needs the assets/ copy), Texture via fake GL.
+run_add_test(test_bmp test_bmp.cpp LIBS platform)
+add_dependencies(test_bmp 42run)

@@ -7,6 +7,8 @@ add_library(engine STATIC
     mesh/obj.cpp
     mesh/mesh.cpp
     camera/camera.cpp
+    texture/bmp.cpp
+    texture/texture.cpp
 )
 
 target_include_directories(engine PUBLIC ${CMAKE_SOURCE_DIR}/src)

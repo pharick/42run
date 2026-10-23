@@ -1,9 +1,9 @@
 #include "engine/camera/camera.hpp"
 #include "engine/gl/gl.hpp"
-#include "engine/math/transform.hpp"
 #include "engine/mesh/mesh.hpp"
 #include "engine/mesh/obj.hpp"
 #include "engine/shader/shader.hpp"
+#include "engine/texture/texture.hpp"
 #include "platform/platform.hpp"
 
 #include <charconv>
@@ -83,7 +83,15 @@ int run(int argc, char** argv) {
         std::cerr << "Failed to load mesh data\n";
         return 1;
     }
-    const auto mesh = engine::Mesh(meshData.value());
+    const engine::Mesh mesh(*meshData);
+
+    const auto paletteImage = engine::loadBmp(root / "images/palette.bmp");
+    if (!paletteImage) {
+        std::cerr << "Failed to load palette image\n";
+        return 1;
+    }
+    const engine::Texture paletteTexture(*paletteImage);
+    paletteTexture.bind(0);
 
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
@@ -117,7 +125,7 @@ int run(int argc, char** argv) {
         const auto mvp = camera.viewProjection(aspectRatio);
 
         shaderProgram->use();
-        shaderProgram->setVec3("uColor", {.x = 0.95F, .y = 0.55F, .z = 0.15F});
+        shaderProgram->setInt("uPalette", 0);
         shaderProgram->setMat4("uMvp", mvp);
 
         mesh.draw();

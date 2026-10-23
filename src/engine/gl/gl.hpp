@@ -6,8 +6,10 @@
 #include <vector>
 
 #define GL_FUNCTIONS(X)                                                                            \
+    X(ActiveTexture, PFNGLACTIVETEXTUREPROC)                                                       \
     X(AttachShader, PFNGLATTACHSHADERPROC)                                                         \
     X(BindBuffer, PFNGLBINDBUFFERPROC)                                                             \
+    X(BindTexture, PFNGLBINDTEXTUREPROC)                                                           \
     X(BindVertexArray, PFNGLBINDVERTEXARRAYPROC)                                                   \
     X(BufferData, PFNGLBUFFERDATAPROC)                                                             \
     X(Clear, PFNGLCLEARPROC)                                                                       \
@@ -18,6 +20,7 @@
     X(DeleteBuffers, PFNGLDELETEBUFFERSPROC)                                                       \
     X(DeleteProgram, PFNGLDELETEPROGRAMPROC)                                                       \
     X(DeleteShader, PFNGLDELETESHADERPROC)                                                         \
+    X(DeleteTextures, PFNGLDELETETEXTURESPROC)                                                     \
     X(DeleteVertexArrays, PFNGLDELETEVERTEXARRAYSPROC)                                             \
     X(DetachShader, PFNGLDETACHSHADERPROC)                                                         \
     X(Disable, PFNGLDISABLEPROC)                                                                   \
@@ -26,6 +29,7 @@
     X(Enable, PFNGLENABLEPROC)                                                                     \
     X(EnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC)                                   \
     X(GenBuffers, PFNGLGENBUFFERSPROC)                                                             \
+    X(GenTextures, PFNGLGENTEXTURESPROC)                                                           \
     X(GenVertexArrays, PFNGLGENVERTEXARRAYSPROC)                                                   \
     X(GetError, PFNGLGETERRORPROC)                                                                 \
     X(GetProgramInfoLog, PFNGLGETPROGRAMINFOLOGPROC)                                               \
@@ -35,7 +39,10 @@
     X(GetString, PFNGLGETSTRINGPROC)                                                               \
     X(GetUniformLocation, PFNGLGETUNIFORMLOCATIONPROC)                                             \
     X(LinkProgram, PFNGLLINKPROGRAMPROC)                                                           \
+    X(PixelStorei, PFNGLPIXELSTOREIPROC)                                                           \
     X(ShaderSource, PFNGLSHADERSOURCEPROC)                                                         \
+    X(TexImage2D, PFNGLTEXIMAGE2DPROC)                                                             \
+    X(TexParameteri, PFNGLTEXPARAMETERIPROC)                                                       \
     X(Uniform1f, PFNGLUNIFORM1FPROC)                                                               \
     X(Uniform1i, PFNGLUNIFORM1IPROC)                                                               \
     X(Uniform3f, PFNGLUNIFORM3FPROC)                                                               \

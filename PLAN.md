@@ -73,7 +73,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 42run/
 ├─ CMakeLists.txt CMakePresets.json CLAUDE.md PLAN.md README.md
 ├─ cmake/            warnings.cmake, backend.cmake, package.cmake
-├─ assets/           models/*.obj, palette.bmp, chunks/*.chunk, shaders/*.glsl
+├─ assets/           models/*.obj, images/palette.bmp, chunks/*.chunk, shaders/*.glsl
 ├─ tools/            kitgen.py, chunks.py, json2chunk.py, png2bmp.py
 ├─ third_party/      KHR/ GL/ — Khronos spec headers only
 ├─ src/
@@ -298,9 +298,15 @@ matrices. All in `engine/`; `game/` still empty.
 > per-poll dx/dy/scroll, left/right button. Grab convention in main: the desk follows the mouse.
 > `tests/test_camera.cpp` covers both structs.
 
-- [ ] **M1.7 BMP loader + Texture**: 54-byte header, bottom-up rows, BGR, `GL_RGB8`,
+- [x] **M1.7 BMP loader + Texture**: 54-byte header, bottom-up rows, BGR, `GL_RGB8`,
       `GL_NEAREST`, no mipmaps; run `tools/png2bmp.py` for `assets/palette.bmp`.
       Done when: desk shows wood and charcoal, not a blurred average.
+> **2026-10-23 note (M1.7):** `engine/texture/bmp.*` (`Image` = tight RGB, bottom row first; `parseBmp` on a
+> byte span, `loadBmp`) and `engine/texture/texture.*` (`Texture`: GL_RGB8, UNPACK_ALIGNMENT 1, GL_NEAREST,
+> clamp, `bind(unit)`). Textures live in `assets/images/`; `tools/png2bmp.py` writes `palette.bmp` from the
+> kit's `palette.png` (Pillow, 24-bit BI_RGB). `tests/test_bmp.cpp`: hand-built BMPs incl. padding and a
+> non-54 offset, nine rejection cases, the palette's swatch colours, Texture through fake GL.
+
 - [ ] **M1.8 Lighting**: directional Lambert, then the 3-step toon ramp from `assets/README.md`;
       normal matrix = `transpose(inverse(mat3(model)))`. Done when: rotating `spirit_house` shows
       three distinct bands.
