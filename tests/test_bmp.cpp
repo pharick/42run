@@ -236,7 +236,7 @@ TEST_CASE("parseBmp unpacks bottom-up BGR rows into tight RGB", "[engine][bmp]")
     const Image img = parsed(makeBmp(sampleSpec()));
     CHECK(img.width == 3);
     CHECK(img.height == 2);
-    CHECK(img.rgb.size() == 3 * 2 * 3); // padding stripped
+    CHECK(img.rgb.size() == std::size_t{3} * 2 * 3); // padding stripped
 
     // Row 0 is the bottom row, channels are R, G, B.
     CHECK(img.pixel(0, 0) == rgb(255, 0, 0));
@@ -341,7 +341,7 @@ TEST_CASE("loadBmp reads assets/images/palette.bmp with the kit's swatch colours
 
     CHECK(img.width == 128);
     CHECK(img.height == 96);
-    CHECK(img.rgb.size() == 128U * 96U * 3U);
+    CHECK(img.rgb.size() == std::size_t{128} * 96 * 3);
 
     // 8 x 6 swatches of 16 x 16 px; uv (0.8125, 0.91667) -> pixel (104, 88) etc. Colours from
     // tools/kitgen.py PALETTE. These two are what desk.obj's uvs point at (M1.7 done-when).
