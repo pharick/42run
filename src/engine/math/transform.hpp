@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 namespace math {
 
@@ -110,6 +111,13 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     result.at(1, 3) = -dot(u, eye);
     result.at(2, 3) = dot(f, eye);
     return result;
+}
+
+[[nodiscard]] inline Mat4 normalMatrix(const Mat4& modelMatrix) noexcept {
+    Mat4 linear = modelMatrix;
+    linear.at(0, 3) = linear.at(1, 3) = linear.at(2, 3) = 0.0F;
+    std::optional<Mat4> inv = inverse(linear);
+    return inv ? transpose(*inv) : linear;
 }
 
 } // namespace math

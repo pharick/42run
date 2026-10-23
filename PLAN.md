@@ -307,9 +307,19 @@ matrices. All in `engine/`; `game/` still empty.
 > kit's `palette.png` (Pillow, 24-bit BI_RGB). `tests/test_bmp.cpp`: hand-built BMPs incl. padding and a
 > non-54 offset, nine rejection cases, the palette's swatch colours, Texture through fake GL.
 
-- [ ] **M1.8 Lighting**: directional Lambert, then the 3-step toon ramp from `assets/README.md`;
+- [x] **M1.8 Lighting**: directional Lambert, then the 3-step toon ramp from `assets/README.md`;
       normal matrix = `transpose(inverse(mat3(model)))`. Done when: rotating `spirit_house` shows
       three distinct bands.
+> **2026-10-24 note (M1.8):** `math::normalMatrix(model)` = transpose(inverse) of the linear part as a Mat4
+> (GLSL takes `mat3()` of it), falling back to the linear part for a singular model. `engine/lighting/lighting.hpp`
+> (header-only): `DirectionalLight`, `kDefaultLight` = normalize(0.4, 0.8, 0.45) so axis-aligned kit faces hit
+> all three bands at once, ramp constants and `toonRamp()` as the CPU mirror of `mesh.frag`. Shaders take
+> `uModelMatrix` / `uViewProjectionMatrix` / `uNormalMatrix` / `uLightDirection`; main spins `spirit_house`
+> with `rotateY(steady_clock seconds)`. Build fix: the exe-relative `assets/` copy is now its own `run_assets`
+> target (`copy_directory_if_different`, CMake >= 3.26) so asset-only edits refresh what the tests read.
+> `tests/test_lighting.cpp`: normalMatrix under rotation / translation / non-uniform scale / singular, ramp
+> plateaus, the light, spirit_house bands under seven rotations, shader-text contract.
+> Screenshot: `docs/progress/m1/macos-spirit-house-toon.png`.
 - [ ] **M1.9 Renderer skeleton**: `beginFrame(w,h)` (viewport, clear, depth, culling),
       `submit(mesh, model)`, `endFrame()` sorted by mesh. Done when: 200 desks at 60 fps in Debug.
 

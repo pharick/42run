@@ -1,5 +1,6 @@
 #include "engine/camera/camera.hpp"
 #include "engine/gl/gl.hpp"
+#include "engine/lighting/lighting.hpp"
 #include "engine/mesh/mesh.hpp"
 #include "engine/mesh/obj.hpp"
 #include "engine/shader/shader.hpp"
@@ -7,6 +8,7 @@
 #include "platform/platform.hpp"
 
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <exception>
 #include <filesystem>
@@ -17,6 +19,7 @@
 namespace {
 
 constexpr float kRadiansPerPoint = 0.005F;
+constexpr float kRotationSpeed = 0.5F; // radians per second
 
 int run(int argc, char** argv) {
     int maxFrames{-1};
@@ -78,7 +81,7 @@ int run(int argc, char** argv) {
 
     engine::OrbitCamera orbitCamera;
 
-    const auto meshData = engine::loadObj(root / "models/desk.obj");
+    const auto meshData = engine::loadObj(root / "models/spirit_house.obj");
     if (!meshData) {
         std::cerr << "Failed to load mesh data\n";
         return 1;
@@ -96,6 +99,7 @@ int run(int argc, char** argv) {
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
 
+    const std::chrono::time_point startTime = std::chrono::steady_clock::now();
     int frameCount{0};
 
     while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
@@ -117,16 +121,24 @@ int run(int argc, char** argv) {
         GL_CHECK(gl::Viewport(0, 0, framebufferSize.width, framebufferSize.height));
         GL_CHECK(gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 
-        const auto camera = orbitCamera.camera();
+        const engine::Camera camera = orbitCamera.camera();
 
         const float aspectRatio =
             static_cast<float>(framebufferSize.width) / static_cast<float>(framebufferSize.height);
+        const math::Mat4 viewProjectionMatrix = camera.viewProjection(aspectRatio);
 
-        const auto mvp = camera.viewProjection(aspectRatio);
+        const float seconds =
+            std::chrono::duration<float>(std::chrono::steady_clock::now() - startTime).count();
+        const math::Mat4 modelMatrix = math::rotateY(seconds * kRotationSpeed);
+
+        const math::Mat4 normalMatrix = math::normalMatrix(modelMatrix);
 
         shaderProgram->use();
         shaderProgram->setInt("uPalette", 0);
-        shaderProgram->setMat4("uMvp", mvp);
+        shaderProgram->setMat4("uModelMatrix", modelMatrix);
+        shaderProgram->setMat4("uViewProjectionMatrix", viewProjectionMatrix);
+        shaderProgram->setMat4("uNormalMatrix", normalMatrix);
+        shaderProgram->setVec3("uLightDirection", engine::kDefaultLight.direction);
 
         mesh.draw();
 

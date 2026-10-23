@@ -17,9 +17,9 @@ function(run_add_test name)
 endfunction()
 
 # M0.7: asset root + readFile. assetRoot() is exe-relative and all binaries land in bin/,
-# so the test needs the assets/ copy that 42run's post-build step puts there.
+# so the test needs the assets/ copy that the run_assets target puts there.
 run_add_test(test_fs test_fs.cpp LIBS platform)
-add_dependencies(test_fs 42run)
+add_dependencies(test_fs run_assets)
 
 # M1.1: GL loader + GL_CHECK, with a faked proc lookup (no context needed).
 run_add_test(test_gl_loader test_gl_loader.cpp)
@@ -33,11 +33,16 @@ run_add_test(test_shader test_shader.cpp)
 # M1.5: OBJ parser on inline snippets and the kit (needs the assets/ copy next to the binaries),
 # Mesh through a fake GL table.
 run_add_test(test_obj test_obj.cpp LIBS platform)
-add_dependencies(test_obj 42run)
+add_dependencies(test_obj run_assets)
 
 # M1.6: Camera + OrbitCamera (pure math).
 run_add_test(test_camera test_camera.cpp)
 
 # M1.7: BMP parser on hand-built files and assets/palette.bmp (needs the assets/ copy), Texture via fake GL.
 run_add_test(test_bmp test_bmp.cpp LIBS platform)
-add_dependencies(test_bmp 42run)
+add_dependencies(test_bmp run_assets)
+
+# M1.8: normalMatrix, the toon ramp mirror and the default light; spirit_house bands on the
+# mesh data (needs the assets/ copy), shader text contract.
+run_add_test(test_lighting test_lighting.cpp LIBS platform)
+add_dependencies(test_lighting run_assets)

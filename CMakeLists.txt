@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.25)
+cmake_minimum_required(VERSION 3.26)
 
 project(42run
     VERSION 0.0.1
@@ -62,11 +62,16 @@ target_link_libraries(42run PRIVATE game engine platform project_warnings)
 target_compile_definitions(42run PRIVATE
     $<$<CONFIG:Debug>:RUN_DEV_ASSET_DIR="${CMAKE_SOURCE_DIR}/assets">)
 
-# assets/ next to the binary, so Platform::assetRoot() finds it on every OS.
-add_custom_command(TARGET 42run POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
+# assets/ next to the binary, so Platform::assetRoot() finds it on every OS. A target of its own
+# (not a POST_BUILD step) so an asset-only edit still refreshes the copy that the tests and
+# Release builds read; copy_directory_if_different leaves untouched files alone, so the
+# Release game's shader mtime watch does not fire on every build.
+add_custom_target(run_assets ALL
+    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
             ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:42run>/assets
-    COMMENT "Copying assets/ next to 42run")
+    COMMENT "Copying assets/ next to 42run"
+    VERBATIM)
+add_dependencies(42run run_assets)
 
 # ---------------------------------------------------------------- tests
 if(RUN_BUILD_TESTS)
