@@ -108,7 +108,7 @@ float bandOf(Vec3 n) {
 std::string readText(const fs::path& path) {
     const auto bytes = engine::readFile(path);
     REQUIRE(bytes.has_value());
-    const std::vector<std::uint8_t> data = bytes.value_or({});
+    const std::vector<std::uint8_t> data = bytes.value_or(std::vector<std::uint8_t>{});
     return {data.begin(), data.end()};
 }
 
