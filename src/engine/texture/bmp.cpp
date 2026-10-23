@@ -86,7 +86,7 @@ std::optional<Image> parseBmp(std::span<const std::uint8_t> bytes, std::string_v
         return fail(name, "unsupported bits per pixel (only 24-bit supported)");
     }
 
-    const std::size_t rowSize = ((static_cast<std::size_t>(width) * 3 + 3) / 4) * 4;
+    const std::size_t rowSize = (((static_cast<std::size_t>(width) * 3) + 3) / 4) * 4;
     const std::size_t pixelDataSize = rowSize * static_cast<std::size_t>(height);
     if (pixelDataOffset + pixelDataSize > bytes.size()) {
         return fail(name, "pixel data out of bounds");
