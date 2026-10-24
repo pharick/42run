@@ -1,8 +1,8 @@
 #pragma once
 
-#include "engine/camera/camera.hpp"
-#include "engine/mesh/mesh.hpp"
-#include "engine/renderer/renderer.hpp"
+#include "engine/camera.hpp"
+#include "engine/mesh.hpp"
+#include "engine/renderer.hpp"
 
 #include <cstdint>
 #include <filesystem>

@@ -1,4 +1,4 @@
-#include "engine/renderer/renderer.hpp"
+#include "engine/renderer.hpp"
 
 #include "engine/gl/gl.hpp"
 

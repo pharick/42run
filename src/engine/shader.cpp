@@ -1,7 +1,7 @@
-#include "engine/shader/shader.hpp"
+#include "engine/shader.hpp"
 
 #include "engine/gl/gl.hpp"
-#include "engine/io/io.hpp"
+#include "engine/io.hpp"
 
 #include <iostream>
 #include <system_error>

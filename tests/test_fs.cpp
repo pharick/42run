@@ -1,6 +1,6 @@
 // M0.7: executable-relative asset root (platform::fs) + engine::readFile.
 
-#include "engine/io/io.hpp"
+#include "engine/io.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

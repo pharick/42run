@@ -1,12 +1,12 @@
 #pragma once
 
-#include "engine/camera/camera.hpp"
-#include "engine/lighting/lighting.hpp"
+#include "engine/camera.hpp"
+#include "engine/lighting.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh/mesh.hpp"
-#include "engine/shader/shader.hpp"
-#include "engine/texture/texture.hpp"
+#include "engine/mesh.hpp"
+#include "engine/shader.hpp"
+#include "engine/texture.hpp"
 
 #include <filesystem>
 #include <optional>

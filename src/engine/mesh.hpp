@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/mesh/obj.hpp"
+#include "engine/obj.hpp"
 
 #include <GL/glcorearb.h>
 

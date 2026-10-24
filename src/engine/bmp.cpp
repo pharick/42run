@@ -1,6 +1,6 @@
-#include "engine/texture/bmp.hpp"
+#include "engine/bmp.hpp"
 
-#include "engine/io/io.hpp"
+#include "engine/io.hpp"
 
 #include <cstring>
 #include <iostream>

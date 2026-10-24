@@ -88,6 +88,11 @@ Dependencies point one way: **game → engine → platform → OS**.
 └─ .github/workflows/ci.yml
 ```
 
+> **2026-10-24 note (layout):** `src/engine/` was flattened to the tree above: only `gl/` and `math/` keep a
+> subdirectory (a real group with its own namespace); every other header/source pair sits at the engine
+> root (`engine/shader.hpp`, `engine/renderer.hpp`, ...). Rule: a subdirectory needs three or more related
+> files or its own namespace. Dated notes written before this use the old `engine/<name>/<name>.hpp` paths.
+
 ### Platform interface
 
 ```cpp

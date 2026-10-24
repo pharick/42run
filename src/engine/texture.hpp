@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/texture/bmp.hpp"
+#include "engine/bmp.hpp"
 
 #include <GL/glcorearb.h>
 

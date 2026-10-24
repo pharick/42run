@@ -1,11 +1,11 @@
 // M2.1: game::Game skeleton. State machine and run time are pure logic; create() and render()
 // go through a fake GL table (Mesh upload, Renderer draw calls) with the real assets/ copy.
 
-#include "engine/camera/camera.hpp"
+#include "engine/camera.hpp"
 #include "engine/gl/gl.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/renderer/renderer.hpp"
+#include "engine/renderer.hpp"
 #include "game/game.hpp"
 #include "platform/fs/fs.hpp"
 

@@ -1,7 +1,7 @@
 // M1.6: engine::Camera (view / projection from position, target, fovY) and engine::OrbitCamera
 // (debug orbit on a sphere around the target). Pure math, no GL.
 
-#include "engine/camera/camera.hpp"
+#include "engine/camera.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"

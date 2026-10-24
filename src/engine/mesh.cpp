@@ -1,4 +1,4 @@
-#include "engine/mesh/mesh.hpp"
+#include "engine/mesh.hpp"
 
 #include "engine/gl/gl.hpp"
 

@@ -6,7 +6,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/shader/shader.hpp"
+#include "engine/shader.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

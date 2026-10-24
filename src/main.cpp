@@ -1,6 +1,6 @@
-#include "engine/frame_timer/frame_timer.hpp"
+#include "engine/frame_timer.hpp"
 #include "engine/gl/gl.hpp"
-#include "engine/renderer/renderer.hpp"
+#include "engine/renderer.hpp"
 #include "game/game.hpp"
 #include "platform/platform.hpp"
 

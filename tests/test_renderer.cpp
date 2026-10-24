@@ -2,15 +2,15 @@
 // go through the scripted ShaderProgram / Texture paths (compile and link always succeed here),
 // meshes are tiny inline triangles, and the GL calls endFrame issues are recorded in order.
 
-#include "engine/camera/camera.hpp"
+#include "engine/camera.hpp"
 #include "engine/gl/gl.hpp"
-#include "engine/lighting/lighting.hpp"
+#include "engine/lighting.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh/mesh.hpp"
-#include "engine/mesh/obj.hpp"
-#include "engine/renderer/renderer.hpp"
+#include "engine/mesh.hpp"
+#include "engine/obj.hpp"
+#include "engine/renderer.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

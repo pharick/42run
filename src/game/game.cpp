@@ -1,6 +1,6 @@
 #include "game/game.hpp"
 
-#include "engine/camera/camera.hpp"
+#include "engine/camera.hpp"
 #include "engine/math/transform.hpp"
 
 #include <iostream>

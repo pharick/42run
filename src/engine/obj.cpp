@@ -1,6 +1,6 @@
-#include "engine/mesh/obj.hpp"
+#include "engine/obj.hpp"
 
-#include "engine/io/io.hpp"
+#include "engine/io.hpp"
 
 #include <array>
 #include <charconv>

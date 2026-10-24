@@ -1,9 +1,9 @@
 // M1.7: the BMP parser (engine::parseBmp / loadBmp) on hand-built files and on assets/palette.bmp.
 // engine::Texture is driven through a fake GL table (upload format, sampling parameters, binding).
 
+#include "engine/bmp.hpp"
 #include "engine/gl/gl.hpp"
-#include "engine/texture/bmp.hpp"
-#include "engine/texture/texture.hpp"
+#include "engine/texture.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

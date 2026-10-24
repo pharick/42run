@@ -3,12 +3,12 @@
 // (rotating spirit_house shows three distinct bands) is checked on the mesh data under the same
 // light and ramp the shader uses, without a GL context.
 
-#include "engine/io/io.hpp"
-#include "engine/lighting/lighting.hpp"
+#include "engine/io.hpp"
+#include "engine/lighting.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh/obj.hpp"
+#include "engine/obj.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

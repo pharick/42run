@@ -1,4 +1,4 @@
-#include "engine/texture/texture.hpp"
+#include "engine/texture.hpp"
 
 #include "engine/gl/gl.hpp"
 

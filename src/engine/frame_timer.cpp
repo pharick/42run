@@ -1,4 +1,4 @@
-#include "engine/frame_timer/frame_timer.hpp"
+#include "engine/frame_timer.hpp"
 
 #include <algorithm>
 

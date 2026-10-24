@@ -3,8 +3,8 @@
 
 #include "engine/gl/gl.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh/mesh.hpp"
-#include "engine/mesh/obj.hpp"
+#include "engine/mesh.hpp"
+#include "engine/obj.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
