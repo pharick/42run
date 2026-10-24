@@ -66,3 +66,8 @@ run_add_test(test_player test_player.cpp LIBS game)
 
 # M2.3: Track ring buffer (pure logic); the allocation counter lives in test_game.
 run_add_test(test_track test_track.cpp LIBS game)
+
+# M2.4: the .chunk format: grammar and error paths on inline fixtures, every file under
+# assets/chunks/ cross-checked against assets/models/ (needs the assets/ copy).
+run_add_test(test_chunk test_chunk.cpp LIBS game platform)
+add_dependencies(test_chunk run_assets)

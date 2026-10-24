@@ -8,6 +8,7 @@ directly into `../assets/`, and their renders go to `../docs/kit/`.
 | `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `kit.json` | numpy, pillow             |
 | `chunks.py`                      | `assets/chunks.json`                                     | —                         |
 | `png2bmp.py`                     | `assets/images/palette.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
+| `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json` + the three M2 cube chunks; `--check` validates | — |
 | `preview.py`                     | `docs/kit/preview_*.png` (quick software raster)         | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `docs/kit/blender_*.png` (the ground-truth look)         | `bpy`                     |
@@ -36,4 +37,4 @@ isort config gives `bpy` its own section so it is always imported first.
 Regenerating with a different numpy version may flip `0.0000` to `-0.0000` in some `vn` lines,
 so the OBJ loader must accept negative zero. Meshes and palette pixels come out identical.
 
-Still to write (the plan says Claude Code may write these): `json2chunk.py` (M2.4), `digits.py` (M2.8).
+Still to write (the plan says Claude Code may write these): `digits.py` (M2.8).

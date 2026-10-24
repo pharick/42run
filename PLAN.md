@@ -387,10 +387,22 @@ At the end of M2 the project is defensible.
 > cap. Tests: `test_track.cpp` (layout, recycle timing, big jumps, reset, ten simulated minutes),
 > `test_game.cpp` (run + restart, far-plane invariant, global `operator new` counter), `test_player.cpp`
 > (`moveForward`). Video: `docs/progress/m2/macos-track.mov`.
-- [ ] **M2.4 Chunk format + loader**: `json2chunk.py` → `assets/chunks/<name>.chunk`
+- [x] **M2.4 Chunk format + loader**: `json2chunk.py` → `assets/chunks/<name>.chunk`
       (`asset x y z rotY scale`, `#` comments, `tags:` / `exit_y:` headers); parser with
       `std::getline` + `std::from_chars`; three hand-written cube chunks.
       Done when: `tests/test_chunk.cpp` round-trips a fixture and rejects a bad line with `file:line`.
+> **2026-10-25 note (M2.4):** the format is OBJ-style keyword lines instead of `key:` headers: `tag <word>`
+> (one per line), `exitY <n>`, `ceilingY <n>`, `place <asset> <x> <y> <z> <rotY> <scale>`, full-line `#`
+> comments; chunk-local z in [-12, 0] with 0 at the entry edge (world z = `Chunk::zEnd() + local z`).
+> `tools/json2chunk.py` writes the eight prefabs from `chunks.json` plus `cube_empty` / `cube_slalom` /
+> `cube_wall` (916 placements in 11 files) and re-validates them. `game/chunk.*`: `Placement`, `ChunkData`
+> (`hasTag`), `parseChunk` / `loadChunk` returning `ChunkParseResult {data, error}` with compiler-style
+> `name:line: message` errors; one `parseLine` per statement. The line/token/number helpers moved from
+> obj.cpp into `engine/parsing.hpp` (header-only) and no stream is involved: `nextLine` on a string_view is
+> the getline. Same step: every diagnostic in the tree now follows the convention in CLAUDE.md
+> (`<source>[:line]: message`, lower-case, OS reason in parentheses, no duplicate prints up the layers).
+> `tests/test_chunk.cpp`: grammar, defaults, CRLF/tabs, twelve rejection cases with `name:line`, all
+> eleven files cross-checked against `assets/models/`.
 - [ ] **M2.5 Generator**: seeded `std::mt19937` (log the seed), pick by tag, never two `feature`
       chunks in a row, first two chunks after restart obstacle-free.
       Done when: a fixed seed gives the same sequence twice.

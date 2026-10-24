@@ -1,6 +1,7 @@
 # game: the runner. Pure logic + draw submission; sees engine/ headers only.
 # Add sources here as the milestones land (M2.1 game.cpp, M2.2 player.cpp, ...).
 add_library(game STATIC
+    chunk.cpp
     game.cpp
     player.cpp
     track.cpp
