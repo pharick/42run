@@ -46,3 +46,8 @@ add_dependencies(test_bmp run_assets)
 # mesh data (needs the assets/ copy), shader text contract.
 run_add_test(test_lighting test_lighting.cpp LIBS platform)
 add_dependencies(test_lighting run_assets)
+
+# M1.9: Renderer through a fake GL table (real mesh shaders + palette from the assets/ copy,
+# inline meshes): frame setup, sorting by VAO, uniform frequency, stats.
+run_add_test(test_renderer test_renderer.cpp LIBS platform)
+add_dependencies(test_renderer run_assets)

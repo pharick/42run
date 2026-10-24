@@ -1,10 +1,8 @@
 #include "engine/camera/camera.hpp"
 #include "engine/gl/gl.hpp"
-#include "engine/lighting/lighting.hpp"
 #include "engine/mesh/mesh.hpp"
 #include "engine/mesh/obj.hpp"
-#include "engine/shader/shader.hpp"
-#include "engine/texture/texture.hpp"
+#include "engine/renderer/renderer.hpp"
 #include "platform/platform.hpp"
 
 #include <charconv>
@@ -18,8 +16,15 @@
 
 namespace {
 
-constexpr float kRadiansPerPoint = 0.005F;
-constexpr float kRotationSpeed = 0.5F; // radians per second
+constexpr float kRadiansPerPoint{0.005F};
+constexpr float kRotationSpeed{0.5F}; // radians per second
+constexpr int kDeskColumns{20};
+constexpr int kDeskRows{10};
+constexpr float kDeskSpacing{2.5F};
+constexpr float kReportInterval{1.0F}; // seconds
+constexpr float kMillisecondsPerSecond{1000.0F};
+constexpr float kXCentering{(kDeskColumns - 1) * 0.5F};
+constexpr float kZCentering{(kDeskRows - 1) * 0.5F};
 
 int run(int argc, char** argv) {
     int maxFrames{-1};
@@ -56,51 +61,35 @@ int run(int argc, char** argv) {
     std::cout << "OpenGL functions loaded successfully, GL version: " << gl::GetString(GL_VERSION)
               << "\n";
 
-    InputState input{};
-    const Dimension dimension = platform->framebufferSize();
-    std::cout << "Framebuffer size: " << dimension.width << "x" << dimension.height << "\n";
-
-    GL_CHECK(gl::ClearColor(0.16F, 0.17F, 0.20F, 1.0F));
-
-    std::filesystem::path root = platform->assetRoot();
+    std::filesystem::path assetRoot = platform->assetRoot();
 
 #ifdef RUN_DEV_ASSET_DIR
     std::error_code ec;
     if (std::filesystem::is_directory(RUN_DEV_ASSET_DIR, ec)) {
-        root = RUN_DEV_ASSET_DIR; // Debug builds: hot reload watches the source tree
+        assetRoot = RUN_DEV_ASSET_DIR; // Debug builds: hot reload watches the source tree
     }
 #endif
 
-    auto shaderProgram =
-        engine::ShaderProgram::load(root / "shaders/mesh.vert", root / "shaders/mesh.frag");
-
-    if (!shaderProgram) {
-        std::cerr << "Failed to load shader program\n";
+    std::optional<engine::Renderer> renderer = engine::Renderer::create(assetRoot);
+    if (!renderer) {
+        std::cerr << "Failed to create renderer\n";
         return 1;
     }
 
-    engine::OrbitCamera orbitCamera;
+    engine::OrbitCamera orbitCamera{.distance = 35.0F};
 
-    const auto meshData = engine::loadObj(root / "models/spirit_house.obj");
+    const auto meshData = engine::loadObj(assetRoot / "models/desk.obj");
     if (!meshData) {
         std::cerr << "Failed to load mesh data\n";
         return 1;
     }
     const engine::Mesh mesh(*meshData);
 
-    const auto paletteImage = engine::loadBmp(root / "images/palette.bmp");
-    if (!paletteImage) {
-        std::cerr << "Failed to load palette image\n";
-        return 1;
-    }
-    const engine::Texture paletteTexture(*paletteImage);
-    paletteTexture.bind(0);
-
-    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
-    GL_CHECK(gl::Enable(GL_CULL_FACE));
-
     const std::chrono::time_point startTime = std::chrono::steady_clock::now();
+    std::chrono::time_point lastReportTime = startTime;
+    int framesSinceLastReport{0};
     int frameCount{0};
+    InputState input{};
 
     while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
         platform->pollEvents(input);
@@ -115,36 +104,46 @@ int run(int argc, char** argv) {
             orbitCamera.zoom(std::pow(0.9F, input.mouse.scroll));
         }
 
-        shaderProgram->reloadIfChanged();
-
-        const Dimension framebufferSize = platform->framebufferSize();
-        GL_CHECK(gl::Viewport(0, 0, framebufferSize.width, framebufferSize.height));
-        GL_CHECK(gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
-
-        const engine::Camera camera = orbitCamera.camera();
-
-        const float aspectRatio =
-            static_cast<float>(framebufferSize.width) / static_cast<float>(framebufferSize.height);
-        const math::Mat4 viewProjectionMatrix = camera.viewProjection(aspectRatio);
-
         const float seconds =
             std::chrono::duration<float>(std::chrono::steady_clock::now() - startTime).count();
-        const math::Mat4 modelMatrix = math::rotateY(seconds * kRotationSpeed);
+        const engine::Camera camera = orbitCamera.camera();
+        const Dimension framebufferSize = platform->framebufferSize();
 
-        const math::Mat4 normalMatrix = math::normalMatrix(modelMatrix);
+        renderer->beginFrame(framebufferSize.width, framebufferSize.height, camera);
 
-        shaderProgram->use();
-        shaderProgram->setInt("uPalette", 0);
-        shaderProgram->setMat4("uModelMatrix", modelMatrix);
-        shaderProgram->setMat4("uViewProjectionMatrix", viewProjectionMatrix);
-        shaderProgram->setMat4("uNormalMatrix", normalMatrix);
-        shaderProgram->setVec3("uLightDirection", engine::kDefaultLight.direction);
+        for (int i = 0; i < kDeskRows * kDeskColumns; ++i) {
+            const int row = i / kDeskColumns;
+            const int col = i % kDeskColumns;
+            const math::Mat4 modelMatrix =
+                math::translate({
+                    .x = (static_cast<float>(col) - kXCentering) * kDeskSpacing,
+                    .y = 0.0F,
+                    .z = (static_cast<float>(row) - kZCentering) * kDeskSpacing,
+                }) *
+                math::rotateY(seconds * kRotationSpeed);
+            renderer->submitMesh(mesh, modelMatrix);
+        }
 
-        mesh.draw();
+        const engine::FrameStats stats = renderer->endFrame();
 
         platform->swapBuffers();
 
         ++frameCount;
+        ++framesSinceLastReport;
+
+        const std::chrono::time_point now = std::chrono::steady_clock::now();
+        const float secondsSinceLastReport =
+            std::chrono::duration<float>(now - lastReportTime).count();
+        if (secondsSinceLastReport >= kReportInterval) {
+            const float frameMs = kMillisecondsPerSecond * secondsSinceLastReport /
+                                  static_cast<float>(framesSinceLastReport);
+            std::cout << frameMs << " ms/frame ("
+                      << static_cast<float>(framesSinceLastReport) / secondsSinceLastReport
+                      << " fps), submitted " << stats.submitted << ", draws " << stats.drawCalls
+                      << ", vao binds " << stats.vaoBinds << "\n";
+            lastReportTime = now;
+            framesSinceLastReport = 0;
+        }
     }
 
     return 0;

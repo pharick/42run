@@ -1,0 +1,603 @@
+// M1.9: engine::Renderer through a fake GL table. The real shaders and palette from assets/
+// go through the scripted ShaderProgram / Texture paths (compile and link always succeed here),
+// meshes are tiny inline triangles, and the GL calls endFrame issues are recorded in order.
+
+#include "engine/camera/camera.hpp"
+#include "engine/gl/gl.hpp"
+#include "engine/lighting/lighting.hpp"
+#include "engine/math/mat4.hpp"
+#include "engine/math/transform.hpp"
+#include "engine/math/vec.hpp"
+#include "engine/mesh/mesh.hpp"
+#include "engine/mesh/obj.hpp"
+#include "engine/renderer/renderer.hpp"
+#include "platform/fs/fs.hpp"
+
+#include <catch2/catch_amalgamated.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <set>
+#include <sstream>
+#include <string>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+namespace fs = std::filesystem;
+using engine::Camera;
+using engine::FrameStats;
+using engine::Mesh;
+using engine::MeshData;
+using engine::Renderer;
+using math::Mat4;
+using math::Vec3;
+
+namespace Catch {
+template <>
+struct StringMaker<Mat4> {
+    static std::string convert(const Mat4& m) {
+        std::ostringstream out;
+        for (int r = 0; r < 4; ++r) {
+            out << "\n  [";
+            for (int c = 0; c < 4; ++c) {
+                out << (c > 0 ? ", " : "") << m.at(r, c);
+            }
+            out << "]";
+        }
+        return out.str();
+    }
+};
+} // namespace Catch
+
+namespace {
+
+// ------------------------------------------------------------------ fake GL
+// Uniform locations the fake driver hands out for the names mesh.vert / mesh.frag declare.
+constexpr GLint kLocPalette = 0;
+constexpr GLint kLocViewProjection = 1;
+constexpr GLint kLocLightDirection = 2;
+constexpr GLint kLocModel = 3;
+constexpr GLint kLocNormal = 4;
+
+struct DrawCall {
+    GLuint vao;
+    GLsizei count;
+    GLenum mode;
+    GLenum type;
+};
+
+struct FakeGl {
+    GLuint nextId{1};
+    // Shader path.
+    GLuint currentProgram{0};
+    std::set<GLuint> livePrograms;
+    // Texture path.
+    std::set<GLuint> liveTextures;
+    GLenum activeUnit{GL_TEXTURE0};
+    GLuint boundTexture{0};
+    std::vector<std::pair<GLenum, GLuint>> textureBinds; // (active unit, texture)
+    // Mesh path.
+    GLuint boundVao{0};
+    std::vector<GLuint> vaoBinds; // every BindVertexArray argument, 0 included
+    std::vector<DrawCall> draws;
+    // Frame setup.
+    std::vector<std::array<GLint, 4>> viewports;
+    std::vector<std::array<float, 4>> clearColors;
+    std::vector<GLbitfield> clears;
+    std::set<GLenum> enabled;
+    // Uniform uploads, in call order.
+    std::vector<std::pair<GLint, std::array<float, 16>>> mat4s;
+    std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;
+    std::vector<std::pair<GLint, int>> ints;
+    // Everything above that endFrame touches, as one ordered trace for sequencing checks.
+    std::vector<std::string> trace;
+};
+
+// Test fixture, reset by installFakeGl(). Two suppressions, one per line, so clang-format
+// cannot wrap a marker away from the declaration it applies to.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
+FakeGl g;
+// NOLINTEND(bugprone-throwing-static-initialization)
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+
+// --- shader stand-ins: every compile and link succeeds, five known uniform names.
+GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
+    return g.nextId++;
+}
+void APIENTRY fakeShaderSource(GLuint /*shader*/, GLsizei /*count*/, const GLchar* const* /*s*/,
+                               const GLint* /*length*/) {}
+void APIENTRY fakeCompileShader(GLuint /*shader*/) {}
+void APIENTRY fakeGetShaderiv(GLuint /*shader*/, GLenum pname, GLint* params) {
+    *params = pname == GL_COMPILE_STATUS ? GL_TRUE : 0;
+}
+void APIENTRY fakeGetShaderInfoLog(GLuint /*shader*/, GLsizei bufSize, GLsizei* length,
+                                   GLchar* infoLog) {
+    if (bufSize > 0) {
+        infoLog[0] = '\0';
+    }
+    if (length != nullptr) {
+        *length = 0;
+    }
+}
+void APIENTRY fakeDeleteShader(GLuint /*shader*/) {}
+GLuint APIENTRY fakeCreateProgram() {
+    const GLuint id = g.nextId++;
+    g.livePrograms.insert(id);
+    return id;
+}
+void APIENTRY fakeAttachShader(GLuint /*program*/, GLuint /*shader*/) {}
+void APIENTRY fakeDetachShader(GLuint /*program*/, GLuint /*shader*/) {}
+void APIENTRY fakeLinkProgram(GLuint /*program*/) {}
+void APIENTRY fakeGetProgramiv(GLuint /*program*/, GLenum pname, GLint* params) {
+    *params = pname == GL_LINK_STATUS ? GL_TRUE : 0;
+}
+void APIENTRY fakeGetProgramInfoLog(GLuint /*program*/, GLsizei bufSize, GLsizei* length,
+                                    GLchar* infoLog) {
+    fakeGetShaderInfoLog(0, bufSize, length, infoLog);
+}
+void APIENTRY fakeUseProgram(GLuint program) {
+    g.currentProgram = program;
+    g.trace.emplace_back("UseProgram");
+}
+void APIENTRY fakeDeleteProgram(GLuint program) {
+    g.livePrograms.erase(program);
+}
+GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
+    static const std::map<std::string, GLint> kLocations{
+        {"uPalette", kLocPalette},
+        {"uViewProjectionMatrix", kLocViewProjection},
+        {"uLightDirection", kLocLightDirection},
+        {"uModelMatrix", kLocModel},
+        {"uNormalMatrix", kLocNormal},
+    };
+    const auto it = kLocations.find(name);
+    return it == kLocations.end() ? -1 : it->second;
+}
+void APIENTRY fakeUniform1i(GLint location, GLint v0) {
+    g.ints.emplace_back(location, v0);
+    g.trace.emplace_back("Uniform1i " + std::to_string(location));
+}
+void APIENTRY fakeUniform1f(GLint /*location*/, GLfloat /*v0*/) {}
+void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+    g.vec3s.emplace_back(location, std::array<float, 3>{v0, v1, v2});
+    g.trace.emplace_back("Uniform3f " + std::to_string(location));
+}
+void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei count, GLboolean /*transpose*/,
+                                   const GLfloat* value) {
+    REQUIRE(count == 1);
+    std::array<float, 16> m{};
+    std::copy_n(value, m.size(), m.begin());
+    g.mat4s.emplace_back(location, m);
+    g.trace.emplace_back("UniformMatrix4fv " + std::to_string(location));
+}
+
+// --- texture stand-ins.
+void APIENTRY fakeGenTextures(GLsizei n, GLuint* textures) {
+    for (GLsizei i = 0; i < n; ++i) {
+        textures[i] = g.nextId++;
+        g.liveTextures.insert(textures[i]);
+    }
+}
+void APIENTRY fakeDeleteTextures(GLsizei n, const GLuint* textures) {
+    for (GLsizei i = 0; i < n; ++i) {
+        g.liveTextures.erase(textures[i]);
+    }
+}
+void APIENTRY fakeActiveTexture(GLenum unit) {
+    g.activeUnit = unit;
+}
+void APIENTRY fakeBindTexture(GLenum /*target*/, GLuint texture) {
+    g.boundTexture = texture;
+    g.textureBinds.emplace_back(g.activeUnit, texture);
+    g.trace.emplace_back("BindTexture");
+}
+void APIENTRY fakePixelStorei(GLenum /*pname*/, GLint /*param*/) {}
+void APIENTRY fakeTexImage2D(GLenum /*target*/, GLint /*level*/, GLint /*internalFormat*/,
+                             GLsizei /*width*/, GLsizei /*height*/, GLint /*border*/,
+                             GLenum /*format*/, GLenum /*type*/, const void* /*pixels*/) {}
+void APIENTRY fakeTexParameteri(GLenum /*target*/, GLenum /*pname*/, GLint /*param*/) {}
+
+// --- mesh stand-ins.
+void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* arrays) {
+    for (GLsizei i = 0; i < n; ++i) {
+        arrays[i] = g.nextId++;
+    }
+}
+void APIENTRY fakeBindVertexArray(GLuint array) {
+    g.boundVao = array;
+    g.vaoBinds.push_back(array);
+    g.trace.emplace_back("BindVertexArray " + std::to_string(array));
+}
+void APIENTRY fakeGenBuffers(GLsizei n, GLuint* buffers) {
+    for (GLsizei i = 0; i < n; ++i) {
+        buffers[i] = g.nextId++;
+    }
+}
+void APIENTRY fakeBindBuffer(GLenum /*target*/, GLuint /*buffer*/) {}
+void APIENTRY fakeBufferData(GLenum /*target*/, GLsizeiptr /*size*/, const void* /*data*/,
+                             GLenum /*usage*/) {}
+void APIENTRY fakeVertexAttribPointer(GLuint /*index*/, GLint /*size*/, GLenum /*type*/,
+                                      GLboolean /*normalized*/, GLsizei /*stride*/,
+                                      const void* /*pointer*/) {}
+void APIENTRY fakeEnableVertexAttribArray(GLuint /*index*/) {}
+void APIENTRY fakeDrawElements(GLenum mode, GLsizei count, GLenum type, const void* /*indices*/) {
+    g.draws.push_back({.vao = g.boundVao, .count = count, .mode = mode, .type = type});
+    g.trace.emplace_back("DrawElements " + std::to_string(g.boundVao));
+}
+void APIENTRY fakeDeleteBuffers(GLsizei /*n*/, const GLuint* /*buffers*/) {}
+void APIENTRY fakeDeleteVertexArrays(GLsizei /*n*/, const GLuint* /*arrays*/) {}
+
+// --- frame setup stand-ins.
+void APIENTRY fakeViewport(GLint x, GLint y, GLsizei width, GLsizei height) {
+    g.viewports.push_back({x, y, width, height});
+    g.trace.emplace_back("Viewport");
+}
+void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat a) {
+    g.clearColors.push_back({r, gg, b, a});
+    g.trace.emplace_back("ClearColor");
+}
+void APIENTRY fakeClear(GLbitfield mask) {
+    g.clears.push_back(mask);
+    g.trace.emplace_back("Clear");
+}
+void APIENTRY fakeEnable(GLenum cap) {
+    g.enabled.insert(cap);
+}
+GLenum APIENTRY fakeGetError() {
+    return GL_NO_ERROR; // GL_CHECK drains this in Debug builds
+}
+
+void installFakeGl() {
+    g = FakeGl{};
+    gl::CreateShader = &fakeCreateShader;
+    gl::ShaderSource = &fakeShaderSource;
+    gl::CompileShader = &fakeCompileShader;
+    gl::GetShaderiv = &fakeGetShaderiv;
+    gl::GetShaderInfoLog = &fakeGetShaderInfoLog;
+    gl::DeleteShader = &fakeDeleteShader;
+    gl::CreateProgram = &fakeCreateProgram;
+    gl::AttachShader = &fakeAttachShader;
+    gl::DetachShader = &fakeDetachShader;
+    gl::LinkProgram = &fakeLinkProgram;
+    gl::GetProgramiv = &fakeGetProgramiv;
+    gl::GetProgramInfoLog = &fakeGetProgramInfoLog;
+    gl::UseProgram = &fakeUseProgram;
+    gl::DeleteProgram = &fakeDeleteProgram;
+    gl::GetUniformLocation = &fakeGetUniformLocation;
+    gl::Uniform1i = &fakeUniform1i;
+    gl::Uniform1f = &fakeUniform1f;
+    gl::Uniform3f = &fakeUniform3f;
+    gl::UniformMatrix4fv = &fakeUniformMatrix4fv;
+    gl::GenTextures = &fakeGenTextures;
+    gl::DeleteTextures = &fakeDeleteTextures;
+    gl::ActiveTexture = &fakeActiveTexture;
+    gl::BindTexture = &fakeBindTexture;
+    gl::PixelStorei = &fakePixelStorei;
+    gl::TexImage2D = &fakeTexImage2D;
+    gl::TexParameteri = &fakeTexParameteri;
+    gl::GenVertexArrays = &fakeGenVertexArrays;
+    gl::BindVertexArray = &fakeBindVertexArray;
+    gl::GenBuffers = &fakeGenBuffers;
+    gl::BindBuffer = &fakeBindBuffer;
+    gl::BufferData = &fakeBufferData;
+    gl::VertexAttribPointer = &fakeVertexAttribPointer;
+    gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
+    gl::DrawElements = &fakeDrawElements;
+    gl::DeleteBuffers = &fakeDeleteBuffers;
+    gl::DeleteVertexArrays = &fakeDeleteVertexArrays;
+    gl::Viewport = &fakeViewport;
+    gl::ClearColor = &fakeClearColor;
+    gl::Clear = &fakeClear;
+    gl::Enable = &fakeEnable;
+    gl::GetError = &fakeGetError;
+}
+
+// ------------------------------------------------------------------ helpers
+constexpr float kTol = 1e-4F;
+
+constexpr Vec3 v3(float x, float y, float z) noexcept {
+    return {.x = x, .y = y, .z = z};
+}
+
+bool approxEq(const Mat4& a, const std::array<float, 16>& b, float tol = kTol) {
+    for (std::size_t i = 0; i < b.size(); ++i) {
+        if (std::fabs(a.m[i] - b[i]) > tol) {
+            return false;
+        }
+    }
+    return true;
+}
+
+Mat4 asMat4(const std::array<float, 16>& m) {
+    Mat4 out;
+    out.m = m;
+    return out;
+}
+
+// A one-triangle mesh; `indexCount` tells meshes apart in the recorded draws.
+MeshData triangle(std::uint32_t copies) {
+    MeshData data;
+    data.vertices = {
+        {.position = v3(0, 0, 0), .normal = v3(0, 1, 0), .uv = {.x = 0, .y = 0}},
+        {.position = v3(1, 0, 0), .normal = v3(0, 1, 0), .uv = {.x = 1, .y = 0}},
+        {.position = v3(0, 0, -1), .normal = v3(0, 1, 0), .uv = {.x = 0, .y = 1}},
+    };
+    for (std::uint32_t c = 0; c < copies; ++c) {
+        data.indices.insert(data.indices.end(), {0, 1, 2});
+    }
+    return data;
+}
+
+// Renderer is move-only and has no default constructor, so no value_or: abort on the failure
+// path instead of leaving an unchecked optional access for clang-tidy to flag.
+Renderer makeRenderer(const fs::path& root) {
+    std::optional<Renderer> renderer = Renderer::create(root);
+    if (!renderer) {
+        std::abort();
+    }
+    return std::move(*renderer);
+}
+
+std::vector<Mat4> uploadsAt(GLint location) {
+    std::vector<Mat4> out;
+    for (const auto& [loc, m] : g.mat4s) {
+        if (loc == location) {
+            out.push_back(asMat4(m));
+        }
+    }
+    return out;
+}
+
+std::size_t countTrace(const std::string& prefix) {
+    return static_cast<std::size_t>(std::ranges::count_if(
+        g.trace, [&](const std::string& s) { return s.starts_with(prefix); }));
+}
+
+struct Scene {
+    Renderer renderer;
+    Mesh a;
+    Mesh b;
+    Camera camera;
+};
+
+Scene makeScene() {
+    const fs::path root = platform::fs::assetRoot();
+    Scene s{
+        .renderer = makeRenderer(root),
+        .a = Mesh(triangle(1)),
+        .b = Mesh(triangle(2)),
+        .camera = Camera{},
+    };
+    // Mesh construction binds and unbinds VAOs: start every frame's recording clean.
+    g.trace.clear();
+    g.vaoBinds.clear();
+    g.draws.clear();
+    g.mat4s.clear();
+    g.vec3s.clear();
+    g.ints.clear();
+    g.textureBinds.clear();
+    return s;
+}
+
+} // namespace
+
+// ------------------------------------------------------------------ type contract
+static_assert(!std::is_copy_constructible_v<Renderer>);
+static_assert(!std::is_copy_assignable_v<Renderer>);
+static_assert(std::is_nothrow_move_constructible_v<Renderer>);
+static_assert(std::is_nothrow_move_assignable_v<Renderer>);
+
+// ------------------------------------------------------------------ create
+TEST_CASE("Renderer::create loads the mesh shaders and the palette", "[engine][renderer][assets]") {
+    installFakeGl();
+    const fs::path root = platform::fs::assetRoot();
+
+    SECTION("from the real asset root") {
+        const std::optional<Renderer> renderer = Renderer::create(root);
+        CHECK(renderer.has_value());
+        CHECK(g.livePrograms.size() == 1);
+        CHECK(g.liveTextures.size() == 1);
+    }
+    SECTION("fails cleanly when the assets are missing") {
+        const std::optional<Renderer> renderer = Renderer::create(root / "does_not_exist");
+        CHECK_FALSE(renderer.has_value());
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("releases its GL objects when destroyed") {
+        {
+            const std::optional<Renderer> renderer = Renderer::create(root);
+            REQUIRE(renderer.has_value());
+        }
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+}
+
+// ------------------------------------------------------------------ beginFrame
+TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    s.camera.position = v3(0, 3, 8);
+
+    SECTION("viewport, clear colour, clear, depth test and culling") {
+        s.renderer.setClearColor(v3(0.1F, 0.2F, 0.3F));
+        s.renderer.beginFrame(1280, 720, s.camera);
+
+        REQUIRE(g.viewports.size() == 1);
+        CHECK(g.viewports[0] == std::array<GLint, 4>{0, 0, 1280, 720});
+        REQUIRE(g.clearColors.size() == 1);
+        CHECK(g.clearColors[0] == std::array<float, 4>{0.1F, 0.2F, 0.3F, 1.0F});
+        REQUIRE(g.clears.size() == 1);
+        CHECK((g.clears[0] & GL_COLOR_BUFFER_BIT) != 0U);
+        CHECK((g.clears[0] & GL_DEPTH_BUFFER_BIT) != 0U);
+        CHECK(g.enabled.contains(GL_DEPTH_TEST));
+        CHECK(g.enabled.contains(GL_CULL_FACE));
+        // ClearColor must come before Clear or the new colour applies next frame only.
+        const auto clearColorAt = std::ranges::find(g.trace, "ClearColor");
+        const auto clearAt = std::ranges::find(g.trace, "Clear");
+        CHECK(clearColorAt < clearAt);
+    }
+    SECTION("the uploaded view-projection matches the camera at the framebuffer's aspect") {
+        s.renderer.beginFrame(1600, 900, s.camera);
+        (void)s.renderer.endFrame();
+        const std::vector<Mat4> vp = uploadsAt(kLocViewProjection);
+        REQUIRE(vp.size() == 1);
+        CHECK(approxEq(s.camera.viewProjection(1600.0F / 900.0F), vp[0].m));
+    }
+    SECTION("a zero-height framebuffer (minimised window) falls back to aspect 1") {
+        s.renderer.beginFrame(0, 0, s.camera);
+        (void)s.renderer.endFrame();
+        const std::vector<Mat4> vp = uploadsAt(kLocViewProjection);
+        REQUIRE(vp.size() == 1);
+        for (const float x : vp[0].m) {
+            CHECK_FALSE(std::isnan(x));
+        }
+        CHECK(approxEq(s.camera.viewProjection(1.0F), vp[0].m));
+    }
+}
+
+// ------------------------------------------------------------------ submit + endFrame
+TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const GLuint vaoA = s.a.vao();
+    const GLuint vaoB = s.b.vao();
+    REQUIRE(vaoA != vaoB);
+
+    const Mat4 mA0 = math::translate(v3(-2, 0, 0));
+    const Mat4 mB0 = math::translate(v3(0, 0, -5));
+    const Mat4 mA1 = math::translate(v3(2, 0, 0));
+    const Mat4 mB1 = math::translate(v3(0, 0, -10));
+
+    s.renderer.beginFrame(1280, 720, s.camera);
+    s.renderer.submitMesh(s.b, mB0); // interleaved on purpose
+    s.renderer.submitMesh(s.a, mA0);
+    s.renderer.submitMesh(s.b, mB1);
+    s.renderer.submitMesh(s.a, mA1);
+    const FrameStats stats = s.renderer.endFrame();
+
+    SECTION("stats: four submits, four draws, one VAO bind per mesh") {
+        CHECK(stats.submitted == 4);
+        CHECK(stats.drawCalls == 4);
+        CHECK(stats.vaoBinds == 2);
+        CHECK(s.renderer.lastFrameStats().submitted == stats.submitted);
+        CHECK(s.renderer.lastFrameStats().drawCalls == stats.drawCalls);
+        CHECK(s.renderer.lastFrameStats().vaoBinds == stats.vaoBinds);
+    }
+    SECTION("the GL trace: each VAO bound once, draws grouped, VAO unbound at the end") {
+        REQUIRE(g.draws.size() == 4);
+        // Sorted by VAO id, so the mesh created first comes first.
+        CHECK(g.draws[0].vao == vaoA);
+        CHECK(g.draws[1].vao == vaoA);
+        CHECK(g.draws[2].vao == vaoB);
+        CHECK(g.draws[3].vao == vaoB);
+        for (const DrawCall& d : g.draws) {
+            CHECK(d.mode == GL_TRIANGLES);
+            CHECK(d.type == GL_UNSIGNED_INT);
+        }
+        CHECK(g.draws[0].count == s.a.indexCount());
+        CHECK(g.draws[2].count == s.b.indexCount());
+        CHECK(g.vaoBinds == std::vector<GLuint>{vaoA, vaoB, 0});
+        CHECK(g.boundVao == 0);
+    }
+    SECTION("per-draw uniforms follow the sorted order; normal matrices match the models") {
+        const std::vector<Mat4> models = uploadsAt(kLocModel);
+        const std::vector<Mat4> normals = uploadsAt(kLocNormal);
+        REQUIRE(models.size() == 4);
+        REQUIRE(normals.size() == 4);
+        // Both A items first (in their submit order), then both B items.
+        CHECK(approxEq(mA0, models[0].m));
+        CHECK(approxEq(mA1, models[1].m));
+        CHECK(approxEq(mB0, models[2].m));
+        CHECK(approxEq(mB1, models[3].m));
+        for (std::size_t i = 0; i < 4; ++i) {
+            CHECK(approxEq(math::normalMatrix(models[i]), normals[i].m));
+        }
+        // Each model matrix is uploaded before its draw call.
+        const auto firstDraw = std::ranges::find(g.trace, "DrawElements " + std::to_string(vaoA));
+        const auto firstModel =
+            std::ranges::find(g.trace, "UniformMatrix4fv " + std::to_string(kLocModel));
+        CHECK(firstModel < firstDraw);
+    }
+    SECTION("per-frame uniforms and the palette are set once, after use()") {
+        CHECK(countTrace("UseProgram") == 1);
+        CHECK(uploadsAt(kLocViewProjection).size() == 1);
+        REQUIRE(g.vec3s.size() == 1);
+        CHECK(g.vec3s[0].first == kLocLightDirection);
+        CHECK(g.vec3s[0].second == std::array<float, 3>{engine::kDefaultLight.direction.x,
+                                                        engine::kDefaultLight.direction.y,
+                                                        engine::kDefaultLight.direction.z});
+        REQUIRE(g.ints.size() == 1);
+        CHECK(g.ints[0] == std::pair<GLint, int>{kLocPalette, 0});
+        REQUIRE(g.textureBinds.size() == 1);
+        CHECK(g.textureBinds[0].first == GL_TEXTURE0);
+        CHECK(g.textureBinds[0].second == g.boundTexture);
+        // use() precedes every uniform upload and the texture bind (beginFrame's setup calls
+        // come first in the trace, which is fine).
+        const auto useAt = std::ranges::find(g.trace, "UseProgram");
+        const auto firstUniform = std::ranges::find_if(
+            g.trace, [](const std::string& e) { return e.starts_with("Uniform"); });
+        CHECK(useAt < firstUniform);
+        CHECK(useAt < std::ranges::find(g.trace, "BindTexture"));
+    }
+}
+
+TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+
+    SECTION("an empty frame still clears and draws nothing") {
+        s.renderer.beginFrame(800, 600, s.camera);
+        const FrameStats stats = s.renderer.endFrame();
+        CHECK(stats.submitted == 0);
+        CHECK(stats.drawCalls == 0);
+        CHECK(stats.vaoBinds == 0);
+        CHECK(g.draws.empty());
+        CHECK(g.clears.size() == 1);
+        CHECK(g.boundVao == 0);
+    }
+    SECTION("beginFrame discards what the previous frame submitted") {
+        s.renderer.beginFrame(800, 600, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitMesh(s.b, Mat4::identity());
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        CHECK(s.renderer.lastFrameStats().submitted == 3);
+
+        s.renderer.beginFrame(800, 600, s.camera); // no endFrame in between
+        CHECK(s.renderer.lastFrameStats().submitted == 0);
+        const FrameStats stats = s.renderer.endFrame();
+        CHECK(stats.drawCalls == 0);
+        CHECK(g.draws.empty());
+    }
+    SECTION("the light and clear colour are read every frame") {
+        s.renderer.setLight({.direction = math::normalize(v3(0, 1, 0))});
+        s.renderer.setClearColor(v3(1, 1, 1));
+        s.renderer.beginFrame(800, 600, s.camera);
+        (void)s.renderer.endFrame();
+        REQUIRE(g.vec3s.size() == 1);
+        CHECK(g.vec3s[0].second == std::array<float, 3>{0.0F, 1.0F, 0.0F});
+        REQUIRE(g.clearColors.size() == 1);
+        CHECK(g.clearColors[0] == std::array<float, 4>{1.0F, 1.0F, 1.0F, 1.0F});
+    }
+    SECTION("two hundred submits of one mesh is one VAO bind") {
+        s.renderer.beginFrame(800, 600, s.camera);
+        for (int i = 0; i < 200; ++i) {
+            s.renderer.submitMesh(s.a, math::translate(v3(static_cast<float>(i), 0, 0)));
+        }
+        const FrameStats stats = s.renderer.endFrame();
+        CHECK(stats.submitted == 200);
+        CHECK(stats.drawCalls == 200);
+        CHECK(stats.vaoBinds == 1);
+        CHECK(uploadsAt(kLocModel).size() == 200);
+    }
+}

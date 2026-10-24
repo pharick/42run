@@ -320,8 +320,19 @@ matrices. All in `engine/`; `game/` still empty.
 > `tests/test_lighting.cpp`: normalMatrix under rotation / translation / non-uniform scale / singular, ramp
 > plateaus, the light, spirit_house bands under seven rotations, shader-text contract.
 > Screenshot: `docs/progress/m1/macos-spirit-house-toon.png`.
-- [ ] **M1.9 Renderer skeleton**: `beginFrame(w,h)` (viewport, clear, depth, culling),
+- [x] **M1.9 Renderer skeleton**: `beginFrame(w,h)` (viewport, clear, depth, culling),
       `submit(mesh, model)`, `endFrame()` sorted by mesh. Done when: 200 desks at 60 fps in Debug.
+> **2026-10-24 note (M1.9):** `engine/renderer/renderer.*`: `Renderer::create(assetRoot)` owns the mesh
+> shader program and the palette texture; `beginFrame(w, h, camera)` (viewport, clear colour, depth +
+> cull, shader hot-reload poll, aspect falls back to 1 on a 0-height framebuffer), `submitMesh(mesh, model)`
+> (named `submitMesh`, not `submit`; stores `const Mesh*`, so meshes must outlive and not move before
+> `endFrame`), `endFrame()` sorts by VAO id, uploads per-frame uniforms once and model + normal matrix per
+> item, binds each VAO once per run and returns `FrameStats{submitted, drawCalls, vaoBinds}`.
+> `setClearColor` / `setLight` for the two per-scene knobs. main draws a 20 x 10 desk grid and prints
+> ms/frame + stats once a second: 8.3 ms/frame (the 120 Hz vsync cap on the dev Mac), 200 draws,
+> 1 VAO bind. `tests/test_renderer.cpp` drives the renderer through a fake GL table (real asset shaders
+> and palette, inline meshes): frame setup, sorting, uniform frequency, stats, empty/discarded frames.
+> Screenshot: `docs/progress/m1/macos-200-desks.png`.
 
 Concepts: column-major `m[col*4+row]`, homogeneous coords and the perspective divide,
 inverse-transpose normals, VAO/VBO ownership and rule of five, `GL_NEAREST` and the palette trick.
