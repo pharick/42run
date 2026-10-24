@@ -103,12 +103,12 @@ bool PlatformWin32::init(const WindowDesc& desc) {
 
     windowClass_ = RegisterClassExW(&wc);
     if (windowClass_ == 0) {
-        std::cerr << "Failed to register window class: " << GetLastError() << "\n";
+        std::cerr << "win32: failed to register window class (error " << GetLastError() << ")\n";
         return false;
     }
 
     if (!loadWglExtensions()) {
-        std::cerr << "Failed to load WGL extensions\n";
+        std::cerr << "win32: failed to load WGL extensions\n";
         return false;
     }
 
@@ -130,7 +130,7 @@ bool PlatformWin32::init(const WindowDesc& desc) {
                             CW_USEDEFAULT, rect.right - rect.left, rect.bottom - rect.top, nullptr,
                             nullptr, instance_, this);
     if (hwnd_ == nullptr) {
-        std::cerr << "Failed to create window: " << GetLastError() << "\n";
+        std::cerr << "win32: failed to create window (error " << GetLastError() << ")\n";
         return false;
     }
 
@@ -158,7 +158,7 @@ bool PlatformWin32::init(const WindowDesc& desc) {
 
     wglChoosePixelFormatARB_(hdc_, attribs.data(), nullptr, 1, &format, &count);
     if (count == 0) {
-        std::cerr << "Failed to choose pixel format\n";
+        std::cerr << "win32: failed to choose pixel format\n";
         return false;
     }
 
@@ -166,7 +166,7 @@ bool PlatformWin32::init(const WindowDesc& desc) {
     DescribePixelFormat(hdc_, format, sizeof(pfd), &pfd);
 
     if (SetPixelFormat(hdc_, format, &pfd) == FALSE) {
-        std::cerr << "Failed to set pixel format:" << GetLastError() << "\n";
+        std::cerr << "win32: failed to set pixel format (error " << GetLastError() << ")\n";
         return false;
     }
 
@@ -182,7 +182,7 @@ bool PlatformWin32::init(const WindowDesc& desc) {
     context_ = wglCreateContextAttribsARB_(hdc_, nullptr, ctx.data());
 
     if (context_ == nullptr) {
-        std::cerr << "Failed to create OpenGL context\n";
+        std::cerr << "win32: failed to create OpenGL context\n";
         return false;
     }
 
@@ -200,23 +200,7 @@ bool PlatformWin32::init(const WindowDesc& desc) {
     QueryPerformanceFrequency(&f);
     qpcPeriod_ = 1.0 / static_cast<double>(f.QuadPart);
 
-    using GetStringFn = const unsigned char* (*)(unsigned int);
-    auto getString = reinterpret_cast<GetStringFn>(glGetProcAddress("glGetString"));
-    if (getString == nullptr) {
-        std::cerr << "Failed to get glGetString function pointer\n";
-        return false;
-    }
-
-    const unsigned char* version = getString(GL_VERSION);
-
-    if (version == nullptr) {
-        std::cerr << "Failed to get OpenGL version\n";
-        return false;
-    }
-
-    std::cout << "OpenGL version: " << version << "\n";
-
-    return true;
+    return true; // main prints the GL version once the loader is up
 }
 
 void PlatformWin32::pollEvents(InputState& inputState) {
@@ -361,7 +345,7 @@ bool PlatformWin32::loadWglExtensions() {
                                  nullptr, instance_, nullptr);
 
     if (dummy == nullptr) {
-        std::cerr << "Failed to create dummy window: " << GetLastError() << "\n";
+        std::cerr << "win32: failed to create dummy window (error " << GetLastError() << ")\n";
         return false;
     }
 
@@ -378,14 +362,15 @@ bool PlatformWin32::loadWglExtensions() {
 
     int fmt = ChoosePixelFormat(dc, &pfd);
     if (fmt == 0) {
-        std::cerr << "Failed to choose pixel format: " << GetLastError() << "\n";
+        std::cerr << "win32: failed to choose dummy pixel format (error " << GetLastError()
+                  << ")\n";
         ReleaseDC(dummy, dc);
         DestroyWindow(dummy);
         return false;
     }
 
     if (SetPixelFormat(dc, fmt, &pfd) == FALSE) {
-        std::cerr << "Failed to set pixel format: " << GetLastError() << "\n";
+        std::cerr << "win32: failed to set dummy pixel format (error " << GetLastError() << ")\n";
         ReleaseDC(dummy, dc);
         DestroyWindow(dummy);
         return false;
@@ -393,7 +378,8 @@ bool PlatformWin32::loadWglExtensions() {
 
     HGLRC rc = wglCreateContext(dc);
     if (rc == nullptr) {
-        std::cerr << "Failed to create OpenGL context: " << GetLastError() << "\n";
+        std::cerr << "win32: failed to create dummy OpenGL context (error " << GetLastError()
+                  << ")\n";
         ReleaseDC(dummy, dc);
         DestroyWindow(dummy);
         return false;

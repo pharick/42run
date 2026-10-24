@@ -23,7 +23,7 @@ std::string executablePath() {
     std::array<wchar_t, maxPathSize> buffer{};
     DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
     if (length == 0 || length == buffer.size()) {
-        std::cerr << "Failed to get executable path\n";
+        std::cerr << "fs: failed to get executable path (error " << GetLastError() << ")\n";
         return {};
     }
     return std::filesystem::path(std::wstring_view(buffer.data(), length))

@@ -80,7 +80,7 @@ private:
 bool PlatformX11::init(const WindowDesc& desc) {
     display_ = XOpenDisplay(nullptr);
     if (!display_) {
-        std::cerr << "Failed to open X display\n";
+        std::cerr << "x11: failed to open X display\n";
         return false;
     }
 
@@ -110,7 +110,7 @@ bool PlatformX11::init(const WindowDesc& desc) {
     int count = 0;
     GLXFBConfig* configs = glXChooseFBConfig(display_, screen, fbAttribs.data(), &count);
     if (!configs || count == 0) {
-        std::cerr << "Failed to choose GLX FB config\n";
+        std::cerr << "x11: failed to choose a GLX framebuffer config\n";
         return false;
     }
 
@@ -119,7 +119,7 @@ bool PlatformX11::init(const WindowDesc& desc) {
 
     XVisualInfo* vi = glXGetVisualFromFBConfig(display_, config);
     if (!vi) {
-        std::cerr << "Failed to get visual from FB config\n";
+        std::cerr << "x11: failed to get a visual from the framebuffer config\n";
         return false;
     }
 
@@ -136,7 +136,7 @@ bool PlatformX11::init(const WindowDesc& desc) {
     XFree(vi);
 
     if (window_ == 0) {
-        std::cerr << "Failed to create X window\n";
+        std::cerr << "x11: failed to create window\n";
         return false;
     }
 
@@ -153,7 +153,7 @@ bool PlatformX11::init(const WindowDesc& desc) {
     auto createContext = reinterpret_cast<CreateContextFn>(
         glXGetProcAddressARB(reinterpret_cast<const GLubyte*>("glXCreateContextAttribsARB")));
     if (!createContext) {
-        std::cerr << "Failed to get glXCreateContextAttribsARB function pointer\n";
+        std::cerr << "x11: glXCreateContextAttribsARB not available\n";
         return false;
     }
 
@@ -173,14 +173,14 @@ bool PlatformX11::init(const WindowDesc& desc) {
     XSetErrorHandler(oldHandler);
 
     if (!context_ || g_xError) {
-        std::cerr << "Failed to create GLX 4.1 core context"
-                  << (g_xError ? " (X error from the driver)" : " (null context)")
-                  << "; try LIBGL_ALWAYS_SOFTWARE=1\n";
+        std::cerr << "x11: failed to create a GLX 4.1 core context "
+                  << (g_xError ? "(X error from the driver)" : "(null context)")
+                  << ", try LIBGL_ALWAYS_SOFTWARE=1\n";
         return false;
     }
 
     if (glXMakeCurrent(display_, window_, context_) == False) {
-        std::cerr << "Failed to make GLX context current\n";
+        std::cerr << "x11: failed to make the GLX context current\n";
         return false;
     }
 
@@ -193,23 +193,7 @@ bool PlatformX11::init(const WindowDesc& desc) {
         glXSwapIntervalEXT_(display_, window_, desc.vsync ? 1 : 0);
     }
 
-    using GetStringFn = const unsigned char* (*)(unsigned int);
-    auto getString = reinterpret_cast<GetStringFn>(glGetProcAddress("glGetString"));
-    if (getString == nullptr) {
-        std::cerr << "Failed to get glGetString function pointer\n";
-        return false;
-    }
-
-    const unsigned char* version = getString(GL_VERSION);
-
-    if (version == nullptr) {
-        std::cerr << "Failed to get OpenGL version\n";
-        return false;
-    }
-
-    std::cout << "OpenGL version: " << version << "\n";
-
-    return true;
+    return true; // main prints the GL version once the loader is up
 }
 
 // NOLINTBEGIN(cppcoreguidelines-pro-type-union-access): XEvent is a tagged union by API design

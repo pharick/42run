@@ -42,7 +42,7 @@ std::int32_t readI32(std::span<const std::uint8_t> bytes, std::size_t offset) {
 }
 
 std::optional<Image> fail(std::string_view name, std::string_view reason) {
-    std::cerr << "Failed to parse BMP file: " << name << ", reason: " << reason << "\n";
+    std::cerr << name << ": " << reason << "\n";
     return std::nullopt;
 }
 
@@ -118,7 +118,7 @@ std::optional<Image> parseBmp(std::span<const std::uint8_t> bytes, std::string_v
 std::optional<Image> loadBmp(const std::filesystem::path& path) {
     const auto bytes = engine::readFile(path);
     if (!bytes) {
-        std::cerr << "Failed to read BMP file: " << path.string() << "\n";
+        std::cerr << path.string() << ": failed to read file\n";
         return std::nullopt;
     }
     return parseBmp(*bytes, path.string());

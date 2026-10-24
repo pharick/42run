@@ -3,7 +3,6 @@
 #include "engine/gl/gl.hpp"
 
 #include <algorithm>
-#include <iostream>
 #include <utility>
 
 namespace engine {
@@ -12,14 +11,12 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
     std::optional<ShaderProgram> shaderProgram =
         ShaderProgram::load(assetRoot / "shaders/mesh.vert", assetRoot / "shaders/mesh.frag");
     if (!shaderProgram) {
-        std::cerr << "Failed to load shader program\n";
-        return std::nullopt;
+        return std::nullopt; // ShaderProgram::load printed the reason
     }
 
     const std::optional<Image> paletteImage = loadBmp(assetRoot / "images/palette.bmp");
     if (!paletteImage) {
-        std::cerr << "Failed to load palette image\n";
-        return std::nullopt;
+        return std::nullopt; // loadBmp printed the reason
     }
     Texture paletteTexture(*paletteImage);
 

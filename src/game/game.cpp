@@ -3,7 +3,6 @@
 #include "engine/camera.hpp"
 #include "engine/math/transform.hpp"
 
-#include <iostream>
 #include <utility>
 
 namespace game {
@@ -13,8 +12,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot) {
     const auto floorTileAMeshData = engine::loadObj(assetRoot / "models/floor_tile_a.obj");
     const auto floorTileBMeshData = engine::loadObj(assetRoot / "models/floor_tile_b.obj");
     if (!boxMeshData || !floorTileAMeshData || !floorTileBMeshData) {
-        std::cerr << "Failed to load mesh data\n";
-        return std::nullopt;
+        return std::nullopt; // loadObj printed the path and the reason
     }
     return Game{engine::Mesh(*boxMeshData), engine::Mesh(*floorTileAMeshData),
                 engine::Mesh(*floorTileBMeshData)};

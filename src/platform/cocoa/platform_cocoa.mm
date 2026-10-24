@@ -120,14 +120,14 @@ bool PlatformCocoa::init(const WindowDesc& desc) {
         [[NSOpenGLPixelFormat alloc] initWithAttributes:attrs.data()];
 
     if (pixelFormat == nil) {
-        std::cerr << "Failed to create NSOpenGLPixelFormat\n";
+        std::cerr << "cocoa: failed to create NSOpenGLPixelFormat\n";
         return false;
     }
 
     glContext_ = [[NSOpenGLContext alloc] initWithFormat:pixelFormat shareContext:nil];
 
     if (glContext_ == nil) {
-        std::cerr << "Failed to create NSOpenGLContext\n";
+        std::cerr << "cocoa: failed to create NSOpenGLContext\n";
         return false;
     }
 
@@ -145,23 +145,7 @@ bool PlatformCocoa::init(const WindowDesc& desc) {
     GLint interval = desc.vsync ? 1 : 0;
     [glContext_ setValues:&interval forParameter:NSOpenGLContextParameterSwapInterval];
 
-    using GetStringFn = const unsigned char* (*)(unsigned int);
-    auto getString = reinterpret_cast<GetStringFn>(glGetProcAddress("glGetString"));
-    if (getString == nullptr) {
-        std::cerr << "Failed to get glGetString function pointer\n";
-        return false;
-    }
-
-    const unsigned char* version = getString(0x1F02);
-
-    if (version == nullptr) {
-        std::cerr << "Failed to get OpenGL version\n";
-        return false;
-    }
-
-    std::cout << "OpenGL version: " << version << "\n";
-
-    return true;
+    return true; // main prints the GL version once the loader is up
 }
 
 void PlatformCocoa::pollEvents(InputState& input) {

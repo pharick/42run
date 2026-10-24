@@ -22,34 +22,29 @@ int run(int argc, char** argv) {
         std::string_view arg = argv[2];
         const auto [ptr, ec] = std::from_chars(arg.data(), arg.data() + arg.size(), maxFrames);
         if (ec != std::errc{} || ptr != arg.data() + arg.size()) {
-            std::cerr << "Invalid --frames argument: " << arg << "\n";
+            std::cerr << "main: invalid --frames argument '" << arg << "'\n";
             return 1;
         }
     }
 
     auto platform = createPlatform();
 
-    const bool platformInitialized = platform->init({});
-
-    if (!platformInitialized) {
-        std::cerr << "Failed to initialize platform\n";
-        return 1;
+    if (!platform->init({})) {
+        return 1; // the backend printed the reason
     }
-
-    std::cout << "Platform initialized successfully\n";
 
     const auto missing =
         gl::load([&](const char* name) { return platform->glGetProcAddress(name); });
     if (!missing.empty()) {
-        std::cerr << "Failed to load OpenGL functions:\n";
+        std::cerr << "main: unresolved GL functions:";
         for (const auto& name : missing) {
-            std::cerr << "  " << name << "\n";
+            std::cerr << ' ' << name;
         }
+        std::cerr << "\n";
         return 1;
     }
 
-    std::cout << "OpenGL functions loaded successfully, GL version: " << gl::GetString(GL_VERSION)
-              << "\n";
+    std::cout << "42run: OpenGL " << gl::GetString(GL_VERSION) << "\n";
 
     std::filesystem::path assetRoot = platform->assetRoot();
 
@@ -62,14 +57,12 @@ int run(int argc, char** argv) {
 
     std::optional<engine::Renderer> renderer = engine::Renderer::create(assetRoot);
     if (!renderer) {
-        std::cerr << "Failed to create renderer\n";
-        return 1;
+        return 1; // Renderer::create printed the reason
     }
 
     std::optional<game::Game> game = game::Game::create(assetRoot);
     if (!game) {
-        std::cerr << "Failed to create game\n";
-        return 1;
+        return 1; // Game::create printed the reason
     }
 
     engine::FrameTimer frameTimer(platform->now());
@@ -130,10 +123,10 @@ int main(int argc, char** argv) {
     try {
         return run(argc, argv);
     } catch (const std::exception& e) {
-        std::cerr << "Unhandled exception: " << e.what() << "\n";
+        std::cerr << "main: unhandled exception (" << e.what() << ")\n";
         return 1;
     } catch (...) {
-        std::cerr << "Unhandled unknown exception\n";
+        std::cerr << "main: unhandled exception\n";
         return 1;
     }
 }

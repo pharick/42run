@@ -1,13 +1,12 @@
 #include "engine/obj.hpp"
 
 #include "engine/io.hpp"
+#include "engine/parsing.hpp"
 
 #include <array>
-#include <charconv>
 #include <iostream>
 #include <limits>
 #include <map>
-#include <system_error>
 
 namespace engine {
 
@@ -23,51 +22,6 @@ struct ObjLists {
     std::vector<math::Vec2> uvs;
     std::map<std::array<int, 3>, std::uint32_t> corners;
 };
-
-std::string_view nextToken(std::string_view& rest) {
-    const auto start = rest.find_first_not_of(" \t");
-    if (start == std::string_view::npos) {
-        rest = {};
-        return {};
-    }
-    rest.remove_prefix(start);
-    const auto len = rest.find_first_of(" \t");
-    const std::string_view token = rest.substr(0, len);
-    rest.remove_prefix(token.size());
-    return token;
-}
-
-bool parseFloat(std::string_view token, float& out) {
-    const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
-    return ec == std::errc{} && ptr == token.data() + token.size();
-}
-
-bool parseInt(std::string_view token, int& out) {
-    const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
-    return ec == std::errc{} && ptr == token.data() + token.size();
-}
-
-bool parseVec3(std::string_view& rest, math::Vec3& out) {
-    std::string_view token = nextToken(rest);
-    if (!parseFloat(token, out.x)) {
-        return false;
-    }
-    token = nextToken(rest);
-    if (!parseFloat(token, out.y)) {
-        return false;
-    }
-    token = nextToken(rest);
-    return parseFloat(token, out.z);
-}
-
-bool parseVec2(std::string_view& rest, math::Vec2& out) {
-    std::string_view token = nextToken(rest);
-    if (!parseFloat(token, out.x)) {
-        return false;
-    }
-    token = nextToken(rest);
-    return parseFloat(token, out.y);
-}
 
 bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 3>& out) {
     const std::size_t firstSlash = token.find('/');
@@ -129,21 +83,8 @@ bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
 }
 
 std::optional<MeshData> fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << "Failed to parse OBJ file '" << name << "' at line " << line << ": " << message
-              << "\n";
+    std::cerr << name << ':' << line << ": " << message << "\n";
     return std::nullopt;
-}
-
-// One line without its terminator ("\n" or "\r\n"). Blank lines come back empty rather than
-// being skipped, so the caller's line counter stays in step with the file.
-std::string_view nextLine(std::string_view& data) {
-    const std::size_t end = data.find('\n');
-    std::string_view line = data.substr(0, end);
-    data.remove_prefix(end == std::string_view::npos ? data.size() : end + 1);
-    if (!line.empty() && line.back() == '\r') {
-        line.remove_suffix(1);
-    }
-    return line;
 }
 
 // Applies one line to the lists / mesh. Returns nullptr on success, else the reason for fail().
@@ -155,24 +96,24 @@ const char* parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
     if (token == "v") {
         math::Vec3 position{};
         if (!parseVec3(line, position)) {
-            return "Failed to parse vertex position";
+            return "bad vertex position";
         }
         lists.positions.push_back(position);
     } else if (token == "vn") {
         math::Vec3 normal{};
         if (!parseVec3(line, normal)) {
-            return "Failed to parse vertex normal";
+            return "bad vertex normal";
         }
         lists.normals.push_back(normal);
     } else if (token == "vt") {
         math::Vec2 uv{};
         if (!parseVec2(line, uv)) {
-            return "Failed to parse texture coordinate";
+            return "bad texture coordinate";
         }
         lists.uvs.push_back(uv);
     } else if (token == "f") {
         if (!parseFace(line, lists, mesh)) {
-            return "Failed to parse face";
+            return "bad face";
         }
     }
     return nullptr; // o, g, s, usemtl, mtllib: ignored
@@ -199,7 +140,7 @@ std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
         }
     }
     if (mesh.indices.empty()) {
-        return fail(name, lineNumber, "No faces");
+        return fail(name, lineNumber, "no faces");
     }
 
     return mesh;
@@ -208,7 +149,7 @@ std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
 std::optional<MeshData> loadObj(const std::filesystem::path& path) {
     const auto data = engine::readFile(path);
     if (!data) {
-        std::cerr << "Failed to read OBJ file '" << path.string() << "'\n";
+        std::cerr << path.string() << ": failed to read file\n";
         return std::nullopt;
     }
     return parseObj(std::string_view(reinterpret_cast<const char*>(data->data()), data->size()),
