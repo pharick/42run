@@ -2,6 +2,7 @@
 # Add sources here as the milestones land (M1.1 gl/gl.cpp, M1.3 shader.cpp, ...).
 add_library(engine STATIC
     camera/camera.cpp
+    frame_timer/frame_timer.cpp
     gl/gl.cpp
     io/io.cpp
     mesh/mesh.cpp

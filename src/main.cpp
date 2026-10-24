@@ -1,13 +1,10 @@
-#include "engine/camera/camera.hpp"
+#include "engine/frame_timer/frame_timer.hpp"
 #include "engine/gl/gl.hpp"
-#include "engine/mesh/mesh.hpp"
-#include "engine/mesh/obj.hpp"
 #include "engine/renderer/renderer.hpp"
+#include "game/game.hpp"
 #include "platform/platform.hpp"
 
 #include <charconv>
-#include <chrono>
-#include <cmath>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -16,15 +13,8 @@
 
 namespace {
 
-constexpr float kRadiansPerPoint{0.005F};
-constexpr float kRotationSpeed{0.5F}; // radians per second
-constexpr int kDeskColumns{20};
-constexpr int kDeskRows{10};
-constexpr float kDeskSpacing{2.5F};
 constexpr float kReportInterval{1.0F}; // seconds
 constexpr float kMillisecondsPerSecond{1000.0F};
-constexpr float kXCentering{(kDeskColumns - 1) * 0.5F};
-constexpr float kZCentering{(kDeskRows - 1) * 0.5F};
 
 int run(int argc, char** argv) {
     int maxFrames{-1};
@@ -76,54 +66,40 @@ int run(int argc, char** argv) {
         return 1;
     }
 
-    engine::OrbitCamera orbitCamera{.distance = 35.0F};
-
-    const auto meshData = engine::loadObj(assetRoot / "models/desk.obj");
-    if (!meshData) {
-        std::cerr << "Failed to load mesh data\n";
+    std::optional<game::Game> game = game::Game::create(assetRoot);
+    if (!game) {
+        std::cerr << "Failed to create game\n";
         return 1;
     }
-    const engine::Mesh mesh(*meshData);
 
-    const std::chrono::time_point startTime = std::chrono::steady_clock::now();
-    std::chrono::time_point lastReportTime = startTime;
+    engine::FrameTimer frameTimer(platform->now());
+    double lastReportTime = platform->now();
+
     int framesSinceLastReport{0};
     int frameCount{0};
-    InputState input{};
+
+    InputState platformInput{};
 
     while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
-        platform->pollEvents(input);
-        if (input.pressed[keyIndex(Key::Escape)]) {
+        const float deltaTime = frameTimer.tick(platform->now());
+
+        platform->pollEvents(platformInput);
+        if (platformInput.pressed[keyIndex(Key::Escape)]) {
             break;
         }
-        if (input.mouse.leftButtonDown) {
-            orbitCamera.rotate(-input.mouse.dx * kRadiansPerPoint,
-                               input.mouse.dy * kRadiansPerPoint);
-        }
-        if (input.mouse.scroll != 0.0F) {
-            orbitCamera.zoom(std::pow(0.9F, input.mouse.scroll));
-        }
 
-        const float seconds =
-            std::chrono::duration<float>(std::chrono::steady_clock::now() - startTime).count();
-        const engine::Camera camera = orbitCamera.camera();
+        game::Input gameInput{
+            .left = platformInput.pressed[keyIndex(Key::Left)],
+            .right = platformInput.pressed[keyIndex(Key::Right)],
+            .jump = platformInput.pressed[keyIndex(Key::Space)],
+            .restart = platformInput.pressed[keyIndex(Key::R)] ||
+                       platformInput.pressed[keyIndex(Key::Enter)],
+        };
+        game->update(deltaTime, gameInput);
+
         const Dimension framebufferSize = platform->framebufferSize();
-
-        renderer->beginFrame(framebufferSize.width, framebufferSize.height, camera);
-
-        for (int i = 0; i < kDeskRows * kDeskColumns; ++i) {
-            const int row = i / kDeskColumns;
-            const int col = i % kDeskColumns;
-            const math::Mat4 modelMatrix =
-                math::translate({
-                    .x = (static_cast<float>(col) - kXCentering) * kDeskSpacing,
-                    .y = 0.0F,
-                    .z = (static_cast<float>(row) - kZCentering) * kDeskSpacing,
-                }) *
-                math::rotateY(seconds * kRotationSpeed);
-            renderer->submitMesh(mesh, modelMatrix);
-        }
-
+        renderer->beginFrame(framebufferSize.width, framebufferSize.height, game->camera());
+        game->render(*renderer);
         const engine::FrameStats stats = renderer->endFrame();
 
         platform->swapBuffers();
@@ -131,9 +107,8 @@ int run(int argc, char** argv) {
         ++frameCount;
         ++framesSinceLastReport;
 
-        const std::chrono::time_point now = std::chrono::steady_clock::now();
-        const float secondsSinceLastReport =
-            std::chrono::duration<float>(now - lastReportTime).count();
+        const double now = platform->now();
+        const auto secondsSinceLastReport = static_cast<float>(now - lastReportTime);
         if (secondsSinceLastReport >= kReportInterval) {
             const float frameMs = kMillisecondsPerSecond * secondsSinceLastReport /
                                   static_cast<float>(framesSinceLastReport);

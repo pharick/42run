@@ -342,8 +342,19 @@ inverse-transpose normals, VAO/VBO ownership and rule of five, `GL_NEAREST` and 
 Goal: every mandatory requirement works with coloured cubes (single `cube.obj` + palette).
 At the end of M2 the project is defensible.
 
-- [ ] **M2.1 Game skeleton**: `Game::update/render`, `GameState { Running, GameOver }`, `Timer`.
+- [x] **M2.1 Game skeleton**: `Game::update/render`, `GameState { Running, GameOver }`, `Timer`.
       Done when: loop runs, Escape quits.
+> **2026-10-24 note (M2.1):** `game/game.*`: `Game::create(assetRoot)` (move-only, owns its meshes and
+> `Camera`), `update(dt, Input)`, `render(Renderer&) const` (submit only; main calls begin/endFrame),
+> `state()`, `runTime()` (advances only while Running, frozen on GameOver), `endRun()`, `restart()`.
+> `game::Input` is a struct of edge-triggered *actions* (left, right, jump, restart) that main maps from
+> `InputState` (R or Enter = restart), so the game never sees key codes and tests build input by hand;
+> restart input is honoured in GameOver only. The "Timer" is `engine/frame_timer/` `FrameTimer`: takes
+> `Platform::now()` readings, returns dt clamped to [0, 1/20 s], unclamped `elapsedSeconds()`. main is
+> now the plan's loop (platform, gl::load, Renderer, Game, FrameTimer, stats once a second via the
+> platform clock). Placeholder scene: the M1.9 desk grid spinning with `runTime`. Tests:
+> `test_frame_timer.cpp`, `test_game.cpp` (fake GL; first test to link the game library). Concept art
+> lives in `docs/42run_concept.png`.
 - [ ] **M2.2 Player on lanes**: `{ lane, x, y, vy, state }`; x eases to `lane * 2` with
       `x += (target - x) * (1 - exp(-k*dt))`; Space jumps if grounded; gravity. Camera at
       `(0, 2.5, z + 3)` looking at `(0, 1.1, z - 8)`. Done when: smooth lane changes, lands on y = 0

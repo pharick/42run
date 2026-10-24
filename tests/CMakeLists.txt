@@ -8,11 +8,12 @@ target_compile_features(catch2 PUBLIC cxx_std_20)
 set_target_properties(catch2 PROPERTIES CXX_CLANG_TIDY "")   # never lint vendored code
 
 # run_add_test(<name> <sources...> [LIBS <extra targets>]): one executable, one ctest entry.
-# Every test links engine; add LIBS platform for tests that touch the platform layer.
+# Every test links engine; add LIBS platform (or game) as needed. LIBS go first so a library
+# that itself depends on engine (game) does not make the linker see engine twice.
 function(run_add_test name)
     cmake_parse_arguments(ARG "" "" "LIBS" ${ARGN})
     add_executable(${name} ${ARG_UNPARSED_ARGUMENTS})
-    target_link_libraries(${name} PRIVATE engine ${ARG_LIBS} catch2 project_warnings)
+    target_link_libraries(${name} PRIVATE ${ARG_LIBS} engine catch2 project_warnings)
     add_test(NAME ${name} COMMAND ${name})
 endfunction()
 
@@ -51,3 +52,11 @@ add_dependencies(test_lighting run_assets)
 # inline meshes): frame setup, sorting by VAO, uniform frequency, stats.
 run_add_test(test_renderer test_renderer.cpp LIBS platform)
 add_dependencies(test_renderer run_assets)
+
+# M2.1: FrameTimer (pure arithmetic over clock readings).
+run_add_test(test_frame_timer test_frame_timer.cpp)
+
+# M2.1: Game skeleton (state machine, run time, placeholder scene) through a fake GL table and
+# the assets/ copy.
+run_add_test(test_game test_game.cpp LIBS game platform)
+add_dependencies(test_game run_assets)
