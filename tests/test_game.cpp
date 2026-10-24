@@ -11,12 +11,16 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <optional>
 #include <set>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 using engine::FrameStats;
@@ -35,8 +39,11 @@ struct FakeGl {
     GLuint boundVao{0};
     std::set<GLuint> liveVaos;
     int drawCalls{0};
-    int vaoBinds{0}; // non-zero binds
+    int vaoBinds{0};                       // non-zero binds
+    std::vector<math::Mat4> modelMatrices; // every uModelMatrix upload, in draw order
 };
+
+constexpr GLint kLocModel = 3; // the location the fake hands out for uModelMatrix
 
 // Test fixture, reset by installFakeGl(). Two suppressions, one per line, so clang-format
 // cannot wrap a marker away from the declaration it applies to.
@@ -84,14 +91,19 @@ void APIENTRY fakeInfoLog(GLuint /*id*/, GLsizei bufSize, GLsizei* length, GLcha
         *length = 0;
     }
 }
-GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* /*name*/) {
-    return 0;
+GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
+    return std::strcmp(name, "uModelMatrix") == 0 ? kLocModel : 0;
 }
 void APIENTRY fakeUniform1i(GLint /*loc*/, GLint /*v*/) {}
 void APIENTRY fakeUniform1f(GLint /*loc*/, GLfloat /*v*/) {}
 void APIENTRY fakeUniform3f(GLint /*loc*/, GLfloat /*a*/, GLfloat /*b*/, GLfloat /*c*/) {}
-void APIENTRY fakeUniformMatrix4fv(GLint /*loc*/, GLsizei /*n*/, GLboolean /*t*/,
-                                   const GLfloat* /*v*/) {}
+void APIENTRY fakeUniformMatrix4fv(GLint loc, GLsizei /*n*/, GLboolean /*t*/, const GLfloat* v) {
+    if (loc == kLocModel) {
+        math::Mat4 m;
+        std::copy_n(v, m.m.size(), m.m.begin());
+        g.modelMatrices.push_back(m);
+    }
+}
 void APIENTRY fakeActiveTexture(GLenum /*unit*/) {}
 void APIENTRY fakeBindTexture(GLenum /*target*/, GLuint /*id*/) {}
 void APIENTRY fakePixelStorei(GLenum /*pname*/, GLint /*param*/) {}
@@ -306,32 +318,93 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     constGame.render(renderer);
     const FrameStats stats = renderer.endFrame();
 
-    CHECK(stats.submitted == 200);
-    CHECK(stats.drawCalls == 200);
-    CHECK(stats.vaoBinds == 1); // one mesh, sorted into one run
-    CHECK(g.drawCalls == 200);
+    // M2.2 scene: a strip of floor tiles plus the player box, two meshes -> two VAO runs.
+    CHECK(stats.submitted >= 2);
+    CHECK(stats.drawCalls == stats.submitted);
+    CHECK(stats.vaoBinds == 2);
+    CHECK(g.drawCalls == stats.submitted);
     CHECK(game.runTime() == before);
     CHECK(game.state() == GameState::Running);
 
+    SECTION(
+        "exactly one draw is the player box: at the player's position, scaled to 0.5 x 1.7 x 0.4") {
+        // The box mesh is 0.6 x 0.606 x 0.62 with a bottom-centre pivot, so the model matrix is
+        // translate(player) * scale(0.5/0.6, 1.7/0.606, 0.4/0.62): the translation column holds
+        // the player's position and the axis columns the scale factors.
+        const math::Vec3 pos = game.player().position();
+        int playerBoxes = 0;
+        for (const math::Mat4& m : g.modelMatrices) {
+            const bool scaled = std::fabs(m.at(0, 0) - (0.5F / 0.6F)) < 1e-4F &&
+                                std::fabs(m.at(1, 1) - (1.7F / 0.606F)) < 1e-4F &&
+                                std::fabs(m.at(2, 2) - (0.4F / 0.62F)) < 1e-4F;
+            if (!scaled) {
+                continue;
+            }
+            ++playerBoxes;
+            CHECK_THAT(m.at(0, 3), Catch::Matchers::WithinAbs(static_cast<double>(pos.x), 1e-5));
+            CHECK_THAT(m.at(1, 3), Catch::Matchers::WithinAbs(static_cast<double>(pos.y), 1e-5));
+            CHECK_THAT(m.at(2, 3), Catch::Matchers::WithinAbs(static_cast<double>(pos.z), 1e-5));
+        }
+        CHECK(playerBoxes == 1);
+    }
+    SECTION("the box follows the player into the right lane and up into a jump") {
+        game.update(kDt, Input{.right = true, .jump = true});
+        advance(game, 10);
+        REQUIRE(game.player().x() > 0.1F);
+        REQUIRE(game.player().y() > 0.1F);
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        const math::Vec3 pos = game.player().position();
+        const auto it = std::ranges::find_if(g.modelMatrices, [&](const math::Mat4& m) {
+            return std::fabs(m.at(0, 3) - pos.x) < 1e-5F && std::fabs(m.at(1, 3) - pos.y) < 1e-5F;
+        });
+        CHECK(it != g.modelMatrices.end());
+    }
     SECTION("the same again on the game-over screen") {
         game.endRun();
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
-        CHECK(renderer.endFrame().submitted == 200);
+        CHECK(renderer.endFrame().submitted == stats.submitted);
     }
 }
 
-TEST_CASE("Game::camera looks at the scene from a distance", "[game][assets]") {
+TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
     installFakeGl();
-    const Game game = makeGame();
-    const engine::Camera& cam = game.camera();
+    Game game = makeGame();
+    advance(game, 1); // the camera is placed in update
 
-    // The grid is centred on the origin: it must be in front of the camera (view-space -Z).
-    const math::Vec3 originInView = math::transformPoint(cam.view(), math::Vec3{});
-    CHECK(originInView.z < 0.0F);
-    // Far enough back to see a 50 x 25 m grid, not so far it vanishes in the far plane.
-    const float distance = math::length(cam.position - cam.target);
-    CHECK(distance > 20.0F);
-    CHECK(distance < cam.zFar);
-    CHECK(cam.up == math::Vec3{.x = 0.0F, .y = 1.0F, .z = 0.0F});
+    // (0, 2.5, z + 3) looking at (0, 1.1, z - 8): behind and above, down the track, and it does
+    // not sway with the player's x.
+    const auto expectCamera = [&](float z) {
+        const engine::Camera& cam = game.camera();
+        CHECK_THAT(cam.position.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
+        CHECK_THAT(cam.position.y, Catch::Matchers::WithinAbs(2.5, 1e-5));
+        CHECK_THAT(cam.position.z, Catch::Matchers::WithinAbs(static_cast<double>(z) + 3.0, 1e-4));
+        CHECK_THAT(cam.target.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
+        CHECK_THAT(cam.target.y, Catch::Matchers::WithinAbs(1.1, 1e-5));
+        CHECK_THAT(cam.target.z, Catch::Matchers::WithinAbs(static_cast<double>(z) - 8.0, 1e-4));
+        CHECK(cam.up == math::Vec3(0.0F, 1.0F, 0.0F));
+        // The player stands in front of the camera (view-space -Z).
+        const math::Vec3 playerInView = math::transformPoint(cam.view(), game.player().position());
+        CHECK(playerInView.z < 0.0F);
+    };
+
+    SECTION("at the start of a run") {
+        expectCamera(game.player().position().z);
+    }
+    SECTION("stays centred while the player is in the right lane") {
+        game.update(kDt, Input{.right = true});
+        advance(game, 120);
+        REQUIRE(game.player().lane() == 1);
+        expectCamera(game.player().position().z);
+    }
+    SECTION("freezes on game over") {
+        game.endRun();
+        const engine::Camera frozen = game.camera();
+        advance(game, 30, Input{.left = true, .jump = true});
+        CHECK(game.camera().position == frozen.position);
+        CHECK(game.camera().target == frozen.target);
+    }
 }

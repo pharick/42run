@@ -2,6 +2,7 @@
 # Add sources here as the milestones land (M2.1 game.cpp, M2.2 player.cpp, ...).
 add_library(game STATIC
     game.cpp
+    player.cpp
 )
 
 target_include_directories(game PUBLIC ${CMAKE_SOURCE_DIR}/src)

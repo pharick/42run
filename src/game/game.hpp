@@ -3,6 +3,8 @@
 #include "engine/camera.hpp"
 #include "engine/mesh.hpp"
 #include "engine/renderer.hpp"
+#include "game/input.hpp"
+#include "game/player.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -13,13 +15,6 @@ namespace game {
 enum class GameState : std::uint8_t {
     Running,
     GameOver,
-};
-
-struct Input {
-    bool left{false};
-    bool right{false};
-    bool jump{false};
-    bool restart{false};
 };
 
 class Game {
@@ -37,6 +32,7 @@ public:
     void update(float deltaTime, const Input& input);
     void render(engine::Renderer& renderer) const;
 
+    [[nodiscard]] const Player& player() const noexcept;
     [[nodiscard]] const engine::Camera& camera() const noexcept;
     [[nodiscard]] GameState state() const noexcept;
     [[nodiscard]] float runTime() const noexcept;
@@ -45,9 +41,12 @@ public:
     void restart();
 
 private:
-    explicit Game(engine::Mesh deskMesh);
+    explicit Game(engine::Mesh boxMesh, engine::Mesh floorTileMesh);
 
-    engine::Mesh deskMesh_;
+    engine::Mesh boxMesh_;
+    engine::Mesh floorTileMesh_;
+
+    Player player_;
     engine::Camera camera_;
     GameState state_{GameState::Running};
     float runTime_{0.0F};

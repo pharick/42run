@@ -1,0 +1,83 @@
+#include "game/player.hpp"
+
+namespace game {
+
+float PlayerTuning::gravity() const noexcept {
+    return (8.0F * jumpHeight) / (jumpDuration * jumpDuration);
+}
+
+float PlayerTuning::takeoffSpeed() const noexcept {
+    return (4.0F * jumpHeight) / jumpDuration;
+}
+
+Player::Player(const PlayerTuning& tuning) noexcept : tuning_(tuning) {}
+
+void Player::update(float deltaTime, const Input& input) noexcept {
+    // Handle lane switching
+    if (input.left && lane_ > kMinLane) {
+        --lane_;
+    } else if (input.right && lane_ < kMaxLane) {
+        ++lane_;
+    }
+
+    // Handle jumping
+    if (input.jump && state_ == PlayerState::Grounded) {
+        verticalSpeed_ = tuning_.takeoffSpeed();
+        state_ = PlayerState::Airborne;
+    }
+
+    // Update vertical position and speed
+    if (state_ == PlayerState::Airborne) {
+        verticalSpeed_ -= tuning_.gravity() * deltaTime;
+        y_ += verticalSpeed_ * deltaTime;
+
+        if (y_ <= 0.0F && verticalSpeed_ < 0.0F) {
+            y_ = 0.0F;
+            verticalSpeed_ = 0.0F;
+            state_ = PlayerState::Grounded;
+        }
+    }
+
+    // Smoothly interpolate x position towards the target lane position
+    const float targetX = static_cast<float>(lane_) * tuning_.laneWidth;
+    const float deltaX = targetX - x_;
+    x_ += deltaX * (1.0F - std::exp(-tuning_.laneEase * deltaTime));
+}
+
+void Player::reset() noexcept {
+    lane_ = 0;
+    x_ = 0.0F;
+    y_ = 0.0F;
+    verticalSpeed_ = 0.0F;
+    state_ = PlayerState::Grounded;
+}
+
+int Player::lane() const noexcept {
+    return lane_;
+}
+
+float Player::x() const noexcept {
+    return x_;
+}
+
+float Player::y() const noexcept {
+    return y_;
+}
+
+float Player::verticalSpeed() const noexcept {
+    return verticalSpeed_;
+}
+
+PlayerState Player::state() const noexcept {
+    return state_;
+}
+
+math::Vec3 Player::position() const noexcept {
+    return math::Vec3(x_, y_, 0.0F);
+}
+
+const PlayerTuning& Player::tuning() const noexcept {
+    return tuning_;
+}
+
+} // namespace game

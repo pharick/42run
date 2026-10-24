@@ -60,3 +60,6 @@ run_add_test(test_frame_timer test_frame_timer.cpp)
 # the assets/ copy.
 run_add_test(test_game test_game.cpp LIBS game platform)
 add_dependencies(test_game run_assets)
+
+# M2.2: Player (lanes, easing, jump) - pure logic, no GL.
+run_add_test(test_player test_player.cpp LIBS game)

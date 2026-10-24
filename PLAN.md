@@ -360,10 +360,19 @@ At the end of M2 the project is defensible.
 > platform clock). Placeholder scene: the M1.9 desk grid spinning with `runTime`. Tests:
 > `test_frame_timer.cpp`, `test_game.cpp` (fake GL; first test to link the game library). Concept art
 > lives in `docs/42run_concept.png`.
-- [ ] **M2.2 Player on lanes**: `{ lane, x, y, vy, state }`; x eases to `lane * 2` with
+- [x] **M2.2 Player on lanes**: `{ lane, x, y, vy, state }`; x eases to `lane * 2` with
       `x += (target - x) * (1 - exp(-k*dt))`; Space jumps if grounded; gravity. Camera at
       `(0, 2.5, z + 3)` looking at `(0, 1.1, z - 8)`. Done when: smooth lane changes, lands on y = 0
       without jitter, jump clears 1.0 m and lasts ≈ 0.6 s.
+> **2026-10-24 note (M2.2):** `game/player.*`: `PlayerTuning {laneWidth, laneEase, jumpHeight, jumpDuration}`
+> with gravity `8h/T^2` and take-off speed `4h/T` derived; `Player::update(dt, Input)` steps the lane
+> (clamped to -1..1, mid-air allowed), jumps only when grounded, semi-implicit Euler, lands by clamping
+> to y = 0 while falling (so a zero-length frame cannot eat a jump), exact exponential easing. `Player::kSize`
+> = 0.5 x 1.7 x 0.4 is the M2.6 AABB; the visual is `box.obj` scaled to it. `game/input.hpp` holds `Input`.
+> Game owns the plan camera (frozen on GameOver) and a static 3-lane strip of `floor_tile_a` from z = +6 to
+> -18; z does not move yet (M2.3). Tests: `test_player.cpp` (clamping, frame-rate-independent easing,
+> apex/airtime at 60 and 120 Hz, landing exactness, no double jump), `test_game.cpp` extended (plan camera,
+> player box model matrix). Video: `docs/progress/m2/macos-player-move.mov`.
 - [ ] **M2.3 Endless track**: z decreases at `speed`; ring buffer of `Chunk`s recycled to the
       front. Done when: ten minutes with no gaps and no per-frame allocation (`operator new` counter).
 - [ ] **M2.4 Chunk format + loader**: `json2chunk.py` → `assets/chunks/<name>.chunk`
