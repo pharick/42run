@@ -47,7 +47,7 @@ namespace {
 constexpr float kTol = 1e-4F;
 
 constexpr Vec3 v3(float x, float y, float z) noexcept {
-    return {.x = x, .y = y, .z = z};
+    return Vec3(x, y, z);
 }
 
 bool approxEq(float a, float b, float tol) {

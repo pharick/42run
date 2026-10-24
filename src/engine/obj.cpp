@@ -182,16 +182,12 @@ const char* parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
 
 std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
     MeshData mesh{};
-    mesh.boundsMin = math::Vec3{
-        .x = std::numeric_limits<float>::max(),
-        .y = std::numeric_limits<float>::max(),
-        .z = std::numeric_limits<float>::max(),
-    };
-    mesh.boundsMax = math::Vec3{
-        .x = std::numeric_limits<float>::lowest(),
-        .y = std::numeric_limits<float>::lowest(),
-        .z = std::numeric_limits<float>::lowest(),
-    };
+    mesh.boundsMin =
+        math::Vec3(std::numeric_limits<float>::max(), std::numeric_limits<float>::max(),
+                   std::numeric_limits<float>::max());
+    mesh.boundsMax =
+        math::Vec3(std::numeric_limits<float>::lowest(), std::numeric_limits<float>::lowest(),
+                   std::numeric_limits<float>::lowest());
 
     ObjLists lists{};
 

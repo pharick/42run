@@ -36,14 +36,14 @@ math::Vec3 OrbitCamera::position() const noexcept {
     const float x = target.x + (distance * std::cos(pitch) * std::sin(yaw));
     const float y = target.y + (distance * std::sin(pitch));
     const float z = target.z + (distance * std::cos(pitch) * std::cos(yaw));
-    return math::Vec3{.x = x, .y = y, .z = z};
+    return math::Vec3(x, y, z);
 }
 
 Camera OrbitCamera::camera() const noexcept {
     return Camera{
         .position = position(),
         .target = target,
-        .up = math::Vec3{.x = 0.0F, .y = 1.0F, .z = 0.0F},
+        .up = math::Vec3(0.0F, 1.0F, 0.0F),
     };
 }
 

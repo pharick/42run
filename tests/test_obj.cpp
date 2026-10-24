@@ -54,10 +54,10 @@ struct StringMaker<Vec2> {
 namespace {
 
 constexpr Vec3 v3(float x, float y, float z) noexcept {
-    return {.x = x, .y = y, .z = z};
+    return Vec3(x, y, z);
 }
 constexpr Vec2 v2(float x, float y) noexcept {
-    return {.x = x, .y = y};
+    return Vec2(x, y);
 }
 
 bool contains(const std::string& haystack, std::string_view needle) {

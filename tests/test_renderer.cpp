@@ -305,7 +305,7 @@ void installFakeGl() {
 constexpr float kTol = 1e-4F;
 
 constexpr Vec3 v3(float x, float y, float z) noexcept {
-    return {.x = x, .y = y, .z = z};
+    return Vec3(x, y, z);
 }
 
 bool approxEq(const Mat4& a, const std::array<float, 16>& b, float tol = kTol) {
@@ -327,9 +327,9 @@ Mat4 asMat4(const std::array<float, 16>& m) {
 MeshData triangle(std::uint32_t copies) {
     MeshData data;
     data.vertices = {
-        {.position = v3(0, 0, 0), .normal = v3(0, 1, 0), .uv = {.x = 0, .y = 0}},
-        {.position = v3(1, 0, 0), .normal = v3(0, 1, 0), .uv = {.x = 1, .y = 0}},
-        {.position = v3(0, 0, -1), .normal = v3(0, 1, 0), .uv = {.x = 0, .y = 1}},
+        {.position = v3(0, 0, 0), .normal = v3(0, 1, 0), .uv = math::Vec2(0, 0)},
+        {.position = v3(1, 0, 0), .normal = v3(0, 1, 0), .uv = math::Vec2(1, 0)},
+        {.position = v3(0, 0, -1), .normal = v3(0, 1, 0), .uv = math::Vec2(0, 1)},
     };
     for (std::uint32_t c = 0; c < copies; ++c) {
         data.indices.insert(data.indices.end(), {0, 1, 2});

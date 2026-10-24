@@ -6,6 +6,10 @@
 - C++20, no exceptions in hot paths, no raw new/delete, warnings are errors.
 - OpenGL 4.1 core profile only (macOS ceiling); every GL call goes through the GL loader in src/engine/gl/.
 - Conventions: Y up, track runs toward -Z, lanes at x = -2/0/+2, 1 unit = 1 m (see assets/README.md).
+- Init style: vectors use C++20 parenthesised aggregate init, `math::Vec3(x, y, z)` (clang-tidy accepts
+  it; brace-without-designators does not). Every other aggregate uses designated initializers.
+  A *member* cannot be declared with parentheses (it parses as a function), so write
+  `static constexpr math::Vec3 kSize = math::Vec3(0.5F, 1.7F, 0.4F);` there.
 - Python tooling: `uv run ...`; code must pass `uv run ruff format --check tools`, `uv run ruff check tools` and `uv run pyright`.
 - Review mode: diff-level comments, cite the line, suggest the smallest fix.
 

@@ -10,8 +10,7 @@ struct DirectionalLight {
 };
 
 inline constexpr DirectionalLight kDefaultLight{
-    .direction =
-        math::Vec3{.x = 0.3995F, .y = 0.7990F, .z = 0.4494F}}; // normalized (0.4, 0.8, 0.45)
+    .direction = math::Vec3(0.3995F, 0.7990F, 0.4494F)}; // normalized (0.4, 0.8, 0.45)
 inline constexpr float kRampShadowBelow = 0.25F;
 inline constexpr float kRampLitAbove = 0.65F;
 inline constexpr float kRampShadow = 0.35F;

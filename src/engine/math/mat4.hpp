@@ -61,20 +61,16 @@ struct Mat4 {
  *  The point is treated as a homogeneous coordinate with w=1.
  */
 [[nodiscard]] constexpr Vec3 transformPoint(const Mat4& m, Vec3 p) noexcept {
-    const Vec4 r = m * Vec4{.x = p.x, .y = p.y, .z = p.z, .w = 1.0F};
-    return {.x = r.x, .y = r.y, .z = r.z};
+    const Vec4 r = m * Vec4(p.x, p.y, p.z, 1.0F);
+    return Vec3(r.x, r.y, r.z);
 }
 
 /** Transforms a 3D direction by a 4x4 matrix.
  *  The direction is treated as a homogeneous coordinate with w=0.
  */
 [[nodiscard]] constexpr Vec3 transformDirection(const Mat4& m, Vec3 d) noexcept {
-    const Vec4 result = m * Vec4{.x = d.x, .y = d.y, .z = d.z, .w = 0.0F};
-    return {
-        .x = result.x,
-        .y = result.y,
-        .z = result.z,
-    };
+    const Vec4 result = m * Vec4(d.x, d.y, d.z, 0.0F);
+    return Vec3(result.x, result.y, result.z);
 }
 
 [[nodiscard]] constexpr Mat4 transpose(const Mat4& m) noexcept {

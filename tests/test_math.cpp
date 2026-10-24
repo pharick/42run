@@ -47,7 +47,7 @@ namespace {
 constexpr float kTol = 1e-5F;
 
 constexpr Vec3 v3(float x, float y, float z) noexcept {
-    return {.x = x, .y = y, .z = z};
+    return Vec3(x, y, z);
 }
 
 bool approxEq(float a, float b, float tol) {
@@ -93,7 +93,7 @@ ApproxMatcher<T> IsApprox(T expected, float tol = kTol) {
 
 // Clip-space -> NDC for a projection matrix (the divide the GPU does).
 Vec3 project(const Mat4& p, Vec3 point) {
-    const Vec4 clip = p * Vec4{.x = point.x, .y = point.y, .z = point.z, .w = 1.0F};
+    const Vec4 clip = p * Vec4(point.x, point.y, point.z, 1.0F);
     return v3(clip.x / clip.w, clip.y / clip.w, clip.z / clip.w);
 }
 
@@ -210,8 +210,8 @@ TEST_CASE("Mat4 multiply, transpose, point/direction transform", "[math][mat4]")
     CHECK(math::transformPoint(t, Vec3{}) == v3(10.0F, 0.0F, 0.0F));
 
     // Mat4 * Vec4 keeps w.
-    const Vec4 r = t * Vec4{.x = 0.0F, .y = 0.0F, .z = 0.0F, .w = 1.0F};
-    CHECK(r == Vec4{.x = 10.0F, .y = 0.0F, .z = 0.0F, .w = 1.0F});
+    const Vec4 r = t * Vec4(0.0F, 0.0F, 0.0F, 1.0F);
+    CHECK(r == Vec4(10.0F, 0.0F, 0.0F, 1.0F));
 
     const Mat4 tt = math::transpose(t);
     CHECK(tt.at(3, 0) == 10.0F);
@@ -330,7 +330,7 @@ TEST_CASE("perspective maps the OpenGL depth range", "[math][transform]") {
     CHECK_THAT(project(p, v3(0.0F, 0.0F, -zFar)).z, IsApprox(1.0F));
 
     // w receives -z_eye, the on-axis point stays on axis.
-    const Vec4 clip = p * Vec4{.x = 0.0F, .y = 0.0F, .z = -3.0F, .w = 1.0F};
+    const Vec4 clip = p * Vec4(0.0F, 0.0F, -3.0F, 1.0F);
     CHECK_THAT(clip.w, IsApprox(3.0F));
     CHECK(clip.x == 0.0F);
     CHECK(clip.y == 0.0F);

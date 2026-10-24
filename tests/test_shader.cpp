@@ -377,10 +377,10 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
     program.use();
     CHECK(g.currentProgram == program.id());
 
-    const math::Mat4 model = math::translate(math::Vec3{.x = 1.0F, .y = 2.0F, .z = 3.0F});
+    const math::Mat4 model = math::translate(math::Vec3(1.0F, 2.0F, 3.0F));
     program.setMat4("uModel", model);
     program.setMat4("uModel", model);
-    program.setVec3("uColor", math::Vec3{.x = 0.1F, .y = 0.2F, .z = 0.3F});
+    program.setVec3("uColor", math::Vec3(0.1F, 0.2F, 0.3F));
     program.setFloat("uTime", 4.5F);
     program.setInt("uTex", 2);
     program.setFloat("uMissing", 1.0F);
