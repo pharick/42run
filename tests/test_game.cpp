@@ -26,6 +26,8 @@
 // ------------------------------------------------------------------ allocation counter
 // Replacing the global allocation functions counts every heap allocation this executable
 // makes, which is how "no per-frame allocation" is checked rather than assumed.
+// MSVC declares these with reserved parameter names (_Block, _Size), which cannot be repeated here.
+// NOLINTBEGIN(readability-inconsistent-declaration-parameter-name)
 // NOLINTBEGIN(cppcoreguidelines-no-malloc)
 // NOLINTBEGIN(cppcoreguidelines-owning-memory)
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
@@ -60,6 +62,7 @@ void operator delete[](void* p, std::size_t /*size*/) noexcept {
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 // NOLINTEND(cppcoreguidelines-owning-memory)
 // NOLINTEND(cppcoreguidelines-no-malloc)
+// NOLINTEND(readability-inconsistent-declaration-parameter-name)
 
 namespace fs = std::filesystem;
 using engine::FrameStats;

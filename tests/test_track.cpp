@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <utility>
 #include <vector>
 
 using game::Chunk;
@@ -106,7 +107,7 @@ TEST_CASE("Track::update recycles the chunk behind once it is out of view", "[ga
     SECTION("a big jump recycles as many chunks as needed in one call") {
         const float playerZ = -250.0F;
         const int recycled = track.update(playerZ);
-        CHECK(recycled >= static_cast<int>(Track::kChunkCount));
+        CHECK(std::cmp_greater_equal(recycled, Track::kChunkCount));
         CHECK(contiguous(track));
         CHECK(track.covers(playerZ + kCameraBehind));
         CHECK(track.covers(playerZ));
