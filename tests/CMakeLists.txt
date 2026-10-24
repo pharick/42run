@@ -63,3 +63,6 @@ add_dependencies(test_game run_assets)
 
 # M2.2: Player (lanes, easing, jump) - pure logic, no GL.
 run_add_test(test_player test_player.cpp LIBS game)
+
+# M2.3: Track ring buffer (pure logic); the allocation counter lives in test_game.
+run_add_test(test_track test_track.cpp LIBS game)

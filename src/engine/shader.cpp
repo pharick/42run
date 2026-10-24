@@ -95,28 +95,28 @@ GLuint ShaderProgram::id() const noexcept {
     return program_;
 }
 
-void ShaderProgram::setMat4(const std::string& name, const math::Mat4& value) {
+void ShaderProgram::setMat4(std::string_view name, const math::Mat4& value) {
     const GLint loc = location(name);
     if (loc != -1) {
         GL_CHECK(gl::UniformMatrix4fv(loc, 1, GL_FALSE, value.data()));
     }
 }
 
-void ShaderProgram::setVec3(const std::string& name, math::Vec3 value) {
+void ShaderProgram::setVec3(std::string_view name, math::Vec3 value) {
     const GLint loc = location(name);
     if (loc != -1) {
         GL_CHECK(gl::Uniform3f(loc, value.x, value.y, value.z));
     }
 }
 
-void ShaderProgram::setFloat(const std::string& name, float value) {
+void ShaderProgram::setFloat(std::string_view name, float value) {
     const GLint loc = location(name);
     if (loc != -1) {
         GL_CHECK(gl::Uniform1f(loc, value));
     }
 }
 
-void ShaderProgram::setInt(const std::string& name, int value) {
+void ShaderProgram::setInt(std::string_view name, int value) {
     const GLint loc = location(name);
     if (loc != -1) {
         GL_CHECK(gl::Uniform1i(loc, value));
@@ -163,12 +163,13 @@ bool ShaderProgram::reloadIfChanged() {
     return true;
 }
 
-GLint ShaderProgram::location(const std::string& name) {
+GLint ShaderProgram::location(std::string_view name) {
     if (const auto it = locations_.find(name); it != locations_.end()) {
         return it->second;
     }
-    return locations_.try_emplace(name, gl::GetUniformLocation(program_, name.c_str()))
-        .first->second;
+    std::string key{name};
+    const GLint loc = gl::GetUniformLocation(program_, key.c_str());
+    return locations_.try_emplace(std::move(key), loc).first->second;
 }
 
 GLuint ShaderProgram::compileStage(GLenum type, const std::filesystem::path& path) {

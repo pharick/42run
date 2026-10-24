@@ -224,6 +224,22 @@ TEST_CASE("Custom tuning: a 2 m, 1 s jump", "[game][player]") {
                Catch::Matchers::WithinAbs(1.0, 2.0 / 120.0));
 }
 
+// ------------------------------------------------------------------ forward motion
+TEST_CASE("Player::moveForward runs toward -Z and update leaves z alone", "[game][player]") {
+    Player player;
+    player.moveForward(8.0F * k60Hz);
+    CHECK_THAT(player.z(), Catch::Matchers::WithinAbs(-8.0 / 60.0, 1e-6));
+    player.moveForward(1.0F);
+    CHECK_THAT(player.z(), Catch::Matchers::WithinAbs(-1.0 - (8.0 / 60.0), 1e-6));
+    CHECK(player.position().z == player.z());
+
+    const float z = player.z();
+    advance(player, 30, k60Hz, Input{.right = true, .jump = true});
+    CHECK(player.z() == z); // lanes and jumps never move the player along the track
+    CHECK(player.position().x == player.x());
+    CHECK(player.position().y == player.y());
+}
+
 // ------------------------------------------------------------------ reset
 TEST_CASE("Player::reset returns to the starting state from mid-flight", "[game][player]") {
     Player player;
@@ -232,10 +248,12 @@ TEST_CASE("Player::reset returns to the starting state from mid-flight", "[game]
     REQUIRE(player.state() == PlayerState::Airborne);
     REQUIRE(player.x() > 0.0F);
 
+    player.moveForward(25.0F);
     player.reset();
     CHECK(player.lane() == 0);
     CHECK(player.x() == 0.0F);
     CHECK(player.y() == 0.0F);
+    CHECK(player.z() == 0.0F);
     CHECK(player.verticalSpeed() == 0.0F);
     CHECK(player.state() == PlayerState::Grounded);
     // Tuning survives a reset.

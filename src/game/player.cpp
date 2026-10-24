@@ -44,10 +44,15 @@ void Player::update(float deltaTime, const Input& input) noexcept {
     x_ += deltaX * (1.0F - std::exp(-tuning_.laneEase * deltaTime));
 }
 
+void Player::moveForward(float distance) noexcept {
+    z_ -= distance;
+}
+
 void Player::reset() noexcept {
     lane_ = 0;
     x_ = 0.0F;
     y_ = 0.0F;
+    z_ = 0.0F;
     verticalSpeed_ = 0.0F;
     state_ = PlayerState::Grounded;
 }
@@ -64,6 +69,10 @@ float Player::y() const noexcept {
     return y_;
 }
 
+float Player::z() const noexcept {
+    return z_;
+}
+
 float Player::verticalSpeed() const noexcept {
     return verticalSpeed_;
 }
@@ -73,7 +82,7 @@ PlayerState Player::state() const noexcept {
 }
 
 math::Vec3 Player::position() const noexcept {
-    return math::Vec3(x_, y_, 0.0F);
+    return math::Vec3(x_, y_, z_);
 }
 
 const PlayerTuning& Player::tuning() const noexcept {

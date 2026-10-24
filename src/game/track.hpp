@@ -1,0 +1,37 @@
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <span>
+
+namespace game {
+
+struct Chunk {
+    float zStart{0.0F};
+
+    [[nodiscard]] float zEnd() const noexcept;
+    [[nodiscard]] bool contains(float z) const noexcept;
+};
+
+class Track {
+public:
+    static constexpr float kChunkLength{12.0F};
+    static constexpr std::size_t kChunkCount{9};
+    static constexpr float kRecycleMargin{6.0F};
+
+    Track() noexcept;
+
+    void reset() noexcept;
+    int update(float playerZ) noexcept;
+
+    [[nodiscard]] std::span<const Chunk, kChunkCount> chunks() const noexcept;
+    [[nodiscard]] float frontZ() const noexcept;
+    [[nodiscard]] float backZ() const noexcept;
+    [[nodiscard]] bool covers(float z) const noexcept;
+
+private:
+    std::array<Chunk, kChunkCount> chunks_{};
+    std::size_t headIndex_{0};
+};
+
+} // namespace game

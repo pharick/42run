@@ -373,8 +373,20 @@ At the end of M2 the project is defensible.
 > -18; z does not move yet (M2.3). Tests: `test_player.cpp` (clamping, frame-rate-independent easing,
 > apex/airtime at 60 and 120 Hz, landing exactness, no double jump), `test_game.cpp` extended (plan camera,
 > player box model matrix). Video: `docs/progress/m2/macos-player-move.mov`.
-- [ ] **M2.3 Endless track**: z decreases at `speed`; ring buffer of `Chunk`s recycled to the
+- [x] **M2.3 Endless track**: z decreases at `speed`; ring buffer of `Chunk`s recycled to the
       front. Done when: ten minutes with no gaps and no per-frame allocation (`operator new` counter).
+> **2026-10-24 note (M2.3):** `game/track.*`: `Chunk {zStart}` covers `[zStart, zStart + 12)`; `Track` is a
+> fixed `std::array` of 9 slots with a head index (1 behind the player, 8 ahead = 96 m, min 90 m visible),
+> `update(playerZ)` recycles the head slot to `frontZ() - 12` while its low edge is more than 6 m behind
+> the player (`while`, returns the count), `covers(z)` loops the slots. `Player::moveForward(distance)`
+> (z -= distance; forward is -Z); `Game::kSpeed` = 8 m/s constant until M2.9. Camera `zFar` = 80 m
+> (`Game::kFarPlane`), asserted <= the shortest visible track so the far end never pops. Floor: 6 x 6
+> tiles per chunk, `floor_tile_a`/`_b` checkered by `(row + col)` parity. `ShaderProgram::set*` take
+> `std::string_view` with a transparent-hash cache so a cache hit allocates nothing. Numbers: 400
+> recycles / 10 min at 120 Hz, 0 heap allocations over 600 full frames, 325 draws, 3 VAO binds, 120 Hz
+> cap. Tests: `test_track.cpp` (layout, recycle timing, big jumps, reset, ten simulated minutes),
+> `test_game.cpp` (run + restart, far-plane invariant, global `operator new` counter), `test_player.cpp`
+> (`moveForward`). Video: `docs/progress/m2/macos-track.mov`.
 - [ ] **M2.4 Chunk format + loader**: `json2chunk.py` → `assets/chunks/<name>.chunk`
       (`asset x y z rotY scale`, `#` comments, `tags:` / `exit_y:` headers); parser with
       `std::getline` + `std::from_chars`; three hand-written cube chunks.

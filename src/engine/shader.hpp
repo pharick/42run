@@ -8,6 +8,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 
 namespace engine {
@@ -32,10 +33,10 @@ public:
 
     // Write to this program's uniforms. The program must be current (call use() first).
     // Names GLSL does not know (or optimised away) are cached as -1 and ignored.
-    void setMat4(const std::string& name, const math::Mat4& value);
-    void setVec3(const std::string& name, math::Vec3 value);
-    void setFloat(const std::string& name, float value);
-    void setInt(const std::string& name, int value);
+    void setMat4(std::string_view name, const math::Mat4& value);
+    void setVec3(std::string_view name, math::Vec3 value);
+    void setFloat(std::string_view name, float value);
+    void setInt(std::string_view name, int value);
 
     // Polls both files' mtimes. If either changed, rebuilds into a new program and swaps it in
     // only when compile + link succeed; otherwise prints the log and keeps the old program.
@@ -45,7 +46,7 @@ public:
 private:
     ShaderProgram() = default;
 
-    [[nodiscard]] GLint location(const std::string& name);
+    [[nodiscard]] GLint location(std::string_view name);
 
     // 0 on failure (log already printed). Shared by load() and reloadIfChanged().
     [[nodiscard]] static GLuint compileStage(GLenum type, const std::filesystem::path& path);
@@ -57,7 +58,14 @@ private:
     std::filesystem::path fragPath_;
     std::filesystem::file_time_type vertTime_;
     std::filesystem::file_time_type fragTime_;
-    std::unordered_map<std::string, GLint> locations_;
+
+    struct TransparentStringHash {
+        using is_transparent = void;
+        [[nodiscard]] std::size_t operator()(std::string_view s) const noexcept {
+            return std::hash<std::string_view>{}(s);
+        }
+    };
+    std::unordered_map<std::string, GLint, TransparentStringHash, std::equal_to<>> locations_;
 };
 
 } // namespace engine

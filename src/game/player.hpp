@@ -31,11 +31,13 @@ public:
     explicit Player(const PlayerTuning& tuning = {}) noexcept;
 
     void update(float deltaTime, const Input& input) noexcept;
+    void moveForward(float distance) noexcept;
     void reset() noexcept;
 
     [[nodiscard]] int lane() const noexcept;
     [[nodiscard]] float x() const noexcept;
     [[nodiscard]] float y() const noexcept;
+    [[nodiscard]] float z() const noexcept;
     [[nodiscard]] float verticalSpeed() const noexcept;
     [[nodiscard]] PlayerState state() const noexcept;
     [[nodiscard]] math::Vec3 position() const noexcept;
@@ -46,6 +48,7 @@ private:
     int lane_{0};
     float x_{0.0F};
     float y_{0.0F};
+    float z_{0.0F};
     float verticalSpeed_{0.0F};
     PlayerState state_{PlayerState::Grounded};
 };

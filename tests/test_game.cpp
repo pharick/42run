@@ -16,11 +16,50 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <new>
 #include <optional>
 #include <set>
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+// ------------------------------------------------------------------ allocation counter
+// Replacing the global allocation functions counts every heap allocation this executable
+// makes, which is how "no per-frame allocation" is checked rather than assumed.
+// NOLINTBEGIN(cppcoreguidelines-no-malloc)
+// NOLINTBEGIN(cppcoreguidelines-owning-memory)
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTBEGIN(misc-use-anonymous-namespace)
+// NOLINTBEGIN(readability-redundant-declaration)
+std::size_t g_allocations = 0;
+
+void* operator new(std::size_t size) {
+    ++g_allocations;
+    if (void* p = std::malloc(size == 0 ? 1 : size)) {
+        return p;
+    }
+    throw std::bad_alloc{};
+}
+void* operator new[](std::size_t size) {
+    return operator new(size);
+}
+void operator delete(void* p) noexcept {
+    std::free(p);
+}
+void operator delete[](void* p) noexcept {
+    std::free(p);
+}
+void operator delete(void* p, std::size_t /*size*/) noexcept {
+    std::free(p);
+}
+void operator delete[](void* p, std::size_t /*size*/) noexcept {
+    std::free(p);
+}
+// NOLINTEND(readability-redundant-declaration)
+// NOLINTEND(misc-use-anonymous-namespace)
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTEND(cppcoreguidelines-owning-memory)
+// NOLINTEND(cppcoreguidelines-no-malloc)
 
 namespace fs = std::filesystem;
 using engine::FrameStats;
@@ -318,10 +357,10 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     constGame.render(renderer);
     const FrameStats stats = renderer.endFrame();
 
-    // M2.2 scene: a strip of floor tiles plus the player box, two meshes -> two VAO runs.
+    // M2.3 scene: the checkered track (two tile meshes) plus the player box -> three VAO runs.
     CHECK(stats.submitted >= 2);
     CHECK(stats.drawCalls == stats.submitted);
-    CHECK(stats.vaoBinds == 2);
+    CHECK(stats.vaoBinds == 3);
     CHECK(g.drawCalls == stats.submitted);
     CHECK(game.runTime() == before);
     CHECK(game.state() == GameState::Running);
@@ -407,4 +446,65 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
         CHECK(game.camera().position == frozen.position);
         CHECK(game.camera().target == frozen.target);
     }
+}
+
+// ------------------------------------------------------------------ M2.3: the track
+TEST_CASE("Game runs the player down the track at kSpeed and keeps the floor under it",
+          "[game][assets]") {
+    installFakeGl();
+    Game game = makeGame();
+    STATIC_CHECK(Game::kSpeed > 0.0F);
+
+    advance(game, 120); // two seconds at 60 Hz
+    CHECK_THAT(game.player().z(),
+               Catch::Matchers::WithinAbs(-2.0 * static_cast<double>(Game::kSpeed), 1e-3));
+    CHECK(game.track().covers(game.player().z()));
+    CHECK(game.track().covers(game.player().z() + 3.0F));
+    // The camera moved with the player.
+    CHECK_THAT(game.camera().position.z,
+               Catch::Matchers::WithinAbs(static_cast<double>(game.player().z()) + 3.0, 1e-4));
+
+    SECTION("game over stops the run; restart starts over on a fresh track") {
+        game.endRun();
+        const float frozenZ = game.player().z();
+        advance(game, 60);
+        CHECK(game.player().z() == frozenZ);
+
+        game.update(kDt, Input{.restart = true});
+        CHECK(game.player().z() <= 0.0F);
+        CHECK(game.player().z() > -1.0F);
+        CHECK(game.track().backZ() == 0.0F);
+        CHECK(game.track().covers(0.0F));
+    }
+}
+
+TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
+    installFakeGl();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame();
+
+    const auto frame = [&] {
+        g.modelMatrices.clear(); // the fixture's own recording must not grow either
+        game.update(kDt, Input{});
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+    };
+
+    // Warm up: first-frame growth of the draw list and the uniform-location cache is allowed.
+    frame();
+    frame();
+
+    // 600 frames = 10 s: about 80 m of track, several chunk recycles, lane changes and jumps.
+    const std::size_t before = g_allocations;
+    for (int i = 0; i < 600; ++i) {
+        const Input input{.left = i % 97 == 0, .right = i % 61 == 0, .jump = i % 45 == 0};
+        g.modelMatrices.clear();
+        game.update(kDt, input);
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+    }
+    const std::size_t allocations = g_allocations - before;
+    CHECK(allocations == 0);
 }

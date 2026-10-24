@@ -3,6 +3,7 @@
 add_library(game STATIC
     game.cpp
     player.cpp
+    track.cpp
 )
 
 target_include_directories(game PUBLIC ${CMAKE_SOURCE_DIR}/src)
