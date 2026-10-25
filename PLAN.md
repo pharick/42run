@@ -419,10 +419,27 @@ At the end of M2 the project is defensible.
 > allocate. Tests: `test_generator.cpp` (library, determinism incl. a pinned first pick for seed 5489,
 > start / feature rules, fallbacks, zero allocations), `test_track.cpp` (data in the slots), `test_game.cpp`
 > (cube pool, same seed same track after 300 m, restart = seed + 1 and replayable).
-- [ ] **M2.6 Collision**: AABBs from `kit.json` bounds (swap x/z for 90° rotY); player AABB
+- [x] **M2.6 Collision**: AABBs from `kit.json` bounds (swap x/z for 90° rotY); player AABB
       0.5 × 1.7 × 0.4; test current + next chunk; collectibles use spheres.
       Done when: `tests/test_collision.cpp` covers miss, lane hit, jump-over clear, land-on-top;
       F1 wireframes match the cubes.
+> **2026-10-25 note (M2.6):** `assets/kit.txt` (from `tools/json2kit.py`): one line per asset with file,
+> triangle count, bounds and collider kind (none / box / sphere r); the same table feeds the M3.1 mesh
+> registry. `game/kit.*` parses it; `ChunkLibrary::resolveAssets(kit)` turns placement names into
+> `const KitAsset*` once. `game/collision.*`: `Aabb::overlaps` is strict (touching faces miss, so a
+> landing on a box top is a graze), `intersects(Aabb, Sphere)` by closest point, `placementAabb` = bounds
+> scaled about the pivot, the four xz corners rotated about Y and enclosed (exact at multiples of 90°),
+> translated to `(x, y, chunk.zEnd() + z)`; `playerAabb` = `Player::kSize` shrunk by a 4 cm skin;
+> `findHit` over `Track::chunkAt(z)` and the next chunk, first Box collider wins, no allocation. Hit ->
+> `endRun()` (M2.7 adds the rest). The slot behind the player eats the generator's first pick, so Game
+> uses `startChunks = 3` for two obstacle-free chunks ahead. F1 (`Input::toggleDebug`) draws every nearby
+> collider and the player box as wireframes: `Renderer::submitWireframe`, drawn after the solids with
+> `glPolygonMode(GL_LINE)`, culling and depth test off (x-ray, so the skinned player box shows inside its
+> solid). Tests: `test_kit.cpp`, `test_collision.cpp` (overlap, sphere, rotation/scale, player box, the
+> PLAN scenarios, next-chunk hit, zero allocations, `chunkAt`), `test_renderer.cpp` (wireframe pass
+> order and state restore), `test_game.cpp` (passive run dies on the first cube for four seeds, jump the
+> bar and dodge the wall with a found seed, F1 toggles the overlay). Screenshot:
+> `docs/progress/m2/macos-collision.png`.
 - [ ] **M2.7 Game over + restart**: hit → GameOver, speed 0, camera stops; R/Enter restarts
       with a new seed. Done when: ten restarts leak nothing.
 - [ ] **M2.8 Distance meter**: `distance += speed * dt`; digit meshes (`tools/digits.py`) in

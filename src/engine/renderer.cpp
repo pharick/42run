@@ -40,12 +40,19 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
     viewProjectionMatrix_ = camera.viewProjection(aspectRatio);
 
     drawList_.clear();
+    wireframeList_.clear();
+
     lastFrameStats_ = {};
 }
 
 void Renderer::submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix) {
     drawList_.push_back({.mesh = &mesh, .modelMatrix = modelMatrix});
     ++lastFrameStats_.submitted;
+}
+
+void Renderer::submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix) {
+    wireframeList_.push_back({.mesh = &mesh, .modelMatrix = modelMatrix});
+    ++lastFrameStats_.wireframes;
 }
 
 FrameStats Renderer::endFrame() {
@@ -74,6 +81,29 @@ FrameStats Renderer::endFrame() {
         ++lastFrameStats_.drawCalls;
     }
 
+    GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
+    GL_CHECK(gl::Disable(GL_CULL_FACE));
+    GL_CHECK(gl::Disable(GL_DEPTH_TEST));
+
+    for (const DrawItem& item : wireframeList_) {
+        if (item.mesh->vao() != boundVao) {
+            boundVao = item.mesh->vao();
+            GL_CHECK(gl::BindVertexArray(boundVao));
+            ++lastFrameStats_.vaoBinds;
+        }
+
+        const math::Mat4 normalMatrix = math::normalMatrix(item.modelMatrix);
+        shaderProgram_.setMat4("uModelMatrix", item.modelMatrix);
+        shaderProgram_.setMat4("uNormalMatrix", normalMatrix);
+
+        GL_CHECK(gl::DrawElements(GL_TRIANGLES, item.mesh->indexCount(), GL_UNSIGNED_INT, nullptr));
+        ++lastFrameStats_.drawCalls;
+    }
+
+    GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL));
+    GL_CHECK(gl::Enable(GL_CULL_FACE));
+    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
+
     GL_CHECK(gl::BindVertexArray(0));
 
     return lastFrameStats_;
@@ -86,6 +116,7 @@ const FrameStats& Renderer::lastFrameStats() const noexcept {
 Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture)
     : shaderProgram_(std::move(shaderProgram)), paletteTexture_(std::move(paletteTexture)) {
     drawList_.reserve(kDefaultDrawListCapacity);
+    wireframeList_.reserve(kDefaultDrawListCapacity);
 }
 
 void Renderer::setClearColor(const math::Vec3& color) noexcept {

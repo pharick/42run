@@ -10,11 +10,14 @@
 
 namespace game {
 
+struct KitAsset;
+
 struct Placement {
     std::string assetName;
     math::Vec3 position;
     float rotY{0.0F};
     float scale{1.0F};
+    const KitAsset* kitAsset{nullptr};
 };
 
 struct ChunkData {

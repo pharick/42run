@@ -146,6 +146,7 @@ int run(int argc, char** argv) {
             .jump = platformInput.pressed[keyIndex(Key::Space)],
             .restart = platformInput.pressed[keyIndex(Key::R)] ||
                        platformInput.pressed[keyIndex(Key::Enter)],
+            .toggleDebug = platformInput.pressed[keyIndex(Key::F1)],
         };
         game->update(deltaTime, gameInput);
 

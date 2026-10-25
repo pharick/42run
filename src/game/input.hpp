@@ -7,6 +7,7 @@ struct Input {
     bool right{false};
     bool jump{false};
     bool restart{false};
+    bool toggleDebug{false};
 };
 
 } // namespace game

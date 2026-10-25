@@ -35,6 +35,7 @@ public:
     [[nodiscard]] float frontZ() const noexcept;
     [[nodiscard]] float backZ() const noexcept;
     [[nodiscard]] bool covers(float z) const noexcept;
+    [[nodiscard]] const Chunk* chunkAt(float z) const noexcept;
 
 private:
     std::array<Chunk, kChunkCount> chunks_{};

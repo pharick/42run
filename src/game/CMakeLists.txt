@@ -2,8 +2,10 @@
 # Add sources here as the milestones land (M2.1 game.cpp, M2.2 player.cpp, ...).
 add_library(game STATIC
     chunk.cpp
+    collision.cpp
     game.cpp
     generator.cpp
+    kit.cpp
     player.cpp
     track.cpp
 )

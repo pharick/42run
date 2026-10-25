@@ -1,6 +1,7 @@
 #pragma once
 
 #include "game/chunk.hpp"
+#include "game/kit.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -15,6 +16,7 @@ class ChunkLibrary {
 public:
     [[nodiscard]] bool loadDirectory(const std::filesystem::path& dir);
     void add(ChunkData chunk);
+    int resolveAssets(const Kit& kit);
 
     [[nodiscard]] std::span<const ChunkData> chunks() const noexcept;
     [[nodiscard]] const ChunkData* find(std::string_view name) const noexcept;

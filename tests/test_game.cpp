@@ -173,6 +173,8 @@ void APIENTRY fakeViewport(GLint /*x*/, GLint /*y*/, GLsizei /*w*/, GLsizei /*h*
 void APIENTRY fakeClearColor(GLfloat /*r*/, GLfloat /*g*/, GLfloat /*b*/, GLfloat /*a*/) {}
 void APIENTRY fakeClear(GLbitfield /*mask*/) {}
 void APIENTRY fakeEnable(GLenum /*cap*/) {}
+void APIENTRY fakeDisable(GLenum /*cap*/) {}
+void APIENTRY fakePolygonMode(GLenum /*face*/, GLenum /*mode*/) {}
 GLenum APIENTRY fakeGetError() {
     return GL_NO_ERROR;
 }
@@ -219,6 +221,8 @@ void installFakeGl() {
     gl::ClearColor = &fakeClearColor;
     gl::Clear = &fakeClear;
     gl::Enable = &fakeEnable;
+    gl::Disable = &fakeDisable;
+    gl::PolygonMode = &fakePolygonMode;
     gl::GetError = &fakeGetError;
 }
 
@@ -598,4 +602,107 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
             CHECK(theirs->name == mine->name);
         }
     }
+}
+
+// ------------------------------------------------------------------ M2.6: collision in the game
+TEST_CASE("Running straight ends the run on the first cube in the lane", "[game][assets]") {
+    installFakeGl();
+    // Every non-empty cube chunk blocks lane 0 at ground level (a slalom cube or the low bar),
+    // and only the first two chunks of a run are empty, so a passive run must end within the
+    // first few chunks for any seed.
+    for (const std::uint32_t seed : {1U, 7U, 1234U, 99999U}) {
+        Game game = makeGame(seed);
+        INFO("seed " << seed);
+        int frames = 0;
+        while (game.state() == GameState::Running && frames < 60 * 60) {
+            game.update(kDt, Input{});
+            ++frames;
+        }
+        CHECK(game.state() == GameState::GameOver);
+        // Past the two start chunks (24 m) but not absurdly far.
+        CHECK(game.player().z() < -24.0F);
+        CHECK(game.player().z() > -120.0F);
+        // The run time and position freeze on game over.
+        const float z = game.player().z();
+        const float t = game.runTime();
+        advance(game, 60);
+        CHECK(game.player().z() == z);
+        CHECK(game.runTime() == t);
+    }
+}
+
+TEST_CASE("Jumping clears the low bar; dodging passes the wall", "[game][assets]") {
+    installFakeGl();
+    // Find a seed whose first non-start chunk (the fourth slot: behind, under, next are start
+    // chunks) is cube_wall so the scenario is deterministic.
+    std::optional<std::uint32_t> wallSeed;
+    for (std::uint32_t seed = 1; seed < 200 && !wallSeed; ++seed) {
+        const Game probe = makeGame(seed);
+        std::vector<const game::Chunk*> slots;
+        for (const game::Chunk& c : probe.track().chunks()) {
+            slots.push_back(&c);
+        }
+        std::ranges::sort(slots, [](const game::Chunk* a, const game::Chunk* b) {
+            return a->zStart > b->zStart;
+        });
+        if (slots[3]->data->name == "cube_wall") {
+            wallSeed = seed;
+        }
+    }
+    REQUIRE(wallSeed.has_value());
+    const std::uint32_t seed = wallSeed.value_or(0);
+
+    // cube_wall: a 0.36 m bar across lanes -2 and 0 at local z = -3, then 1 m cubes in lanes 0
+    // and 2 at local z = -9. The fourth slot covers world z in [-36, -24): bar at z = -27,
+    // wall at z = -33. Left lane is open at the wall.
+    SECTION("no input: the bar ends the run") {
+        Game game = makeGame(seed);
+        advance(game, 60 * 5); // 40 m
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.player().z() > -28.0F);
+        CHECK(game.player().z() < -26.0F);
+    }
+    SECTION("jump over the bar, then step left before the wall") {
+        Game game = makeGame(seed);
+        // Run to ~1.5 m before the bar, jump (0.6 s airtime covers 4.8 m), land past it.
+        while (game.player().z() > -25.5F) {
+            game.update(kDt, Input{});
+        }
+        game.update(kDt, Input{.jump = true});
+        while (game.player().z() > -29.0F) {
+            game.update(kDt, Input{});
+            REQUIRE(game.state() == GameState::Running);
+        }
+        game.update(kDt, Input{.left = true});
+        while (game.player().z() > -35.0F) {
+            game.update(kDt, Input{});
+        }
+        CHECK(game.state() == GameState::Running); // past the wall in the open lane
+        CHECK(game.player().lane() == -1);
+    }
+}
+
+TEST_CASE("F1 toggles the collider overlay", "[game][assets]") {
+    installFakeGl();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(7);
+    CHECK_FALSE(game.debugDraw());
+
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    CHECK(renderer.endFrame().wireframes == 0);
+
+    game.update(kDt, Input{.toggleDebug = true});
+    CHECK(game.debugDraw());
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    const FrameStats on = renderer.endFrame();
+    CHECK(on.wireframes >= 1); // at least the player box; cubes once a non-empty chunk is near
+    CHECK(on.drawCalls == on.submitted + on.wireframes);
+
+    game.update(kDt, Input{.toggleDebug = true});
+    CHECK_FALSE(game.debugDraw());
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    CHECK(renderer.endFrame().wireframes == 0);
 }

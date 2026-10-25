@@ -40,6 +40,7 @@
     X(GetUniformLocation, PFNGLGETUNIFORMLOCATIONPROC)                                             \
     X(LinkProgram, PFNGLLINKPROGRAMPROC)                                                           \
     X(PixelStorei, PFNGLPIXELSTOREIPROC)                                                           \
+    X(PolygonMode, PFNGLPOLYGONMODEPROC)                                                           \
     X(ShaderSource, PFNGLSHADERSOURCEPROC)                                                         \
     X(TexImage2D, PFNGLTEXIMAGE2DPROC)                                                             \
     X(TexParameteri, PFNGLTEXPARAMETERIPROC)                                                       \

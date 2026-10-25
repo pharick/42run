@@ -76,3 +76,11 @@ add_dependencies(test_chunk run_assets)
 # hand-built chunks, plus assets/chunks/ for loadDirectory.
 run_add_test(test_generator test_generator.cpp LIBS game platform)
 add_dependencies(test_generator run_assets)
+
+# M2.6: Kit, the asset table from assets/kit.txt (inline fixtures via temp files, the real file).
+run_add_test(test_kit test_kit.cpp LIBS game platform)
+add_dependencies(test_kit run_assets)
+
+# M2.6: collision (strict AABB overlap, sphere test, placement boxes under rotation/scale, the
+# player box, findHit scenarios, Track::chunkAt) - pure logic on hand-built data.
+run_add_test(test_collision test_collision.cpp LIBS game)

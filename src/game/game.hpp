@@ -5,6 +5,7 @@
 #include "engine/renderer.hpp"
 #include "game/generator.hpp"
 #include "game/input.hpp"
+#include "game/kit.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
 
@@ -46,20 +47,24 @@ public:
     [[nodiscard]] GameState state() const noexcept;
     [[nodiscard]] float runTime() const noexcept;
     [[nodiscard]] std::uint32_t seed() const noexcept;
+    [[nodiscard]] bool debugDraw() const noexcept;
 
     void endRun();
     void restart();
 
 private:
     explicit Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
-                  ChunkLibrary chunkLibrary, std::uint32_t seed);
+                  engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed,
+                  Kit kit);
 
     [[nodiscard]] const engine::Mesh* meshFor(std::string_view assetName) const noexcept;
 
     engine::Mesh boxMesh_;
     engine::Mesh floorTileMeshA_;
     engine::Mesh floorTileMeshB_;
+    engine::Mesh unitCubeMesh_;
 
+    Kit kit_;
     ChunkLibrary chunkLibrary_;
     std::vector<const ChunkData*> chunkPool_;
     Generator generator_;
@@ -68,6 +73,7 @@ private:
     engine::Camera camera_;
     GameState state_{GameState::Running};
     float runTime_{0.0F};
+    bool debugDraw_{false};
 };
 
 } // namespace game

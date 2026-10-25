@@ -18,6 +18,7 @@ struct FrameStats {
     int submitted{};
     int drawCalls{};
     int vaoBinds{};
+    int wireframes{};
 };
 
 class Renderer {
@@ -36,6 +37,7 @@ public:
 
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
     void submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix);
+    void submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix);
     FrameStats endFrame();
 
     [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
@@ -55,6 +57,7 @@ private:
     Texture paletteTexture_;
     math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
     std::vector<DrawItem> drawList_;
+    std::vector<DrawItem> wireframeList_;
     FrameStats lastFrameStats_{};
     math::Vec3 clearColor_{.x = 0.16F, .y = 0.17F, .z = 0.20F};
     DirectionalLight light_{kDefaultLight};

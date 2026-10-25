@@ -1,9 +1,39 @@
 #include "game/game.hpp"
 
 #include "engine/math/transform.hpp"
+#include "engine/obj.hpp"
+#include "game/collision.hpp"
 
 #include <iostream>
 #include <utility>
+
+namespace {
+
+engine::MeshData unitCubeMeshData() {
+    engine::MeshData data;
+    for (std::uint32_t i = 0; i < 8; ++i) { // bit 0 = x, bit 1 = y, bit 2 = z
+        const math::Vec3 corner(static_cast<float>(i & 1U), static_cast<float>((i >> 1U) & 1U),
+                                static_cast<float>((i >> 2U) & 1U));
+        data.vertices.push_back(engine::Vertex{
+            .position = corner,
+            .normal = math::normalize(corner - math::Vec3(0.5F, 0.5F, 0.5F)),
+            .uv = math::Vec2(0.0F, 0.0F),
+        });
+    }
+    // Two triangles per face, counter-clockwise seen from outside (culling is off for lines,
+    // but keep the convention).
+    data.indices = {0, 2, 3, 0, 3, 1,  // -Z
+                    4, 5, 7, 4, 7, 6,  // +Z
+                    0, 4, 6, 0, 6, 2,  // -X
+                    1, 3, 7, 1, 7, 5,  // +X
+                    0, 1, 5, 0, 5, 4,  // -Y
+                    2, 6, 7, 2, 7, 3}; // +Y
+    data.boundsMin = math::Vec3(0.0F, 0.0F, 0.0F);
+    data.boundsMax = math::Vec3(1.0F, 1.0F, 1.0F);
+    return data;
+}
+
+} // namespace
 
 namespace game {
 
@@ -27,8 +57,23 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt;
     }
 
-    return Game{engine::Mesh(*boxMeshData), engine::Mesh(*floorTileAMeshData),
-                engine::Mesh(*floorTileBMeshData), std::move(chunkLibrary), seed};
+    Kit kit;
+    if (!kit.load(assetRoot / "kit.txt")) {
+        return std::nullopt; // load printed the path and the reason
+    }
+
+    const int unresolvedAssets = chunkLibrary.resolveAssets(kit);
+    if (unresolvedAssets > 0) {
+        return std::nullopt;
+    }
+
+    return Game{engine::Mesh(*boxMeshData),
+                engine::Mesh(*floorTileAMeshData),
+                engine::Mesh(*floorTileBMeshData),
+                engine::Mesh(unitCubeMeshData()),
+                std::move(chunkLibrary),
+                seed,
+                std::move(kit)};
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -44,9 +89,20 @@ void Game::update(float deltaTime, const Input& input) {
             .up = math::Vec3(0.0F, 1.0F, 0.0F),
             .zFar = kFarPlane,
         };
+
+        const std::array<const Chunk*, 2> nearbyChunks{
+            track_.chunkAt(player_.z()),
+            track_.chunkAt(player_.z() - Track::kChunkLength),
+        };
+        if (findHit(playerAabb(player_), nearbyChunks)) {
+            endRun();
+        }
     }
     if (state_ == GameState::GameOver && input.restart) {
         restart();
+    }
+    if (input.toggleDebug) {
+        debugDraw_ = !debugDraw_;
     }
 }
 
@@ -72,6 +128,29 @@ void Game::render(engine::Renderer& renderer) const {
                        Player::kSize.z / kBoxMeshSize.z);
     const math::Mat4 playerModelMatrix = math::translate(player_.position()) * math::scale(s);
     renderer.submitMesh(boxMesh_, playerModelMatrix);
+
+    if (debugDraw_) {
+        const auto wire = [&](const Aabb& box) {
+            renderer.submitWireframe(unitCubeMesh_,
+                                     math::translate(box.min) * math::scale(box.max - box.min));
+        };
+        wire(playerAabb(player_));
+
+        const std::array<const Chunk*, 2> nearby{
+            track_.chunkAt(player_.z()),
+            track_.chunkAt(player_.z() - Track::kChunkLength),
+        };
+        for (const Chunk* chunk : nearby) {
+            if (chunk == nullptr || chunk->data == nullptr) {
+                continue;
+            }
+            for (const Placement& p : chunk->data->placements) {
+                if (p.kitAsset != nullptr && p.kitAsset->collider == ColliderKind::Box) {
+                    wire(placementAabb(p, chunk->zEnd()));
+                }
+            }
+        }
+    }
 }
 
 const Track& Game::track() const noexcept {
@@ -98,6 +177,10 @@ std::uint32_t Game::seed() const noexcept {
     return generator_.seed();
 }
 
+bool Game::debugDraw() const noexcept {
+    return debugDraw_;
+}
+
 void Game::endRun() {
     state_ = GameState::GameOver;
 }
@@ -114,10 +197,11 @@ void Game::restart() {
 }
 
 Game::Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
-           ChunkLibrary chunkLibrary, std::uint32_t seed)
+           engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit)
     : boxMesh_(std::move(boxMesh)), floorTileMeshA_(std::move(floorTileAMesh)),
-      floorTileMeshB_(std::move(floorTileBMesh)), chunkLibrary_(std::move(chunkLibrary)),
-      chunkPool_(chunkLibrary_.withTag("cube")), generator_(chunkPool_, seed) {
+      floorTileMeshB_(std::move(floorTileBMesh)), unitCubeMesh_(std::move(unitCubeMesh)),
+      kit_(std::move(kit)), chunkLibrary_(std::move(chunkLibrary)),
+      chunkPool_(chunkLibrary_.withTag("cube")), generator_(chunkPool_, seed, {.startChunks = 3}) {
     track_.reset(generator_);
     std::cout << "game: seed " << seed << "\n";
 }

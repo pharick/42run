@@ -1,0 +1,266 @@
+// M2.6: game::Kit, the asset table from assets/kit.txt (tools/json2kit.py): bounds and
+// collider kind per asset now, mesh file + triangle count for the M3.1 registry. Inline
+// fixtures go through temporary files because the parser is reached via load().
+
+#include "game/kit.hpp"
+#include "platform/fs/fs.hpp"
+
+#include <catch2/catch_amalgamated.hpp>
+
+#include <chrono>
+#include <cstddef>
+#include <filesystem>
+#include <fstream>
+#include <ios>
+#include <iostream>
+#include <set>
+#include <sstream>
+#include <streambuf>
+#include <string>
+#include <string_view>
+#include <system_error>
+
+namespace fs = std::filesystem;
+using game::ColliderKind;
+using game::Kit;
+using game::KitAsset;
+
+namespace {
+
+constexpr std::string_view kFixture =
+    "# a hand-written kit\n"
+    "asset box models/box.obj 36 -0.3 -0.001 -0.31 0.3 0.605 0.31 box\n"
+    "\n"
+    "asset coin models/coin.obj 52 -0.277 -0.307 -0.04 0.277 0.247 0.06 sphere 0.3\n"
+    "asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none\n";
+
+// Scratch files live in a unique per-process directory under the system temp dir.
+class TempDir {
+public:
+    TempDir() {
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        dir_ = fs::temp_directory_path() / ("42run-test_kit-" + std::to_string(stamp));
+        fs::create_directories(dir_);
+    }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(dir_, ec);
+    }
+    TempDir(const TempDir&) = delete;
+    TempDir& operator=(const TempDir&) = delete;
+    TempDir(TempDir&&) = delete;
+    TempDir& operator=(TempDir&&) = delete;
+
+    [[nodiscard]] fs::path write(std::string_view name, std::string_view text) const {
+        const fs::path path = dir_ / name;
+        std::ofstream out(path, std::ios::binary | std::ios::trunc);
+        out << text;
+        return path;
+    }
+
+private:
+    fs::path dir_;
+};
+
+class CaptureStderr {
+public:
+    CaptureStderr() : old_(std::cerr.rdbuf(buffer_.rdbuf())) {}
+    ~CaptureStderr() { std::cerr.rdbuf(old_); }
+    CaptureStderr(const CaptureStderr&) = delete;
+    CaptureStderr& operator=(const CaptureStderr&) = delete;
+    CaptureStderr(CaptureStderr&&) = delete;
+    CaptureStderr& operator=(CaptureStderr&&) = delete;
+    [[nodiscard]] std::string str() const { return buffer_.str(); }
+
+private:
+    std::ostringstream buffer_;
+    std::streambuf* old_;
+};
+
+// Loads `text` as a kit file named `file`; on failure returns the stderr line.
+struct LoadResult {
+    bool ok{false};
+    std::string err;
+};
+
+LoadResult loadText(const TempDir& tmp, std::string_view file, std::string_view text, Kit& kit) {
+    const fs::path path = tmp.write(file, text);
+    CaptureStderr capture;
+    const bool ok = kit.load(path);
+    return {.ok = ok, .err = capture.str()};
+}
+
+bool mentions(const std::string& err, std::string_view needle) {
+    return err.find(needle) != std::string::npos;
+}
+
+} // namespace
+
+// ------------------------------------------------------------------ grammar
+TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][kit]") {
+    const TempDir tmp;
+    Kit kit;
+    const LoadResult r = loadText(tmp, "fixture.txt", kFixture, kit);
+    INFO(r.err);
+    REQUIRE(r.ok);
+    REQUIRE(kit.assets().size() == 3);
+
+    const KitAsset& box = kit.assets()[0];
+    CHECK(box.name == "box");
+    CHECK(box.file == "models/box.obj");
+    CHECK(box.triangles == 36);
+    CHECK(box.boundsMin == math::Vec3(-0.3F, -0.001F, -0.31F));
+    CHECK(box.boundsMax == math::Vec3(0.3F, 0.605F, 0.31F));
+    CHECK(box.collider == ColliderKind::Box);
+
+    const KitAsset& coin = kit.assets()[1];
+    CHECK(coin.collider == ColliderKind::Sphere);
+    CHECK(coin.radius == 0.3F);
+    CHECK(coin.boundsMin.y == -0.307F); // asymmetric bounds survive as given
+
+    const KitAsset& tile = kit.assets()[2];
+    CHECK(tile.collider == ColliderKind::None);
+    CHECK(tile.radius == 0.0F);
+
+    SECTION("find is by exact name and returns pointers into the table") {
+        REQUIRE(kit.find("coin") != nullptr);
+        CHECK(kit.find("coin") == &kit.assets()[1]);
+        CHECK(kit.find("co") == nullptr);
+        CHECK(kit.find("COIN") == nullptr);
+        CHECK(kit.find("") == nullptr);
+    }
+    SECTION("file order is preserved: M3.1 indexes meshes by position") {
+        CHECK(kit.assets()[0].name == "box");
+        CHECK(kit.assets()[2].name == "floor_tile_a");
+    }
+    SECTION("loading again replaces the table") {
+        const LoadResult again =
+            loadText(tmp, "one.txt", "asset box models/box.obj 36 0 0 0 1 1 1 box\n", kit);
+        REQUIRE(again.ok);
+        CHECK(kit.assets().size() == 1);
+    }
+}
+
+// ------------------------------------------------------------------ errors: name:line
+TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
+    const TempDir tmp;
+    Kit kit;
+    const auto rejects = [&](std::string_view text, std::string_view expectLine) {
+        const LoadResult r = loadText(tmp, "bad.txt", text, kit);
+        INFO(r.err);
+        CHECK_FALSE(r.ok);
+        CHECK(mentions(r.err, std::string("bad.txt:") + std::string(expectLine) + ":"));
+        CHECK(kit.assets().empty()); // a failed load leaves no partial table behind
+    };
+    const std::string good = "asset box models/box.obj 36 0 0 0 1 1 1 box\n";
+
+    SECTION("unknown keyword, named") {
+        rejects(good + "aset box models/box.obj 36 0 0 0 1 1 1 box\n", "2");
+        const LoadResult r = loadText(tmp, "bad.txt", "mesh box m.obj 1 0 0 0 1 1 1 box\n", kit);
+        CHECK(mentions(r.err, "mesh"));
+    }
+    SECTION("missing fields") {
+        rejects("asset\n", "1");
+        rejects("asset box\n", "1");
+        rejects("asset box models/box.obj\n", "1");
+        rejects("asset box models/box.obj 36 0 0 0 1 1\n", "1");   // five bounds
+        rejects("asset box models/box.obj 36 0 0 0 1 1 1\n", "1"); // no collider
+    }
+    SECTION("bad numbers") {
+        rejects("asset box models/box.obj thirty 0 0 0 1 1 1 box\n", "1");
+        rejects("asset box models/box.obj 36x 0 0 0 1 1 1 box\n", "1");
+        rejects("asset box models/box.obj 0 0 0 0 1 1 1 box\n", "1");  // zero triangles
+        rejects("asset box models/box.obj -5 0 0 0 1 1 1 box\n", "1"); // negative
+        rejects("asset box models/box.obj 36 0 0 z 1 1 1 box\n", "1");
+    }
+    SECTION("bounds with max below min") {
+        rejects("asset box models/box.obj 36 0 0 0 -1 1 1 box\n", "1");
+        rejects("asset box models/box.obj 36 0 2 0 1 1 1 box\n", "1");
+    }
+    SECTION("collider kinds") {
+        rejects("asset box models/box.obj 36 0 0 0 1 1 1 cube\n", "1");
+        rejects("asset coin models/coin.obj 52 0 0 0 1 1 1 sphere\n", "1");    // no radius
+        rejects("asset coin models/coin.obj 52 0 0 0 1 1 1 sphere 0\n", "1");  // zero radius
+        rejects("asset coin models/coin.obj 52 0 0 0 1 1 1 sphere -1\n", "1"); // negative
+        rejects("asset coin models/coin.obj 52 0 0 0 1 1 1 sphere big\n", "1");
+        rejects("asset box models/box.obj 36 0 0 0 1 1 1 box 0.5\n", "1"); // radius on a box
+        rejects("asset box models/box.obj 36 0 0 0 1 1 1 none 0.5\n", "1");
+    }
+    SECTION("trailing fields") {
+        rejects("asset box models/box.obj 36 0 0 0 1 1 1 box extra\n", "1");
+        rejects("asset coin models/coin.obj 52 0 0 0 1 1 1 sphere 0.3 extra\n", "1");
+    }
+    SECTION("duplicate names") {
+        rejects(good + "asset box models/box.obj 36 0 0 0 1 1 1 box\n", "2");
+    }
+    SECTION("an empty or comment-only file has no assets") {
+        const LoadResult empty = loadText(tmp, "bad.txt", "", kit);
+        CHECK_FALSE(empty.ok);
+        CHECK(mentions(empty.err, "bad.txt"));
+        const LoadResult comments = loadText(tmp, "bad.txt", "# nothing\n\n", kit);
+        CHECK_FALSE(comments.ok);
+        CHECK(mentions(comments.err, "bad.txt"));
+    }
+    SECTION("a missing file names the path") {
+        CaptureStderr capture;
+        CHECK_FALSE(kit.load(fs::path("/nonexistent/dir/nope.txt")));
+        CHECK(mentions(capture.str(), "nope.txt"));
+    }
+}
+
+// ------------------------------------------------------------------ the real table
+TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]") {
+    const fs::path root = platform::fs::assetRoot();
+    Kit kit;
+    CaptureStderr capture;
+    REQUIRE(kit.load(root / "kit.txt"));
+    CHECK(capture.str().empty());
+    CHECK(kit.assets().size() == 46);
+
+    std::set<std::string> names;
+    int triangles = 0;
+    for (const KitAsset& a : kit.assets()) {
+        INFO(a.name);
+        names.insert(a.name);
+        triangles += a.triangles;
+        CHECK(a.triangles > 0);
+        CHECK(fs::is_regular_file(root / a.file)); // the mesh the M3.1 registry will load
+        CHECK(a.boundsMax.x >= a.boundsMin.x);
+        CHECK(a.boundsMax.y >= a.boundsMin.y);
+        CHECK(a.boundsMax.z >= a.boundsMin.z);
+        CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
+    }
+    CHECK(names.size() == 46);
+    CHECK(triangles == 3628); // tools/json2kit.py's total, the number M3.1's log should print
+
+    // Every model file has an entry and vice versa.
+    std::set<std::string> models;
+    for (const fs::directory_entry& e : fs::directory_iterator(root / "models")) {
+        if (e.path().extension() == ".obj") {
+            models.insert(e.path().stem().string());
+        }
+    }
+    CHECK(models == names);
+
+    SECTION("the values collision relies on") {
+        const KitAsset* box = kit.find("box");
+        REQUIRE(box != nullptr);
+        CHECK(box->collider == ColliderKind::Box);
+        CHECK(box->boundsMin == math::Vec3(-0.3F, -0.001F, -0.31F));
+        CHECK(box->boundsMax == math::Vec3(0.3F, 0.605F, 0.31F));
+
+        const KitAsset* coin = kit.find("coin");
+        REQUIRE(coin != nullptr);
+        CHECK(coin->collider == ColliderKind::Sphere);
+        CHECK(coin->radius == 0.3F);
+
+        const KitAsset* tile = kit.find("floor_tile_a");
+        REQUIRE(tile != nullptr);
+        CHECK(tile->collider == ColliderKind::None);
+        CHECK(tile->boundsMax.y == 0.0F); // the walkable surface is y = 0
+
+        const KitAsset* stairs = kit.find("stairs");
+        REQUIRE(stairs != nullptr);
+        CHECK(stairs->collider == ColliderKind::None); // a ramp, never a hit (exit_y in M3)
+    }
+}

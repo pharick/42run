@@ -251,6 +251,14 @@ void APIENTRY fakeClear(GLbitfield mask) {
 }
 void APIENTRY fakeEnable(GLenum cap) {
     g.enabled.insert(cap);
+    g.trace.emplace_back("Enable " + std::to_string(cap));
+}
+void APIENTRY fakeDisable(GLenum cap) {
+    g.enabled.erase(cap);
+    g.trace.emplace_back("Disable " + std::to_string(cap));
+}
+void APIENTRY fakePolygonMode(GLenum /*face*/, GLenum mode) {
+    g.trace.emplace_back(mode == GL_LINE ? "PolygonMode LINE" : "PolygonMode FILL");
 }
 GLenum APIENTRY fakeGetError() {
     return GL_NO_ERROR; // GL_CHECK drains this in Debug builds
@@ -298,6 +306,8 @@ void installFakeGl() {
     gl::ClearColor = &fakeClearColor;
     gl::Clear = &fakeClear;
     gl::Enable = &fakeEnable;
+    gl::Disable = &fakeDisable;
+    gl::PolygonMode = &fakePolygonMode;
     gl::GetError = &fakeGetError;
 }
 
@@ -599,5 +609,59 @@ TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
         CHECK(stats.drawCalls == 200);
         CHECK(stats.vaoBinds == 1);
         CHECK(uploadsAt(kLocModel).size() == 200);
+    }
+}
+
+// ------------------------------------------------------------------ M2.6: wireframe overlay
+TEST_CASE("submitWireframe draws after the solids as lines with culling off, then restores",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+
+    s.renderer.beginFrame(1280, 720, s.camera);
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    s.renderer.submitWireframe(s.b, math::translate(v3(1, 0, 0)));
+    s.renderer.submitWireframe(s.b, math::translate(v3(2, 0, 0)));
+    const FrameStats stats = s.renderer.endFrame();
+
+    CHECK(stats.submitted == 1);
+    CHECK(stats.wireframes == 2);
+    CHECK(stats.drawCalls == 3);
+    REQUIRE(g.draws.size() == 3);
+    CHECK(g.draws[0].vao == s.a.vao()); // solids first
+    CHECK(g.draws[1].vao == s.b.vao());
+    CHECK(g.draws[2].vao == s.b.vao());
+
+    // LINE mode and no culling only around the wireframe draws, both restored afterwards.
+    const auto solidDraw = std::ranges::find(g.trace, "DrawElements " + std::to_string(s.a.vao()));
+    const auto line = std::ranges::find(g.trace, "PolygonMode LINE");
+    const auto cullOff = std::ranges::find(g.trace, "Disable " + std::to_string(GL_CULL_FACE));
+    const auto wireDraw = std::ranges::find(g.trace, "DrawElements " + std::to_string(s.b.vao()));
+    const auto fill = std::ranges::find(g.trace, "PolygonMode FILL");
+    REQUIRE(line != g.trace.end());
+    REQUIRE(fill != g.trace.end());
+    REQUIRE(cullOff != g.trace.end());
+    CHECK(solidDraw < line);
+    CHECK(line < wireDraw);
+    CHECK(cullOff < wireDraw);
+    CHECK(wireDraw < fill);
+    CHECK(g.enabled.contains(GL_CULL_FACE)); // re-enabled for the next frame
+    // The overlay is an x-ray: colliders inside solid geometry (the player's skinned box) must
+    // still show, so depth testing is off for the lines and back on afterwards.
+    const auto depthOff = std::ranges::find(g.trace, "Disable " + std::to_string(GL_DEPTH_TEST));
+    REQUIRE(depthOff != g.trace.end());
+    CHECK(solidDraw < depthOff);
+    CHECK(depthOff < wireDraw);
+    CHECK(g.enabled.contains(GL_DEPTH_TEST));
+    CHECK(g.trace.back() == "BindVertexArray 0");
+
+    SECTION("the wireframe list is per frame too") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        const FrameStats next = s.renderer.endFrame();
+        CHECK(next.wireframes == 0);
+        CHECK(next.drawCalls == 0);
+    }
+    SECTION("uModelMatrix is uploaded for wireframes as for solids") {
+        CHECK(uploadsAt(kLocModel).size() == 3);
     }
 }

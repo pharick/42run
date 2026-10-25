@@ -70,4 +70,13 @@ bool Track::covers(float z) const noexcept {
     return std::ranges::any_of(chunks_, [z](const Chunk& c) { return c.contains(z); });
 }
 
+const Chunk* Track::chunkAt(float z) const noexcept {
+    for (const auto& chunk : chunks_) {
+        if (chunk.contains(z)) {
+            return &chunk;
+        }
+    }
+    return nullptr;
+}
+
 } // namespace game

@@ -49,6 +49,20 @@ void ChunkLibrary::add(ChunkData chunk) {
     chunks_.push_back(std::move(chunk));
 }
 
+int ChunkLibrary::resolveAssets(const Kit& kit) {
+    int unresolved{0};
+    for (auto& chunk : chunks_) {
+        for (auto& placement : chunk.placements) {
+            placement.kitAsset = kit.find(placement.assetName);
+            if (placement.kitAsset == nullptr) {
+                std::cerr << chunk.name << ": unknown asset '" << placement.assetName << "'\n";
+                ++unresolved;
+            }
+        }
+    }
+    return unresolved;
+}
+
 std::span<const ChunkData> ChunkLibrary::chunks() const noexcept {
     return chunks_;
 }
@@ -76,7 +90,7 @@ std::vector<const ChunkData*> ChunkLibrary::withTag(std::string_view tag) const 
 
 Generator::Generator(std::span<const ChunkData* const> pool, std::uint32_t seed,
                      GeneratorRules rules)
-    : pool_(pool.begin(), pool.end()), rules_(rules) {
+    : pool_(pool.begin(), pool.end()), rules_(rules), rng_(seed), seed_(seed) {
     candidates_.reserve(pool_.size());
     reset(seed);
 }
