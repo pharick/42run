@@ -235,6 +235,14 @@ Game makeGame() {
     return std::move(*game);
 }
 
+Game makeGame(std::uint32_t seed) {
+    std::optional<Game> game = Game::create(platform::fs::assetRoot(), seed);
+    if (!game) {
+        std::abort();
+    }
+    return std::move(*game);
+}
+
 Renderer makeRenderer() {
     std::optional<Renderer> renderer = Renderer::create(platform::fs::assetRoot());
     if (!renderer) {
@@ -517,7 +525,6 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
 // ------------------------------------------------------------------ M2.5: generator in the game
 TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[game][assets]") {
     installFakeGl();
-    const fs::path root = platform::fs::assetRoot();
 
     SECTION("every slot carries a chunk tagged cube") {
         const Game game = makeGame();
@@ -544,26 +551,25 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
             }
             return out;
         };
-        std::optional<Game> a = Game::create(root, 1234);
-        std::optional<Game> b = Game::create(root, 1234);
-        std::optional<Game> c = Game::create(root, 4321);
-        REQUIRE((a && b && c));
-        CHECK(a->seed() == 1234);
-        CHECK(names(*a) == names(*b));
+        Game a = makeGame(1234);
+        Game b = makeGame(1234);
+        Game c = makeGame(4321);
+        CHECK(a.seed() == 1234);
+        CHECK(names(a) == names(b));
         // Run both 300 m: the recycled chunks must agree too.
         for (int i = 0; i < 2400; ++i) {
-            a->update(kDt, Input{});
-            b->update(kDt, Input{});
+            a.update(kDt, Input{});
+            b.update(kDt, Input{});
         }
-        CHECK(names(*a) == names(*b));
-        for (const game::Chunk& ch : a->track().chunks()) {
+        CHECK(names(a) == names(b));
+        for (const game::Chunk& ch : a.track().chunks()) {
             CHECK(ch.data != nullptr); // recycled slots got data from the generator
         }
         // 4321 differs somewhere in the first 300 m (three cube chunks, 30+ picks).
         for (int i = 0; i < 2400; ++i) {
-            c->update(kDt, Input{});
+            c.update(kDt, Input{});
         }
-        CHECK(names(*a) != names(*c));
+        CHECK(names(a) != names(c));
     }
     SECTION("restart draws a new seed and rebuilds the track with data") {
         Game game = makeGame();
@@ -580,14 +586,16 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
         }
         // Deterministic: a second game from the same first seed restarts to the same second seed
         // even though it never ran, and lays out the same track.
-        std::optional<Game> twin = Game::create(root, first);
-        REQUIRE(twin.has_value());
-        twin->endRun();
-        twin->update(kDt, Input{.restart = true});
-        CHECK(twin->seed() == game.seed());
+        Game twin = makeGame(first);
+        twin.endRun();
+        twin.update(kDt, Input{.restart = true});
+        CHECK(twin.seed() == game.seed());
         for (std::size_t i = 0; i < game.track().chunks().size(); ++i) {
-            REQUIRE(twin->track().chunks()[i].data != nullptr);
-            CHECK(twin->track().chunks()[i].data->name == game.track().chunks()[i].data->name);
+            const game::ChunkData* mine = game.track().chunks()[i].data;
+            const game::ChunkData* theirs = twin.track().chunks()[i].data;
+            REQUIRE(mine != nullptr);
+            REQUIRE(theirs != nullptr);
+            CHECK(theirs->name == mine->name);
         }
     }
 }
