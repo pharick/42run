@@ -129,11 +129,15 @@ def cube(x: float, z: float, scale: float = 1.0) -> Placement:
 def cube_chunks() -> list[Chunk]:
     """Three hand-written layouts for M2 (everything is a cube until M3 swaps in the kit)."""
     lanes = (-2, 0, 2)
-    empty = Chunk("cube_empty", ["filler", "start"], floor(), comment="no obstacles, safe start")
+    # "cube" marks the layouts every M2 build can render (box + floor tiles only); the kit
+    # prefabs join the pool in M3 when their meshes are loaded.
+    empty = Chunk(
+        "cube_empty", ["cube", "filler", "start"], floor(), comment="no obstacles, safe start"
+    )
     # One cube per row, alternating lanes: dodge left/right.
     slalom = [*floor(), *(cube(lanes[i % 3], -2 - i * 3, 1.67) for i in range(4))]
     slalom_chunk = Chunk(
-        "cube_slalom", ["filler"], slalom, comment="one cube per row, alternating lanes"
+        "cube_slalom", ["cube", "filler"], slalom, comment="one cube per row, alternating lanes"
     )
     # A low bar across two lanes to jump, then a wall blocking two lanes: jump or switch.
     wall = [
@@ -143,7 +147,9 @@ def cube_chunks() -> list[Chunk]:
         cube(0, -9, 1.67),
         cube(2, -9, 1.67),  # 1 m cubes: only the left lane is open
     ]
-    wall_chunk = Chunk("cube_wall", ["feature"], wall, comment="low bar then a two-lane wall")
+    wall_chunk = Chunk(
+        "cube_wall", ["cube", "feature"], wall, comment="low bar then a two-lane wall"
+    )
     return [empty, slalom_chunk, wall_chunk]
 
 

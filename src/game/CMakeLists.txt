@@ -3,6 +3,7 @@
 add_library(game STATIC
     chunk.cpp
     game.cpp
+    generator.cpp
     player.cpp
     track.cpp
 )

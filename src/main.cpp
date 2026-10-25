@@ -5,9 +5,13 @@
 #include "platform/platform.hpp"
 
 #include <charconv>
+#include <cstddef>
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <optional>
+#include <random>
+#include <span>
 #include <string_view>
 #include <system_error>
 
@@ -16,15 +20,68 @@ namespace {
 constexpr float kReportInterval{1.0F}; // seconds
 constexpr float kMillisecondsPerSecond{1000.0F};
 
-int run(int argc, char** argv) {
+struct Options {
     int maxFrames{-1};
-    if (argc >= 3 && std::string_view(argv[1]) == "--frames") {
-        std::string_view arg = argv[2];
-        const auto [ptr, ec] = std::from_chars(arg.data(), arg.data() + arg.size(), maxFrames);
-        if (ec != std::errc{} || ptr != arg.data() + arg.size()) {
-            std::cerr << "main: invalid --frames argument '" << arg << "'\n";
-            return 1;
+    std::optional<std::uint32_t> seed;
+    bool help{false};
+};
+
+constexpr std::string_view kUsage =
+    "usage: 42run [--frames N] [--seed N] [--help]\n"
+    "  --frames N   render N frames, then exit (smoke tests)\n"
+    "  --seed N     chunk generator seed (printed at start; reuse to replay)\n";
+
+template <typename T>
+bool parseNumber(std::string_view text, T& out) {
+    const auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), out);
+    return ec == std::errc{} && ptr == text.data() + text.size();
+}
+
+std::optional<Options> parseArgs(std::span<const char* const> args) {
+    Options options{};
+
+    for (std::size_t i = 0; i < args.size(); ++i) {
+        const std::string_view arg = args[i];
+        if (arg == "--frames") {
+            if (i + 1 >= args.size()) {
+                std::cerr << "main: missing argument for --frames\n";
+                return std::nullopt;
+            }
+            if (!parseNumber(args[i + 1], options.maxFrames)) {
+                std::cerr << "main: invalid --frames argument '" << args[i + 1] << "'\n";
+                return std::nullopt;
+            }
+            ++i;
+        } else if (arg == "--seed") {
+            if (i + 1 >= args.size()) {
+                std::cerr << "main: missing argument for --seed\n";
+                return std::nullopt;
+            }
+            if (!parseNumber(args[i + 1], options.seed.emplace())) {
+                std::cerr << "main: invalid --seed argument '" << args[i + 1] << "'\n";
+                return std::nullopt;
+            }
+            ++i;
+        } else if (arg == "--help") {
+            options.help = true;
+        } else {
+            std::cerr << "main: unrecognized argument '" << arg << "'\n" << kUsage;
+            return std::nullopt;
         }
+    }
+
+    return options;
+}
+
+int run(int argc, char** argv) {
+    const std::optional<Options> options =
+        parseArgs({argv + 1, static_cast<std::size_t>(argc - 1)});
+    if (!options) {
+        return 2;
+    }
+    if (options->help) {
+        std::cout << kUsage;
+        return 0;
     }
 
     auto platform = createPlatform();
@@ -60,7 +117,8 @@ int run(int argc, char** argv) {
         return 1; // Renderer::create printed the reason
     }
 
-    std::optional<game::Game> game = game::Game::create(assetRoot);
+    const std::uint32_t seed = options->seed.value_or(std::random_device{}());
+    std::optional<game::Game> game = game::Game::create(assetRoot, seed);
     if (!game) {
         return 1; // Game::create printed the reason
     }
@@ -73,7 +131,8 @@ int run(int argc, char** argv) {
 
     InputState platformInput{};
 
-    while (!platform->shouldClose() && (maxFrames < 0 || frameCount < maxFrames)) {
+    while (!platform->shouldClose() &&
+           (options->maxFrames < 0 || frameCount < options->maxFrames)) {
         const float deltaTime = frameTimer.tick(platform->now());
 
         platform->pollEvents(platformInput);

@@ -3,6 +3,7 @@
 #include "engine/camera.hpp"
 #include "engine/mesh.hpp"
 #include "engine/renderer.hpp"
+#include "game/generator.hpp"
 #include "game/input.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
@@ -21,12 +22,12 @@ enum class GameState : std::uint8_t {
 class Game {
 public:
     static constexpr math::Vec3 kBoxMeshSize{math::Vec3(0.6F, 0.606F, 0.62F)};
-    static constexpr float kTileSize{2.0F};
-    static constexpr int kTilesPerChunk{6};
     static constexpr float kSpeed{8.0F}; // units per second
     static constexpr float kFarPlane{80.0F};
+    static constexpr uint32_t kDefaultSeed{42};
 
-    [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot);
+    [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
+                                                    std::uint32_t seed = kDefaultSeed);
 
     Game(const Game&) = delete;
     Game(Game&&) noexcept = default;
@@ -44,17 +45,24 @@ public:
     [[nodiscard]] const engine::Camera& camera() const noexcept;
     [[nodiscard]] GameState state() const noexcept;
     [[nodiscard]] float runTime() const noexcept;
+    [[nodiscard]] std::uint32_t seed() const noexcept;
 
     void endRun();
     void restart();
 
 private:
-    explicit Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh);
+    explicit Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
+                  ChunkLibrary chunkLibrary, std::uint32_t seed);
+
+    [[nodiscard]] const engine::Mesh* meshFor(std::string_view assetName) const noexcept;
 
     engine::Mesh boxMesh_;
     engine::Mesh floorTileMeshA_;
     engine::Mesh floorTileMeshB_;
 
+    ChunkLibrary chunkLibrary_;
+    std::vector<const ChunkData*> chunkPool_;
+    Generator generator_;
     Track track_;
     Player player_;
     engine::Camera camera_;

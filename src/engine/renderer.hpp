@@ -22,6 +22,8 @@ struct FrameStats {
 
 class Renderer {
 public:
+    constexpr static int kDefaultDrawListCapacity{1024};
+
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
     Renderer(const Renderer&) = delete;

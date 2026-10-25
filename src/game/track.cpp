@@ -23,9 +23,29 @@ void Track::reset() noexcept {
     }
 }
 
+void Track::reset(Generator& generator) noexcept {
+    for (std::size_t i = 0; i < kChunkCount; ++i) {
+        chunks_[i].data = &generator.nextChunk();
+        chunks_[i].zStart = -(static_cast<float>(i) * kChunkLength);
+    }
+    headIndex_ = 0;
+}
+
 int Track::update(float playerZ) noexcept {
     int advanceCount = 0;
     while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
+        chunks_[headIndex_].zStart = frontZ() - kChunkLength;
+        headIndex_ = (headIndex_ + 1) % kChunkCount;
+        ++advanceCount;
+    }
+
+    return advanceCount;
+}
+
+int Track::update(float playerZ, Generator& generator) noexcept {
+    int advanceCount = 0;
+    while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
+        chunks_[headIndex_].data = &generator.nextChunk();
         chunks_[headIndex_].zStart = frontZ() - kChunkLength;
         headIndex_ = (headIndex_ + 1) % kChunkCount;
         ++advanceCount;

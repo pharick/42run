@@ -6,6 +6,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
+#include "game/chunk.hpp"
 #include "game/game.hpp"
 #include "platform/fs/fs.hpp"
 
@@ -19,6 +20,7 @@
 #include <new>
 #include <optional>
 #include <set>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -510,4 +512,82 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     }
     const std::size_t allocations = g_allocations - before;
     CHECK(allocations == 0);
+}
+
+// ------------------------------------------------------------------ M2.5: generator in the game
+TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[game][assets]") {
+    installFakeGl();
+    const fs::path root = platform::fs::assetRoot();
+
+    SECTION("every slot carries a chunk tagged cube") {
+        const Game game = makeGame();
+        for (const game::Chunk& c : game.track().chunks()) {
+            REQUIRE(c.data != nullptr);
+            CHECK(c.data->hasTag("cube"));
+        }
+        // The first two chunks (behind and under the player) are obstacle-free start chunks.
+        std::vector<const game::Chunk*> slots;
+        for (const game::Chunk& c : game.track().chunks()) {
+            slots.push_back(&c);
+        }
+        std::ranges::sort(slots, [](const game::Chunk* a, const game::Chunk* b) {
+            return a->zStart > b->zStart;
+        });
+        CHECK(slots[0]->data->hasTag("start"));
+        CHECK(slots[1]->data->hasTag("start"));
+    }
+    SECTION("the same seed gives the same track, a different seed a different one") {
+        const auto names = [](const Game& which) {
+            std::vector<std::string> out;
+            for (const game::Chunk& c : which.track().chunks()) {
+                out.push_back(c.data->name);
+            }
+            return out;
+        };
+        std::optional<Game> a = Game::create(root, 1234);
+        std::optional<Game> b = Game::create(root, 1234);
+        std::optional<Game> c = Game::create(root, 4321);
+        REQUIRE((a && b && c));
+        CHECK(a->seed() == 1234);
+        CHECK(names(*a) == names(*b));
+        // Run both 300 m: the recycled chunks must agree too.
+        for (int i = 0; i < 2400; ++i) {
+            a->update(kDt, Input{});
+            b->update(kDt, Input{});
+        }
+        CHECK(names(*a) == names(*b));
+        for (const game::Chunk& ch : a->track().chunks()) {
+            CHECK(ch.data != nullptr); // recycled slots got data from the generator
+        }
+        // 4321 differs somewhere in the first 300 m (three cube chunks, 30+ picks).
+        for (int i = 0; i < 2400; ++i) {
+            c->update(kDt, Input{});
+        }
+        CHECK(names(*a) != names(*c));
+    }
+    SECTION("restart draws a new seed and rebuilds the track with data") {
+        Game game = makeGame();
+        const std::uint32_t first = game.seed();
+        advance(game, 600);
+        game.endRun();
+        game.update(kDt, Input{.restart = true});
+        // Run k of a session uses seed + k: a pure function of the first seed, independent of
+        // how far the previous run got, so a whole session replays from one number.
+        CHECK(game.seed() == first + 1);
+        CHECK(game.track().backZ() == 0.0F);
+        for (const game::Chunk& ch : game.track().chunks()) {
+            CHECK(ch.data != nullptr);
+        }
+        // Deterministic: a second game from the same first seed restarts to the same second seed
+        // even though it never ran, and lays out the same track.
+        std::optional<Game> twin = Game::create(root, first);
+        REQUIRE(twin.has_value());
+        twin->endRun();
+        twin->update(kDt, Input{.restart = true});
+        CHECK(twin->seed() == game.seed());
+        for (std::size_t i = 0; i < game.track().chunks().size(); ++i) {
+            REQUIRE(twin->track().chunks()[i].data != nullptr);
+            CHECK(twin->track().chunks()[i].data->name == game.track().chunks()[i].data->name);
+        }
+    }
 }

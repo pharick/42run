@@ -1,6 +1,8 @@
 // M2.3: game::Track, a ring of fixed chunk slots recycled to the front as the player runs
 // toward -Z. Pure logic. Convention: a chunk covers [zStart, zStart + kChunkLength).
 
+#include "game/chunk.hpp"
+#include "game/generator.hpp"
 #include "game/track.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -9,10 +11,14 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <string>
 #include <utility>
 #include <vector>
 
 using game::Chunk;
+using game::ChunkData;
+using game::ChunkLibrary;
+using game::Generator;
 using game::Track;
 
 namespace {
@@ -173,4 +179,111 @@ TEST_CASE("Ten minutes at 120 Hz: never a gap under the camera or ahead of the p
     CHECK(recycled >= 399);
     CHECK(recycled <= 401);
     CHECK_THAT(z, Catch::Matchers::WithinAbs(-4800.0, 0.5));
+}
+
+// ------------------------------------------------------------------ M2.5: chunk data in the slots
+namespace {
+
+ChunkData named(std::string name, std::vector<std::string> tags) {
+    ChunkData c;
+    c.name = std::move(name);
+    c.tags = std::move(tags);
+    c.placements.push_back(
+        game::Placement{.assetName = "box", .position = {}, .rotY = 0.0F, .scale = 1.0F});
+    return c;
+}
+
+// The slots in track order, nearest-behind first (the head), then toward -Z.
+std::vector<std::string> namesTowardFront(const Track& track) {
+    std::vector<const Chunk*> slots;
+    for (const Chunk& c : track.chunks()) {
+        slots.push_back(&c);
+    }
+    std::ranges::sort(slots, [](const Chunk* a, const Chunk* b) { return a->zStart > b->zStart; });
+    std::vector<std::string> names;
+    names.reserve(slots.size());
+    for (const Chunk* c : slots) {
+        names.push_back(c->data != nullptr ? c->data->name : "<null>");
+    }
+    return names;
+}
+
+} // namespace
+
+TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") {
+    ChunkLibrary lib;
+    lib.add(named("s", {"start"}));
+    lib.add(named("a", {"filler"}));
+    lib.add(named("b", {"filler"}));
+    const std::vector<const ChunkData*> pool = lib.withTag("start");
+    std::vector<const ChunkData*> all;
+    for (const ChunkData& c : lib.chunks()) {
+        all.push_back(&c);
+    }
+
+    SECTION("the geometry-only forms leave data null") {
+        Track track;
+        for (const Chunk& c : track.chunks()) {
+            CHECK(c.data == nullptr);
+        }
+        (void)track.update(-100.0F);
+        for (const Chunk& c : track.chunks()) {
+            CHECK(c.data == nullptr);
+        }
+    }
+    SECTION("reset(generator) fills every slot, nearest-behind first") {
+        Generator gen(all, 11);
+        Generator twin(all, 11);
+        Track track;
+        track.reset(gen);
+        std::vector<std::string> expected;
+        expected.reserve(Track::kChunkCount);
+        for (std::size_t i = 0; i < Track::kChunkCount; ++i) {
+            expected.push_back(twin.nextChunk().name);
+        }
+        CHECK(namesTowardFront(track) == expected);
+        CHECK(expected[0] == "s"); // the start rule applies to the slot behind the player...
+        CHECK(expected[1] == "s"); // ...and the one under it
+        CHECK(gen.producedChunks() == static_cast<int>(Track::kChunkCount));
+    }
+    SECTION("update(z, generator) gives the recycled slot the next chunk") {
+        Generator gen(all, 11);
+        Generator twin(all, 11);
+        Track track;
+        track.reset(gen);
+        for (std::size_t i = 0; i < Track::kChunkCount; ++i) {
+            (void)twin.nextChunk();
+        }
+        const Chunk* head = track.chunks().data(); // slot 0 is the one behind the player at reset
+        REQUIRE(head->zStart == 0.0F);
+        REQUIRE(track.update(-Track::kRecycleMargin - 0.1F, gen) == 1);
+        REQUIRE(head->data != nullptr);
+        CHECK(head->data->name == twin.nextChunk().name);
+        CHECK(head->zStart == track.frontZ()); // it is the new front
+        // Overall order along the track still matches the generator's output order.
+        Generator again(all, 11);
+        std::vector<std::string> expected;
+        for (std::size_t i = 1; i <= Track::kChunkCount; ++i) {
+            expected.push_back(again.nextChunk().name);
+        }
+        expected.erase(expected.begin()); // the first chunk was recycled away
+        expected.push_back(head->data->name);
+        CHECK(namesTowardFront(track) == expected);
+    }
+    SECTION("ten minutes with a generator: every slot always has data") {
+        Generator gen(all, 3);
+        Track track;
+        track.reset(gen);
+        float z = 0.0F;
+        bool allHaveData = true;
+        for (int frame = 0; frame < 10 * 60 * 120; ++frame) {
+            z -= 8.0F / 120.0F;
+            (void)track.update(z, gen);
+            for (const Chunk& c : track.chunks()) {
+                allHaveData = allHaveData && c.data != nullptr;
+            }
+        }
+        CHECK(allHaveData);
+        CHECK(gen.producedChunks() >= 400 + static_cast<int>(Track::kChunkCount));
+    }
 }

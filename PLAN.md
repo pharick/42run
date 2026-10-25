@@ -403,9 +403,22 @@ At the end of M2 the project is defensible.
 > (`<source>[:line]: message`, lower-case, OS reason in parentheses, no duplicate prints up the layers).
 > `tests/test_chunk.cpp`: grammar, defaults, CRLF/tabs, twelve rejection cases with `name:line`, all
 > eleven files cross-checked against `assets/models/`.
-- [ ] **M2.5 Generator**: seeded `std::mt19937` (log the seed), pick by tag, never two `feature`
+- [x] **M2.5 Generator**: seeded `std::mt19937` (log the seed), pick by tag, never two `feature`
       chunks in a row, first two chunks after restart obstacle-free.
       Done when: a fixed seed gives the same sequence twice.
+> **2026-10-25 note (M2.5):** `game/generator.*`: `ChunkLibrary` owns the loaded prefabs (`loadDirectory`
+> sorted by file name, `withTag`, `find`); `Generator(pool, seed, GeneratorRules)` filters the pool in place
+> each call (start phase: `start` chunks only; after a `feature` chunk: no `feature`; empty filter falls back
+> to the whole pool) and picks with `rng() % n` so a seed replays identically on every platform; no
+> allocation after construction. `Track::Chunk::data` points at the prefab; `reset(Generator&)` /
+> `update(z, Generator&)` fill the slots. `Game::create(assetRoot, seed)` builds the `cube`-tagged pool
+> (the kit prefabs join in M3 once their meshes load), prints `game: seed N`, and `render` now walks the
+> placements (`box`, `floor_tile_a/b` via `meshFor`; others skipped). Restart uses `seed + 1`, so a session
+> is a pure function of its first seed. main: `--seed N` / `--frames N` / `--help` via a small `parseArgs`;
+> default seed from `std::random_device`. Renderer reserves its draw list so varying submit counts don't
+> allocate. Tests: `test_generator.cpp` (library, determinism incl. a pinned first pick for seed 5489,
+> start / feature rules, fallbacks, zero allocations), `test_track.cpp` (data in the slots), `test_game.cpp`
+> (cube pool, same seed same track after 300 m, restart = seed + 1 and replayable).
 - [ ] **M2.6 Collision**: AABBs from `kit.json` bounds (swap x/z for 90° rotY); player AABB
       0.5 × 1.7 × 0.4; test current + next chunk; collectibles use spheres.
       Done when: `tests/test_collision.cpp` covers miss, lane hit, jump-over clear, land-on-top;

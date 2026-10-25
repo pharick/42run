@@ -84,7 +84,9 @@ const FrameStats& Renderer::lastFrameStats() const noexcept {
 }
 
 Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture)
-    : shaderProgram_(std::move(shaderProgram)), paletteTexture_(std::move(paletteTexture)) {}
+    : shaderProgram_(std::move(shaderProgram)), paletteTexture_(std::move(paletteTexture)) {
+    drawList_.reserve(kDefaultDrawListCapacity);
+}
 
 void Renderer::setClearColor(const math::Vec3& color) noexcept {
     clearColor_ = color;

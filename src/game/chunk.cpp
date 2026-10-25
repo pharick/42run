@@ -103,9 +103,14 @@ ChunkParseResult loadChunk(const std::filesystem::path& path) {
             .error = path.string() + ": failed to read file",
         };
     }
-    return parseChunk(
-        std::string_view(reinterpret_cast<const char*>(result->data()), result->size()),
-        path.string());
+    auto chunk =
+        parseChunk(std::string_view(reinterpret_cast<const char*>(result->data()), result->size()),
+                   path.string());
+
+    if (chunk.data) {
+        chunk.data->name = path.stem().string();
+    }
+    return chunk;
 }
 
 } // namespace game

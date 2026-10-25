@@ -71,3 +71,8 @@ run_add_test(test_track test_track.cpp LIBS game)
 # assets/chunks/ cross-checked against assets/models/ (needs the assets/ copy).
 run_add_test(test_chunk test_chunk.cpp LIBS game platform)
 add_dependencies(test_chunk run_assets)
+
+# M2.5: ChunkLibrary + Generator (seeded picks, start / feature rules, no allocation) on
+# hand-built chunks, plus assets/chunks/ for loadDirectory.
+run_add_test(test_generator test_generator.cpp LIBS game platform)
+add_dependencies(test_generator run_assets)

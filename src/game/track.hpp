@@ -1,5 +1,8 @@
 #pragma once
 
+#include "game/chunk.hpp"
+#include "game/generator.hpp"
+
 #include <array>
 #include <cstddef>
 #include <span>
@@ -8,6 +11,7 @@ namespace game {
 
 struct Chunk {
     float zStart{0.0F};
+    const ChunkData* data{nullptr};
 
     [[nodiscard]] float zEnd() const noexcept;
     [[nodiscard]] bool contains(float z) const noexcept;
@@ -22,7 +26,10 @@ public:
     Track() noexcept;
 
     void reset() noexcept;
+    void reset(Generator& generator) noexcept;
+
     int update(float playerZ) noexcept;
+    int update(float playerZ, Generator& generator) noexcept;
 
     [[nodiscard]] std::span<const Chunk, kChunkCount> chunks() const noexcept;
     [[nodiscard]] float frontZ() const noexcept;
