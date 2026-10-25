@@ -2,6 +2,10 @@
 
 #include "engine/math/transform.hpp"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 namespace game {
 
 bool Aabb::overlaps(const Aabb& other) const noexcept {
