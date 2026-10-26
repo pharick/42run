@@ -451,8 +451,19 @@ At the end of M2 the project is defensible.
 > camera and run time frozen while F1 still toggles; the clear colour differs per state and returns on
 > restart; ten endRun/restart cycles allocate zero bytes (global `operator new` counter) and each leaves a
 > full cube track, the player at the origin and the seed advanced by one.
-- [ ] **M2.8 Distance meter**: `distance += speed * dt`; digit meshes (`tools/digits.py`) in
+- [x] **M2.8 Distance meter**: `distance += speed * dt`; digit meshes (`tools/digits.py`) in
       ortho, top-right, depth off. Done when: matches a stopwatch within 1 % over 60 s.
+> **2026-10-27 note (M2.8):** `tools/digits.py` writes `assets/hud/digit_0..9.obj` + `digit_m.obj`
+> (seven-segment quads, 0.6 x 1 cell, +Z normal, white-swatch UV; outside `models/` since they are not kit
+> assets). Renderer: `endFrame` refactored into passes over one `drawList()` helper (solids, wireframe
+> overlay, HUD); `submitHud` draws last with `orthographic(0, 100*aspect, 0, 100)` on a 100-unit canvas
+> (`kHudHeight`, `hudWidth()`), depth test off, `FrameStats::hudElements`. `game/hud.*`: `Hud::load`,
+> `digitsOf` (units first, clamps to 0 and to nine nines), `layout` (the `m` at the top-right anchor,
+> digits one `kAdvance` to the left each) and `drawDistance`; `Game` draws `distance()` in both states.
+> The world light shades the glyphs at the middle band (81 % white) until M3.7's emissive mask. Tests:
+> `test_hud.cpp` (glyph meshes flat/white/CCW with the expected triangle counts, load, layout counts and
+> positions), `test_renderer.cpp` (HUD pass order, ortho upload, depth off/on, per-frame list),
+> `test_game.cpp` (2 / 3 glyphs by distance, kept on game over, reset on restart; zero allocations).
 - [ ] **M2.9 Difficulty curve**: `speed = min(base + distance * k, maxSpeed)`; density via tags.
       Done when: a first-time player survives ≈ 30–60 s.
 - [ ] **M2.10 Gate review**: tick every subject line (see appendix) against a feature; tag

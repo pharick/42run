@@ -67,13 +67,19 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt;
     }
 
+    std::optional<Hud> hud = Hud::load(assetRoot);
+    if (!hud) {
+        return std::nullopt; // Hud::load printed the path and the reason
+    }
+
     return Game{engine::Mesh(*boxMeshData),
                 engine::Mesh(*floorTileAMeshData),
                 engine::Mesh(*floorTileBMeshData),
                 engine::Mesh(unitCubeMeshData()),
                 std::move(chunkLibrary),
                 seed,
-                std::move(kit)};
+                std::move(kit),
+                std::move(*hud)};
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -132,6 +138,8 @@ void Game::render(engine::Renderer& renderer) const {
     const math::Mat4 playerModelMatrix = math::translate(player_.position()) * math::scale(s);
 
     renderer.submitMesh(boxMesh_, playerModelMatrix);
+
+    hud_.drawDistance(renderer, distance());
 
     if (debugDraw_) {
         const auto wire = [&](const Aabb& box) {
@@ -210,11 +218,13 @@ void Game::restart() {
 }
 
 Game::Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
-           engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit)
+           engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit,
+           Hud hud)
     : boxMesh_(std::move(boxMesh)), floorTileMeshA_(std::move(floorTileAMesh)),
       floorTileMeshB_(std::move(floorTileBMesh)), unitCubeMesh_(std::move(unitCubeMesh)),
       kit_(std::move(kit)), chunkLibrary_(std::move(chunkLibrary)),
-      chunkPool_(chunkLibrary_.withTag("cube")), generator_(chunkPool_, seed, {.startChunks = 3}) {
+      chunkPool_(chunkLibrary_.withTag("cube")), generator_(chunkPool_, seed, {.startChunks = 3}),
+      hud_(std::move(hud)) {
     track_.reset(generator_);
     std::cout << "game: seed " << seed << "\n";
 }

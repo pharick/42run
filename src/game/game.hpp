@@ -4,6 +4,7 @@
 #include "engine/mesh.hpp"
 #include "engine/renderer.hpp"
 #include "game/generator.hpp"
+#include "game/hud.hpp"
 #include "game/input.hpp"
 #include "game/kit.hpp"
 #include "game/player.hpp"
@@ -57,8 +58,8 @@ public:
 
 private:
     explicit Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
-                  engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed,
-                  Kit kit);
+                  engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit,
+                  Hud hud);
 
     [[nodiscard]] const engine::Mesh* meshFor(std::string_view assetName) const noexcept;
 
@@ -71,6 +72,7 @@ private:
     ChunkLibrary chunkLibrary_;
     std::vector<const ChunkData*> chunkPool_;
     Generator generator_;
+    Hud hud_;
     Track track_;
     Player player_;
     engine::Camera camera_;

@@ -5,6 +5,7 @@ add_library(game STATIC
     collision.cpp
     game.cpp
     generator.cpp
+    hud.cpp
     kit.cpp
     player.cpp
     track.cpp

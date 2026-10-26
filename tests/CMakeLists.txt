@@ -84,3 +84,7 @@ add_dependencies(test_kit run_assets)
 # M2.6: collision (strict AABB overlap, sphere test, placement boxes under rotation/scale, the
 # player box, findHit scenarios, Track::chunkAt) - pure logic on hand-built data.
 run_add_test(test_collision test_collision.cpp LIBS game)
+
+# M2.8: the distance meter: glyph meshes from tools/digits.py (assets/hud/), Hud load + layout.
+run_add_test(test_hud test_hud.cpp LIBS game platform)
+add_dependencies(test_hud run_assets)

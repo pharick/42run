@@ -10,6 +10,7 @@ directly into `../assets/`, and their renders go to `../docs/kit/`.
 | `png2bmp.py`                     | `assets/images/palette.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json` + the three M2 cube chunks; `--check` validates | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds + collider kind per asset) from `kit.json`; `--check` validates | — |
+| `digits.py`                      | `assets/hud/digit_{0-9,m}.obj`, seven-segment HUD glyphs (M2.8) | — |
 | `preview.py`                     | `docs/kit/preview_*.png` (quick software raster)         | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `docs/kit/blender_*.png` (the ground-truth look)         | `bpy`                     |
@@ -38,4 +39,3 @@ isort config gives `bpy` its own section so it is always imported first.
 Regenerating with a different numpy version may flip `0.0000` to `-0.0000` in some `vn` lines,
 so the OBJ loader must accept negative zero. Meshes and palette pixels come out identical.
 
-Still to write (the plan says Claude Code may write these): `digits.py` (M2.8).

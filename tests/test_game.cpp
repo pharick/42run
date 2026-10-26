@@ -86,6 +86,7 @@ struct FakeGl {
     int vaoBinds{0};                       // non-zero binds
     std::vector<math::Mat4> modelMatrices; // every uModelMatrix upload, in draw order
     math::Vec3 lastClearColor;             // what the last beginFrame cleared to
+    std::vector<GLuint> drawVaos;          // the VAO bound at each DrawElements
 };
 
 constexpr GLint kLocModel = 3; // the location the fake hands out for uModelMatrix
@@ -169,6 +170,7 @@ void APIENTRY fakeEnableVertexAttribArray(GLuint /*i*/) {}
 void APIENTRY fakeDrawElements(GLenum /*mode*/, GLsizei /*count*/, GLenum /*type*/,
                                const void* /*indices*/) {
     ++g.drawCalls;
+    g.drawVaos.push_back(g.boundVao);
 }
 void APIENTRY fakeViewport(GLint /*x*/, GLint /*y*/, GLsizei /*w*/, GLsizei /*h*/) {}
 void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat /*a*/) {
@@ -379,9 +381,10 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
 
     // M2.3 scene: the checkered track (two tile meshes) plus the player box -> three VAO runs.
     CHECK(stats.submitted >= 2);
-    CHECK(stats.drawCalls == stats.submitted);
-    CHECK(stats.vaoBinds == 3);
-    CHECK(g.drawCalls == stats.submitted);
+    CHECK(stats.hudElements == 2); // "0 m"
+    CHECK(stats.drawCalls == stats.submitted + stats.hudElements);
+    CHECK(stats.vaoBinds == 3 + 2); // + the two HUD glyph meshes
+    CHECK(g.drawCalls == stats.drawCalls);
     CHECK(game.runTime() == before);
     CHECK(game.state() == GameState::Running);
 
@@ -412,6 +415,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         REQUIRE(game.player().x() > 0.1F);
         REQUIRE(game.player().y() > 0.1F);
         g.modelMatrices.clear();
+        g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
         (void)renderer.endFrame();
@@ -504,7 +508,8 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     Game game = makeGame();
 
     const auto frame = [&] {
-        g.modelMatrices.clear(); // the fixture's own recording must not grow either
+        g.modelMatrices.clear();
+        g.drawVaos.clear(); // the fixture's own recording must not grow either
         game.update(kDt, Input{});
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -520,6 +525,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     for (int i = 0; i < 600; ++i) {
         const Input input{.left = i % 97 == 0, .right = i % 61 == 0, .jump = i % 45 == 0};
         g.modelMatrices.clear();
+        g.drawVaos.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -701,7 +707,7 @@ TEST_CASE("F1 toggles the collider overlay", "[game][assets]") {
     game.render(renderer);
     const FrameStats on = renderer.endFrame();
     CHECK(on.wireframes >= 1); // at least the player box; cubes once a non-empty chunk is near
-    CHECK(on.drawCalls == on.submitted + on.wireframes);
+    CHECK(on.drawCalls == on.submitted + on.wireframes + on.hudElements);
 
     game.update(kDt, Input{.toggleDebug = true});
     CHECK_FALSE(game.debugDraw());
@@ -786,6 +792,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
 
     const auto frame = [&](const Input& input) {
         g.modelMatrices.clear();
+        g.drawVaos.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -825,4 +832,44 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
         REQUIRE(c.data != nullptr);
         CHECK(c.data->hasTag("cube"));
     }
+}
+
+// ------------------------------------------------------------------ M2.8: the distance meter
+TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
+    installFakeGl();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(7);
+
+    const auto hudGlyphs = [&] {
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        return renderer.endFrame().hudElements;
+    };
+
+    // The HUD is drawn last, so the last `n` draws of a frame are its glyphs, 'm' first. Distinct
+    // digits use distinct meshes (VAOs), which is how "16 m" is told apart from "00 m".
+    const auto distinctHudVaos = [&](int glyphs) {
+        std::set<GLuint> vaos(g.drawVaos.end() - glyphs, g.drawVaos.end());
+        return vaos.size();
+    };
+
+    CHECK(hudGlyphs() == 2); // "0 m" before the first update
+    CHECK(distinctHudVaos(2) == 2);
+    advance(game, 60 * 2); // 2 s at 8 m/s = 16 m, still inside the obstacle-free start chunks
+    REQUIRE(game.state() == GameState::Running);
+    CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(16.0, 0.5));
+    g.drawVaos.clear();
+    CHECK(hudGlyphs() == 3);        // "16 m"
+    CHECK(distinctHudVaos(3) == 3); // 'm', '6', '1' are three different meshes
+    // The glyph next to the 'm' is the units digit: at 16 m it must differ from the tens digit.
+    CHECK(g.drawVaos[g.drawVaos.size() - 2] != g.drawVaos[g.drawVaos.size() - 1]);
+
+    game.endRun();
+    CHECK(hudGlyphs() == 3); // the final distance stays on the game-over screen
+    advance(game, 60);
+    CHECK(hudGlyphs() == 3);
+
+    game.update(kDt, Input{.restart = true});
+    CHECK(game.distance() < 1.0F);
+    CHECK(hudGlyphs() == 2); // back to "0 m"
 }

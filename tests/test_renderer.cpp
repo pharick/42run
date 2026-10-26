@@ -461,14 +461,14 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
         s.renderer.beginFrame(1600, 900, s.camera);
         (void)s.renderer.endFrame();
         const std::vector<Mat4> vp = uploadsAt(kLocViewProjection);
-        REQUIRE(vp.size() == 1);
+        REQUIRE(vp.size() == 2); // the camera for the world, then the HUD canvas
         CHECK(approxEq(s.camera.viewProjection(1600.0F / 900.0F), vp[0].m));
     }
     SECTION("a zero-height framebuffer (minimised window) falls back to aspect 1") {
         s.renderer.beginFrame(0, 0, s.camera);
         (void)s.renderer.endFrame();
         const std::vector<Mat4> vp = uploadsAt(kLocViewProjection);
-        REQUIRE(vp.size() == 1);
+        REQUIRE(vp.size() == 2);
         for (const float x : vp[0].m) {
             CHECK_FALSE(std::isnan(x));
         }
@@ -541,7 +541,7 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
     }
     SECTION("per-frame uniforms and the palette are set once, after use()") {
         CHECK(countTrace("UseProgram") == 1);
-        CHECK(uploadsAt(kLocViewProjection).size() == 1);
+        CHECK(uploadsAt(kLocViewProjection).size() == 2); // world camera + HUD canvas
         REQUIRE(g.vec3s.size() == 1);
         CHECK(g.vec3s[0].first == kLocLightDirection);
         CHECK(g.vec3s[0].second == std::array<float, 3>{engine::kDefaultLight.direction.x,
@@ -663,5 +663,81 @@ TEST_CASE("submitWireframe draws after the solids as lines with culling off, the
     }
     SECTION("uModelMatrix is uploaded for wireframes as for solids") {
         CHECK(uploadsAt(kLocModel).size() == 3);
+    }
+}
+
+// ------------------------------------------------------------------ M2.8: HUD pass
+TEST_CASE("submitHud draws last, in canvas space, with depth testing off",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+
+    s.renderer.beginFrame(1600, 900, s.camera);
+    CHECK_THAT(s.renderer.hudWidth(), Catch::Matchers::WithinAbs(100.0 * 16.0 / 9.0, 1e-3));
+    s.renderer.submitHud(s.b, math::translate(v3(150, 90, 0)));
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    s.renderer.submitWireframe(s.a, Mat4::identity());
+    s.renderer.submitHud(s.b, math::translate(v3(160, 90, 0)));
+    const FrameStats stats = s.renderer.endFrame();
+
+    CHECK(stats.submitted == 1);
+    CHECK(stats.wireframes == 1);
+    CHECK(stats.hudElements == 2);
+    CHECK(stats.drawCalls == 4);
+    REQUIRE(g.draws.size() == 4);
+    CHECK(g.draws[0].vao == s.a.vao()); // solid
+    CHECK(g.draws[1].vao == s.a.vao()); // wireframe
+    CHECK(g.draws[2].vao == s.b.vao()); // HUD, last
+    CHECK(g.draws[3].vao == s.b.vao());
+
+    SECTION("the HUD items see an orthographic view-projection over the 100-unit canvas") {
+        const std::vector<Mat4> vps = uploadsAt(kLocViewProjection);
+        REQUIRE(vps.size() == 2); // the camera once, the canvas once
+        const Mat4 expected = math::orthographic(0.0F, s.renderer.hudWidth(), 0.0F,
+                                                 Renderer::kHudHeight, -1.0F, 1.0F);
+        CHECK(approxEq(expected, vps[1].m));
+        // ...and it is uploaded after the wireframe draw and before the first HUD draw.
+        const auto wireDraw =
+            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.a.vao()));
+        const auto hudDraw =
+            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.b.vao()));
+        auto secondVp =
+            std::ranges::find(g.trace, "UniformMatrix4fv " + std::to_string(kLocViewProjection));
+        secondVp = std::find(secondVp + 1, g.trace.end(),
+                             "UniformMatrix4fv " + std::to_string(kLocViewProjection));
+        REQUIRE(secondVp != g.trace.end());
+        CHECK(wireDraw < secondVp);
+        CHECK(secondVp < hudDraw);
+    }
+    SECTION("depth testing is off for the HUD and back on afterwards") {
+        const auto hudDraw =
+            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.b.vao()));
+        // The last Disable(GL_DEPTH_TEST) before the HUD draw is not followed by an Enable before
+        // it.
+        const std::string off = "Disable " + std::to_string(GL_DEPTH_TEST);
+        const std::string on = "Enable " + std::to_string(GL_DEPTH_TEST);
+        bool depthOn = true;
+        for (auto it = g.trace.begin(); it != hudDraw; ++it) {
+            if (*it == off) {
+                depthOn = false;
+            }
+            if (*it == on) {
+                depthOn = true;
+            }
+        }
+        CHECK_FALSE(depthOn);
+        CHECK(g.enabled.contains(GL_DEPTH_TEST)); // restored by the end of the frame
+        CHECK(g.enabled.contains(GL_CULL_FACE));
+        CHECK(g.trace.back() == "BindVertexArray 0");
+    }
+    SECTION("the HUD list is per frame") {
+        s.renderer.beginFrame(1600, 900, s.camera);
+        const FrameStats next = s.renderer.endFrame();
+        CHECK(next.hudElements == 0);
+        CHECK(next.drawCalls == 0);
+    }
+    SECTION("a zero-height framebuffer gives a square canvas, not a NaN") {
+        s.renderer.beginFrame(0, 0, s.camera);
+        CHECK_THAT(s.renderer.hudWidth(), Catch::Matchers::WithinAbs(100.0, 1e-3));
     }
 }

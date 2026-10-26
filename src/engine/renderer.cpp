@@ -34,13 +34,14 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
 
-    const float aspectRatio = framebufferHeight > 0 ? static_cast<float>(framebufferWidth) /
-                                                          static_cast<float>(framebufferHeight)
-                                                    : 1.0F;
-    viewProjectionMatrix_ = camera.viewProjection(aspectRatio);
+    aspectRatio_ = framebufferHeight > 0 ? static_cast<float>(framebufferWidth) /
+                                               static_cast<float>(framebufferHeight)
+                                         : 1.0F;
+    viewProjectionMatrix_ = camera.viewProjection(aspectRatio_);
 
     drawList_.clear();
     wireframeList_.clear();
+    hudList_.clear();
 
     lastFrameStats_ = {};
 }
@@ -55,6 +56,11 @@ void Renderer::submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix) 
     ++lastFrameStats_.wireframes;
 }
 
+void Renderer::submitHud(const Mesh& mesh, const math::Mat4& modelMatrix) {
+    hudList_.push_back({.mesh = &mesh, .modelMatrix = modelMatrix});
+    ++lastFrameStats_.hudElements;
+}
+
 FrameStats Renderer::endFrame() {
     shaderProgram_.use();
     shaderProgram_.setInt("uPalette", 0);
@@ -66,44 +72,23 @@ FrameStats Renderer::endFrame() {
     std::ranges::sort(drawList_, {}, [](const DrawItem& item) { return item.mesh->vao(); });
 
     GLuint boundVao{0};
-    for (const DrawItem& item : drawList_) {
-        if (item.mesh->vao() != boundVao) {
-            boundVao = item.mesh->vao();
-            GL_CHECK(gl::BindVertexArray(boundVao));
-            ++lastFrameStats_.vaoBinds;
-        }
-
-        const math::Mat4 normalMatrix = math::normalMatrix(item.modelMatrix);
-        shaderProgram_.setMat4("uModelMatrix", item.modelMatrix);
-        shaderProgram_.setMat4("uNormalMatrix", normalMatrix);
-
-        GL_CHECK(gl::DrawElements(GL_TRIANGLES, item.mesh->indexCount(), GL_UNSIGNED_INT, nullptr));
-        ++lastFrameStats_.drawCalls;
-    }
+    drawList(drawList_, boundVao);
 
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
     GL_CHECK(gl::Disable(GL_CULL_FACE));
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
 
-    for (const DrawItem& item : wireframeList_) {
-        if (item.mesh->vao() != boundVao) {
-            boundVao = item.mesh->vao();
-            GL_CHECK(gl::BindVertexArray(boundVao));
-            ++lastFrameStats_.vaoBinds;
-        }
-
-        const math::Mat4 normalMatrix = math::normalMatrix(item.modelMatrix);
-        shaderProgram_.setMat4("uModelMatrix", item.modelMatrix);
-        shaderProgram_.setMat4("uNormalMatrix", normalMatrix);
-
-        GL_CHECK(gl::DrawElements(GL_TRIANGLES, item.mesh->indexCount(), GL_UNSIGNED_INT, nullptr));
-        ++lastFrameStats_.drawCalls;
-    }
+    drawList(wireframeList_, boundVao);
 
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
-    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
 
+    shaderProgram_.setMat4("uViewProjectionMatrix",
+                           math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
+
+    drawList(hudList_, boundVao);
+
+    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::BindVertexArray(0));
 
     return lastFrameStats_;
@@ -113,10 +98,8 @@ const FrameStats& Renderer::lastFrameStats() const noexcept {
     return lastFrameStats_;
 }
 
-Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture)
-    : shaderProgram_(std::move(shaderProgram)), paletteTexture_(std::move(paletteTexture)) {
-    drawList_.reserve(kDefaultDrawListCapacity);
-    wireframeList_.reserve(kDefaultDrawListCapacity);
+float Renderer::hudWidth() const noexcept {
+    return kHudHeight * aspectRatio_;
 }
 
 void Renderer::setClearColor(const math::Vec3& color) noexcept {
@@ -125,6 +108,30 @@ void Renderer::setClearColor(const math::Vec3& color) noexcept {
 
 void Renderer::setLight(const DirectionalLight& light) noexcept {
     light_ = light;
+}
+
+Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture)
+    : shaderProgram_(std::move(shaderProgram)), paletteTexture_(std::move(paletteTexture)) {
+    drawList_.reserve(kDefaultDrawListCapacity);
+    wireframeList_.reserve(kDefaultDrawListCapacity);
+    hudList_.reserve(kDefaultDrawListCapacity);
+}
+
+void Renderer::drawList(std::span<const DrawItem> items, GLuint& boundVao) {
+    for (const DrawItem& item : items) {
+        if (item.mesh->vao() != boundVao) {
+            boundVao = item.mesh->vao();
+            GL_CHECK(gl::BindVertexArray(boundVao));
+            ++lastFrameStats_.vaoBinds;
+        }
+
+        const math::Mat4 normalMatrix = math::normalMatrix(item.modelMatrix);
+        shaderProgram_.setMat4("uModelMatrix", item.modelMatrix);
+        shaderProgram_.setMat4("uNormalMatrix", normalMatrix);
+
+        GL_CHECK(gl::DrawElements(GL_TRIANGLES, item.mesh->indexCount(), GL_UNSIGNED_INT, nullptr));
+        ++lastFrameStats_.drawCalls;
+    }
 }
 
 } // namespace engine

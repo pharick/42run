@@ -19,11 +19,13 @@ struct FrameStats {
     int drawCalls{};
     int vaoBinds{};
     int wireframes{};
+    int hudElements{};
 };
 
 class Renderer {
 public:
     constexpr static int kDefaultDrawListCapacity{1024};
+    static constexpr float kHudHeight{100.0F}; // virtual canvas: 100 units high, 100 * aspect wide
 
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
@@ -38,9 +40,11 @@ public:
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
     void submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix);
     void submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix);
+    void submitHud(const Mesh& mesh, const math::Mat4& modelMatrix);
     FrameStats endFrame();
 
     [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
+    [[nodiscard]] float hudWidth() const noexcept;
 
     void setClearColor(const math::Vec3& color) noexcept;
     void setLight(const DirectionalLight& light) noexcept;
@@ -53,14 +57,18 @@ private:
 
     Renderer(ShaderProgram shaderProgram, Texture paletteTexture);
 
+    void drawList(std::span<const DrawItem> items, GLuint& boundVao);
+
     ShaderProgram shaderProgram_;
     Texture paletteTexture_;
     math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
     std::vector<DrawItem> drawList_;
     std::vector<DrawItem> wireframeList_;
+    std::vector<DrawItem> hudList_;
     FrameStats lastFrameStats_{};
     math::Vec3 clearColor_{.x = 0.16F, .y = 0.17F, .z = 0.20F};
     DirectionalLight light_{kDefaultLight};
+    float aspectRatio_{1.0F};
 };
 
 } // namespace engine
