@@ -440,8 +440,17 @@ At the end of M2 the project is defensible.
 > order and state restore), `test_game.cpp` (passive run dies on the first cube for four seeds, jump the
 > bar and dodge the wall with a found seed, F1 toggles the overlay). Screenshot:
 > `docs/progress/m2/macos-collision.png`.
-- [ ] **M2.7 Game over + restart**: hit → GameOver, speed 0, camera stops; R/Enter restarts
+- [x] **M2.7 Game over + restart**: hit → GameOver, speed 0, camera stops; R/Enter restarts
       with a new seed. Done when: ten restarts leak nothing.
+> **2026-10-26 note (M2.7):** mostly already in place since M2.1-M2.6 (hit -> `endRun()`, no movement or
+> camera update in GameOver, `runTime` frozen, R/Enter -> `restart()` with `seed + 1`). Added: `endRun` is
+> idempotent and prints `game: over after N m, seed S (R or Enter to restart)` once; `Game::distance()`
+> (metres, for the M2.8 meter); the game-over tell is the clear colour (`kGameOverClearColor` via
+> `Renderer::setClearColor` each frame) because a fallen player box lies below the camera's view and a
+> HUD only arrives in M2.8. Tests (`test_game.cpp`): GameOver ignores lane/jump input and keeps player,
+> camera and run time frozen while F1 still toggles; the clear colour differs per state and returns on
+> restart; ten endRun/restart cycles allocate zero bytes (global `operator new` counter) and each leaves a
+> full cube track, the player at the origin and the seed advanced by one.
 - [ ] **M2.8 Distance meter**: `distance += speed * dt`; digit meshes (`tools/digits.py`) in
       ortho, top-right, depth off. Done when: matches a stopwatch within 1 % over 60 s.
 - [ ] **M2.9 Difficulty curve**: `speed = min(base + distance * k, maxSpeed)`; density via tags.

@@ -26,6 +26,8 @@ public:
     static constexpr float kSpeed{8.0F}; // units per second
     static constexpr float kFarPlane{80.0F};
     static constexpr uint32_t kDefaultSeed{42};
+    static constexpr math::Vec3 kRunningClearColor{math::Vec3(0.16F, 0.17F, 0.20F)};
+    static constexpr math::Vec3 kGameOverClearColor{math::Vec3(0.30F, 0.12F, 0.12F)};
 
     [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
                                                     std::uint32_t seed = kDefaultSeed);
@@ -46,6 +48,7 @@ public:
     [[nodiscard]] const engine::Camera& camera() const noexcept;
     [[nodiscard]] GameState state() const noexcept;
     [[nodiscard]] float runTime() const noexcept;
+    [[nodiscard]] float distance() const noexcept;
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] bool debugDraw() const noexcept;
 

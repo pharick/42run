@@ -107,6 +107,8 @@ void Game::update(float deltaTime, const Input& input) {
 }
 
 void Game::render(engine::Renderer& renderer) const {
+    renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
+
     // Render floor tiles
     for (const Chunk& chunk : track_.chunks()) {
         if (chunk.data == nullptr) {
@@ -126,7 +128,9 @@ void Game::render(engine::Renderer& renderer) const {
     // Render player box
     const math::Vec3 s(Player::kSize.x / kBoxMeshSize.x, Player::kSize.y / kBoxMeshSize.y,
                        Player::kSize.z / kBoxMeshSize.z);
+
     const math::Mat4 playerModelMatrix = math::translate(player_.position()) * math::scale(s);
+
     renderer.submitMesh(boxMesh_, playerModelMatrix);
 
     if (debugDraw_) {
@@ -173,6 +177,10 @@ float Game::runTime() const noexcept {
     return runTime_;
 }
 
+float Game::distance() const noexcept {
+    return -player_.z();
+}
+
 std::uint32_t Game::seed() const noexcept {
     return generator_.seed();
 }
@@ -182,6 +190,11 @@ bool Game::debugDraw() const noexcept {
 }
 
 void Game::endRun() {
+    if (state_ == GameState::GameOver) {
+        return;
+    }
+    std::cout << "game: over after " << static_cast<int>(distance()) << " m, seed "
+              << generator_.seed() << " (R or Enter to restart)\n";
     state_ = GameState::GameOver;
 }
 

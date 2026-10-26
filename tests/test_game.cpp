@@ -85,6 +85,7 @@ struct FakeGl {
     int drawCalls{0};
     int vaoBinds{0};                       // non-zero binds
     std::vector<math::Mat4> modelMatrices; // every uModelMatrix upload, in draw order
+    math::Vec3 lastClearColor;             // what the last beginFrame cleared to
 };
 
 constexpr GLint kLocModel = 3; // the location the fake hands out for uModelMatrix
@@ -170,7 +171,9 @@ void APIENTRY fakeDrawElements(GLenum /*mode*/, GLsizei /*count*/, GLenum /*type
     ++g.drawCalls;
 }
 void APIENTRY fakeViewport(GLint /*x*/, GLint /*y*/, GLsizei /*w*/, GLsizei /*h*/) {}
-void APIENTRY fakeClearColor(GLfloat /*r*/, GLfloat /*g*/, GLfloat /*b*/, GLfloat /*a*/) {}
+void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat /*a*/) {
+    g.lastClearColor = math::Vec3(r, gg, b);
+}
 void APIENTRY fakeClear(GLbitfield /*mask*/) {}
 void APIENTRY fakeEnable(GLenum /*cap*/) {}
 void APIENTRY fakeDisable(GLenum /*cap*/) {}
@@ -705,4 +708,121 @@ TEST_CASE("F1 toggles the collider overlay", "[game][assets]") {
     renderer.beginFrame(1280, 720, game.camera());
     game.render(renderer);
     CHECK(renderer.endFrame().wireframes == 0);
+}
+
+// ------------------------------------------------------------------ M2.7: game over + restart
+TEST_CASE("Game over ignores everything but restart and the debug toggle", "[game][assets]") {
+    installFakeGl();
+    Game game = makeGame(7);
+    advance(game, 30);
+    game.endRun();
+    REQUIRE(game.state() == GameState::GameOver);
+    const float z = game.player().z();
+    const float x = game.player().x();
+    const int lane = game.player().lane();
+    const float t = game.runTime();
+    const engine::Camera cam = game.camera();
+
+    advance(game, 120, Input{.left = true, .jump = true});
+    advance(game, 120, Input{.right = true});
+    CHECK(game.state() == GameState::GameOver);
+    CHECK(game.player().z() == z);
+    CHECK(game.player().x() == x);
+    CHECK(game.player().lane() == lane);
+    CHECK(game.player().y() == 0.0F);
+    CHECK(game.runTime() == t);
+    CHECK(game.camera().position == cam.position);
+    CHECK(game.camera().target == cam.target);
+    CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(static_cast<double>(-z), 1e-6));
+
+    SECTION("F1 still works on the game-over screen") {
+        game.update(kDt, Input{.toggleDebug = true});
+        CHECK(game.debugDraw());
+        CHECK(game.state() == GameState::GameOver);
+    }
+    SECTION("endRun twice is one game over") {
+        game.endRun();
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.runTime() == t);
+    }
+}
+
+TEST_CASE("The clear colour tells the state apart", "[game][assets]") {
+    installFakeGl();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(7);
+
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    (void)renderer.endFrame();
+    const math::Vec3 running = g.lastClearColor;
+
+    game.endRun();
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    (void)renderer.endFrame();
+    // render() sets the colour the *next* beginFrame clears with; one more frame shows it.
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    (void)renderer.endFrame();
+    const math::Vec3 over = g.lastClearColor;
+    CHECK_FALSE(over == running);
+
+    game.update(kDt, Input{.restart = true});
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    (void)renderer.endFrame();
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    (void)renderer.endFrame();
+    CHECK(g.lastClearColor == running);
+}
+
+TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][assets]") {
+    installFakeGl();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(100);
+    const std::uint32_t first = game.seed();
+
+    const auto frame = [&](const Input& input) {
+        g.modelMatrices.clear();
+        game.update(kDt, input);
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+    };
+    // Warm-up: one run into a game over and back, so every path has sized its containers.
+    while (game.state() == GameState::Running) {
+        frame(Input{});
+    }
+    frame(Input{.restart = true});
+    REQUIRE(game.state() == GameState::Running);
+
+    const std::size_t before = g_allocations;
+    for (int run = 0; run < 10; ++run) {
+        int frames = 0;
+        while (game.state() == GameState::Running && frames < 60 * 60) {
+            frame(Input{.left = frames % 50 == 0, .jump = frames % 37 == 0});
+            ++frames;
+        }
+        if (game.state() != GameState::GameOver) {
+            game.endRun(); // a run that survived a minute still has to restart cleanly
+        }
+        frame(Input{});
+        frame(Input{.restart = true});
+    }
+    const std::size_t allocations = g_allocations - before;
+
+    CHECK(allocations == 0);
+    CHECK(game.state() == GameState::Running);
+    CHECK(game.seed() == first + 11); // the warm-up restart plus ten more
+    CHECK(game.runTime() <= kDt + 1e-6F);
+    CHECK(game.player().z() >= -0.5F);
+    CHECK(game.player().lane() == 0);
+    CHECK(game.player().y() == 0.0F);
+    CHECK(game.track().backZ() == 0.0F);
+    for (const game::Chunk& c : game.track().chunks()) {
+        REQUIRE(c.data != nullptr);
+        CHECK(c.data->hasTag("cube"));
+    }
 }
