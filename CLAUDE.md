@@ -22,7 +22,8 @@
 - Plan with milestones and "done when" checks: PLAN.md. Tick boxes there as steps finish;
   add a dated note under a milestone when deviating from it.
 - Layering: game -> engine -> platform -> OS. game/ and engine/ never include OS headers;
-  src/main.cpp is the only TU that sees all three layers.
+  src/main.cpp is the only TU that sees all three layers. src/app/ (command line, stats line)
+  is the executable's own testable logic: it sees engine only, never platform or game.
 - third_party/ holds Khronos spec headers and the Catch2 amalgamation (tests only, never linked
   into 42run). No GLFW/SDL/glad/GLEW.
 - Per step: explain concepts (<= 10 lines), list pitfalls, propose the public interface

@@ -512,6 +512,14 @@ At the end of M2 the project is defensible.
 > `Chunk::prefab`. `unitCube()` moved from game.cpp to `engine/primitives.*` with `test_primitives`.
 > Follow-up: `Chunk` (the Track ring slot) -> `PlacedChunk`, so the name pairs with `ChunkPrefab` and
 > no longer suggests it lives in chunk.hpp.
+- [x] **M2.13 main.cpp split**: command-line parsing and the stats line leave main.cpp for a testable
+      `app` library.
+> **2026-10-27 note (M2.13):** `src/app/` is a static library the executable links (app -> engine, never
+> platform or game): `app::parseArgs` returns `OptionsParseResult` (options or a `main: ...` error string,
+> the caller prints it and `kUsage`); `app::FrameReporter::tick(now, stats)` returns the once-a-second
+> stats line as an optional string, main prints it. `engine::parseNumber<T>` in parsing.hpp is the one
+> `from_chars` body; `parseInt`/`parseFloat` wrap it. main.cpp is the loop plus wiring. Tests:
+> `test_options`, `test_frame_reporter`, `test_parsing` (the text primitives on their own).
 
 Concepts: frame-rate-independent easing, ring buffer vs `std::deque`, seeded RNG vs `rand()`,
 swept vs discrete AABB (discrete is fine; cap dt).

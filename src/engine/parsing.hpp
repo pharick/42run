@@ -63,14 +63,20 @@ namespace engine {
     return token;
 }
 
-[[nodiscard]] inline bool parseFloat(std::string_view token, float& out) {
+// Whole-token number: from_chars with no trailing characters. Integers reject a sign the type
+// cannot hold, so an unsigned T fails on "-1".
+template <typename T>
+[[nodiscard]] bool parseNumber(std::string_view token, T& out) {
     const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
     return ec == std::errc{} && ptr == token.data() + token.size();
 }
 
+[[nodiscard]] inline bool parseFloat(std::string_view token, float& out) {
+    return parseNumber(token, out);
+}
+
 [[nodiscard]] inline bool parseInt(std::string_view token, int& out) {
-    const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
-    return ec == std::errc{} && ptr == token.data() + token.size();
+    return parseNumber(token, out);
 }
 
 [[nodiscard]] inline bool parseVec3(std::string_view& rest, math::Vec3& out) {

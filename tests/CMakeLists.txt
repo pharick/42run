@@ -35,6 +35,9 @@ run_add_test(test_math test_math.cpp)
 # M1.3: ShaderProgram through a scripted fake GL table (compile/link results, no context).
 run_add_test(test_shader test_shader.cpp)
 
+# M2.13: engine/parsing.hpp primitives (nextLine, nextToken, parseNumber, parseVec*, parseError).
+run_add_test(test_parsing test_parsing.cpp)
+
 # M1.5: OBJ parser on inline snippets and the kit, Mesh through a recording fake GL table.
 run_add_test(test_obj test_obj.cpp ASSETS LIBS platform)
 
@@ -88,3 +91,9 @@ run_add_test(test_hud test_hud.cpp ASSETS LIBS game platform)
 
 # M2.9: Difficulty (speed and easy-share curves over distance) - header-only, constexpr.
 run_add_test(test_difficulty test_difficulty.cpp LIBS game)
+
+# M2.13: app/options - the command line parsed without printing (every flag, every failure).
+run_add_test(test_options test_options.cpp LIBS app)
+
+# M2.13: app/frame_reporter - the once-a-second stats line over hand-fed clock readings.
+run_add_test(test_frame_reporter test_frame_reporter.cpp LIBS app)

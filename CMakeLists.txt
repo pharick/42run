@@ -47,14 +47,16 @@ target_compile_definitions(khronos_headers INTERFACE
     $<$<PLATFORM_ID:Windows>:NOMINMAX;WIN32_LEAN_AND_MEAN>)
 
 # ---------------------------------------------------------------- layers
-# Dependencies point one way: game -> engine -> platform -> OS (see PLAN.md).
+# Dependencies point one way: game -> engine -> platform -> OS (see PLAN.md); app -> engine holds
+# the executable's own helpers (options, stats line) so tests reach them without a window.
 add_subdirectory(src/platform)
 add_subdirectory(src/engine)
 add_subdirectory(src/game)
+add_subdirectory(src/app)
 
 # ---------------------------------------------------------------- executable
 add_executable(42run src/main.cpp)
-target_link_libraries(42run PRIVATE game engine platform project_warnings)
+target_link_libraries(42run PRIVATE app game engine platform project_warnings)
 
 # Development path: Debug builds read assets/ straight from the source tree when it exists, so
 # shader hot reload (M1.3) sees edits without a rebuild. Release builds and the tests use the
