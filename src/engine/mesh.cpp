@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 
 namespace engine {
 
@@ -42,49 +43,21 @@ Mesh::Mesh(const MeshData& data) : indexCount_{static_cast<GLsizei>(data.indices
 }
 
 Mesh::~Mesh() {
-    if (ebo_ != 0) {
-        GL_CHECK(gl::DeleteBuffers(1, &ebo_));
-    }
-    if (vbo_ != 0) {
-        GL_CHECK(gl::DeleteBuffers(1, &vbo_));
-    }
-    if (vao_ != 0) {
-        GL_CHECK(gl::DeleteVertexArrays(1, &vao_));
-    }
+    release();
 }
 
 Mesh::Mesh(Mesh&& other) noexcept
-    : vao_{other.vao_}, vbo_{other.vbo_}, ebo_{other.ebo_}, indexCount_{other.indexCount_} {
-    other.vao_ = 0;
-    other.vbo_ = 0;
-    other.ebo_ = 0;
-    other.indexCount_ = 0;
-}
+    : vao_(std::exchange(other.vao_, 0)), vbo_(std::exchange(other.vbo_, 0)),
+      ebo_(std::exchange(other.ebo_, 0)), indexCount_(std::exchange(other.indexCount_, 0)) {}
 
 Mesh& Mesh::operator=(Mesh&& other) noexcept {
     if (this != &other) {
-        // Clean up existing resources
-        if (ebo_ != 0) {
-            GL_CHECK(gl::DeleteBuffers(1, &ebo_));
-        }
-        if (vbo_ != 0) {
-            GL_CHECK(gl::DeleteBuffers(1, &vbo_));
-        }
-        if (vao_ != 0) {
-            GL_CHECK(gl::DeleteVertexArrays(1, &vao_));
-        }
+        release();
 
-        // Move resources from other
-        vao_ = other.vao_;
-        vbo_ = other.vbo_;
-        ebo_ = other.ebo_;
-        indexCount_ = other.indexCount_;
-
-        // Reset other
-        other.vao_ = 0;
-        other.vbo_ = 0;
-        other.ebo_ = 0;
-        other.indexCount_ = 0;
+        vao_ = std::exchange(other.vao_, 0);
+        vbo_ = std::exchange(other.vbo_, 0);
+        ebo_ = std::exchange(other.ebo_, 0);
+        indexCount_ = std::exchange(other.indexCount_, 0);
     }
     return *this;
 }
@@ -95,6 +68,22 @@ GLsizei Mesh::indexCount() const noexcept {
 
 GLuint Mesh::vao() const noexcept {
     return vao_;
+}
+
+void Mesh::release() noexcept {
+    if (ebo_ != 0) {
+        GL_CHECK(gl::DeleteBuffers(1, &ebo_));
+        ebo_ = 0;
+    }
+    if (vbo_ != 0) {
+        GL_CHECK(gl::DeleteBuffers(1, &vbo_));
+        vbo_ = 0;
+    }
+    if (vao_ != 0) {
+        GL_CHECK(gl::DeleteVertexArrays(1, &vao_));
+        vao_ = 0;
+    }
+    indexCount_ = 0;
 }
 
 } // namespace engine

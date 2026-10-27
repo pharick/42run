@@ -124,16 +124,14 @@ int run(int argc, char** argv) {
         return 1; // Game::create printed the reason
     }
 
-    engine::FrameTimer frameTimer(platform->now());
+    engine::FrameTimer frameTimer(platform->now(), options->maxFrames);
     double lastReportTime = platform->now();
 
     int framesSinceLastReport{0};
-    int frameCount{0};
 
     InputState platformInput{};
 
-    while (!platform->shouldClose() &&
-           (options->maxFrames < 0 || frameCount < options->maxFrames)) {
+    while (!platform->shouldClose() && !frameTimer.frameLimitReached()) {
         const float deltaTime = frameTimer.tick(platform->now());
 
         platform->pollEvents(platformInput);
@@ -158,7 +156,6 @@ int run(int argc, char** argv) {
 
         platform->swapBuffers();
 
-        ++frameCount;
         ++framesSinceLastReport;
 
         const double now = platform->now();

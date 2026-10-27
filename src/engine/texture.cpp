@@ -2,6 +2,8 @@
 
 #include "engine/gl/gl.hpp"
 
+#include <utility>
+
 namespace engine {
 
 Texture::Texture(const Image& image) : width_(image.width), height_(image.height) {
@@ -17,29 +19,20 @@ Texture::Texture(const Image& image) : width_(image.width), height_(image.height
 }
 
 Texture::~Texture() {
-    if (id_ != 0) {
-        GL_CHECK(gl::DeleteTextures(1, &id_));
-    }
+    release();
 }
 
 Texture::Texture(Texture&& other) noexcept
-    : id_(other.id_), width_(other.width_), height_(other.height_) {
-    other.id_ = 0;
-    other.width_ = 0;
-    other.height_ = 0;
-}
+    : id_(std::exchange(other.id_, 0)), width_(std::exchange(other.width_, 0)),
+      height_(std::exchange(other.height_, 0)) {}
 
 Texture& Texture::operator=(Texture&& other) noexcept {
     if (this != &other) {
-        if (id_ != 0) {
-            GL_CHECK(gl::DeleteTextures(1, &id_));
-        }
-        id_ = other.id_;
-        width_ = other.width_;
-        height_ = other.height_;
-        other.id_ = 0;
-        other.width_ = 0;
-        other.height_ = 0;
+        release();
+
+        id_ = std::exchange(other.id_, 0);
+        width_ = std::exchange(other.width_, 0);
+        height_ = std::exchange(other.height_, 0);
     }
     return *this;
 }
@@ -59,6 +52,15 @@ int Texture::width() const {
 
 int Texture::height() const {
     return height_;
+}
+
+void Texture::release() noexcept {
+    if (id_ != 0) {
+        GL_CHECK(gl::DeleteTextures(1, &id_));
+        id_ = 0;
+    }
+    width_ = 0;
+    height_ = 0;
 }
 
 } // namespace engine

@@ -38,6 +38,9 @@ run_add_test(test_shader test_shader.cpp)
 # M1.5: OBJ parser on inline snippets and the kit, Mesh through a recording fake GL table.
 run_add_test(test_obj test_obj.cpp ASSETS LIBS platform)
 
+# M2.12: engine/primitives (unitCube geometry, upload through the fake GL table).
+run_add_test(test_primitives test_primitives.cpp)
+
 # M1.6: Camera + OrbitCamera (pure math).
 run_add_test(test_camera test_camera.cpp)
 

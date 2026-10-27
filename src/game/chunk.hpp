@@ -20,7 +20,7 @@ struct Placement {
     const KitAsset* kitAsset{nullptr};
 };
 
-struct ChunkData {
+struct ChunkPrefab {
     static constexpr float kLength{12.0F};
 
     std::string name;
@@ -33,7 +33,7 @@ struct ChunkData {
 };
 
 struct ChunkParseResult {
-    std::optional<ChunkData> data;
+    std::optional<ChunkPrefab> prefab;
     std::string error;
 };
 

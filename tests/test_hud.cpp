@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 
@@ -92,21 +93,61 @@ TEST_CASE("Hud::load reads the eleven glyphs", "[game][hud][assets]") {
     STATIC_CHECK(Hud::kMaxDigits >= 6); // 999 999 m is a 35-hour run at 8 m/s
 }
 
-// ------------------------------------------------------------------ layout
+// ------------------------------------------------------------------ digits + layout
+namespace {
+// What drawDistance does: digitsOf, then layout over exactly the digits it produced.
+int layoutMeters(float canvasWidth, float meters,
+                 std::array<math::Vec2, Hud::kMaxDigits + 1>& origins) {
+    std::array<int, Hud::kMaxDigits> digits{};
+    const int numDigits = Hud::digitsOf(meters, digits);
+    return Hud::layout(canvasWidth, std::span(digits).first(static_cast<std::size_t>(numDigits)),
+                       origins);
+}
+} // namespace
+
+TEST_CASE("Hud::digitsOf writes the decimal digits units first", "[game][hud]") {
+    std::array<int, Hud::kMaxDigits> digits{};
+    SECTION("zero is one digit") {
+        REQUIRE(Hud::digitsOf(0.0F, digits) == 1);
+        CHECK(digits[0] == 0);
+    }
+    SECTION("truncates, never rounds") {
+        REQUIRE(Hud::digitsOf(7.9F, digits) == 1);
+        CHECK(digits[0] == 7);
+    }
+    SECTION("480 -> 0, 8, 4") {
+        REQUIRE(Hud::digitsOf(480.0F, digits) == 3);
+        CHECK(digits[0] == 0);
+        CHECK(digits[1] == 8);
+        CHECK(digits[2] == 4);
+    }
+    SECTION("negative clamps to 0") {
+        REQUIRE(Hud::digitsOf(-3.0F, digits) == 1);
+        CHECK(digits[0] == 0);
+    }
+    SECTION("overflow clamps to all nines") {
+        REQUIRE(Hud::digitsOf(1.0e12F, digits) == Hud::kMaxDigits);
+        for (const int d : digits) {
+            CHECK(d == 9);
+        }
+    }
+}
+
 TEST_CASE("Hud::layout right-aligns '<meters> m' in the top-right corner", "[game][hud][assets]") {
     constexpr float kWidth = 177.78F; // 16:9 canvas
     std::array<math::Vec2, Hud::kMaxDigits + 1> origins{};
 
-    SECTION("glyph counts") {
-        CHECK(Hud::layout(kWidth, 0.0F, origins) == 2);   // "0 m"
-        CHECK(Hud::layout(kWidth, 7.9F, origins) == 2);   // truncates, "7 m"
-        CHECK(Hud::layout(kWidth, 480.0F, origins) == 4); // "480 m"
-        CHECK(Hud::layout(kWidth, 12345.0F, origins) == 6);
-        CHECK(Hud::layout(kWidth, -3.0F, origins) == 2);                     // clamps to "0 m"
-        CHECK(Hud::layout(kWidth, 1.0e12F, origins) == Hud::kMaxDigits + 1); // all nines
+    SECTION("glyph count is the digit count plus the 'm'") {
+        const std::array<int, 3> three{0, 8, 4};
+        CHECK(Hud::layout(kWidth, std::span<const int>(three).first(1), origins) == 2);
+        CHECK(Hud::layout(kWidth, three, origins) == 4);
+        CHECK(layoutMeters(kWidth, 0.0F, origins) == 2);   // "0 m"
+        CHECK(layoutMeters(kWidth, 480.0F, origins) == 4); // "480 m"
+        CHECK(layoutMeters(kWidth, 12345.0F, origins) == 6);
+        CHECK(layoutMeters(kWidth, 1.0e12F, origins) == Hud::kMaxDigits + 1); // all nines
     }
     SECTION("positions: the 'm' sits at the anchor, digits march left by the advance") {
-        const int n = Hud::layout(kWidth, 480.0F, origins);
+        const int n = layoutMeters(kWidth, 480.0F, origins);
         REQUIRE(n == 4);
         const float top = 100.0F - Hud::kMargin - Hud::kGlyphHeight;
         const float anchor = kWidth - Hud::kMargin - (0.6F * Hud::kGlyphHeight); // m's left edge
@@ -127,17 +168,17 @@ TEST_CASE("Hud::layout right-aligns '<meters> m' in the top-right corner", "[gam
         CHECK(top + Hud::kGlyphHeight <= 100.0F + 1e-3F);
     }
     SECTION("a wider canvas only moves the anchor") {
-        const int n1 = Hud::layout(kWidth, 480.0F, origins);
+        const int n1 = layoutMeters(kWidth, 480.0F, origins);
         const float x1 = origins[0].x;
         std::array<math::Vec2, Hud::kMaxDigits + 1> wide{};
-        const int n2 = Hud::layout(2.0F * kWidth, 480.0F, wide);
+        const int n2 = layoutMeters(2.0F * kWidth, 480.0F, wide);
         CHECK(n1 == n2);
         CHECK_THAT(wide[0].x - x1, Catch::Matchers::WithinAbs(static_cast<double>(kWidth), 1e-3));
         CHECK(wide[0].y == origins[0].y);
     }
     SECTION("the longest value still fits a 4:3 canvas") {
         std::array<math::Vec2, Hud::kMaxDigits + 1> tight{};
-        const int n = Hud::layout(133.33F, 1.0e12F, tight);
+        const int n = layoutMeters(133.33F, 1.0e12F, tight);
         CHECK(tight[static_cast<std::size_t>(n - 1)].x >= 0.0F);
     }
 }

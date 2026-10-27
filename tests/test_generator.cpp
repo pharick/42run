@@ -21,15 +21,15 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using game::ChunkData;
 using game::ChunkLibrary;
+using game::ChunkPrefab;
 using game::Generator;
 using game::GeneratorRules;
 
 namespace {
 
-ChunkData chunk(std::string name, std::vector<std::string> tags) {
-    ChunkData c;
+ChunkPrefab chunk(std::string name, std::vector<std::string> tags) {
+    ChunkPrefab c;
     c.name = std::move(name);
     c.tags = std::move(tags);
     c.placements.push_back(
@@ -66,7 +66,7 @@ TEST_CASE("ChunkLibrary finds by name and filters by tag", "[game][generator]") 
     CHECK(lib.find("cube_wall")->hasTag("feature"));
     CHECK(lib.find("nope") == nullptr);
 
-    const std::vector<const ChunkData*> cube = lib.withTag("cube");
+    const std::vector<const ChunkPrefab*> cube = lib.withTag("cube");
     CHECK(cube.size() == 3);
     CHECK(lib.withTag("start").size() == 1);
     CHECK(lib.withTag("start")[0]->name == "cube_empty");
@@ -84,7 +84,7 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
 
     // Sorted by file name, so a seed means the same sequence on every machine.
     std::vector<std::string> names;
-    for (const ChunkData& c : lib.chunks()) {
+    for (const ChunkPrefab& c : lib.chunks()) {
         names.push_back(c.name);
     }
     CHECK(std::ranges::is_sorted(names));
@@ -109,7 +109,7 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
 // ------------------------------------------------------------------ determinism
 TEST_CASE("The same seed gives the same sequence; a different seed does not", "[game][generator]") {
     const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
 
     Generator a(pool, 42);
     Generator b(pool, 42);
@@ -140,7 +140,7 @@ TEST_CASE("The same seed gives the same sequence; a different seed does not", "[
 // ------------------------------------------------------------------ rules
 TEST_CASE("The first chunks after every reset are start chunks", "[game][generator]") {
     const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
 
     for (const std::uint32_t seed : {1U, 2U, 3U, 12345U, 0xFFFFFFFFU}) {
         Generator g(pool, seed);
@@ -170,14 +170,14 @@ TEST_CASE("The first chunks after every reset are start chunks", "[game][generat
 TEST_CASE("Never two feature chunks in a row, and everything else gets used", "[game][generator]") {
     ChunkLibrary lib = cubeLibrary();
     lib.add(chunk("cube_pit", {"cube", "feature"})); // two features make the rule meaningful
-    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
 
     Generator g(pool, 2024);
     std::map<std::string, int> counts;
     bool previousFeature = false;
     int violations = 0;
     for (int i = 0; i < 10000; ++i) {
-        const ChunkData& c = g.nextChunk();
+        const ChunkPrefab& c = g.nextChunk();
         ++counts[c.name];
         const bool feature = c.hasTag("feature");
         violations += (feature && previousFeature) ? 1 : 0;
@@ -197,7 +197,7 @@ TEST_CASE("Rules that cannot be met fall back to the whole pool instead of faili
         ChunkLibrary lib;
         lib.add(chunk("a", {"filler"}));
         lib.add(chunk("b", {"feature"}));
-        const std::vector<const ChunkData*> pool = lib.withTag("filler");
+        const std::vector<const ChunkPrefab*> pool = lib.withTag("filler");
         Generator g(pool, 1);
         CHECK(g.nextChunk().name == "a");
         CHECK(g.nextChunk().name == "a");
@@ -206,7 +206,7 @@ TEST_CASE("Rules that cannot be met fall back to the whole pool instead of faili
         ChunkLibrary lib;
         lib.add(chunk("f1", {"feature"}));
         lib.add(chunk("f2", {"feature"}));
-        const std::vector<const ChunkData*> pool = lib.withTag("feature");
+        const std::vector<const ChunkPrefab*> pool = lib.withTag("feature");
         Generator g(pool, 1, GeneratorRules{.startChunks = 0});
         for (int i = 0; i < 20; ++i) {
             CHECK(g.nextChunk().hasTag("feature"));
@@ -215,7 +215,7 @@ TEST_CASE("Rules that cannot be met fall back to the whole pool instead of faili
     SECTION("a single-chunk pool just repeats it") {
         ChunkLibrary lib;
         lib.add(chunk("only", {"cube"}));
-        const std::vector<const ChunkData*> pool = lib.withTag("cube");
+        const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
         Generator g(pool, 1);
         CHECK(sequence(g, 5) == std::vector<std::string>(5, "only"));
     }
@@ -224,12 +224,12 @@ TEST_CASE("Rules that cannot be met fall back to the whole pool instead of faili
 // ------------------------------------------------------------------ no allocation
 TEST_CASE("Generator::nextChunk does not allocate", "[game][generator]") {
     const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
     Generator g(pool, 77);
     (void)g.nextChunk(); // warm-up, in case the first call sizes anything
 
     const std::size_t before = g_allocations;
-    const ChunkData* last = nullptr;
+    const ChunkPrefab* last = nullptr;
     for (int i = 0; i < 10000; ++i) {
         last = &g.nextChunk();
     }
@@ -240,7 +240,7 @@ TEST_CASE("Generator::nextChunk does not allocate", "[game][generator]") {
 // ------------------------------------------------------------------ M2.9: easy share
 TEST_CASE("Easy share 0 spends no draw: sequences are unchanged", "[game][generator]") {
     const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
     Generator plain(pool, 2024);
     CHECK(plain.easyShare() == 0.0F); // the default: the M2.5 behaviour
     Generator zero(pool, 2024);
@@ -258,7 +258,7 @@ TEST_CASE("Easy share 0 spends no draw: sequences are unchanged", "[game][genera
 TEST_CASE("Easy share forces start chunks with the given probability after the start phase",
           "[game][generator]") {
     const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
 
     SECTION("share 1: only start chunks, for ever") {
         Generator g(pool, 5);
@@ -309,7 +309,7 @@ TEST_CASE("Easy share forces start chunks with the given probability after the s
         ChunkLibrary noStart;
         noStart.add(chunk("a", {"filler"}));
         noStart.add(chunk("b", {"feature"}));
-        const std::vector<const ChunkData*> p2 = noStart.withTag("filler");
+        const std::vector<const ChunkPrefab*> p2 = noStart.withTag("filler");
         Generator g(p2, 1, GeneratorRules{.startChunks = 0});
         g.setEasyShare(1.0F);
         CHECK(g.nextChunk().name == "a");

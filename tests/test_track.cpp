@@ -1,5 +1,5 @@
 // M2.3: game::Track, a ring of fixed chunk slots recycled to the front as the player runs
-// toward -Z. Pure logic. Convention: a chunk covers [zStart, zStart + ChunkData::kLength).
+// toward -Z. Pure logic. Convention: a chunk covers [zStart, zStart + ChunkPrefab::kLength).
 
 #include "game/chunk.hpp"
 #include "game/generator.hpp"
@@ -16,14 +16,14 @@
 #include <vector>
 
 using game::Chunk;
-using game::ChunkData;
 using game::ChunkLibrary;
+using game::ChunkPrefab;
 using game::Generator;
 using game::Track;
 
 namespace {
 
-constexpr float kL = ChunkData::kLength;
+constexpr float kL = ChunkPrefab::kLength;
 constexpr float kMargin = Track::kRecycleMargin;
 constexpr float kCameraBehind = 3.0F; // the runner camera sits 3 m behind the player
 constexpr float kAhead = static_cast<float>(Track::kChunkCount - 1); // chunks ahead at reset
@@ -64,7 +64,7 @@ TEST_CASE("Chunk covers [zStart, zStart + length)", "[game][track]") {
 TEST_CASE("Track::reset lays one chunk behind the player and the rest ahead", "[game][track]") {
     const Track track;
     STATIC_CHECK(Track::kChunkCount >= 6);
-    STATIC_CHECK(ChunkData::kLength == 12.0F);
+    STATIC_CHECK(ChunkPrefab::kLength == 12.0F);
     STATIC_CHECK(Track::kRecycleMargin > kCameraBehind); // never recycle what the camera sees
 
     CHECK(contiguous(track));
@@ -184,8 +184,8 @@ TEST_CASE("Ten minutes at 120 Hz: never a gap under the camera or ahead of the p
 // ------------------------------------------------------------------ M2.5: chunk data in the slots
 namespace {
 
-ChunkData named(std::string name, std::vector<std::string> tags) {
-    ChunkData c;
+ChunkPrefab named(std::string name, std::vector<std::string> tags) {
+    ChunkPrefab c;
     c.name = std::move(name);
     c.tags = std::move(tags);
     c.placements.push_back(
@@ -203,7 +203,7 @@ std::vector<std::string> namesTowardFront(const Track& track) {
     std::vector<std::string> names;
     names.reserve(slots.size());
     for (const Chunk* c : slots) {
-        names.push_back(c->data != nullptr ? c->data->name : "<null>");
+        names.push_back(c->prefab != nullptr ? c->prefab->name : "<null>");
     }
     return names;
 }
@@ -215,20 +215,20 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
     lib.add(named("s", {"start"}));
     lib.add(named("a", {"filler"}));
     lib.add(named("b", {"filler"}));
-    const std::vector<const ChunkData*> pool = lib.withTag("start");
-    std::vector<const ChunkData*> all;
-    for (const ChunkData& c : lib.chunks()) {
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("start");
+    std::vector<const ChunkPrefab*> all;
+    for (const ChunkPrefab& c : lib.chunks()) {
         all.push_back(&c);
     }
 
     SECTION("the geometry-only forms leave data null") {
         Track track;
         for (const Chunk& c : track.chunks()) {
-            CHECK(c.data == nullptr);
+            CHECK(c.prefab == nullptr);
         }
         (void)track.update(-100.0F);
         for (const Chunk& c : track.chunks()) {
-            CHECK(c.data == nullptr);
+            CHECK(c.prefab == nullptr);
         }
     }
     SECTION("reset(generator) fills every slot, nearest-behind first") {
@@ -257,8 +257,8 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
         const Chunk* head = track.chunks().data(); // slot 0 is the one behind the player at reset
         REQUIRE(head->zStart == 0.0F);
         REQUIRE(track.update(-Track::kRecycleMargin - 0.1F, gen) == 1);
-        REQUIRE(head->data != nullptr);
-        CHECK(head->data->name == twin.nextChunk().name);
+        REQUIRE(head->prefab != nullptr);
+        CHECK(head->prefab->name == twin.nextChunk().name);
         CHECK(head->zStart == track.frontZ()); // it is the new front
         // Overall order along the track still matches the generator's output order.
         Generator again(all, 11);
@@ -267,7 +267,7 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
             expected.push_back(again.nextChunk().name);
         }
         expected.erase(expected.begin()); // the first chunk was recycled away
-        expected.push_back(head->data->name);
+        expected.push_back(head->prefab->name);
         CHECK(namesTowardFront(track) == expected);
     }
     SECTION("ten minutes with a generator: every slot always has data") {
@@ -280,7 +280,7 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
             z -= 8.0F / 120.0F;
             (void)track.update(z, gen);
             for (const Chunk& c : track.chunks()) {
-                allHaveData = allHaveData && c.data != nullptr;
+                allHaveData = allHaveData && c.prefab != nullptr;
             }
         }
         CHECK(allHaveData);

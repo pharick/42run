@@ -90,3 +90,33 @@ TEST_CASE("FrameTimer keeps precision on a clock that has run for days", "[engin
     CHECK_THAT(dt, Catch::Matchers::WithinAbs(1.0 / 120.0, 1e-6));
     CHECK(timer.frameCount() == std::uint64_t{1});
 }
+
+TEST_CASE("FrameTimer::frameLimitReached counts ticks against --frames", "[engine][frame_timer]") {
+    SECTION("no limit by default") {
+        engine::FrameTimer timer(0.0);
+        for (int i = 0; i < 1000; ++i) {
+            (void)timer.tick(static_cast<double>(i) * 0.016);
+        }
+        CHECK_FALSE(timer.frameLimitReached());
+    }
+    SECTION("a negative limit means no limit") {
+        engine::FrameTimer timer(0.0, -5);
+        (void)timer.tick(0.016);
+        CHECK_FALSE(timer.frameLimitReached());
+    }
+    SECTION("limit 0 is reached before the first tick") {
+        const engine::FrameTimer timer(0.0, 0);
+        CHECK(timer.frameLimitReached());
+    }
+    SECTION("limit N flips after exactly N ticks") {
+        engine::FrameTimer timer(0.0, 3);
+        CHECK_FALSE(timer.frameLimitReached());
+        (void)timer.tick(0.016);
+        (void)timer.tick(0.032);
+        CHECK_FALSE(timer.frameLimitReached());
+        (void)timer.tick(0.048);
+        CHECK(timer.frameLimitReached());
+        (void)timer.tick(0.064); // stays reached
+        CHECK(timer.frameLimitReached());
+    }
+}

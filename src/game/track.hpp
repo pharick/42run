@@ -11,7 +11,7 @@ namespace game {
 
 struct Chunk {
     float zStart{0.0F};
-    const ChunkData* data{nullptr};
+    const ChunkPrefab* prefab{nullptr};
 
     [[nodiscard]] float zEnd() const noexcept;
     [[nodiscard]] bool contains(float z) const noexcept;
@@ -37,6 +37,13 @@ public:
     [[nodiscard]] const Chunk* chunkAt(float z) const noexcept;
 
 private:
+    // Recycles the head slot to the front while playerZ is past it.
+    // With a generator, each recycled slot gets its next chunk; without one, only the geometry
+    // moves.
+    int advance(float playerZ, Generator* generator) noexcept;
+    // Lays the ring out from z 0 backwards; with a generator every slot also gets its next chunk.
+    void refill(Generator* generator) noexcept;
+
     std::array<Chunk, kChunkCount> chunks_{};
     std::size_t headIndex_{0};
 };

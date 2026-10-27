@@ -67,7 +67,7 @@ private:
     std::vector<DrawItem> wireframeList_;
     std::vector<DrawItem> hudList_;
     FrameStats lastFrameStats_{};
-    math::Vec3 clearColor_{math::Vec3(0.16F, 0.17F, 0.20F)};
+    math::Vec3 clearColor_{};
     DirectionalLight light_{kDefaultLight};
     float aspectRatio_{1.0F};
 };

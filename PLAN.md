@@ -395,7 +395,7 @@ At the end of M2 the project is defensible.
 > (one per line), `exitY <n>`, `ceilingY <n>`, `place <asset> <x> <y> <z> <rotY> <scale>`, full-line `#`
 > comments; chunk-local z in [-12, 0] with 0 at the entry edge (world z = `Chunk::zEnd() + local z`).
 > `tools/json2chunk.py` writes the eight prefabs from `chunks.json` plus `cube_empty` / `cube_slalom` /
-> `cube_wall` (916 placements in 11 files) and re-validates them. `game/chunk.*`: `Placement`, `ChunkData`
+> `cube_wall` (916 placements in 11 files) and re-validates them. `game/chunk.*`: `Placement`, `ChunkPrefab`
 > (`hasTag`), `parseChunk` / `loadChunk` returning `ChunkParseResult {data, error}` with compiler-style
 > `name:line: message` errors; one `parseLine` per statement. The line/token/number helpers moved from
 > obj.cpp into `engine/parsing.hpp` (header-only) and no stream is involved: `nextLine` on a string_view is
@@ -493,12 +493,23 @@ At the end of M2 the project is defensible.
 > and `readTextFile` are silent and report through `std::error_code`; `readFileError` spells the one
 > message `"<path>: cannot read file (<reason>)"`; `engine::parseError` formats every `<name>:<line>: <msg>`
 > and `parsing.hpp` gained a binary section (`readU16/U32/I32`, from bmp.cpp). `Mesh::draw` and
-> `Track::kChunkLength` (duplicate of `ChunkData::kLength`) removed. Missing direct includes added after a
+> `Track::kChunkLength` (duplicate of `ChunkPrefab::kLength`) removed. Missing direct includes added after a
 > one-shot `misc-include-cleaner` run. Tests: `tests/support/fake_gl.hpp` and `alloc_counter.hpp` replace
 > the per-file fake GL tables and allocation counters (about 370 lines), `run_add_test(... ASSETS)`
 > replaces the `add_dependencies` repeats, CI lint runs `json2chunk.py --check` / `json2kit.py --check`.
 > Tier 2 (RAII `release()`, Track loop dedupe, camera rig constants, `ChunkData` -> `ChunkPrefab`,
 > `engine/primitives.hpp`) follows as M2.12; tier 3 (header split, `namespace platform`) deferred to the M4 gate.
+- [x] **M2.12 Housekeeping** (pre-M3 audit, tier 2): one `release()` per RAII type, one Track loop,
+      one GL info-log reader, named camera rig, `ChunkPrefab`, `engine/primitives.hpp`.
+> **2026-10-27 note (M2.12):** tier 2 of the audit. `Mesh`/`Texture`/`ShaderProgram` free through a
+> private `release()` (destructor, move-assign, shader reload). `Track::update`/`reset` overloads share
+> private `advance`/`refill`. `shader.cpp` reads shader and program logs through one `infoLog`.
+> `Hud::layout` takes the digits as a span and `digitsOf` is public; this exposed and fixed the all-nines
+> clamp (`999'999'999.0F` is not a float, it rounded to ten digits). `FrameTimer` owns the `--frames`
+> limit (`frameLimitReached`), main's own counter is gone. Camera rig numbers are `Game::kCamera*`
+> constants; `Renderer::clearColor_` defaults to black (the game sets it every frame). `loadDirectory`
+> is a plain loop (sorted by filename, as before). `ChunkData` -> `ChunkPrefab`, `Chunk::data` ->
+> `Chunk::prefab`. `unitCube()` moved from game.cpp to `engine/primitives.*` with `test_primitives`.
 
 Concepts: frame-rate-independent easing, ring buffer vs `std::deque`, seeded RNG vs `rand()`,
 swept vs discrete AABB (discrete is fine; cap dt).

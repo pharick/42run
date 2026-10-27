@@ -26,6 +26,8 @@ public:
     [[nodiscard]] GLuint vao() const noexcept;
 
 private:
+    void release() noexcept;
+
     GLuint vao_{};
     GLuint vbo_{};
     GLuint ebo_{};

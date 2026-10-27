@@ -18,34 +18,35 @@ bool ChunkLibrary::loadDirectory(const std::filesystem::path& dir) {
         std::cerr << dir.string() << ": failed to read directory (" << ec.message() << ")\n";
         return false;
     }
-    int chunksLoaded{0};
+
     std::ranges::sort(entries, {}, [](const auto& entry) { return entry.path().filename(); });
-    const auto pred = [this, &chunksLoaded](const auto& entry) {
+
+    int chunksLoaded{0};
+    for (const auto& entry : entries) {
         if (!entry.is_regular_file()) {
-            return true;
+            continue;
         }
         const auto& path = entry.path();
         if (path.extension() != ".chunk") {
-            return true;
+            continue;
         }
         auto result = loadChunk(path);
-        if (!result.data) {
+        if (!result.prefab) {
             std::cerr << result.error << "\n";
             return false;
         }
-        add(std::move(*result.data));
+        add(std::move(*result.prefab));
         ++chunksLoaded;
-        return true;
-    };
-    const bool allLoaded = std::ranges::all_of(entries, pred);
-    if (allLoaded && chunksLoaded == 0) {
+    }
+
+    if (chunksLoaded == 0) {
         std::cerr << dir.string() << ": no .chunk files found\n";
         return false;
     }
-    return allLoaded;
+    return true;
 }
 
-void ChunkLibrary::add(ChunkData chunk) {
+void ChunkLibrary::add(ChunkPrefab chunk) {
     chunks_.push_back(std::move(chunk));
 }
 
@@ -63,11 +64,11 @@ int ChunkLibrary::resolveAssets(const Kit& kit) {
     return unresolved;
 }
 
-std::span<const ChunkData> ChunkLibrary::chunks() const noexcept {
+std::span<const ChunkPrefab> ChunkLibrary::chunks() const noexcept {
     return chunks_;
 }
 
-const ChunkData* ChunkLibrary::find(std::string_view name) const noexcept {
+const ChunkPrefab* ChunkLibrary::find(std::string_view name) const noexcept {
     for (const auto& chunk : chunks_) {
         if (chunk.name == name) {
             return &chunk;
@@ -76,8 +77,8 @@ const ChunkData* ChunkLibrary::find(std::string_view name) const noexcept {
     return nullptr;
 }
 
-std::vector<const ChunkData*> ChunkLibrary::withTag(std::string_view tag) const {
-    std::vector<const ChunkData*> result;
+std::vector<const ChunkPrefab*> ChunkLibrary::withTag(std::string_view tag) const {
+    std::vector<const ChunkPrefab*> result;
     for (const auto& chunk : chunks_) {
         if (chunk.hasTag(tag)) {
             result.push_back(&chunk);
@@ -88,7 +89,7 @@ std::vector<const ChunkData*> ChunkLibrary::withTag(std::string_view tag) const 
 
 /* Generator */
 
-Generator::Generator(std::span<const ChunkData* const> pool, std::uint32_t seed,
+Generator::Generator(std::span<const ChunkPrefab* const> pool, std::uint32_t seed,
                      GeneratorRules rules)
     : pool_(pool.begin(), pool.end()), rules_(rules), rng_(seed), seed_(seed) {
     candidates_.reserve(pool_.size());
@@ -111,7 +112,7 @@ float Generator::easyShare() const noexcept {
     return easyShare_;
 }
 
-const ChunkData& Generator::nextChunk() {
+const ChunkPrefab& Generator::nextChunk() {
     const bool startPhase = producedChunks_ < rules_.startChunks;
     const bool afterFeature = lastChunk_ != nullptr && lastChunk_->hasTag(rules_.featureTag);
 
@@ -120,7 +121,7 @@ const ChunkData& Generator::nextChunk() {
     const bool onlyStart = startPhase || forceEasy;
 
     candidates_.clear();
-    for (const ChunkData* chunk : pool_) {
+    for (const ChunkPrefab* chunk : pool_) {
         if (onlyStart && !chunk->hasTag(rules_.startTag)) {
             continue;
         }

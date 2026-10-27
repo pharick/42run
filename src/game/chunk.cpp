@@ -13,7 +13,7 @@ namespace {
 // Diagnostics are compiler style, "<name>:<line>: <message>", so a caller can print them as is.
 game::ChunkParseResult fail(std::string_view name, int line, std::string_view message) {
     return game::ChunkParseResult{
-        .data = std::nullopt,
+        .prefab = std::nullopt,
         .error = engine::parseError(name, line, message),
     };
 }
@@ -22,7 +22,7 @@ bool atLineEnd(std::string_view line) {
     return engine::nextToken(line).empty();
 }
 
-std::string parseLine(std::string_view line, std::string_view token, game::ChunkData& chunk) {
+std::string parseLine(std::string_view line, std::string_view token, game::ChunkPrefab& chunk) {
     if (token.empty() || token[0] == '#') {
         return {};
     }
@@ -48,7 +48,7 @@ std::string parseLine(std::string_view line, std::string_view token, game::Chunk
             !engine::parseFloat(engine::nextToken(line), placement.scale) || !atLineEnd(line)) {
             return "expected 'place <asset> <x> <y> <z> <rotY> <scale>'";
         }
-        if (placement.position.z > 0.0F || placement.position.z < -game::ChunkData::kLength) {
+        if (placement.position.z > 0.0F || placement.position.z < -game::ChunkPrefab::kLength) {
             return "z outside [-12, 0]";
         }
         if (placement.scale <= 0.0F) {
@@ -65,12 +65,12 @@ std::string parseLine(std::string_view line, std::string_view token, game::Chunk
 
 namespace game {
 
-bool ChunkData::hasTag(std::string_view tag) const {
+bool ChunkPrefab::hasTag(std::string_view tag) const {
     return std::ranges::find(tags, tag) != tags.end();
 }
 
 ChunkParseResult parseChunk(std::string_view data, std::string_view name) {
-    ChunkData chunk{};
+    ChunkPrefab chunk{};
     chunk.name = name;
 
     int lineNumber{0};
@@ -91,7 +91,7 @@ ChunkParseResult parseChunk(std::string_view data, std::string_view name) {
     }
 
     return ChunkParseResult{
-        .data = std::move(chunk),
+        .prefab = std::move(chunk),
         .error = {},
     };
 }
@@ -101,14 +101,14 @@ ChunkParseResult loadChunk(const std::filesystem::path& path) {
     const std::optional<std::string> result = engine::readTextFile(path, ec);
     if (!result) {
         return ChunkParseResult{
-            .data = std::nullopt,
+            .prefab = std::nullopt,
             .error = engine::readFileError(path, ec),
         };
     }
     ChunkParseResult chunk = parseChunk(*result, path.string());
 
-    if (chunk.data) {
-        chunk.data->name = path.stem().string();
+    if (chunk.prefab) {
+        chunk.prefab->name = path.stem().string();
     }
     return chunk;
 }

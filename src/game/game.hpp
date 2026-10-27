@@ -33,6 +33,10 @@ public:
     static constexpr float kMaxStep{0.3F};
     static constexpr math::Vec3 kRunningClearColor{math::Vec3(0.16F, 0.17F, 0.20F)};
     static constexpr math::Vec3 kGameOverClearColor{math::Vec3(0.30F, 0.12F, 0.12F)};
+    static constexpr float kCameraHeight{2.5F}; // eye y
+    static constexpr float kCameraBack{3.0F};   // eye z offset behind the player
+    static constexpr float kLookAtHeight{1.1F}; // target y
+    static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
 
     [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
                                                     std::uint32_t seed = kDefaultSeed);
@@ -77,7 +81,7 @@ private:
 
     Kit kit_;
     ChunkLibrary chunkLibrary_;
-    std::vector<const ChunkData*> chunkPool_;
+    std::vector<const ChunkPrefab*> chunkPool_;
     Generator generator_;
     Hud hud_;
     Track track_;

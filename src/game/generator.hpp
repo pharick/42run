@@ -15,15 +15,15 @@ namespace game {
 class ChunkLibrary {
 public:
     [[nodiscard]] bool loadDirectory(const std::filesystem::path& dir);
-    void add(ChunkData chunk);
+    void add(ChunkPrefab chunk);
     int resolveAssets(const Kit& kit);
 
-    [[nodiscard]] std::span<const ChunkData> chunks() const noexcept;
-    [[nodiscard]] const ChunkData* find(std::string_view name) const noexcept;
-    [[nodiscard]] std::vector<const ChunkData*> withTag(std::string_view tag) const;
+    [[nodiscard]] std::span<const ChunkPrefab> chunks() const noexcept;
+    [[nodiscard]] const ChunkPrefab* find(std::string_view name) const noexcept;
+    [[nodiscard]] std::vector<const ChunkPrefab*> withTag(std::string_view tag) const;
 
 private:
-    std::vector<ChunkData> chunks_;
+    std::vector<ChunkPrefab> chunks_;
 };
 
 struct GeneratorRules {
@@ -36,25 +36,25 @@ class Generator {
 public:
     // pool must be a non-empty span of pointers to chunks, and the chunks must remain valid for the
     // lifetime of the generator
-    Generator(std::span<const ChunkData* const> pool, std::uint32_t seed,
+    Generator(std::span<const ChunkPrefab* const> pool, std::uint32_t seed,
               GeneratorRules rules = {});
 
     void reset(std::uint32_t seed);
     void setEasyShare(float share) noexcept;
 
     [[nodiscard]] float easyShare() const noexcept;
-    [[nodiscard]] const ChunkData& nextChunk();
+    [[nodiscard]] const ChunkPrefab& nextChunk();
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] int producedChunks() const noexcept;
 
 private:
-    std::vector<const ChunkData*> pool_;
-    std::vector<const ChunkData*> candidates_;
+    std::vector<const ChunkPrefab*> pool_;
+    std::vector<const ChunkPrefab*> candidates_;
     GeneratorRules rules_;
     float easyShare_{0.0F};
     std::mt19937 rng_;
     std::uint32_t seed_{0};
-    const ChunkData* lastChunk_{nullptr};
+    const ChunkPrefab* lastChunk_{nullptr};
     int producedChunks_{0};
 };
 

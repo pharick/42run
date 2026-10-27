@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <span>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -39,10 +40,11 @@ std::optional<Hud> Hud::load(const std::filesystem::path& assetRoot) {
 
 void Hud::drawDistance(engine::Renderer& renderer, float meters) const {
     std::array<int, kMaxDigits> digits{};
-    digitsOf(meters, digits);
+    const int numDigits = digitsOf(meters, digits);
 
     std::array<math::Vec2, kMaxDigits + 1> origins{};
-    const int numGlyphs = layout(renderer.hudWidth(), meters, origins);
+    const int numGlyphs = layout(
+        renderer.hudWidth(), std::span(digits).first(static_cast<std::size_t>(numDigits)), origins);
 
     const math::Mat4 glyphScale = math::scale(math::Vec3(kGlyphHeight, kGlyphHeight, 1.0F));
     for (int i = 0; i < numGlyphs; ++i) {
@@ -55,17 +57,15 @@ void Hud::drawDistance(engine::Renderer& renderer, float meters) const {
     }
 }
 
-int Hud::layout(float canvasWidth, float meters,
+int Hud::layout(float canvasWidth, std::span<const int> digits,
                 std::array<math::Vec2, kMaxDigits + 1>& origins) noexcept {
-    std::array<int, kMaxDigits> digits{};
-    const int numDigits = digitsOf(meters, digits); // only the count is needed here
+    // Top-right corner of the canvas, origin bottom-left: the 'm' sits at the anchor, every further
+    // glyph one advance to the left.
 
-    // Top-right corner of the canvas (origin bottom-left): the 'm' sits at the anchor, every
-    // further glyph one advance to the left.
+    const int numGlyphs = static_cast<int>(digits.size()) + 1;
     const float top = engine::Renderer::kHudHeight - kMargin - kGlyphHeight;
     const float anchor = canvasWidth - kMargin - (kGlyphCellWidth * kGlyphHeight);
 
-    const int numGlyphs = numDigits + 1;
     for (int i = 0; i < numGlyphs; ++i) {
         origins[static_cast<std::size_t>(i)] =
             math::Vec2(anchor - (static_cast<float>(i) * kAdvance), top);
@@ -73,12 +73,9 @@ int Hud::layout(float canvasWidth, float meters,
     return numGlyphs;
 }
 
-Hud::Hud(std::array<engine::Mesh, 10> digitMeshes, engine::Mesh mMesh)
-    : digitMeshes_(std::move(digitMeshes)), mMesh_(std::move(mMesh)) {}
-
 int Hud::digitsOf(float meters, std::array<int, kMaxDigits>& out) noexcept {
-    constexpr float kLargest = 999'999'999.0F; // kMaxDigits nines
-    int value = static_cast<int>(std::clamp(meters, 0.0F, kLargest));
+    constexpr double kLargest = 999'999'999.0; // kMaxDigits nines
+    int value = static_cast<int>(std::clamp(static_cast<double>(meters), 0.0, kLargest));
     int count = 0;
     do {
         out[static_cast<std::size_t>(count)] = value % 10;
@@ -87,5 +84,8 @@ int Hud::digitsOf(float meters, std::array<int, kMaxDigits>& out) noexcept {
     } while (value > 0 && count < kMaxDigits);
     return count;
 }
+
+Hud::Hud(std::array<engine::Mesh, 10> digitMeshes, engine::Mesh mMesh)
+    : digitMeshes_(std::move(digitMeshes)), mMesh_(std::move(mMesh)) {}
 
 } // namespace game

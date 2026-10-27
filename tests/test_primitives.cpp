@@ -1,0 +1,97 @@
+// engine/primitives: hand-built mesh data that needs no asset file. unitCube() is the wireframe
+// box the debug overlay draws; these checks pin its geometry so a later tweak cannot flip a
+// winding or move a corner unnoticed.
+#include "engine/math/vec.hpp"
+#include "engine/mesh.hpp"
+#include "engine/primitives.hpp"
+#include "support/fake_gl.hpp"
+
+#include <catch2/catch_amalgamated.hpp>
+
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <set>
+
+using fakegl::g;
+
+namespace {
+
+bool isCorner(float v) {
+    return v == 0.0F || v == 1.0F;
+}
+
+} // namespace
+
+TEST_CASE("unitCube is the [0,1]^3 box: 8 corners, 12 triangles", "[engine][primitives]") {
+    const engine::MeshData cube = engine::unitCube();
+
+    REQUIRE(cube.vertices.size() == 8);
+    REQUIRE(cube.indices.size() == 36);
+    CHECK(cube.boundsMin == math::Vec3(0.0F, 0.0F, 0.0F));
+    CHECK(cube.boundsMax == math::Vec3(1.0F, 1.0F, 1.0F));
+
+    SECTION("every vertex is a distinct corner with an outward unit normal") {
+        std::set<std::array<float, 3>> seen;
+        const math::Vec3 centre(0.5F, 0.5F, 0.5F);
+        for (const engine::Vertex& v : cube.vertices) {
+            CHECK(isCorner(v.position.x));
+            CHECK(isCorner(v.position.y));
+            CHECK(isCorner(v.position.z));
+            seen.insert({v.position.x, v.position.y, v.position.z});
+            CHECK_THAT(math::length(v.normal), Catch::Matchers::WithinAbs(1.0, 1e-6));
+            CHECK(math::dot(v.normal, v.position - centre) > 0.0F);
+            CHECK(v.uv == math::Vec2(0.0F, 0.0F));
+        }
+        CHECK(seen.size() == 8);
+    }
+
+    SECTION("indices are in range and every corner is used") {
+        std::set<std::uint32_t> used;
+        for (const std::uint32_t i : cube.indices) {
+            CHECK(i < 8);
+            used.insert(i);
+        }
+        CHECK(used.size() == 8);
+    }
+
+    SECTION("each triangle is counter-clockwise seen from outside") {
+        const math::Vec3 centre(0.5F, 0.5F, 0.5F);
+        for (std::size_t t = 0; t < cube.indices.size(); t += 3) {
+            INFO("triangle " << t / 3);
+            const math::Vec3 a = cube.vertices[cube.indices[t]].position;
+            const math::Vec3 b = cube.vertices[cube.indices[t + 1]].position;
+            const math::Vec3 c = cube.vertices[cube.indices[t + 2]].position;
+            const math::Vec3 faceNormal = math::cross(b - a, c - a);
+            // Non-degenerate (half a unit face) and facing away from the centre.
+            CHECK_THAT(math::length(faceNormal), Catch::Matchers::WithinAbs(1.0, 1e-6));
+            CHECK(math::dot(faceNormal, a - centre) > 0.0F);
+        }
+    }
+
+    SECTION("two triangles per axis-aligned face") {
+        // A face is identified by the axis every vertex of the triangle shares and its value.
+        std::set<std::array<float, 2>> faces; // {axis, value}
+        for (std::size_t t = 0; t < cube.indices.size(); t += 3) {
+            const math::Vec3 a = cube.vertices[cube.indices[t]].position;
+            const math::Vec3 b = cube.vertices[cube.indices[t + 1]].position;
+            const math::Vec3 c = cube.vertices[cube.indices[t + 2]].position;
+            if (a.x == b.x && b.x == c.x) {
+                faces.insert({0.0F, a.x});
+            } else if (a.y == b.y && b.y == c.y) {
+                faces.insert({1.0F, a.y});
+            } else {
+                REQUIRE((a.z == b.z && b.z == c.z));
+                faces.insert({2.0F, a.z});
+            }
+        }
+        CHECK(faces.size() == 6);
+    }
+}
+
+TEST_CASE("unitCube uploads like any other MeshData", "[engine][primitives]") {
+    fakegl::install();
+    const engine::Mesh mesh(engine::unitCube());
+    CHECK(mesh.indexCount() == 36);
+    CHECK(g.liveVaos.contains(mesh.vao()));
+}

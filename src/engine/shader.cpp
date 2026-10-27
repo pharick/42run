@@ -9,32 +9,27 @@
 
 namespace {
 
-std::string shaderLog(GLuint shader) {
+std::string infoLog(GLuint object, PFNGLGETSHADERIVPROC getiv,
+                    PFNGLGETSHADERINFOLOGPROC getInfoLog) {
     GLint infoLogLength{};
-    GL_CHECK(gl::GetShaderiv(shader, GL_INFO_LOG_LENGTH, &infoLogLength));
+    GL_CHECK(getiv(object, GL_INFO_LOG_LENGTH, &infoLogLength));
     if (infoLogLength == 0) {
         return {};
     }
-    std::string infoLog(static_cast<std::size_t>(infoLogLength), '\0');
+    std::string log(static_cast<std::size_t>(infoLogLength), '\0');
     GLsizei actualLength{};
-    GL_CHECK(gl::GetShaderInfoLog(shader, infoLogLength, &actualLength, infoLog.data()));
-    infoLog.resize(static_cast<std::size_t>(actualLength));
-    infoLog.erase(infoLog.find_last_not_of("\r\n") + 1);
-    return infoLog;
+    GL_CHECK(getInfoLog(object, infoLogLength, &actualLength, log.data()));
+    log.resize(static_cast<std::size_t>(actualLength));
+    log.erase(log.find_last_not_of("\r\n") + 1);
+    return log;
+}
+
+std::string shaderLog(GLuint shader) {
+    return infoLog(shader, gl::GetShaderiv, gl::GetShaderInfoLog);
 }
 
 std::string programLog(GLuint program) {
-    GLint infoLogLength{};
-    GL_CHECK(gl::GetProgramiv(program, GL_INFO_LOG_LENGTH, &infoLogLength));
-    if (infoLogLength == 0) {
-        return {};
-    }
-    std::string infoLog(static_cast<std::size_t>(infoLogLength), '\0');
-    GLsizei actualLength{};
-    GL_CHECK(gl::GetProgramInfoLog(program, infoLogLength, &actualLength, infoLog.data()));
-    infoLog.resize(static_cast<std::size_t>(actualLength));
-    infoLog.erase(infoLog.find_last_not_of("\r\n") + 1);
-    return infoLog;
+    return infoLog(program, gl::GetProgramiv, gl::GetProgramInfoLog);
 }
 
 } // namespace
@@ -64,18 +59,14 @@ ShaderProgram::ShaderProgram(ShaderProgram&& other) noexcept
       locations_(std::move(other.locations_)) {}
 
 ShaderProgram::~ShaderProgram() {
-    if (program_ != 0) {
-        GL_CHECK(gl::DeleteProgram(program_));
-    }
+    release();
 }
 
 ShaderProgram& ShaderProgram::operator=(ShaderProgram&& other) noexcept {
     if (this != &other) {
-        if (program_ != 0) {
-            GL_CHECK(gl::DeleteProgram(program_));
-        }
+        release();
 
-        program_ = other.program_;
+        program_ = std::exchange(other.program_, 0);
         vertPath_ = std::move(other.vertPath_);
         fragPath_ = std::move(other.fragPath_);
         vertTime_ = other.vertTime_;
@@ -150,17 +141,21 @@ bool ShaderProgram::reloadIfChanged() {
         return false;
     }
 
-    if (program_ != 0) {
-        GL_CHECK(gl::DeleteProgram(program_));
-    }
-
+    release();
     program_ = newProgram;
-    locations_.clear(); // uniform locations are program-specific, so clear the cache
 
     std::cout << "reloaded " << vertPath_.filename().string() << " + "
               << fragPath_.filename().string() << "\n";
 
     return true;
+}
+
+void ShaderProgram::release() noexcept {
+    if (program_ != 0) {
+        GL_CHECK(gl::DeleteProgram(program_));
+        program_ = 0;
+    }
+    locations_.clear(); // uniform locations are program-specific, so clear the cache
 }
 
 GLint ShaderProgram::location(std::string_view name) {

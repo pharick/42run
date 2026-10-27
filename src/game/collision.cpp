@@ -70,10 +70,10 @@ Aabb playerAabb(const Player& player) noexcept {
 
 std::optional<Hit> findHit(const Aabb& playerBox, std::span<const Chunk* const> chunks) noexcept {
     for (const auto* chunk : chunks) {
-        if (!chunk || !chunk->data) {
+        if (!chunk || !chunk->prefab) {
             continue;
         }
-        for (const auto& placement : chunk->data->placements) {
+        for (const auto& placement : chunk->prefab->placements) {
             if (!placement.kitAsset || placement.kitAsset->collider != ColliderKind::Box) {
                 continue;
             }

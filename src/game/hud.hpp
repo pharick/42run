@@ -33,15 +33,15 @@ public:
 
     // The glyph origins drawDistance would use, for tests: index 0 is the 'm', then the units
     // digit, tens, ... Returns the number of glyphs (digits + 1).
-    [[nodiscard]] static int layout(float canvasWidth, float meters,
+    [[nodiscard]] static int layout(float canvasWidth, std::span<const int> digits,
                                     std::array<math::Vec2, kMaxDigits + 1>& origins) noexcept;
-
-private:
-    explicit Hud(std::array<engine::Mesh, 10> digitMeshes, engine::Mesh mMesh);
 
     // Writes the decimal digits of meters, units first, into `out`; returns how many (>= 1).
     // Negative clamps to 0, more than kMaxDigits digits clamps to all nines.
-    static int digitsOf(float meters, std::array<int, kMaxDigits>& out) noexcept;
+    [[nodiscard]] static int digitsOf(float meters, std::array<int, kMaxDigits>& out) noexcept;
+
+private:
+    explicit Hud(std::array<engine::Mesh, 10> digitMeshes, engine::Mesh mMesh);
 
     std::array<engine::Mesh, 10> digitMeshes_;
     engine::Mesh mMesh_;

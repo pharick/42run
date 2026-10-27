@@ -15,8 +15,8 @@
 #include <vector>
 
 namespace fs = std::filesystem;
-using game::ChunkData;
 using game::ChunkParseResult;
+using game::ChunkPrefab;
 using game::Placement;
 
 namespace {
@@ -32,17 +32,17 @@ constexpr std::string_view kFixture = "# a hand-written fixture\n"
                                       "place coin 2 1.2 -11 0 0.8\n";
 
 // Parses and requires success; `where` names the call site in the failure message.
-ChunkData parsed(std::string_view text, std::string_view name = "fixture.chunk") {
+ChunkPrefab parsed(std::string_view text, std::string_view name = "fixture.chunk") {
     const ChunkParseResult r = game::parseChunk(text, name);
     INFO(r.error);
-    REQUIRE(r.data.has_value());
-    return r.data.value_or(ChunkData{});
+    REQUIRE(r.prefab.has_value());
+    return r.prefab.value_or(ChunkPrefab{});
 }
 
 // Parses and requires failure; returns the error text.
 std::string rejected(std::string_view text, std::string_view name = "bad.chunk") {
     const ChunkParseResult r = game::parseChunk(text, name);
-    CHECK_FALSE(r.data.has_value());
+    CHECK_FALSE(r.prefab.has_value());
     CHECK_FALSE(r.error.empty());
     return r.error;
 }
@@ -55,7 +55,7 @@ bool startsWith(std::string_view s, std::string_view prefix) {
 
 // ------------------------------------------------------------------ grammar
 TEST_CASE("parseChunk reads tags, headers and placements", "[game][chunk]") {
-    const ChunkData c = parsed(kFixture);
+    const ChunkPrefab c = parsed(kFixture);
 
     CHECK(c.name == "fixture.chunk");
     CHECK(c.tags == std::vector<std::string>{"feature", "thai"});
@@ -76,17 +76,17 @@ TEST_CASE("parseChunk reads tags, headers and placements", "[game][chunk]") {
     CHECK(coin.assetName == "coin");
     CHECK(coin.position.y == 1.2F);
     CHECK(coin.scale == 0.8F);
-    STATIC_CHECK(ChunkData::kLength == 12.0F);
+    STATIC_CHECK(ChunkPrefab::kLength == 12.0F);
 }
 
 TEST_CASE("parseChunk defaults, whitespace and line endings", "[game][chunk]") {
     SECTION("exitY and ceilingY are optional") {
-        const ChunkData c = parsed("tag filler\nplace box 0 0 -1 0 1\n");
+        const ChunkPrefab c = parsed("tag filler\nplace box 0 0 -1 0 1\n");
         CHECK(c.exitY == 0.0F);
         CHECK(c.ceilingY == 3.0F);
     }
     SECTION("CRLF endings, tabs, leading spaces and a missing final newline") {
-        const ChunkData c =
+        const ChunkPrefab c =
             parsed("tag filler\r\n  place\tbox\t2\t0\t-3\t0\t1\r\n\r\nplace box -2 0 -5 0 1");
         REQUIRE(c.placements.size() == 2);
         CHECK(c.placements[0].position == math::Vec3(2.0F, 0.0F, -3.0F));
@@ -98,7 +98,7 @@ TEST_CASE("parseChunk defaults, whitespace and line endings", "[game][chunk]") {
         CHECK(startsWith(err, "bad.chunk:5:"));
     }
     SECTION("chunk-local z spans the whole chunk, both edges inclusive") {
-        const ChunkData c = parsed("tag t\nplace box 0 0 0 0 1\nplace box 0 0 -12 0 1\n");
+        const ChunkPrefab c = parsed("tag t\nplace box 0 0 0 0 1\nplace box 0 0 -12 0 1\n");
         CHECK(c.placements.size() == 2);
     }
 }
@@ -174,8 +174,8 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         }
         const ChunkParseResult r = game::loadChunk(e.path());
         INFO(e.path().filename().string() << ": " << r.error);
-        REQUIRE(r.data.has_value());
-        const ChunkData c = r.data.value_or(ChunkData{});
+        REQUIRE(r.prefab.has_value());
+        const ChunkPrefab c = r.prefab.value_or(ChunkPrefab{});
         names.insert(e.path().stem().string());
         CHECK_FALSE(c.tags.empty());
         CHECK_FALSE(c.placements.empty());
@@ -183,7 +183,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
             INFO(c.name << ": " << p.assetName);
             CHECK(kit.contains(p.assetName));
             CHECK(p.position.z <= 0.0F);
-            CHECK(p.position.z >= -ChunkData::kLength);
+            CHECK(p.position.z >= -ChunkPrefab::kLength);
             CHECK(p.scale > 0.0F);
         }
         placements += c.placements.size();
@@ -196,31 +196,34 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
     CHECK(placements == 916); // tools/json2chunk.py prints this total
 
     SECTION("a few known facts from chunks.json survive the conversion") {
-        const ChunkData stairs = game::loadChunk(dir / "stairs.chunk").data.value_or(ChunkData{});
+        const ChunkPrefab stairs =
+            game::loadChunk(dir / "stairs.chunk").prefab.value_or(ChunkPrefab{});
         CHECK(stairs.hasTag("elevation"));
         CHECK(stairs.exitY == 1.0F);
         CHECK(stairs.ceilingY == 4.0F);
         CHECK(stairs.placements.size() == 104);
 
-        const ChunkData sky = game::loadChunk(dir / "sky_walk.chunk").data.value_or(ChunkData{});
+        const ChunkPrefab sky =
+            game::loadChunk(dir / "sky_walk.chunk").prefab.value_or(ChunkPrefab{});
         CHECK(sky.hasTag("bridge"));
         CHECK(sky.hasTag("outdoor"));
         CHECK(sky.exitY == 0.0F);
 
-        const ChunkData straight =
-            game::loadChunk(dir / "straight.chunk").data.value_or(ChunkData{});
+        const ChunkPrefab straight =
+            game::loadChunk(dir / "straight.chunk").prefab.value_or(ChunkPrefab{});
         CHECK(straight.placements.size() == 121);
     }
     SECTION("the cube chunks: a 6 x 6 floor plus cubes") {
-        const ChunkData empty =
-            game::loadChunk(dir / "cube_empty.chunk").data.value_or(ChunkData{});
+        const ChunkPrefab empty =
+            game::loadChunk(dir / "cube_empty.chunk").prefab.value_or(ChunkPrefab{});
         CHECK(empty.hasTag("start"));
         CHECK(empty.placements.size() == 36);
         for (const Placement& p : empty.placements) {
             CHECK(startsWith(p.assetName, "floor_tile_"));
         }
 
-        const ChunkData wall = game::loadChunk(dir / "cube_wall.chunk").data.value_or(ChunkData{});
+        const ChunkPrefab wall =
+            game::loadChunk(dir / "cube_wall.chunk").prefab.value_or(ChunkPrefab{});
         CHECK(wall.hasTag("feature"));
         int cubes = 0;
         for (const Placement& p : wall.placements) {
@@ -233,6 +236,6 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
 TEST_CASE("loadChunk reports a missing file by path", "[game][chunk][assets]") {
     const fs::path missing = fs::path(platform::fs::assetRoot()) / "chunks" / "nope.chunk";
     const ChunkParseResult r = game::loadChunk(missing);
-    CHECK_FALSE(r.data.has_value());
+    CHECK_FALSE(r.prefab.has_value());
     CHECK(r.error.find("nope.chunk") != std::string::npos);
 }

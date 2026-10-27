@@ -48,6 +48,8 @@ public:
 private:
     ShaderProgram() = default;
 
+    void release() noexcept;
+
     [[nodiscard]] GLint location(std::string_view name);
 
     // 0 on failure (log already printed). Shared by load() and reloadIfChanged().

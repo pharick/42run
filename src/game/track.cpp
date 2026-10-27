@@ -5,11 +5,11 @@
 namespace game {
 
 float Chunk::zEnd() const noexcept {
-    return zStart + ChunkData::kLength;
+    return zStart + ChunkPrefab::kLength;
 }
 
 bool Chunk::contains(float z) const noexcept {
-    return z >= zStart && z < zStart + ChunkData::kLength;
+    return z >= zStart && z < zStart + ChunkPrefab::kLength;
 }
 
 Track::Track() noexcept {
@@ -17,41 +17,19 @@ Track::Track() noexcept {
 }
 
 void Track::reset() noexcept {
-    headIndex_ = 0;
-    for (std::size_t i = 0; i < kChunkCount; ++i) {
-        chunks_[i].zStart = -(static_cast<float>(i) * ChunkData::kLength);
-    }
+    refill(nullptr);
 }
 
 void Track::reset(Generator& generator) noexcept {
-    for (std::size_t i = 0; i < kChunkCount; ++i) {
-        chunks_[i].data = &generator.nextChunk();
-        chunks_[i].zStart = -(static_cast<float>(i) * ChunkData::kLength);
-    }
-    headIndex_ = 0;
+    refill(&generator);
 }
 
 int Track::update(float playerZ) noexcept {
-    int advanceCount = 0;
-    while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
-        chunks_[headIndex_].zStart = frontZ() - ChunkData::kLength;
-        headIndex_ = (headIndex_ + 1) % kChunkCount;
-        ++advanceCount;
-    }
-
-    return advanceCount;
+    return advance(playerZ, nullptr);
 }
 
 int Track::update(float playerZ, Generator& generator) noexcept {
-    int advanceCount = 0;
-    while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
-        chunks_[headIndex_].data = &generator.nextChunk();
-        chunks_[headIndex_].zStart = frontZ() - ChunkData::kLength;
-        headIndex_ = (headIndex_ + 1) % kChunkCount;
-        ++advanceCount;
-    }
-
-    return advanceCount;
+    return advance(playerZ, &generator);
 }
 
 std::span<const Chunk, Track::kChunkCount> Track::chunks() const noexcept {
@@ -77,6 +55,30 @@ const Chunk* Track::chunkAt(float z) const noexcept {
         }
     }
     return nullptr;
+}
+
+int Track::advance(float playerZ, Generator* generator) noexcept {
+    int advanceCount = 0;
+    while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
+        if (generator != nullptr) {
+            chunks_[headIndex_].prefab = &generator->nextChunk();
+        }
+        chunks_[headIndex_].zStart = frontZ() - ChunkPrefab::kLength;
+        headIndex_ = (headIndex_ + 1) % kChunkCount;
+        ++advanceCount;
+    }
+
+    return advanceCount;
+}
+
+void Track::refill(Generator* generator) noexcept {
+    headIndex_ = 0;
+    for (std::size_t i = 0; i < kChunkCount; ++i) {
+        if (generator != nullptr) {
+            chunks_[i].prefab = &generator->nextChunk();
+        }
+        chunks_[i].zStart = -(static_cast<float>(i) * ChunkPrefab::kLength);
+    }
 }
 
 } // namespace game

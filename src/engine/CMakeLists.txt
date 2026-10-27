@@ -7,6 +7,7 @@ add_library(engine STATIC
     io.cpp
     mesh.cpp
     obj.cpp
+    primitives.cpp
     renderer.cpp
     shader.cpp
     texture.cpp

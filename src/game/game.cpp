@@ -2,40 +2,13 @@
 
 #include "engine/math/transform.hpp"
 #include "engine/obj.hpp"
+#include "engine/primitives.hpp"
 #include "game/collision.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <iostream>
 #include <utility>
-
-namespace {
-
-engine::MeshData unitCubeMeshData() {
-    engine::MeshData data;
-    for (std::uint32_t i = 0; i < 8; ++i) { // bit 0 = x, bit 1 = y, bit 2 = z
-        const math::Vec3 corner(static_cast<float>(i & 1U), static_cast<float>((i >> 1U) & 1U),
-                                static_cast<float>((i >> 2U) & 1U));
-        data.vertices.push_back(engine::Vertex{
-            .position = corner,
-            .normal = math::normalize(corner - math::Vec3(0.5F, 0.5F, 0.5F)),
-            .uv = math::Vec2(0.0F, 0.0F),
-        });
-    }
-    // Two triangles per face, counter-clockwise seen from outside (culling is off for lines,
-    // but keep the convention).
-    data.indices = {0, 2, 3, 0, 3, 1,  // -Z
-                    4, 5, 7, 4, 7, 6,  // +Z
-                    0, 4, 6, 0, 6, 2,  // -X
-                    1, 3, 7, 1, 7, 5,  // +X
-                    0, 1, 5, 0, 5, 4,  // -Y
-                    2, 6, 7, 2, 7, 3}; // +Y
-    data.boundsMin = math::Vec3(0.0F, 0.0F, 0.0F);
-    data.boundsMax = math::Vec3(1.0F, 1.0F, 1.0F);
-    return data;
-}
-
-} // namespace
 
 namespace game {
 
@@ -77,7 +50,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     return Game{engine::Mesh(*boxMeshData),
                 engine::Mesh(*floorTileAMeshData),
                 engine::Mesh(*floorTileBMeshData),
-                engine::Mesh(unitCubeMeshData()),
+                engine::Mesh(engine::unitCube()),
                 std::move(chunkLibrary),
                 seed,
                 std::move(kit),
@@ -103,8 +76,8 @@ void Game::update(float deltaTime, const Input& input) {
 
         const math::Vec3 playerPos = player_.position();
         camera_ = engine::Camera{
-            .position = math::Vec3(0.0F, 2.5F, playerPos.z + 3.0F),
-            .target = math::Vec3(0.0F, 1.1F, playerPos.z - 8.0F),
+            .position = math::Vec3(0.0F, kCameraHeight, playerPos.z + kCameraBack),
+            .target = math::Vec3(0.0F, kLookAtHeight, playerPos.z - kLookAhead),
             .up = math::Vec3(0.0F, 1.0F, 0.0F),
             .zFar = kFarPlane,
         };
@@ -122,10 +95,10 @@ void Game::render(engine::Renderer& renderer) const {
 
     // Render chunk placements
     for (const Chunk& chunk : track_.chunks()) {
-        if (chunk.data == nullptr) {
+        if (chunk.prefab == nullptr) {
             continue;
         }
-        for (const Placement& p : chunk.data->placements) {
+        for (const Placement& p : chunk.prefab->placements) {
             const engine::Mesh* mesh = meshFor(p.assetName);
             if (mesh == nullptr) {
                 continue;
@@ -154,10 +127,10 @@ void Game::render(engine::Renderer& renderer) const {
         wire(playerAabb(player_));
 
         for (const Chunk* chunk : nearbyChunks()) {
-            if (chunk == nullptr || chunk->data == nullptr) {
+            if (chunk == nullptr || chunk->prefab == nullptr) {
                 continue;
             }
-            for (const Placement& p : chunk->data->placements) {
+            for (const Placement& p : chunk->prefab->placements) {
                 if (p.kitAsset != nullptr && p.kitAsset->collider == ColliderKind::Box) {
                     wire(placementAabb(p, chunk->zEnd()));
                 }
@@ -253,7 +226,7 @@ const engine::Mesh* Game::meshFor(std::string_view assetName) const noexcept {
 std::array<const Chunk*, 2> Game::nearbyChunks() const noexcept {
     return {
         track_.chunkAt(player_.z()),
-        track_.chunkAt(player_.z() - ChunkData::kLength),
+        track_.chunkAt(player_.z() - ChunkPrefab::kLength),
     };
 }
 

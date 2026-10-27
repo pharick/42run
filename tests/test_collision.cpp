@@ -25,7 +25,7 @@
 
 using game::Aabb;
 using game::Chunk;
-using game::ChunkData;
+using game::ChunkPrefab;
 using game::ColliderKind;
 using game::Hit;
 using game::Input;
@@ -267,11 +267,11 @@ TEST_CASE("findHit: the PLAN.md scenarios", "[game][collision]") {
     const float cubeTop = 0.605F * kScale;
 
     // Chunk covering [-12, 0): entry edge (zEnd) at 0. A cube in the middle lane 6 m in.
-    ChunkData data;
+    ChunkPrefab data;
     data.name = "one_cube";
     data.tags = {"cube"};
     data.placements.push_back(place(&kitBox, 0, 0, -6, 0, kScale));
-    const Chunk chunk{.zStart = -12.0F, .data = &data};
+    const Chunk chunk{.zStart = -12.0F, .prefab = &data};
     const std::array<const Chunk*, 2> chunks{&chunk, nullptr}; // null = no next chunk
 
     const auto playerAt = [](float x, float y, float z) { return expectedPlayerBox(x, y, z); };
@@ -305,11 +305,11 @@ TEST_CASE("findHit: the PLAN.md scenarios", "[game][collision]") {
         CHECK(game::findHit(playerAt(0, cubeTop - 0.1F, -6), chunks).has_value());
     }
     SECTION("hit in the next chunk") {
-        ChunkData nextData;
+        ChunkPrefab nextData;
         nextData.name = "next";
         nextData.tags = {"cube"};
         nextData.placements.push_back(place(&kitBox, 0, 0, -1, 0, kScale)); // world z = -13
-        const Chunk next{.zStart = -24.0F, .data = &nextData};
+        const Chunk next{.zStart = -24.0F, .prefab = &nextData};
         const std::array<const Chunk*, 2> both{&chunk, &next};
         const std::optional<Hit> found = game::findHit(playerAt(0, 0, -12.9F), both);
         REQUIRE(found.has_value());
@@ -325,27 +325,27 @@ TEST_CASE("findHit: the PLAN.md scenarios", "[game][collision]") {
         coin.name = "coin";
         coin.collider = ColliderKind::Sphere;
         coin.radius = 0.3F;
-        ChunkData soft;
+        ChunkPrefab soft;
         soft.name = "soft";
         soft.tags = {"cube"};
         soft.placements.push_back(place(&tile, 0, 0, -6));
         soft.placements.push_back(place(&coin, 0, 0, -6));
         soft.placements.push_back(place(nullptr, 0, 0, -6)); // unresolved asset name
-        const Chunk softChunk{.zStart = -12.0F, .data = &soft};
+        const Chunk softChunk{.zStart = -12.0F, .prefab = &soft};
         const std::array<const Chunk*, 2> only{&softChunk, nullptr};
         CHECK_FALSE(game::findHit(playerAt(0, 0, -6), only).has_value());
 
-        const Chunk empty{.zStart = -12.0F, .data = nullptr};
+        const Chunk empty{.zStart = -12.0F, .prefab = nullptr};
         const std::array<const Chunk*, 2> none{&empty, nullptr};
         CHECK_FALSE(game::findHit(playerAt(0, 0, -6), none).has_value());
     }
     SECTION("the first overlapping placement wins") {
-        ChunkData two;
+        ChunkPrefab two;
         two.name = "two";
         two.tags = {"cube"};
         two.placements.push_back(place(&kitBox, 0, 0, -6, 0, kScale));
         two.placements.push_back(place(&kitBox, 0, 0, -6.2F, 0, kScale));
-        const Chunk twoChunk{.zStart = -12.0F, .data = &two};
+        const Chunk twoChunk{.zStart = -12.0F, .prefab = &two};
         const std::array<const Chunk*, 1> one{&twoChunk};
         const std::optional<Hit> found = game::findHit(playerAt(0, 0, -6), one);
         REQUIRE(found.has_value());
@@ -355,15 +355,15 @@ TEST_CASE("findHit: the PLAN.md scenarios", "[game][collision]") {
 
 TEST_CASE("findHit does not allocate", "[game][collision]") {
     const KitAsset kitBox = boxAsset();
-    ChunkData data;
+    ChunkPrefab data;
     data.name = "many";
     data.tags = {"cube"};
     for (int i = 0; i < 40; ++i) {
         data.placements.push_back(place(&kitBox, static_cast<float>((i % 3) - 1) * 2.0F, 0.0F,
                                         -0.25F - (static_cast<float>(i) * 0.28F), 0, 1.0F));
     }
-    const Chunk a{.zStart = -12.0F, .data = &data};
-    const Chunk b{.zStart = -24.0F, .data = &data};
+    const Chunk a{.zStart = -12.0F, .prefab = &data};
+    const Chunk b{.zStart = -24.0F, .prefab = &data};
     const std::array<const Chunk*, 2> chunks{&a, &b};
     const Aabb player = expectedPlayerBox(2, 0, -1.0F); // whether it hits is irrelevant here
 
@@ -384,7 +384,7 @@ TEST_CASE("Track::chunkAt returns the slot containing z, or null", "[game][colli
     CHECK(track.chunkAt(11.99F)->zStart == 0.0F);
     CHECK(track.chunkAt(-0.01F)->zStart == -12.0F);
     CHECK(track.chunkAt(-12.0F)->zStart == -12.0F);
-    CHECK(track.chunkAt(-12.0F - ChunkData::kLength)->zStart == -24.0F);
+    CHECK(track.chunkAt(-12.0F - ChunkPrefab::kLength)->zStart == -24.0F);
     CHECK(track.chunkAt(track.frontZ())->zStart == track.frontZ());
     CHECK(track.chunkAt(12.0F) == nullptr);
     CHECK(track.chunkAt(track.frontZ() - 0.01F) == nullptr);
@@ -392,8 +392,8 @@ TEST_CASE("Track::chunkAt returns the slot containing z, or null", "[game][colli
     // The pair collision uses: the player's chunk and the one in front of it.
     const float z = -5.0F;
     const Chunk* current = track.chunkAt(z);
-    const Chunk* next = track.chunkAt(z - ChunkData::kLength);
+    const Chunk* next = track.chunkAt(z - ChunkPrefab::kLength);
     REQUIRE(current != nullptr);
     REQUIRE(next != nullptr);
-    CHECK(next->zStart == current->zStart - ChunkData::kLength);
+    CHECK(next->zStart == current->zStart - ChunkPrefab::kLength);
 }
