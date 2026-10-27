@@ -1,5 +1,5 @@
 // M2.1: game::Game skeleton. State machine and run time are pure logic; create() and render()
-// go through a fake GL table (Mesh upload, Renderer draw calls) with the real assets/ copy.
+// go through support/fake_gl.hpp (Mesh upload, Renderer draw calls) with the real assets/ copy.
 
 #include "engine/camera.hpp"
 #include "engine/frame_timer.hpp"
@@ -11,6 +11,8 @@
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/alloc_counter.hpp"
+#include "support/fake_gl.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -27,47 +29,6 @@
 #include <utility>
 #include <vector>
 
-// ------------------------------------------------------------------ allocation counter
-// Replacing the global allocation functions counts every heap allocation this executable
-// makes, which is how "no per-frame allocation" is checked rather than assumed.
-// MSVC declares these with reserved parameter names (_Block, _Size), which cannot be repeated here.
-// NOLINTBEGIN(readability-inconsistent-declaration-parameter-name)
-// NOLINTBEGIN(cppcoreguidelines-no-malloc)
-// NOLINTBEGIN(cppcoreguidelines-owning-memory)
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTBEGIN(misc-use-anonymous-namespace)
-// NOLINTBEGIN(readability-redundant-declaration)
-std::size_t g_allocations = 0;
-
-void* operator new(std::size_t size) {
-    ++g_allocations;
-    if (void* p = std::malloc(size == 0 ? 1 : size)) {
-        return p;
-    }
-    throw std::bad_alloc{};
-}
-void* operator new[](std::size_t size) {
-    return operator new(size);
-}
-void operator delete(void* p) noexcept {
-    std::free(p);
-}
-void operator delete[](void* p) noexcept {
-    std::free(p);
-}
-void operator delete(void* p, std::size_t /*size*/) noexcept {
-    std::free(p);
-}
-void operator delete[](void* p, std::size_t /*size*/) noexcept {
-    std::free(p);
-}
-// NOLINTEND(readability-redundant-declaration)
-// NOLINTEND(misc-use-anonymous-namespace)
-// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTEND(cppcoreguidelines-owning-memory)
-// NOLINTEND(cppcoreguidelines-no-malloc)
-// NOLINTEND(readability-inconsistent-declaration-parameter-name)
-
 namespace fs = std::filesystem;
 using engine::FrameStats;
 using engine::Renderer;
@@ -77,161 +38,7 @@ using game::Input;
 
 namespace {
 
-// ------------------------------------------------------------------ fake GL
-// The minimum for ShaderProgram::load, Texture, Mesh and Renderer::endFrame to run: ids are
-// handed out, compile and link succeed, uniforms resolve, draws are counted.
-struct FakeGl {
-    GLuint nextId{1};
-    GLuint boundVao{0};
-    std::set<GLuint> liveVaos;
-    int drawCalls{0};
-    int vaoBinds{0};                       // non-zero binds
-    std::vector<math::Mat4> modelMatrices; // every uModelMatrix upload, in draw order
-    math::Vec3 lastClearColor;             // what the last beginFrame cleared to
-    std::vector<GLuint> drawVaos;          // the VAO bound at each DrawElements
-};
-
-constexpr GLint kLocModel = 3; // the location the fake hands out for uModelMatrix
-
-// Test fixture, reset by installFakeGl(). Two suppressions, one per line, so clang-format
-// cannot wrap a marker away from the declaration it applies to.
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTBEGIN(bugprone-throwing-static-initialization)
-FakeGl g;
-// NOLINTEND(bugprone-throwing-static-initialization)
-// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
-
-GLuint APIENTRY fakeCreate(GLenum /*type*/) {
-    return g.nextId++;
-}
-GLuint APIENTRY fakeCreateProgram() {
-    return g.nextId++;
-}
-void APIENTRY fakeGenIds(GLsizei n, GLuint* ids) {
-    for (GLsizei i = 0; i < n; ++i) {
-        ids[i] = g.nextId++;
-    }
-}
-void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* ids) {
-    fakeGenIds(n, ids);
-    for (GLsizei i = 0; i < n; ++i) {
-        g.liveVaos.insert(ids[i]);
-    }
-}
-void APIENTRY fakeDeleteVertexArrays(GLsizei n, const GLuint* ids) {
-    for (GLsizei i = 0; i < n; ++i) {
-        g.liveVaos.erase(ids[i]);
-    }
-}
-void APIENTRY fakeDeleteIds(GLsizei /*n*/, const GLuint* /*ids*/) {}
-void APIENTRY fakeShaderSource(GLuint /*s*/, GLsizei /*n*/, const GLchar* const* /*src*/,
-                               const GLint* /*len*/) {}
-void APIENTRY fakeNoArgUint(GLuint /*id*/) {}
-void APIENTRY fakeTwoUint(GLuint /*a*/, GLuint /*b*/) {}
-void APIENTRY fakeStatusOk(GLuint /*id*/, GLenum pname, GLint* params) {
-    *params = (pname == GL_COMPILE_STATUS || pname == GL_LINK_STATUS) ? GL_TRUE : 0;
-}
-void APIENTRY fakeInfoLog(GLuint /*id*/, GLsizei bufSize, GLsizei* length, GLchar* log) {
-    if (bufSize > 0) {
-        log[0] = '\0';
-    }
-    if (length != nullptr) {
-        *length = 0;
-    }
-}
-GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    return std::strcmp(name, "uModelMatrix") == 0 ? kLocModel : 0;
-}
-void APIENTRY fakeUniform1i(GLint /*loc*/, GLint /*v*/) {}
-void APIENTRY fakeUniform1f(GLint /*loc*/, GLfloat /*v*/) {}
-void APIENTRY fakeUniform3f(GLint /*loc*/, GLfloat /*a*/, GLfloat /*b*/, GLfloat /*c*/) {}
-void APIENTRY fakeUniformMatrix4fv(GLint loc, GLsizei /*n*/, GLboolean /*t*/, const GLfloat* v) {
-    if (loc == kLocModel) {
-        math::Mat4 m;
-        std::copy_n(v, m.m.size(), m.m.begin());
-        g.modelMatrices.push_back(m);
-    }
-}
-void APIENTRY fakeActiveTexture(GLenum /*unit*/) {}
-void APIENTRY fakeBindTexture(GLenum /*target*/, GLuint /*id*/) {}
-void APIENTRY fakePixelStorei(GLenum /*pname*/, GLint /*param*/) {}
-void APIENTRY fakeTexImage2D(GLenum /*t*/, GLint /*l*/, GLint /*f*/, GLsizei /*w*/, GLsizei /*h*/,
-                             GLint /*b*/, GLenum /*fmt*/, GLenum /*type*/, const void* /*px*/) {}
-void APIENTRY fakeTexParameteri(GLenum /*t*/, GLenum /*p*/, GLint /*v*/) {}
-void APIENTRY fakeBindVertexArray(GLuint vao) {
-    g.boundVao = vao;
-    if (vao != 0) {
-        ++g.vaoBinds;
-    }
-}
-void APIENTRY fakeBindBuffer(GLenum /*target*/, GLuint /*id*/) {}
-void APIENTRY fakeBufferData(GLenum /*t*/, GLsizeiptr /*size*/, const void* /*d*/, GLenum /*u*/) {}
-void APIENTRY fakeVertexAttribPointer(GLuint /*i*/, GLint /*s*/, GLenum /*t*/, GLboolean /*n*/,
-                                      GLsizei /*stride*/, const void* /*p*/) {}
-void APIENTRY fakeEnableVertexAttribArray(GLuint /*i*/) {}
-void APIENTRY fakeDrawElements(GLenum /*mode*/, GLsizei /*count*/, GLenum /*type*/,
-                               const void* /*indices*/) {
-    ++g.drawCalls;
-    g.drawVaos.push_back(g.boundVao);
-}
-void APIENTRY fakeViewport(GLint /*x*/, GLint /*y*/, GLsizei /*w*/, GLsizei /*h*/) {}
-void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat /*a*/) {
-    g.lastClearColor = math::Vec3(r, gg, b);
-}
-void APIENTRY fakeClear(GLbitfield /*mask*/) {}
-void APIENTRY fakeEnable(GLenum /*cap*/) {}
-void APIENTRY fakeDisable(GLenum /*cap*/) {}
-void APIENTRY fakePolygonMode(GLenum /*face*/, GLenum /*mode*/) {}
-GLenum APIENTRY fakeGetError() {
-    return GL_NO_ERROR;
-}
-
-void installFakeGl() {
-    g = FakeGl{};
-    gl::CreateShader = &fakeCreate;
-    gl::ShaderSource = &fakeShaderSource;
-    gl::CompileShader = &fakeNoArgUint;
-    gl::GetShaderiv = &fakeStatusOk;
-    gl::GetShaderInfoLog = &fakeInfoLog;
-    gl::DeleteShader = &fakeNoArgUint;
-    gl::CreateProgram = &fakeCreateProgram;
-    gl::AttachShader = &fakeTwoUint;
-    gl::DetachShader = &fakeTwoUint;
-    gl::LinkProgram = &fakeNoArgUint;
-    gl::GetProgramiv = &fakeStatusOk;
-    gl::GetProgramInfoLog = &fakeInfoLog;
-    gl::UseProgram = &fakeNoArgUint;
-    gl::DeleteProgram = &fakeNoArgUint;
-    gl::GetUniformLocation = &fakeGetUniformLocation;
-    gl::Uniform1i = &fakeUniform1i;
-    gl::Uniform1f = &fakeUniform1f;
-    gl::Uniform3f = &fakeUniform3f;
-    gl::UniformMatrix4fv = &fakeUniformMatrix4fv;
-    gl::GenTextures = &fakeGenIds;
-    gl::DeleteTextures = &fakeDeleteIds;
-    gl::ActiveTexture = &fakeActiveTexture;
-    gl::BindTexture = &fakeBindTexture;
-    gl::PixelStorei = &fakePixelStorei;
-    gl::TexImage2D = &fakeTexImage2D;
-    gl::TexParameteri = &fakeTexParameteri;
-    gl::GenVertexArrays = &fakeGenVertexArrays;
-    gl::BindVertexArray = &fakeBindVertexArray;
-    gl::GenBuffers = &fakeGenIds;
-    gl::BindBuffer = &fakeBindBuffer;
-    gl::BufferData = &fakeBufferData;
-    gl::VertexAttribPointer = &fakeVertexAttribPointer;
-    gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
-    gl::DrawElements = &fakeDrawElements;
-    gl::DeleteBuffers = &fakeDeleteIds;
-    gl::DeleteVertexArrays = &fakeDeleteVertexArrays;
-    gl::Viewport = &fakeViewport;
-    gl::ClearColor = &fakeClearColor;
-    gl::Clear = &fakeClear;
-    gl::Enable = &fakeEnable;
-    gl::Disable = &fakeDisable;
-    gl::PolygonMode = &fakePolygonMode;
-    gl::GetError = &fakeGetError;
-}
+using fakegl::g;
 
 // ------------------------------------------------------------------ helpers
 constexpr float kDt = 1.0F / 60.0F;
@@ -278,7 +85,7 @@ static_assert(std::is_trivially_copyable_v<Input>);
 
 // ------------------------------------------------------------------ create
 TEST_CASE("Game::create loads the placeholder scene", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     const fs::path root = platform::fs::assetRoot();
 
     SECTION("from the real asset root, starting a run") {
@@ -303,7 +110,7 @@ TEST_CASE("Game::create loads the placeholder scene", "[game][assets]") {
 
 // ------------------------------------------------------------------ update
 TEST_CASE("Game::update advances the run time only while running", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Game game = makeGame();
 
     SECTION("accumulates dt frame by frame") {
@@ -332,7 +139,7 @@ TEST_CASE("Game::update advances the run time only while running", "[game][asset
 }
 
 TEST_CASE("Game restarts only from game over via input, always via restart()", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Game game = makeGame();
     advance(game, 30);
     const float midRun = game.runTime();
@@ -370,7 +177,7 @@ TEST_CASE("Game restarts only from game over via input, always via restart()", "
 
 // ------------------------------------------------------------------ render
 TEST_CASE("Game::render submits the placeholder grid without touching state", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame();
     advance(game, 10);
@@ -436,7 +243,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
 }
 
 TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Game game = makeGame();
     advance(game, 1); // the camera is placed in update
 
@@ -477,7 +284,7 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
 // ------------------------------------------------------------------ M2.3: the track
 TEST_CASE("Game runs the player down the track at the curve's speed and keeps the floor under it",
           "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Game game = makeGame();
     const game::Difficulty curve{};
     STATIC_CHECK(game::Difficulty{}.baseSpeed > 0.0F);
@@ -506,7 +313,7 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
 }
 
 TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame();
 
@@ -540,7 +347,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
 
 // ------------------------------------------------------------------ M2.5: generator in the game
 TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
 
     SECTION("every slot carries a chunk tagged cube") {
         const Game game = makeGame();
@@ -618,7 +425,7 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
 
 // ------------------------------------------------------------------ M2.6: collision in the game
 TEST_CASE("Running straight ends the run on the first cube in the lane", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     // Every non-empty cube chunk blocks lane 0 at ground level (a slalom cube or the low bar),
     // and only the first two chunks of a run are empty, so a passive run must end within the
     // first few chunks for any seed.
@@ -644,7 +451,7 @@ TEST_CASE("Running straight ends the run on the first cube in the lane", "[game]
 }
 
 TEST_CASE("Jumping clears the low bar; dodging passes the wall", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     // Find a seed whose first non-start chunk (the fourth slot: behind, under, next are start
     // chunks) is cube_wall so the scenario is deterministic.
     std::optional<std::uint32_t> wallSeed;
@@ -695,7 +502,7 @@ TEST_CASE("Jumping clears the low bar; dodging passes the wall", "[game][assets]
 }
 
 TEST_CASE("F1 toggles the collider overlay", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
     CHECK_FALSE(game.debugDraw());
@@ -721,7 +528,7 @@ TEST_CASE("F1 toggles the collider overlay", "[game][assets]") {
 
 // ------------------------------------------------------------------ M2.7: game over + restart
 TEST_CASE("Game over ignores everything but restart and the debug toggle", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Game game = makeGame(7);
     advance(game, 30);
     game.endRun();
@@ -757,7 +564,7 @@ TEST_CASE("Game over ignores everything but restart and the debug toggle", "[gam
 }
 
 TEST_CASE("The clear colour tells the state apart", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
 
@@ -788,7 +595,7 @@ TEST_CASE("The clear colour tells the state apart", "[game][assets]") {
 }
 
 TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(100);
     const std::uint32_t first = game.seed();
@@ -839,7 +646,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
 
 // ------------------------------------------------------------------ M2.8: the distance meter
 TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
 
@@ -879,7 +686,7 @@ TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
 
 // ------------------------------------------------------------------ M2.9: difficulty
 TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     Game game = makeGame(3);
     const game::Difficulty curve{};
     CHECK(game.speed() == curve.baseSpeed);
@@ -904,7 +711,7 @@ TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][as
 }
 
 TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][assets]") {
-    installFakeGl();
+    fakegl::install();
     // A game that has run far enough to be at the speed cap, then one clamped 1/20 s frame:
     // 16 m/s * 0.05 s = 0.8 m, more than the 0.36 m depth of the low bar. Without sub-steps a
     // frame could jump over it; with kMaxStep = 0.3 m each frame is split into >= 3 checks.

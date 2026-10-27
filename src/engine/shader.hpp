@@ -5,7 +5,9 @@
 
 #include <GL/glcorearb.h>
 
+#include <cstddef>
 #include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>

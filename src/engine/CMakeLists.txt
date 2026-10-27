@@ -1,5 +1,4 @@
 # engine: portable rendering + math. OpenGL 4.1 core through the loader in gl/, no OS calls.
-# Add sources here as the milestones land (M1.1 gl/gl.cpp, M1.3 shader.cpp, ...).
 add_library(engine STATIC
     bmp.cpp
     camera.cpp

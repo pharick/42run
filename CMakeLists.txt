@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.26)
 
 project(42run
-    VERSION 0.0.1
+    VERSION 0.2.0
     DESCRIPTION "Endless runner through 42 Bangkok, OpenGL 4.1 core"
     LANGUAGES CXX)
 

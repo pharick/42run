@@ -3,10 +3,40 @@
 #include "engine/math/vec.hpp"
 
 #include <charconv>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <span>
+#include <string>
 #include <string_view>
 #include <system_error>
 
 namespace engine {
+
+/* binary data parsing */
+
+// assume little-endian host architecture
+[[nodiscard]] inline std::uint16_t readU16(std::span<const std::uint8_t> bytes,
+                                           std::size_t offset) {
+    std::uint16_t value{};
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    return value;
+}
+
+[[nodiscard]] inline std::uint32_t readU32(std::span<const std::uint8_t> bytes,
+                                           std::size_t offset) {
+    std::uint32_t value{};
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    return value;
+}
+
+[[nodiscard]] inline std::int32_t readI32(std::span<const std::uint8_t> bytes, std::size_t offset) {
+    std::int32_t value{};
+    std::memcpy(&value, bytes.data() + offset, sizeof(value));
+    return value;
+}
+
+/* text parsing */
 
 // One line without its terminator ("\n" or "\r\n"). Blank lines come back empty rather than
 // being skipped, so the caller's line counter stays in step with the file.
@@ -63,6 +93,15 @@ namespace engine {
     }
     token = nextToken(rest);
     return parseFloat(token, out.y);
+}
+
+[[nodiscard]] inline std::string parseError(std::string_view source, std::string_view message) {
+    return std::string(source) + ": " + std::string(message);
+}
+
+[[nodiscard]] inline std::string parseError(std::string_view source, int line,
+                                            std::string_view message) {
+    return std::string(source) + ':' + std::to_string(line) + ": " + std::string(message);
 }
 
 } // namespace engine

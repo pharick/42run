@@ -7,12 +7,8 @@
 #include <iostream>
 #include <limits>
 #include <map>
-
-namespace engine {
-
-std::size_t MeshData::triangleCount() const {
-    return indices.size() / 3;
-}
+#include <string>
+#include <system_error>
 
 namespace {
 
@@ -29,7 +25,7 @@ bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 
         return false;
     }
     const std::string_view posToken = token.substr(0, firstSlash);
-    if (!parseInt(posToken, out[0]) || out[0] <= 0 ||
+    if (!engine::parseInt(posToken, out[0]) || out[0] <= 0 ||
         static_cast<std::size_t>(out[0]) > lists.positions.size()) {
         return false;
     }
@@ -38,19 +34,19 @@ bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 
         return false;
     }
     const std::string_view uvToken = token.substr(firstSlash + 1, secondSlash - firstSlash - 1);
-    if (!parseInt(uvToken, out[1]) || out[1] <= 0 ||
+    if (!engine::parseInt(uvToken, out[1]) || out[1] <= 0 ||
         static_cast<std::size_t>(out[1]) > lists.uvs.size()) {
         return false;
     }
     const std::string_view normalToken = token.substr(secondSlash + 1);
-    return parseInt(normalToken, out[2]) && out[2] > 0 &&
+    return engine::parseInt(normalToken, out[2]) && out[2] > 0 &&
            static_cast<std::size_t>(out[2]) <= lists.normals.size();
 }
 
-bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
+bool parseFace(std::string_view& rest, ObjLists& lists, engine::MeshData& mesh) {
     std::array<std::uint32_t, 3> cornerIndices{};
     for (std::size_t i = 0; i < 3; ++i) {
-        std::string_view token = nextToken(rest);
+        std::string_view token = engine::nextToken(rest);
         if (token.empty()) {
             return false;
         }
@@ -63,7 +59,7 @@ bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
             cornerIndices[i] = it->second;
         } else {
             const auto vertexIndex = static_cast<std::uint32_t>(mesh.vertices.size());
-            mesh.vertices.push_back(Vertex{
+            mesh.vertices.push_back(engine::Vertex{
                 .position = lists.positions[corner[0] - 1],
                 .normal = lists.normals[corner[2] - 1],
                 .uv = lists.uvs[corner[1] - 1],
@@ -74,7 +70,7 @@ bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
             cornerIndices[i] = vertexIndex;
         }
     }
-    std::string_view token = nextToken(rest);
+    std::string_view token = engine::nextToken(rest);
     if (!token.empty()) {
         return false; // only triangles supported
     }
@@ -82,32 +78,32 @@ bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
     return true;
 }
 
-std::optional<MeshData> fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << name << ':' << line << ": " << message << "\n";
+std::optional<engine::MeshData> fail(std::string_view name, int line, std::string_view message) {
+    std::cerr << engine::parseError(name, line, message) << "\n";
     return std::nullopt;
 }
 
 // Applies one line to the lists / mesh. Returns nullptr on success, else the reason for fail().
-const char* parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
-    const std::string_view token = nextToken(line);
+const char* parseLine(std::string_view line, ObjLists& lists, engine::MeshData& mesh) {
+    const std::string_view token = engine::nextToken(line);
     if (token.empty() || token[0] == '#') {
         return nullptr;
     }
     if (token == "v") {
         math::Vec3 position{};
-        if (!parseVec3(line, position)) {
+        if (!engine::parseVec3(line, position)) {
             return "bad vertex position";
         }
         lists.positions.push_back(position);
     } else if (token == "vn") {
         math::Vec3 normal{};
-        if (!parseVec3(line, normal)) {
+        if (!engine::parseVec3(line, normal)) {
             return "bad vertex normal";
         }
         lists.normals.push_back(normal);
     } else if (token == "vt") {
         math::Vec2 uv{};
-        if (!parseVec2(line, uv)) {
+        if (!engine::parseVec2(line, uv)) {
             return "bad texture coordinate";
         }
         lists.uvs.push_back(uv);
@@ -120,6 +116,12 @@ const char* parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
 }
 
 } // namespace
+
+namespace engine {
+
+std::size_t MeshData::triangleCount() const {
+    return indices.size() / 3;
+}
 
 std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
     MeshData mesh{};
@@ -147,13 +149,13 @@ std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
 }
 
 std::optional<MeshData> loadObj(const std::filesystem::path& path) {
-    const auto data = engine::readFile(path);
+    std::error_code ec;
+    const std::optional<std::string> data = readTextFile(path, ec);
     if (!data) {
-        std::cerr << path.string() << ": failed to read file\n";
+        std::cerr << readFileError(path, ec) << "\n";
         return std::nullopt;
     }
-    return parseObj(std::string_view(reinterpret_cast<const char*>(data->data()), data->size()),
-                    path.string());
+    return parseObj(*data, path.string());
 }
 
 } // namespace engine

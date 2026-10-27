@@ -24,43 +24,23 @@ struct Vec3 {
 };
 
 [[nodiscard]] constexpr Vec3 operator+(Vec3 a, Vec3 b) noexcept {
-    return {
-        .x = a.x + b.x,
-        .y = a.y + b.y,
-        .z = a.z + b.z,
-    };
+    return Vec3(a.x + b.x, a.y + b.y, a.z + b.z);
 }
 
 [[nodiscard]] constexpr Vec3 operator-(Vec3 a, Vec3 b) noexcept {
-    return {
-        .x = a.x - b.x,
-        .y = a.y - b.y,
-        .z = a.z - b.z,
-    };
+    return Vec3(a.x - b.x, a.y - b.y, a.z - b.z);
 }
 
 [[nodiscard]] constexpr Vec3 operator-(Vec3 a) noexcept {
-    return {
-        .x = -a.x,
-        .y = -a.y,
-        .z = -a.z,
-    };
+    return Vec3(-a.x, -a.y, -a.z);
 }
 
 [[nodiscard]] constexpr Vec3 operator*(Vec3 a, float b) noexcept {
-    return {
-        .x = a.x * b,
-        .y = a.y * b,
-        .z = a.z * b,
-    };
+    return Vec3(a.x * b, a.y * b, a.z * b);
 }
 
 [[nodiscard]] constexpr Vec3 operator*(float a, Vec3 b) noexcept {
-    return {
-        .x = a * b.x,
-        .y = a * b.y,
-        .z = a * b.z,
-    };
+    return Vec3(a * b.x, a * b.y, a * b.z);
 }
 
 constexpr Vec3& operator+=(Vec3& a, Vec3 b) noexcept {
@@ -89,11 +69,7 @@ constexpr Vec3& operator*=(Vec3& a, float b) noexcept {
 }
 
 [[nodiscard]] constexpr Vec3 cross(Vec3 a, Vec3 b) noexcept {
-    return {
-        .x = (a.y * b.z) - (a.z * b.y),
-        .y = (a.z * b.x) - (a.x * b.z),
-        .z = (a.x * b.y) - (a.y * b.x),
-    };
+    return Vec3((a.y * b.z) - (a.z * b.y), (a.z * b.x) - (a.x * b.z), (a.x * b.y) - (a.y * b.x));
 }
 
 [[nodiscard]] constexpr float lengthSquared(Vec3 v) noexcept {
@@ -113,19 +89,11 @@ constexpr Vec3& operator*=(Vec3& a, float b) noexcept {
 }
 
 [[nodiscard]] constexpr Vec3 min(Vec3 a, Vec3 b) noexcept {
-    return {
-        .x = a.x < b.x ? a.x : b.x,
-        .y = a.y < b.y ? a.y : b.y,
-        .z = a.z < b.z ? a.z : b.z,
-    };
+    return Vec3(a.x < b.x ? a.x : b.x, a.y < b.y ? a.y : b.y, a.z < b.z ? a.z : b.z);
 }
 
 [[nodiscard]] constexpr Vec3 max(Vec3 a, Vec3 b) noexcept {
-    return {
-        .x = a.x > b.x ? a.x : b.x,
-        .y = a.y > b.y ? a.y : b.y,
-        .z = a.z > b.z ? a.z : b.z,
-    };
+    return Vec3(a.x > b.x ? a.x : b.x, a.y > b.y ? a.y : b.y, a.z > b.z ? a.z : b.z);
 }
 
 /** A 4D vector. */

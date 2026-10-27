@@ -1,5 +1,5 @@
 // M2.3: game::Track, a ring of fixed chunk slots recycled to the front as the player runs
-// toward -Z. Pure logic. Convention: a chunk covers [zStart, zStart + kChunkLength).
+// toward -Z. Pure logic. Convention: a chunk covers [zStart, zStart + ChunkData::kLength).
 
 #include "game/chunk.hpp"
 #include "game/generator.hpp"
@@ -23,7 +23,7 @@ using game::Track;
 
 namespace {
 
-constexpr float kL = Track::kChunkLength;
+constexpr float kL = ChunkData::kLength;
 constexpr float kMargin = Track::kRecycleMargin;
 constexpr float kCameraBehind = 3.0F; // the runner camera sits 3 m behind the player
 constexpr float kAhead = static_cast<float>(Track::kChunkCount - 1); // chunks ahead at reset
@@ -64,7 +64,7 @@ TEST_CASE("Chunk covers [zStart, zStart + length)", "[game][track]") {
 TEST_CASE("Track::reset lays one chunk behind the player and the rest ahead", "[game][track]") {
     const Track track;
     STATIC_CHECK(Track::kChunkCount >= 6);
-    STATIC_CHECK(Track::kChunkLength == 12.0F);
+    STATIC_CHECK(ChunkData::kLength == 12.0F);
     STATIC_CHECK(Track::kRecycleMargin > kCameraBehind); // never recycle what the camera sees
 
     CHECK(contiguous(track));

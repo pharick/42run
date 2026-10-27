@@ -19,7 +19,6 @@ struct Chunk {
 
 class Track {
 public:
-    static constexpr float kChunkLength{12.0F};
     static constexpr std::size_t kChunkCount{9};
     static constexpr float kRecycleMargin{6.0F};
 

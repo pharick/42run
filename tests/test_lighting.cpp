@@ -18,10 +18,12 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <vector>
 
 using engine::kDefaultLight;
@@ -106,10 +108,10 @@ float bandOf(Vec3 n) {
 }
 
 std::string readText(const fs::path& path) {
-    const auto bytes = engine::readFile(path);
-    REQUIRE(bytes.has_value());
-    const std::vector<std::uint8_t> data = bytes.value_or(std::vector<std::uint8_t>{});
-    return {data.begin(), data.end()};
+    std::error_code ec;
+    const std::optional<std::string> text = engine::readTextFile(path, ec);
+    REQUIRE(text.has_value());
+    return text.value_or(std::string{});
 }
 
 } // namespace

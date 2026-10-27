@@ -7,9 +7,9 @@
 namespace engine {
 
 struct Camera {
-    math::Vec3 position{.x = 0.0F, .y = 2.0F, .z = 6.0F};
-    math::Vec3 target{.x = 0.0F, .y = 1.0F, .z = 0.0F};
-    math::Vec3 up{.x = 0.0F, .y = 1.0F, .z = 0.0F};
+    math::Vec3 position{math::Vec3(0.0F, 2.0F, 6.0F)};
+    math::Vec3 target{math::Vec3(0.0F, 1.0F, 0.0F)};
+    math::Vec3 up{math::Vec3(0.0F, 1.0F, 0.0F)};
     float fovY{math::radians(50.0F)};
     float zNear{0.1F};
     float zFar{100.0F};
@@ -20,7 +20,7 @@ struct Camera {
 };
 
 struct OrbitCamera {
-    math::Vec3 target{.x = 0.0F, .y = 0.4F, .z = 0.0F};
+    math::Vec3 target{math::Vec3(0.0F, 0.4F, 0.0F)};
     float distance{4.5F};
     float yaw{math::radians(30.0F)};
     float pitch{math::radians(25.0F)};

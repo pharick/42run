@@ -2,6 +2,9 @@
 
 #include "engine/gl/gl.hpp"
 
+#include <cstddef>
+#include <cstdint>
+
 namespace engine {
 
 Mesh::Mesh(const MeshData& data) : indexCount_{static_cast<GLsizei>(data.indices.size())} {
@@ -17,7 +20,7 @@ Mesh::Mesh(const MeshData& data) : indexCount_{static_cast<GLsizei>(data.indices
     GL_CHECK(gl::GenBuffers(1, &ebo_));
     GL_CHECK(gl::BindBuffer(GL_ELEMENT_ARRAY_BUFFER, ebo_));
     GL_CHECK(gl::BufferData(GL_ELEMENT_ARRAY_BUFFER,
-                            static_cast<GLsizeiptr>(data.indices.size() * sizeof(uint32_t)),
+                            static_cast<GLsizeiptr>(data.indices.size() * sizeof(std::uint32_t)),
                             data.indices.data(), GL_STATIC_DRAW));
 
     GL_CHECK(gl::VertexAttribPointer(kPositionLocation, 3, GL_FLOAT, GL_FALSE,
@@ -84,12 +87,6 @@ Mesh& Mesh::operator=(Mesh&& other) noexcept {
         other.indexCount_ = 0;
     }
     return *this;
-}
-
-void Mesh::draw() const {
-    GL_CHECK(gl::BindVertexArray(vao_));
-    GL_CHECK(gl::DrawElements(GL_TRIANGLES, indexCount_, GL_UNSIGNED_INT, nullptr));
-    GL_CHECK(gl::BindVertexArray(0));
 }
 
 GLsizei Mesh::indexCount() const noexcept {

@@ -1,12 +1,13 @@
 // M2.8: the distance meter. The glyph meshes from tools/digits.py (assets/hud/), game::Hud's
-// loading and right-aligned layout on the 100-unit canvas. Mesh creation goes through a fake GL
-// table; the submit path through the renderer is covered in test_game.
+// loading and right-aligned layout on the 100-unit canvas. Mesh creation goes through
+// support/fake_gl.hpp; the submit path through the renderer is covered in test_game.
 
 #include "engine/gl/gl.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/obj.hpp"
 #include "game/hud.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/fake_gl.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -25,43 +26,6 @@ namespace fs = std::filesystem;
 using game::Hud;
 
 namespace {
-
-// ------------------------------------------------------------------ fake GL for Mesh
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTBEGIN(bugprone-throwing-static-initialization)
-GLuint g_nextId = 1;
-// NOLINTEND(bugprone-throwing-static-initialization)
-// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
-
-void APIENTRY fakeGenIds(GLsizei n, GLuint* ids) {
-    for (GLsizei i = 0; i < n; ++i) {
-        ids[i] = g_nextId++;
-    }
-}
-void APIENTRY fakeDeleteIds(GLsizei /*n*/, const GLuint* /*ids*/) {}
-void APIENTRY fakeBindVertexArray(GLuint /*vao*/) {}
-void APIENTRY fakeBindBuffer(GLenum /*target*/, GLuint /*id*/) {}
-void APIENTRY fakeBufferData(GLenum /*t*/, GLsizeiptr /*size*/, const void* /*d*/, GLenum /*u*/) {}
-void APIENTRY fakeVertexAttribPointer(GLuint /*i*/, GLint /*s*/, GLenum /*t*/, GLboolean /*n*/,
-                                      GLsizei /*stride*/, const void* /*p*/) {}
-void APIENTRY fakeEnableVertexAttribArray(GLuint /*i*/) {}
-GLenum APIENTRY fakeGetError() {
-    return GL_NO_ERROR;
-}
-
-void installFakeGl() {
-    g_nextId = 1;
-    gl::GenVertexArrays = &fakeGenIds;
-    gl::BindVertexArray = &fakeBindVertexArray;
-    gl::GenBuffers = &fakeGenIds;
-    gl::BindBuffer = &fakeBindBuffer;
-    gl::BufferData = &fakeBufferData;
-    gl::VertexAttribPointer = &fakeVertexAttribPointer;
-    gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
-    gl::DeleteBuffers = &fakeDeleteIds;
-    gl::DeleteVertexArrays = &fakeDeleteIds;
-    gl::GetError = &fakeGetError;
-}
 
 // Triangle counts tools/digits.py prints; the glyph set is the eleven files it writes.
 // NOLINTBEGIN(bugprone-throwing-static-initialization)
@@ -119,7 +83,7 @@ TEST_CASE("The HUD glyphs are flat, white, counter-clockwise and inside their ce
 
 // ------------------------------------------------------------------ Hud::load
 TEST_CASE("Hud::load reads the eleven glyphs", "[game][hud][assets]") {
-    installFakeGl();
+    fakegl::install();
     CHECK(Hud::load(platform::fs::assetRoot()).has_value());
     CHECK_FALSE(Hud::load(fs::path(platform::fs::assetRoot()) / "does_not_exist").has_value());
     STATIC_CHECK(Hud::kGlyphHeight > 0.0F);

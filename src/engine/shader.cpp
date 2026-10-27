@@ -173,9 +173,10 @@ GLint ShaderProgram::location(std::string_view name) {
 }
 
 GLuint ShaderProgram::compileStage(GLenum type, const std::filesystem::path& path) {
-    const auto fileContent = readFile(path);
+    std::error_code ec;
+    const std::optional<std::string> fileContent = readTextFile(path, ec);
     if (!fileContent) {
-        std::cerr << path.string() << ": failed to read file\n";
+        std::cerr << readFileError(path, ec) << "\n";
         return 0;
     }
 
@@ -185,7 +186,7 @@ GLuint ShaderProgram::compileStage(GLenum type, const std::filesystem::path& pat
         return 0;
     }
 
-    const auto* src = reinterpret_cast<const char*>(fileContent->data());
+    const char* src = fileContent->data();
     const auto len = static_cast<GLint>(fileContent->size());
     GL_CHECK(gl::ShaderSource(shader, 1, &src, &len));
     GL_CHECK(gl::CompileShader(shader));

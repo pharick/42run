@@ -5,17 +5,16 @@
 
 #include <algorithm>
 #include <string>
+#include <system_error>
 #include <utility>
-
-namespace game {
 
 namespace {
 
 // Diagnostics are compiler style, "<name>:<line>: <message>", so a caller can print them as is.
-ChunkParseResult fail(std::string_view name, int line, std::string_view message) {
-    return ChunkParseResult{
+game::ChunkParseResult fail(std::string_view name, int line, std::string_view message) {
+    return game::ChunkParseResult{
         .data = std::nullopt,
-        .error = std::string(name) + ':' + std::to_string(line) + ": " + std::string(message),
+        .error = engine::parseError(name, line, message),
     };
 }
 
@@ -23,7 +22,7 @@ bool atLineEnd(std::string_view line) {
     return engine::nextToken(line).empty();
 }
 
-std::string parseLine(std::string_view line, std::string_view token, ChunkData& chunk) {
+std::string parseLine(std::string_view line, std::string_view token, game::ChunkData& chunk) {
     if (token.empty() || token[0] == '#') {
         return {};
     }
@@ -42,14 +41,14 @@ std::string parseLine(std::string_view line, std::string_view token, ChunkData& 
             return "'ceilingY' needs one number";
         }
     } else if (token == "place") {
-        Placement placement{};
+        game::Placement placement{};
         placement.assetName = engine::nextToken(line);
         if (placement.assetName.empty() || !engine::parseVec3(line, placement.position) ||
             !engine::parseFloat(engine::nextToken(line), placement.rotY) ||
             !engine::parseFloat(engine::nextToken(line), placement.scale) || !atLineEnd(line)) {
             return "expected 'place <asset> <x> <y> <z> <rotY> <scale>'";
         }
-        if (placement.position.z > 0.0F || placement.position.z < -ChunkData::kLength) {
+        if (placement.position.z > 0.0F || placement.position.z < -game::ChunkData::kLength) {
             return "z outside [-12, 0]";
         }
         if (placement.scale <= 0.0F) {
@@ -63,6 +62,8 @@ std::string parseLine(std::string_view line, std::string_view token, ChunkData& 
 }
 
 } // namespace
+
+namespace game {
 
 bool ChunkData::hasTag(std::string_view tag) const {
     return std::ranges::find(tags, tag) != tags.end();
@@ -96,16 +97,15 @@ ChunkParseResult parseChunk(std::string_view data, std::string_view name) {
 }
 
 ChunkParseResult loadChunk(const std::filesystem::path& path) {
-    auto result = engine::readFile(path);
+    std::error_code ec;
+    const std::optional<std::string> result = engine::readTextFile(path, ec);
     if (!result) {
         return ChunkParseResult{
             .data = std::nullopt,
-            .error = path.string() + ": failed to read file",
+            .error = engine::readFileError(path, ec),
         };
     }
-    auto chunk =
-        parseChunk(std::string_view(reinterpret_cast<const char*>(result->data()), result->size()),
-                   path.string());
+    ChunkParseResult chunk = parseChunk(*result, path.string());
 
     if (chunk.data) {
         chunk.data->name = path.stem().string();

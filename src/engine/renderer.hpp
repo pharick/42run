@@ -10,6 +10,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <vector>
 
 namespace engine {
@@ -24,7 +25,7 @@ struct FrameStats {
 
 class Renderer {
 public:
-    constexpr static int kDefaultDrawListCapacity{1024};
+    static constexpr int kDefaultDrawListCapacity{1024};
     static constexpr float kHudHeight{100.0F}; // virtual canvas: 100 units high, 100 * aspect wide
 
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
@@ -66,7 +67,7 @@ private:
     std::vector<DrawItem> wireframeList_;
     std::vector<DrawItem> hudList_;
     FrameStats lastFrameStats_{};
-    math::Vec3 clearColor_{.x = 0.16F, .y = 0.17F, .z = 0.20F};
+    math::Vec3 clearColor_{math::Vec3(0.16F, 0.17F, 0.20F)};
     DirectionalLight light_{kDefaultLight};
     float aspectRatio_{1.0F};
 };

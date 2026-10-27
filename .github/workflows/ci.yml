@@ -83,6 +83,12 @@ jobs:
           uv run ruff check tools
           uv run pyright
 
+      # The generated assets must match their JSON sources (tools/json2chunk.py, tools/json2kit.py).
+      - name: Generated assets up to date
+        run: |
+          uv run tools/json2chunk.py --check
+          uv run tools/json2kit.py --check
+
       # The .clang-format file uses clang-format >= 21 keys; Ubuntu's apt package is older.
       - name: clang-format
         run: |

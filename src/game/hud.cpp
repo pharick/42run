@@ -16,7 +16,7 @@ std::optional<Hud> Hud::load(const std::filesystem::path& assetRoot) {
         std::optional<engine::MeshData> mesh =
             engine::loadObj(assetRoot / ("hud/digit_" + std::to_string(i) + ".obj"));
         if (!mesh) {
-            return std::nullopt; // Mesh::load printed the reason
+            return std::nullopt; // loadObj printed the reason
         }
         digitMeshesData[i] = std::move(*mesh);
     }
@@ -31,7 +31,7 @@ std::optional<Hud> Hud::load(const std::filesystem::path& assetRoot) {
     const std::optional<engine::MeshData> mMeshData =
         engine::loadObj(assetRoot / "hud/digit_m.obj");
     if (!mMeshData) {
-        return std::nullopt; // Mesh::load printed the reason
+        return std::nullopt; // loadObj printed the reason
     }
 
     return Hud{std::move(digitMeshes), engine::Mesh(*mMeshData)};

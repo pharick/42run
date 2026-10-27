@@ -1,0 +1,258 @@
+// Shared fake GL table for tests that need Mesh, Texture, ShaderProgram or Renderer to run
+// without a context: ids are handed out, every compile and link succeeds, the mesh shader's
+// uniform names resolve, and the things game-level tests ask about are recorded (draw calls,
+// VAO binds, uModelMatrix uploads, the clear colour, live object ids for leak checks).
+//
+// Tests that assert on one subsystem's exact GL traffic (test_shader, test_obj, test_bmp,
+// test_renderer) keep their own scripted tables; this one is for everything above the engine.
+//
+// Usage: `fakegl::install();` at the top of a TEST_CASE (resets `fakegl::g`), then drive the
+// code under test and inspect `fakegl::g`. The recording vectors grow per draw; a test that
+// counts allocations across frames clears them each frame so their capacity is reused.
+#pragma once
+
+#include "engine/gl/gl.hpp"
+#include "engine/math/mat4.hpp"
+#include "engine/math/vec.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <set>
+#include <utility>
+#include <vector>
+
+namespace fakegl {
+
+// Uniform locations the fake driver hands out for the names mesh.vert / mesh.frag declare.
+inline constexpr GLint kLocPalette = 0;
+inline constexpr GLint kLocViewProjection = 1;
+inline constexpr GLint kLocLightDirection = 2;
+inline constexpr GLint kLocModel = 3;
+inline constexpr GLint kLocNormal = 4;
+
+struct State {
+    GLuint nextId{1};
+    GLuint boundVao{0};
+    GLuint currentProgram{0};
+    std::set<GLuint> liveVaos;
+    std::set<GLuint> liveBuffers;
+    std::set<GLuint> liveTextures;
+    std::set<GLuint> liveShaders;
+    std::set<GLuint> livePrograms;
+    int drawCalls{0};
+    int vaoBinds{0};                       // non-zero BindVertexArray calls
+    std::vector<GLuint> drawVaos;          // the VAO bound at each DrawElements
+    std::vector<math::Mat4> modelMatrices; // every uModelMatrix upload, in draw order
+    math::Vec3 lastClearColor;             // what the last ClearColor set
+};
+
+// Test fixture, reset by install(). Two suppressions, one per line, so clang-format cannot wrap
+// a marker away from the declaration it applies to.
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
+inline State g;
+// NOLINTEND(bugprone-throwing-static-initialization)
+// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
+
+// --- ids
+inline void genIds(GLsizei n, GLuint* ids, std::set<GLuint>& live) {
+    for (GLsizei i = 0; i < n; ++i) {
+        ids[i] = g.nextId++;
+        live.insert(ids[i]);
+    }
+}
+inline void deleteIds(GLsizei n, const GLuint* ids, std::set<GLuint>& live) {
+    for (GLsizei i = 0; i < n; ++i) {
+        live.erase(ids[i]);
+    }
+}
+
+// --- shader stand-ins: every compile and link succeeds, five known uniform names.
+inline GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
+    const GLuint id = g.nextId++;
+    g.liveShaders.insert(id);
+    return id;
+}
+inline void APIENTRY fakeShaderSource(GLuint /*shader*/, GLsizei /*count*/,
+                                      const GLchar* const* /*string*/, const GLint* /*length*/) {}
+inline void APIENTRY fakeCompileShader(GLuint /*shader*/) {}
+inline void APIENTRY fakeStatusOk(GLuint /*id*/, GLenum pname, GLint* params) {
+    *params = (pname == GL_COMPILE_STATUS || pname == GL_LINK_STATUS) ? GL_TRUE : 0;
+}
+inline void APIENTRY fakeEmptyLog(GLuint /*id*/, GLsizei bufSize, GLsizei* length, GLchar* log) {
+    if (bufSize > 0) {
+        log[0] = '\0';
+    }
+    if (length != nullptr) {
+        *length = 0;
+    }
+}
+inline void APIENTRY fakeDeleteShader(GLuint shader) {
+    g.liveShaders.erase(shader);
+}
+inline GLuint APIENTRY fakeCreateProgram() {
+    const GLuint id = g.nextId++;
+    g.livePrograms.insert(id);
+    return id;
+}
+inline void APIENTRY fakeAttachShader(GLuint /*program*/, GLuint /*shader*/) {}
+inline void APIENTRY fakeDetachShader(GLuint /*program*/, GLuint /*shader*/) {}
+inline void APIENTRY fakeLinkProgram(GLuint /*program*/) {}
+inline void APIENTRY fakeUseProgram(GLuint program) {
+    g.currentProgram = program;
+}
+inline void APIENTRY fakeDeleteProgram(GLuint program) {
+    g.livePrograms.erase(program);
+}
+inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
+    constexpr std::array<std::pair<const char*, GLint>, 5> kUniforms{{
+        {"uPalette", kLocPalette},
+        {"uViewProjectionMatrix", kLocViewProjection},
+        {"uLightDirection", kLocLightDirection},
+        {"uModelMatrix", kLocModel},
+        {"uNormalMatrix", kLocNormal},
+    }};
+    for (const auto& [uniform, location] : kUniforms) {
+        if (std::strcmp(uniform, name) == 0) {
+            return location;
+        }
+    }
+    return -1;
+}
+inline void APIENTRY fakeUniform1i(GLint /*location*/, GLint /*v0*/) {}
+inline void APIENTRY fakeUniform1f(GLint /*location*/, GLfloat /*v0*/) {}
+inline void APIENTRY fakeUniform3f(GLint /*location*/, GLfloat /*v0*/, GLfloat /*v1*/,
+                                   GLfloat /*v2*/) {}
+inline void APIENTRY fakeUniform3fv(GLint /*location*/, GLsizei /*count*/,
+                                    const GLfloat* /*value*/) {}
+inline void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei /*count*/,
+                                          GLboolean /*transpose*/, const GLfloat* value) {
+    if (location == kLocModel) {
+        math::Mat4 m;
+        std::copy_n(value, m.m.size(), m.m.begin());
+        g.modelMatrices.push_back(m);
+    }
+}
+
+// --- texture stand-ins.
+inline void APIENTRY fakeGenTextures(GLsizei n, GLuint* textures) {
+    genIds(n, textures, g.liveTextures);
+}
+inline void APIENTRY fakeDeleteTextures(GLsizei n, const GLuint* textures) {
+    deleteIds(n, textures, g.liveTextures);
+}
+inline void APIENTRY fakeActiveTexture(GLenum /*unit*/) {}
+inline void APIENTRY fakeBindTexture(GLenum /*target*/, GLuint /*texture*/) {}
+inline void APIENTRY fakePixelStorei(GLenum /*pname*/, GLint /*param*/) {}
+inline void APIENTRY fakeTexImage2D(GLenum /*target*/, GLint /*level*/, GLint /*internalFormat*/,
+                                    GLsizei /*width*/, GLsizei /*height*/, GLint /*border*/,
+                                    GLenum /*format*/, GLenum /*type*/, const void* /*pixels*/) {}
+inline void APIENTRY fakeTexParameteri(GLenum /*target*/, GLenum /*pname*/, GLint /*param*/) {}
+
+// --- mesh stand-ins.
+inline void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* arrays) {
+    genIds(n, arrays, g.liveVaos);
+}
+inline void APIENTRY fakeDeleteVertexArrays(GLsizei n, const GLuint* arrays) {
+    deleteIds(n, arrays, g.liveVaos);
+}
+inline void APIENTRY fakeBindVertexArray(GLuint array) {
+    g.boundVao = array;
+    if (array != 0) {
+        ++g.vaoBinds;
+    }
+}
+inline void APIENTRY fakeGenBuffers(GLsizei n, GLuint* buffers) {
+    genIds(n, buffers, g.liveBuffers);
+}
+inline void APIENTRY fakeDeleteBuffers(GLsizei n, const GLuint* buffers) {
+    deleteIds(n, buffers, g.liveBuffers);
+}
+inline void APIENTRY fakeBindBuffer(GLenum /*target*/, GLuint /*buffer*/) {}
+inline void APIENTRY fakeBufferData(GLenum /*target*/, GLsizeiptr /*size*/, const void* /*data*/,
+                                    GLenum /*usage*/) {}
+inline void APIENTRY fakeVertexAttribPointer(GLuint /*index*/, GLint /*size*/, GLenum /*type*/,
+                                             GLboolean /*normalized*/, GLsizei /*stride*/,
+                                             const void* /*pointer*/) {}
+inline void APIENTRY fakeEnableVertexAttribArray(GLuint /*index*/) {}
+inline void APIENTRY fakeDrawElements(GLenum /*mode*/, GLsizei /*count*/, GLenum /*type*/,
+                                      const void* /*indices*/) {
+    ++g.drawCalls;
+    g.drawVaos.push_back(g.boundVao);
+}
+inline void APIENTRY fakeDrawArrays(GLenum /*mode*/, GLint /*first*/, GLsizei /*count*/) {
+    ++g.drawCalls;
+    g.drawVaos.push_back(g.boundVao);
+}
+
+// --- frame setup stand-ins.
+inline void APIENTRY fakeViewport(GLint /*x*/, GLint /*y*/, GLsizei /*width*/, GLsizei /*height*/) {
+}
+inline void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat /*a*/) {
+    g.lastClearColor = math::Vec3(r, gg, b);
+}
+inline void APIENTRY fakeClear(GLbitfield /*mask*/) {}
+inline void APIENTRY fakeEnable(GLenum /*cap*/) {}
+inline void APIENTRY fakeDisable(GLenum /*cap*/) {}
+inline void APIENTRY fakePolygonMode(GLenum /*face*/, GLenum /*mode*/) {}
+inline const GLubyte* APIENTRY fakeGetString(GLenum /*name*/) {
+    static constexpr std::array<GLubyte, 5> kFake{'f', 'a', 'k', 'e', '\0'};
+    return kFake.data();
+}
+inline GLenum APIENTRY fakeGetError() {
+    return GL_NO_ERROR; // GL_CHECK drains this in Debug builds
+}
+
+// Fresh state and every entry of the loader table pointed at a stand-in.
+inline void install() {
+    g = State{};
+    gl::ActiveTexture = &fakeActiveTexture;
+    gl::AttachShader = &fakeAttachShader;
+    gl::BindBuffer = &fakeBindBuffer;
+    gl::BindTexture = &fakeBindTexture;
+    gl::BindVertexArray = &fakeBindVertexArray;
+    gl::BufferData = &fakeBufferData;
+    gl::Clear = &fakeClear;
+    gl::ClearColor = &fakeClearColor;
+    gl::CompileShader = &fakeCompileShader;
+    gl::CreateProgram = &fakeCreateProgram;
+    gl::CreateShader = &fakeCreateShader;
+    gl::DeleteBuffers = &fakeDeleteBuffers;
+    gl::DeleteProgram = &fakeDeleteProgram;
+    gl::DeleteShader = &fakeDeleteShader;
+    gl::DeleteTextures = &fakeDeleteTextures;
+    gl::DeleteVertexArrays = &fakeDeleteVertexArrays;
+    gl::DetachShader = &fakeDetachShader;
+    gl::Disable = &fakeDisable;
+    gl::DrawArrays = &fakeDrawArrays;
+    gl::DrawElements = &fakeDrawElements;
+    gl::Enable = &fakeEnable;
+    gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
+    gl::GenBuffers = &fakeGenBuffers;
+    gl::GenTextures = &fakeGenTextures;
+    gl::GenVertexArrays = &fakeGenVertexArrays;
+    gl::GetError = &fakeGetError;
+    gl::GetProgramInfoLog = &fakeEmptyLog;
+    gl::GetProgramiv = &fakeStatusOk;
+    gl::GetShaderInfoLog = &fakeEmptyLog;
+    gl::GetShaderiv = &fakeStatusOk;
+    gl::GetString = &fakeGetString;
+    gl::GetUniformLocation = &fakeGetUniformLocation;
+    gl::LinkProgram = &fakeLinkProgram;
+    gl::PixelStorei = &fakePixelStorei;
+    gl::PolygonMode = &fakePolygonMode;
+    gl::ShaderSource = &fakeShaderSource;
+    gl::TexImage2D = &fakeTexImage2D;
+    gl::TexParameteri = &fakeTexParameteri;
+    gl::Uniform1f = &fakeUniform1f;
+    gl::Uniform1i = &fakeUniform1i;
+    gl::Uniform3f = &fakeUniform3f;
+    gl::Uniform3fv = &fakeUniform3fv;
+    gl::UniformMatrix4fv = &fakeUniformMatrix4fv;
+    gl::UseProgram = &fakeUseProgram;
+    gl::VertexAttribPointer = &fakeVertexAttribPointer;
+    gl::Viewport = &fakeViewport;
+}
+
+} // namespace fakegl

@@ -120,7 +120,7 @@ void Game::update(float deltaTime, const Input& input) {
 void Game::render(engine::Renderer& renderer) const {
     renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
 
-    // Render floor tiles
+    // Render chunk placements
     for (const Chunk& chunk : track_.chunks()) {
         if (chunk.data == nullptr) {
             continue;
@@ -253,7 +253,7 @@ const engine::Mesh* Game::meshFor(std::string_view assetName) const noexcept {
 std::array<const Chunk*, 2> Game::nearbyChunks() const noexcept {
     return {
         track_.chunkAt(player_.z()),
-        track_.chunkAt(player_.z() - Track::kChunkLength),
+        track_.chunkAt(player_.z() - ChunkData::kLength),
     };
 }
 

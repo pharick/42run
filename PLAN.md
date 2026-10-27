@@ -486,6 +486,19 @@ At the end of M2 the project is defensible.
 > on cubes as planned. Added a `Makefile` wrapper over the presets (`make`, `make debug`, `make test`,
 > `make run`, `make clean/fclean/re`) for the "Makefile-like" constraint, refreshed README.md (status,
 > controls, flags), verified the Release preset runs with the copied assets. Tagged `v0.2-mandatory`.
+- [x] **M2.11 Housekeeping** (pre-M3 audit, tier 1): file I/O reports the OS reason, one parse
+      diagnostic formatter, parenthesised vector init everywhere, direct includes, dead API out.
+> **2026-10-27 note (M2.11):** codebase audit before M3 (readability, structure, redundancy); the
+> findings and the three-tier plan live in the session plan, this is tier 1. `engine::readFile(path, ec)`
+> and `readTextFile` are silent and report through `std::error_code`; `readFileError` spells the one
+> message `"<path>: cannot read file (<reason>)"`; `engine::parseError` formats every `<name>:<line>: <msg>`
+> and `parsing.hpp` gained a binary section (`readU16/U32/I32`, from bmp.cpp). `Mesh::draw` and
+> `Track::kChunkLength` (duplicate of `ChunkData::kLength`) removed. Missing direct includes added after a
+> one-shot `misc-include-cleaner` run. Tests: `tests/support/fake_gl.hpp` and `alloc_counter.hpp` replace
+> the per-file fake GL tables and allocation counters (about 370 lines), `run_add_test(... ASSETS)`
+> replaces the `add_dependencies` repeats, CI lint runs `json2chunk.py --check` / `json2kit.py --check`.
+> Tier 2 (RAII `release()`, Track loop dedupe, camera rig constants, `ChunkData` -> `ChunkPrefab`,
+> `engine/primitives.hpp`) follows as M2.12; tier 3 (header split, `namespace platform`) deferred to the M4 gate.
 
 Concepts: frame-rate-independent easing, ring buffer vs `std::deque`, seeded RNG vs `rand()`,
 swept vs discrete AABB (discrete is fine; cap dt).

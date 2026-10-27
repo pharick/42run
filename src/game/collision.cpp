@@ -14,11 +14,9 @@ bool Aabb::overlaps(const Aabb& other) const noexcept {
 }
 
 bool intersects(const Aabb& aabb, const Sphere& sphere) noexcept {
-    const auto closestPoint = math::Vec3{
-        .x = std::clamp(sphere.center.x, aabb.min.x, aabb.max.x),
-        .y = std::clamp(sphere.center.y, aabb.min.y, aabb.max.y),
-        .z = std::clamp(sphere.center.z, aabb.min.z, aabb.max.z),
-    };
+    const auto closestPoint = math::Vec3(std::clamp(sphere.center.x, aabb.min.x, aabb.max.x),
+                                         std::clamp(sphere.center.y, aabb.min.y, aabb.max.y),
+                                         std::clamp(sphere.center.z, aabb.min.z, aabb.max.z));
     const auto distanceSquared = math::lengthSquared(closestPoint - sphere.center);
     return distanceSquared < (sphere.radius * sphere.radius);
 }

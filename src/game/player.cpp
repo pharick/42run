@@ -1,5 +1,7 @@
 #include "game/player.hpp"
 
+#include <cmath>
+
 namespace game {
 
 float PlayerTuning::gravity() const noexcept {

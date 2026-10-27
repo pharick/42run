@@ -49,15 +49,15 @@ void Texture::bind(GLuint unit) const {
     GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, id_));
 }
 
-[[nodiscard]] GLuint Texture::id() const {
+GLuint Texture::id() const {
     return id_;
 }
 
-[[nodiscard]] int Texture::width() const {
+int Texture::width() const {
     return width_;
 }
 
-[[nodiscard]] int Texture::height() const {
+int Texture::height() const {
     return height_;
 }
 

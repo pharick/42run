@@ -4,6 +4,7 @@
 #include "game/chunk.hpp"
 #include "game/generator.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/alloc_counter.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -24,44 +25,6 @@ using game::ChunkData;
 using game::ChunkLibrary;
 using game::Generator;
 using game::GeneratorRules;
-
-// ------------------------------------------------------------------ allocation counter
-// NOLINTBEGIN(readability-inconsistent-declaration-parameter-name)
-// NOLINTBEGIN(cppcoreguidelines-no-malloc)
-// NOLINTBEGIN(cppcoreguidelines-owning-memory)
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTBEGIN(misc-use-anonymous-namespace)
-// NOLINTBEGIN(readability-redundant-declaration)
-std::size_t g_allocations = 0;
-
-void* operator new(std::size_t size) {
-    ++g_allocations;
-    if (void* p = std::malloc(size == 0 ? 1 : size)) {
-        return p;
-    }
-    throw std::bad_alloc{};
-}
-void* operator new[](std::size_t size) {
-    return operator new(size);
-}
-void operator delete(void* p) noexcept {
-    std::free(p);
-}
-void operator delete[](void* p) noexcept {
-    std::free(p);
-}
-void operator delete(void* p, std::size_t /*size*/) noexcept {
-    std::free(p);
-}
-void operator delete[](void* p, std::size_t /*size*/) noexcept {
-    std::free(p);
-}
-// NOLINTEND(readability-redundant-declaration)
-// NOLINTEND(misc-use-anonymous-namespace)
-// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTEND(cppcoreguidelines-owning-memory)
-// NOLINTEND(cppcoreguidelines-no-malloc)
-// NOLINTEND(readability-inconsistent-declaration-parameter-name)
 
 namespace {
 

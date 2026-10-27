@@ -1,13 +1,15 @@
-// M0.7: executable-relative asset root (platform::fs) + engine::readFile.
+// M0.7: executable-relative asset root (platform::fs) + engine::readFile / readTextFile.
 
 #include "engine/io.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <vector>
@@ -32,37 +34,64 @@ TEST_CASE("assetRoot is the assets/ directory next to the binary", "[platform][f
     CHECK(fs::is_directory(root)); // copied next to the binaries by CMake
 }
 
-TEST_CASE("readFile", "[engine][io]") {
+TEST_CASE("readFile / readTextFile", "[engine][io]") {
+    std::error_code ec;
+
     SECTION("reads kit.json completely") {
         const fs::path path = fs::path(platform::fs::assetRoot()) / "kit.json";
-        const auto result = engine::readFile(path);
+        const auto result = engine::readFile(path, ec);
         REQUIRE(result.has_value());
+        CHECK_FALSE(ec);
         // value_or: clang-tidy's unchecked-optional-access does not see REQUIRE as a guard
         const Bytes bytes = result.value_or(Bytes{});
         REQUIRE_FALSE(bytes.empty());
         CHECK(bytes.front() == '{');
-        std::error_code ec;
         CHECK(bytes.size() == fs::file_size(path, ec));
     }
 
-    SECTION("missing file is nullopt") {
-        CHECK_FALSE(engine::readFile("/definitely/not/here/nothing.bin").has_value());
+    SECTION("readTextFile is the same bytes as a string") {
+        const fs::path path = fs::path(platform::fs::assetRoot()) / "kit.json";
+        const std::optional<std::string> text = engine::readTextFile(path, ec);
+        REQUIRE(text.has_value());
+        CHECK_FALSE(ec);
+        const std::string s = text.value_or(std::string{});
+        const Bytes bytes = engine::readFile(path, ec).value_or(Bytes{});
+        REQUIRE(s.size() == bytes.size());
+        CHECK(std::equal(bytes.begin(), bytes.end(), s.begin(),
+                         [](std::uint8_t b, char c) { return b == static_cast<std::uint8_t>(c); }));
     }
 
-    SECTION("directory is nullopt") {
-        CHECK_FALSE(engine::readFile(platform::fs::assetRoot()).has_value());
+    SECTION("missing file is nullopt and sets the code") {
+        CHECK_FALSE(engine::readFile("/definitely/not/here/nothing.bin", ec).has_value());
+        CHECK(ec);
+        CHECK(ec == std::errc::no_such_file_or_directory);
+        ec.clear();
+        CHECK_FALSE(engine::readTextFile("/definitely/not/here/nothing.txt", ec).has_value());
+        CHECK(ec);
+    }
+
+    SECTION("directory is nullopt and sets the code") {
+        CHECK_FALSE(engine::readFile(platform::fs::assetRoot(), ec).has_value());
+        CHECK(ec);
     }
 
     SECTION("empty file is an empty vector, not an error") {
-        std::error_code ec;
         const fs::path path = fs::temp_directory_path(ec) / "42run_test_fs_empty.bin";
         REQUIRE_FALSE(ec);
         {
             std::ofstream touch(path, std::ios::binary);
         }
-        const auto result = engine::readFile(path);
+        const auto result = engine::readFile(path, ec);
         fs::remove(path, ec);
         REQUIRE(result.has_value());
         CHECK(result.value_or(Bytes{1}).empty()); // the fallback is non-empty on purpose
     }
+}
+
+TEST_CASE("readFileError is the compiler-style diagnostic", "[engine][io]") {
+    const std::error_code ec = std::make_error_code(std::errc::no_such_file_or_directory);
+    const std::string message = engine::readFileError("assets/kit.txt", ec);
+    CHECK(message == "assets/kit.txt: cannot read file (" + ec.message() + ")");
+    CHECK_FALSE(message.ends_with(' '));
+    CHECK_FALSE(message.ends_with('.'));
 }

@@ -9,7 +9,7 @@
 - Init style: vectors use C++20 parenthesised aggregate init, `math::Vec3(x, y, z)` (clang-tidy accepts
   it; brace-without-designators does not). Every other aggregate uses designated initializers.
   A *member* cannot be declared with parentheses (it parses as a function), so write
-  `static constexpr math::Vec3 kSize = math::Vec3(0.5F, 1.7F, 0.4F);` there.
+  `math::Vec3 kSize{math::Vec3(0.5F, 1.7F, 0.4F)};` there (brace around the parenthesised value).
 - Diagnostics: compiler style, one line on std::cerr: `<source>: <message>` or `<source>:<line>: <message>`
   (source = file path, else the subsystem: main, cocoa, win32, x11, fs). Lower-case message, OS reason in
   parentheses, no trailing period. Returned error strings use the same format. std::cout only for output

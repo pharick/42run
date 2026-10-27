@@ -1,9 +1,22 @@
 #include "engine/bmp.hpp"
 
 #include "engine/io.hpp"
+#include "engine/parsing.hpp"
 
-#include <cstring>
+#include <cstddef>
 #include <iostream>
+#include <system_error>
+
+namespace {
+
+constexpr std::size_t kHeaderSize = 54; // 14 bytes file header + 40 bytes BITMAPINFOHEADER
+
+std::optional<engine::Image> fail(std::string_view name, std::string_view reason) {
+    std::cerr << engine::parseError(name, reason) << "\n";
+    return std::nullopt;
+}
+
+} // namespace
 
 namespace engine {
 
@@ -17,36 +30,6 @@ std::array<std::uint8_t, 3> Image::pixel(int x, int yFromBottom) const {
     const std::size_t rgbIndex = index * 3;
     return {rgb[rgbIndex], rgb[rgbIndex + 1], rgb[rgbIndex + 2]};
 }
-
-namespace {
-
-constexpr std::size_t kHeaderSize = 54; // 14 bytes file header + 40 bytes BITMAPINFOHEADER
-
-// assume little-endian host architecture for reading BMP headers
-std::uint16_t readU16(std::span<const std::uint8_t> bytes, std::size_t offset) {
-    std::uint16_t value{};
-    std::memcpy(&value, bytes.data() + offset, sizeof(value));
-    return value;
-}
-
-std::uint32_t readU32(std::span<const std::uint8_t> bytes, std::size_t offset) {
-    std::uint32_t value{};
-    std::memcpy(&value, bytes.data() + offset, sizeof(value));
-    return value;
-}
-
-std::int32_t readI32(std::span<const std::uint8_t> bytes, std::size_t offset) {
-    std::int32_t value{};
-    std::memcpy(&value, bytes.data() + offset, sizeof(value));
-    return value;
-}
-
-std::optional<Image> fail(std::string_view name, std::string_view reason) {
-    std::cerr << name << ": " << reason << "\n";
-    return std::nullopt;
-}
-
-} // namespace
 
 std::optional<Image> parseBmp(std::span<const std::uint8_t> bytes, std::string_view name) {
     if (bytes.size() < kHeaderSize) {
@@ -116,9 +99,10 @@ std::optional<Image> parseBmp(std::span<const std::uint8_t> bytes, std::string_v
 }
 
 std::optional<Image> loadBmp(const std::filesystem::path& path) {
-    const auto bytes = engine::readFile(path);
+    std::error_code ec;
+    const std::optional<std::vector<std::uint8_t>> bytes = engine::readFile(path, ec);
     if (!bytes) {
-        std::cerr << path.string() << ": failed to read file\n";
+        std::cerr << engine::readFileError(path, ec) << "\n";
         return std::nullopt;
     }
     return parseBmp(*bytes, path.string());

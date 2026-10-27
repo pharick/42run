@@ -9,6 +9,7 @@
 #include "game/kit.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
+#include "support/alloc_counter.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -33,44 +34,6 @@ using game::Placement;
 using game::Player;
 using game::Sphere;
 using game::Track;
-
-// ------------------------------------------------------------------ allocation counter
-// NOLINTBEGIN(readability-inconsistent-declaration-parameter-name)
-// NOLINTBEGIN(cppcoreguidelines-no-malloc)
-// NOLINTBEGIN(cppcoreguidelines-owning-memory)
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTBEGIN(misc-use-anonymous-namespace)
-// NOLINTBEGIN(readability-redundant-declaration)
-std::size_t g_allocations = 0;
-
-void* operator new(std::size_t size) {
-    ++g_allocations;
-    if (void* p = std::malloc(size == 0 ? 1 : size)) {
-        return p;
-    }
-    throw std::bad_alloc{};
-}
-void* operator new[](std::size_t size) {
-    return operator new(size);
-}
-void operator delete(void* p) noexcept {
-    std::free(p);
-}
-void operator delete[](void* p) noexcept {
-    std::free(p);
-}
-void operator delete(void* p, std::size_t /*size*/) noexcept {
-    std::free(p);
-}
-void operator delete[](void* p, std::size_t /*size*/) noexcept {
-    std::free(p);
-}
-// NOLINTEND(readability-redundant-declaration)
-// NOLINTEND(misc-use-anonymous-namespace)
-// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTEND(cppcoreguidelines-owning-memory)
-// NOLINTEND(cppcoreguidelines-no-malloc)
-// NOLINTEND(readability-inconsistent-declaration-parameter-name)
 
 namespace Catch {
 template <>
@@ -421,7 +384,7 @@ TEST_CASE("Track::chunkAt returns the slot containing z, or null", "[game][colli
     CHECK(track.chunkAt(11.99F)->zStart == 0.0F);
     CHECK(track.chunkAt(-0.01F)->zStart == -12.0F);
     CHECK(track.chunkAt(-12.0F)->zStart == -12.0F);
-    CHECK(track.chunkAt(-12.0F - Track::kChunkLength)->zStart == -24.0F);
+    CHECK(track.chunkAt(-12.0F - ChunkData::kLength)->zStart == -24.0F);
     CHECK(track.chunkAt(track.frontZ())->zStart == track.frontZ());
     CHECK(track.chunkAt(12.0F) == nullptr);
     CHECK(track.chunkAt(track.frontZ() - 0.01F) == nullptr);
@@ -429,8 +392,8 @@ TEST_CASE("Track::chunkAt returns the slot containing z, or null", "[game][colli
     // The pair collision uses: the player's chunk and the one in front of it.
     const float z = -5.0F;
     const Chunk* current = track.chunkAt(z);
-    const Chunk* next = track.chunkAt(z - Track::kChunkLength);
+    const Chunk* next = track.chunkAt(z - ChunkData::kLength);
     REQUIRE(current != nullptr);
     REQUIRE(next != nullptr);
-    CHECK(next->zStart == current->zStart - Track::kChunkLength);
+    CHECK(next->zStart == current->zStart - ChunkData::kLength);
 }

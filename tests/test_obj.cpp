@@ -129,14 +129,6 @@ struct FakeGl {
     GLuint vaoBoundAtVbo{0};
     std::vector<AttribCall> attribs;
     std::set<GLuint> enabledAttribs;
-    struct Draw {
-        GLenum mode;
-        GLsizei count;
-        GLenum type;
-        const void* indices;
-        GLuint vao;
-    };
-    std::vector<Draw> draws;
 };
 
 // Test fixture, reset by installFakeGl(). Two suppressions, one per line, so clang-format
@@ -194,10 +186,6 @@ void APIENTRY fakeVertexAttribPointer(GLuint index, GLint size, GLenum type, GLb
 void APIENTRY fakeEnableVertexAttribArray(GLuint index) {
     g.enabledAttribs.insert(index);
 }
-void APIENTRY fakeDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
-    g.draws.push_back(
-        {.mode = mode, .count = count, .type = type, .indices = indices, .vao = g.boundVao});
-}
 void APIENTRY fakeDeleteBuffers(GLsizei n, const GLuint* buffers) {
     for (GLsizei i = 0; i < n; ++i) {
         g.liveBuffers.erase(buffers[i]);
@@ -221,7 +209,6 @@ void installFakeGl() {
     gl::BufferData = &fakeBufferData;
     gl::VertexAttribPointer = &fakeVertexAttribPointer;
     gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
-    gl::DrawElements = &fakeDrawElements;
     gl::DeleteBuffers = &fakeDeleteBuffers;
     gl::DeleteVertexArrays = &fakeDeleteVertexArrays;
     gl::GetError = &fakeGetError;
@@ -384,7 +371,7 @@ TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
 }
 
 // ------------------------------------------------------------------ Mesh through the fake GL
-TEST_CASE("Mesh uploads the interleaved layout and draws with the EBO", "[engine][mesh]") {
+TEST_CASE("Mesh uploads the interleaved layout and exposes vao/indexCount", "[engine][mesh]") {
     installFakeGl();
     const MeshData data = parsed(kQuad);
 
@@ -427,13 +414,9 @@ TEST_CASE("Mesh uploads the interleaved layout and draws with the EBO", "[engine
         CHECK(g.attribs[2].size == 2);
         CHECK(g.attribs[2].offset == offsetof(Vertex, uv));
 
-        mesh.draw();
-        REQUIRE(g.draws.size() == 1);
-        CHECK(g.draws[0].mode == GL_TRIANGLES);
-        CHECK(g.draws[0].count == 6);
-        CHECK(g.draws[0].type == GL_UNSIGNED_INT);
-        CHECK(g.draws[0].indices == nullptr); // offset 0 into the bound EBO
-        CHECK(g.draws[0].vao == mesh.vao());
+        // The renderer binds vao() and draws indexCount() indices itself (no Mesh::draw).
+        CHECK(mesh.indexCount() == 6);
+        CHECK(g.liveVaos.contains(mesh.vao()));
     }
     CHECK(g.liveVaos.empty()); // destructor released all three objects
     CHECK(g.liveBuffers.empty());

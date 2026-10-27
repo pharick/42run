@@ -22,8 +22,6 @@ public:
     Mesh& operator=(const Mesh&) = delete;
     Mesh& operator=(Mesh&& other) noexcept;
 
-    void draw() const;
-
     [[nodiscard]] GLsizei indexCount() const noexcept;
     [[nodiscard]] GLuint vao() const noexcept;
 

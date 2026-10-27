@@ -3,12 +3,15 @@
 #include "engine/io.hpp"
 #include "engine/parsing.hpp"
 
+#include <algorithm>
 #include <iostream>
+#include <system_error>
+#include <utility>
 
 namespace {
 
 bool fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << name << ':' << line << ": " << message << "\n";
+    std::cerr << engine::parseError(name, line, message) << "\n";
     return false;
 }
 
@@ -115,13 +118,13 @@ bool Kit::parseKit(std::string_view data, std::string_view name) {
 }
 
 bool Kit::load(const std::filesystem::path& path) {
-    const auto data = engine::readFile(path);
+    std::error_code ec;
+    const std::optional<std::string> data = engine::readTextFile(path, ec);
     if (!data) {
-        std::cerr << path.string() << ": failed to read file\n";
+        std::cerr << engine::readFileError(path, ec) << "\n";
         return false;
     }
-    return parseKit(std::string_view(reinterpret_cast<const char*>(data->data()), data->size()),
-                    path.string());
+    return parseKit(*data, path.string());
 }
 
 std::span<const KitAsset> Kit::assets() const noexcept {
