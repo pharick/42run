@@ -520,6 +520,13 @@ At the end of M2 the project is defensible.
 > stats line as an optional string, main prints it. `engine::parseNumber<T>` in parsing.hpp is the one
 > `from_chars` body; `parseInt`/`parseFloat` wrap it. main.cpp is the loop plus wiring. Tests:
 > `test_options`, `test_frame_reporter`, `test_parsing` (the text primitives on their own).
+- [x] **M2.14 Comment convention**: one style for declaration comments, applied to every header.
+> **2026-10-27 note (M2.14):** survey of all 58 files under src/ found four comment shapes and most of
+> game/ and platform/ undocumented. Convention (CLAUDE.md): `/** */` above the declaration in the header,
+> one line when it fits else block form, third person, every type gets a line, functions when the
+> signature does not tell the whole story (units, null, lifetime, order, printing, allocation), fields
+> and constants take a trailing `// unit`, everything else stays `//`. Applied by Claude, reviewed per
+> header. No tool enforces it; clang-format only wraps at 100 columns.
 
 Concepts: frame-rate-independent easing, ring buffer vs `std::deque`, seeded RNG vs `rand()`,
 swept vs discrete AABB (discrete is fine; cap dt).

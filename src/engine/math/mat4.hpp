@@ -10,8 +10,9 @@
 
 namespace math {
 
+/** A 4x4 float matrix in column-major order, as OpenGL expects it. Zero by default. */
 struct Mat4 {
-    std::array<float, 16> m{}; // column-major order: m[(col * 4) + row]; zero-initialized
+    std::array<float, 16> m{}; // column-major: m[(col * 4) + row]
 
     [[nodiscard]] static constexpr Mat4 identity() noexcept {
         return {
@@ -25,10 +26,12 @@ struct Mat4 {
         };
     }
 
+    /** The element at (`row`, `col`). */
     [[nodiscard]] constexpr float& at(int row, int col) noexcept { return m[(col * 4) + row]; }
 
     [[nodiscard]] constexpr float at(int row, int col) const noexcept { return m[(col * 4) + row]; }
 
+    /** Column-major storage, for glUniformMatrix4fv. */
     [[nodiscard]] constexpr const float* data() const noexcept { return m.data(); }
 
     bool operator==(const Mat4&) const = default;
@@ -57,17 +60,13 @@ struct Mat4 {
     };
 }
 
-/** Transforms a 3D point by a 4x4 matrix.
- *  The point is treated as a homogeneous coordinate with w=1.
- */
+/** Transforms the point `p` by `m` (homogeneous w = 1; the result's w is dropped). */
 [[nodiscard]] constexpr Vec3 transformPoint(const Mat4& m, Vec3 p) noexcept {
     const Vec4 r = m * Vec4(p.x, p.y, p.z, 1.0F);
     return Vec3(r.x, r.y, r.z);
 }
 
-/** Transforms a 3D direction by a 4x4 matrix.
- *  The direction is treated as a homogeneous coordinate with w=0.
- */
+/** Transforms the direction `d` by `m` (homogeneous w = 0: translation does not apply). */
 [[nodiscard]] constexpr Vec3 transformDirection(const Mat4& m, Vec3 d) noexcept {
     const Vec4 result = m * Vec4(d.x, d.y, d.z, 0.0F);
     return Vec3(result.x, result.y, result.z);
@@ -83,6 +82,7 @@ struct Mat4 {
     return result;
 }
 
+/** Gauss-Jordan inverse; nullopt when `m` is singular (a pivot below kEpsilon). */
 [[nodiscard]] inline std::optional<Mat4> inverse(const Mat4& m) noexcept {
     // Compute the inverse of a 4x4 matrix using the Gauss-Jordan elimination method.
     Mat4 inv = Mat4::identity();

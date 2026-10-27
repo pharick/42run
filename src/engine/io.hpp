@@ -9,15 +9,18 @@
 
 namespace engine {
 
-// Read a file into a vector of bytes. Returns std::nullopt on error, and sets ec to the error code.
+/**
+ * Reads a whole file as bytes. Returns nullopt and sets `ec` on failure (an open failure or a short
+ * read reports std::errc::io_error). Never prints.
+ */
 [[nodiscard]] std::optional<std::vector<std::uint8_t>> readFile(const std::filesystem::path& path,
                                                                 std::error_code& ec);
 
-// Read a text file into a string. Returns std::nullopt on error, and sets ec to the error code.
+/** Reads a whole file as a string; same contract as readFile. Never prints. */
 [[nodiscard]] std::optional<std::string> readTextFile(const std::filesystem::path& path,
                                                       std::error_code& ec);
 
-// Return a human-readable error message for a file read error.
+/** The diagnostic for a failed read: "<path>: cannot read file (<reason>)". */
 [[nodiscard]] std::string readFileError(const std::filesystem::path& path,
                                         const std::error_code& ec);
 

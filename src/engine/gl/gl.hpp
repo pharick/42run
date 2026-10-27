@@ -5,6 +5,7 @@
 #include <functional>
 #include <vector>
 
+/** X-macro table of every GL entry point 42run uses: X(name, pointer type). */
 #define GL_FUNCTIONS(X)                                                                            \
     X(ActiveTexture, PFNGLACTIVETEXTUREPROC)                                                       \
     X(AttachShader, PFNGLATTACHSHADERPROC)                                                         \
@@ -55,25 +56,30 @@
 
 namespace gl {
 
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the function table, set once by
-// load()
+// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): the GL table, set by load()
 #define GL_DECLARE(name, type) extern type name;
 GL_FUNCTIONS(GL_DECLARE)
 #undef GL_DECLARE
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
+/** The platform's proc lookup: GL function name to pointer, null when unknown. */
 using GetProcFn = std::function<void*(const char*)>;
 
-// Resolves every pointer in GL_FUNCTIONS. Returns the names that resolved to null
-// (e.g. "glGenBuffers"); empty means success. Needs a current context.
+/**
+ * Resolves every pointer in GL_FUNCTIONS through `getProc`. Returns the names that resolved to
+ * null (e.g. "glGenBuffers"); empty means success. Needs a current GL context.
+ */
 [[nodiscard]] std::vector<const char*> load(const GetProcFn& getProc);
 
-// Drains glGetError(), printing "file:line: expr: GL_INVALID_ENUM" per error to stderr.
-// Returns the number of errors found. Used by GL_CHECK; callable directly too.
+/**
+ * Drains glGetError(), printing "file:line: expr: GL_INVALID_ENUM" per error to stderr. Returns
+ * the number of errors found. Used by GL_CHECK; callable directly too.
+ */
 int checkError(const char* expr, const char* file, int line) noexcept;
 
 } // namespace gl
 
+/** Runs `expr`; in Debug builds then reports any GL error it raised with the call site. */
 #ifndef NDEBUG
 #define GL_CHECK(expr)                                                                             \
     do {                                                                                           \

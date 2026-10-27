@@ -31,6 +31,7 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     return result;
 }
 
+/** Rotation about the x axis, right-handed. */
 [[nodiscard]] inline Mat4 rotateX(float angleRadians) noexcept {
     const float c = std::cos(angleRadians);
     const float s = std::sin(angleRadians);
@@ -42,6 +43,7 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     return result;
 }
 
+/** Rotation about the y axis, right-handed. */
 [[nodiscard]] inline Mat4 rotateY(float angleRadians) noexcept {
     const float c = std::cos(angleRadians);
     const float s = std::sin(angleRadians);
@@ -53,6 +55,7 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     return result;
 }
 
+/** Rotation about the z axis, right-handed. */
 [[nodiscard]] inline Mat4 rotateZ(float angleRadians) noexcept {
     const float c = std::cos(angleRadians);
     const float s = std::sin(angleRadians);
@@ -64,8 +67,10 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     return result;
 }
 
-// OpenGL clip conventions: z_eye = -zNear -> -1, z_eye = -zFar -> +1.
-// zNear > 0, zFar > zNear, aspect > 0.
+/**
+ * Perspective projection with OpenGL clip conventions: z_eye = -zNear -> -1, z_eye = -zFar -> +1.
+ * Requires zNear > 0, zFar > zNear, aspect > 0.
+ */
 [[nodiscard]] inline Mat4 perspective(float fovYRadians, float aspect, float zNear,
                                       float zFar) noexcept {
     const float f = 1.0F / std::tan(fovYRadians * 0.5F);
@@ -78,6 +83,7 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     return result;
 }
 
+/** Orthographic projection with OpenGL clip conventions; the box maps to [-1, 1]^3. */
 [[nodiscard]] constexpr Mat4 orthographic(float left, float right, float bottom, float top,
                                           float zNear, float zFar) noexcept {
     Mat4 result{};
@@ -91,7 +97,9 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     return result;
 }
 
-// up must not be parallel to the line of sight (target - eye).
+/**
+ * The view matrix looking from `eye` at `target`; `up` must not be parallel to the line of sight.
+ */
 [[nodiscard]] inline Mat4 lookAt(Vec3 eye, Vec3 target, Vec3 up) noexcept {
     const Vec3 f = normalize(target - eye);
     const Vec3 s = normalize(cross(f, up));
@@ -113,6 +121,10 @@ inline constexpr float kPi = std::numbers::pi_v<float>;
     return result;
 }
 
+/**
+ * The matrix that transforms normals under `modelMatrix`: inverse transpose of its linear part,
+ * so non-uniform scale keeps normals perpendicular. The linear part itself when singular.
+ */
 [[nodiscard]] inline Mat4 normalMatrix(const Mat4& modelMatrix) noexcept {
     Mat4 linear = modelMatrix;
     linear.at(0, 3) = linear.at(1, 3) = linear.at(2, 3) = 0.0F;

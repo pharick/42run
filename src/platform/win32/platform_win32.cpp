@@ -49,6 +49,7 @@ std::optional<Key> keyFromVirtualKey(WPARAM vk) noexcept {
     }
 }
 
+/** The Windows backend: Win32 window + WGL context, WM_KEYDOWN keys, QueryPerformanceCounter. */
 class PlatformWin32 final : public Platform {
 public:
     [[nodiscard]] bool init(const WindowDesc& desc) override;

@@ -4,7 +4,7 @@
 
 namespace math {
 
-inline constexpr float kEpsilon = 1e-6F;
+inline constexpr float kEpsilon = 1e-6F; // lengths below this count as zero
 
 /** A 2D vector. */
 struct Vec2 {
@@ -80,6 +80,7 @@ constexpr Vec3& operator*=(Vec3& a, float b) noexcept {
     return std::sqrt(lengthSquared(v));
 }
 
+/** The unit vector of `v`, or zero when `v` is shorter than kEpsilon. */
 [[nodiscard]] inline Vec3 normalize(Vec3 v) noexcept {
     const float len2 = lengthSquared(v);
     if (len2 < kEpsilon * kEpsilon) {
@@ -88,10 +89,12 @@ constexpr Vec3& operator*=(Vec3& a, float b) noexcept {
     return v * (1.0F / std::sqrt(len2));
 }
 
+/** Component-wise minimum. */
 [[nodiscard]] constexpr Vec3 min(Vec3 a, Vec3 b) noexcept {
     return Vec3(a.x < b.x ? a.x : b.x, a.y < b.y ? a.y : b.y, a.z < b.z ? a.z : b.z);
 }
 
+/** Component-wise maximum. */
 [[nodiscard]] constexpr Vec3 max(Vec3 a, Vec3 b) noexcept {
     return Vec3(a.x > b.x ? a.x : b.x, a.y > b.y ? a.y : b.y, a.z > b.z ? a.z : b.z);
 }

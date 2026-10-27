@@ -18,13 +18,13 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     const auto floorTileAMeshData = engine::loadObj(assetRoot / "models/floor_tile_a.obj");
     const auto floorTileBMeshData = engine::loadObj(assetRoot / "models/floor_tile_b.obj");
     if (!boxMeshData || !floorTileAMeshData || !floorTileBMeshData) {
-        return std::nullopt; // loadObj printed the path and the reason
+        return std::nullopt; // loadObj printed the reason
     }
 
     // Initialize the chunk library
     ChunkLibrary chunkLibrary;
     if (!chunkLibrary.loadDirectory(assetRoot / "chunks")) {
-        return std::nullopt; // loadDirectory printed the path and the reason
+        return std::nullopt; // loadDirectory printed the reason
     }
     if (chunkLibrary.withTag("cube").empty()) {
         std::cerr << "game: no chunks with tag 'cube' found in " << (assetRoot / "chunks").string()
@@ -34,7 +34,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
 
     Kit kit;
     if (!kit.load(assetRoot / "kit.txt")) {
-        return std::nullopt; // load printed the path and the reason
+        return std::nullopt; // Kit::load printed the reason
     }
 
     const int unresolvedAssets = chunkLibrary.resolveAssets(kit);
@@ -44,7 +44,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
 
     std::optional<Hud> hud = Hud::load(assetRoot);
     if (!hud) {
-        return std::nullopt; // Hud::load printed the path and the reason
+        return std::nullopt; // Hud::load printed the reason
     }
 
     return Game{engine::Mesh(*boxMeshData),

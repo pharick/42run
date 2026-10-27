@@ -11,30 +11,40 @@
 
 namespace game {
 
+/** How an asset collides: not at all, by its bounds box, or by a sphere of `radius`. */
 enum class ColliderKind : std::uint8_t {
     None,
     Box,
     Sphere,
 };
 
+/** One line of assets/kit.txt: an asset's model file, its triangle count, bounds and collider. */
 struct KitAsset {
     std::string name;
-    std::string file;
-    int triangles{0};
-    math::Vec3 boundsMin;
-    math::Vec3 boundsMax;
+    std::string file; // model path relative to the asset root
+    int triangles{0}; // > 0
+    math::Vec3 boundsMin; // model space, m
+    math::Vec3 boundsMax; // model space, m
     ColliderKind collider{ColliderKind::None};
-    float radius{0.0F}; // for sphere collider only
+    float radius{0.0F}; // m, sphere collider only
 };
 
+/** The asset table from assets/kit.txt. Owns the KitAsset records that Placements point at. */
 class Kit {
 public:
+    /** Reads and parses the kit file; prints the reason and returns false on failure. */
     [[nodiscard]] bool load(const std::filesystem::path& path);
 
     [[nodiscard]] std::span<const KitAsset> assets() const noexcept;
+    /** The asset called `name`, or null. Valid as long as the Kit lives. */
     [[nodiscard]] const KitAsset* find(std::string_view name) const noexcept;
 
 private:
+    /**
+     * Parses `asset <name> <file> <triangles> <min xyz> <max xyz> <none|box|sphere [radius]>` lines
+     * and `#` comments; names must be unique. Prints "<name>:<line>: <reason>" and returns false on
+     * error.
+     */
     [[nodiscard]] bool parseKit(std::string_view data, std::string_view name);
 
     std::vector<KitAsset> assets_;

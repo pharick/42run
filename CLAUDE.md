@@ -16,6 +16,20 @@
   the user asked for (stats line, shader reload). Don't print a failure a lower layer already printed.
 - Python tooling: `uv run ...`; code must pass `uv run ruff format --check tools`, `uv run ruff check tools` and `uv run pyright`.
 - Review mode: diff-level comments, cite the line, suggest the smallest fix.
+- Comments on declarations: `/** ... */` in the header, directly above the declaration, never
+  repeated on the definition (`.cpp` anonymous-namespace helpers get theirs above the definition).
+  One line `/** Sentence. */` when it fits in 100 columns, else `/**` and `*/` on their own lines
+  with ` * ` continuations; no Doxygen tags. Third person, present, capitalised, full stop:
+  "Returns ...", "Reads ...". A type comment is a noun phrase. Every class/struct/enum gets one; a
+  function gets one when the signature does not tell the whole story: units (seconds, m, m/s,
+  canvas units, radians), nullable pointers and ownership, lifetime of returned references, call
+  order or preconditions, whether it prints or allocates. Trivial getters, defaulted/deleted
+  members and store-only constructors stay bare. Fields and constants take a trailing
+  `// unit or meaning` of two to six words (`// seconds`, `// -1: no limit`); a longer note goes
+  above as `/** */`. Backticks around identifiers that read as English words (`out`, `up`, `use()`).
+  Everything else stays `//`: in-body steps, call-site notes (`// loadObj printed the reason`),
+  `NOLINT...(check): reason`, `TODO(Mx.y)`, and `/* Name */` banners in files with several types.
+  Fixed phrases: "Needs a current GL context.", "Never prints.", "Never allocates.".
 
 ## Context
 

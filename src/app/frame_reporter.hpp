@@ -7,14 +7,20 @@
 
 namespace app {
 
+/**
+ * Turns the frames of each kInterval into the stats line "<ms> ms/frame (<fps> fps), submitted N,
+ * draws N, vao binds N" over the time that actually passed. The caller prints it.
+ */
 class FrameReporter {
 public:
     static constexpr double kInterval{1.0}; // seconds
 
     explicit FrameReporter(double nowSeconds) noexcept;
 
-    // Call once per frame after Renderer::endFrame. Returns the line when an interval has
-    // elapsed, otherwise nullopt. Never prints.
+    /**
+     * Counts one frame; call after Renderer::endFrame. Returns the line when an interval has
+     * elapsed since the last one, otherwise nullopt. Never prints.
+     */
     [[nodiscard]] std::optional<std::string> tick(double nowSeconds,
                                                   const engine::FrameStats& stats);
 

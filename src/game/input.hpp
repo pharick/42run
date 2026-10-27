@@ -2,6 +2,7 @@
 
 namespace game {
 
+/** One frame of game input, mapped from keys; each flag is an edge (went down this frame). */
 struct Input {
     bool left{false};
     bool right{false};

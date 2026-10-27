@@ -45,6 +45,7 @@ int xErrorHandler(Display* /*display*/, XErrorEvent* /*event*/) noexcept {
     return 0;
 }
 
+/** The Linux backend: Xlib window + GLX context, keys from XKeyEvent, CLOCK_MONOTONIC. */
 class PlatformX11 final : public Platform {
 public:
     [[nodiscard]] bool init(const WindowDesc& desc) override;

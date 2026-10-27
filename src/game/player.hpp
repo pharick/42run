@@ -7,31 +7,44 @@
 
 namespace game {
 
+/** On the ground, or in a jump. */
 enum class PlayerState : std::uint8_t {
     Grounded,
     Airborne,
 };
 
+/** Movement constants; the jump is derived from its height and duration. */
 struct PlayerTuning {
-    float laneWidth{2.0F};
-    float laneEase{10.0F};
-    float jumpHeight{1.0F};
-    float jumpDuration{0.6F};
+    float laneWidth{2.0F};   // m between lane centres
+    float laneEase{10.0F};   // 1/s; the lane change is an exponential approach with this rate
+    float jumpHeight{1.0F};  // m at the apex
+    float jumpDuration{0.6F}; // seconds from takeoff to landing
 
+    /** Downward acceleration that gives jumpHeight in jumpDuration, m/s^2. */
     [[nodiscard]] float gravity() const noexcept;
+    /** Initial vertical speed of a jump, m/s. */
     [[nodiscard]] float takeoffSpeed() const noexcept;
 };
 
+/**
+ * The runner: a lane index eased into an x position, a jump on y, and a z that only decreases
+ * (the track runs toward -z). Starts at the origin in the middle lane.
+ */
 class Player {
 public:
-    static constexpr int kMinLane{-1};
+    static constexpr int kMinLane{-1}; // lanes are -1, 0, +1 at x = -2, 0, +2
     static constexpr int kMaxLane{1};
-    static constexpr math::Vec3 kSize{math::Vec3(0.5F, 1.7F, 0.4F)};
+    static constexpr math::Vec3 kSize{math::Vec3(0.5F, 1.7F, 0.4F)}; // collision box, m
 
     explicit Player(const PlayerTuning& tuning = {}) noexcept;
 
+    /**
+     * Applies one frame of input (`deltaTime` in seconds): lane change, jump, gravity, lane easing.
+     */
     void update(float deltaTime, const Input& input) noexcept;
+    /** Moves `distance` metres along the track, toward -z. */
     void moveForward(float distance) noexcept;
+    /** Back to the origin, middle lane, grounded. */
     void reset() noexcept;
 
     [[nodiscard]] int lane() const noexcept;

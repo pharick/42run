@@ -8,8 +8,9 @@
 
 namespace app {
 
+/** The parsed command line. */
 struct Options {
-    int maxFrames{-1};                 // -1: run until the window closes
+    int maxFrames{-1};                 // -1: no limit
     std::optional<std::uint32_t> seed; // nullopt: draw one from std::random_device
     bool help{false};
 };
@@ -19,13 +20,16 @@ inline constexpr std::string_view kUsage =
     "  --frames N   render N frames, then exit (smoke tests)\n"
     "  --seed N     chunk generator seed (printed at start; reuse to replay)\n";
 
+/** Either the options or the diagnostic, never both; the caller prints `error` then kUsage. */
 struct OptionsParseResult {
     std::optional<Options> options;
-    std::string error; // "main: <message>" when options is empty; the caller adds kUsage
+    std::string error; // "main: <message>"
 };
 
-// Parses argv[1..]: "--frames N", "--seed N", "--help". Unknown arguments, missing or
-// non-numeric values fail. Pure: prints nothing.
+/**
+ * Parses argv[1..]: "--frames N", "--seed N", "--help". Unknown arguments and missing or
+ * non-numeric values fail. Never prints.
+ */
 [[nodiscard]] OptionsParseResult parseArgs(std::span<const char* const> args);
 
 } // namespace app

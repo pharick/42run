@@ -12,11 +12,11 @@
 TEST_CASE("nextLine splits on \\n, strips \\r, keeps blank lines", "[engine][parsing]") {
     std::string_view data = "a\r\n\nb\nc";
     CHECK(engine::nextLine(data) == "a");
-    CHECK(engine::nextLine(data) == "");
+    CHECK(engine::nextLine(data).empty());
     CHECK(engine::nextLine(data) == "b");
     CHECK(engine::nextLine(data) == "c"); // last line without a terminator
     CHECK(data.empty());
-    CHECK(engine::nextLine(data) == ""); // and stays empty
+    CHECK(engine::nextLine(data).empty()); // and stays empty
 }
 
 TEST_CASE("nextToken skips blanks and tabs, empty at the end", "[engine][parsing]") {

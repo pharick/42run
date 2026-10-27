@@ -12,32 +12,44 @@ namespace game {
 
 struct KitAsset;
 
+/** One asset placed in a chunk, as a `place` line in the .chunk file describes it. */
 struct Placement {
     std::string assetName;
-    math::Vec3 position;
-    float rotY{0.0F};
-    float scale{1.0F};
-    const KitAsset* kitAsset{nullptr};
+    math::Vec3 position;              // chunk-local, m; z in [-ChunkPrefab::kLength, 0]
+    float rotY{0.0F};                 // degrees about y
+    float scale{1.0F};                // uniform, > 0
+    const KitAsset* kitAsset{nullptr}; // borrowed from the Kit; null until resolveAssets
 };
 
+/**
+ * A chunk template parsed from a .chunk file: kLength metres of track with its placements. The
+ * Track points at these; the ChunkLibrary owns them.
+ */
 struct ChunkPrefab {
-    static constexpr float kLength{12.0F};
+    static constexpr float kLength{12.0F}; // m along -z
 
-    std::string name;
-    std::vector<std::string> tags;
-    float exitY{0.0F};
-    float ceilingY{3.0F};
-    std::vector<Placement> placements;
+    std::string name;              // file stem
+    std::vector<std::string> tags; // at least one; "start", "feature", "cube" drive the Generator
+    float exitY{0.0F};             // m
+    float ceilingY{3.0F};          // m
+    std::vector<Placement> placements; // at least one
 
     [[nodiscard]] bool hasTag(std::string_view tag) const;
 };
 
+/** Either the prefab or the diagnostic, never both; `error` is a complete compiler-style line. */
 struct ChunkParseResult {
     std::optional<ChunkPrefab> prefab;
     std::string error;
 };
 
+/**
+ * Parses .chunk text: `tag <word>`, `exitY <n>`, `ceilingY <n>`, `place <asset> <x> <y> <z> <rotY>
+ * <scale>`, `#` comments. Needs at least one tag and one placement. `name` labels the diagnostic
+ * and becomes the prefab name. Never prints.
+ */
 [[nodiscard]] ChunkParseResult parseChunk(std::string_view data, std::string_view name);
+/** readTextFile + parseChunk; the prefab is named after the file stem. Never prints. */
 [[nodiscard]] ChunkParseResult loadChunk(const std::filesystem::path& path);
 
 } // namespace game

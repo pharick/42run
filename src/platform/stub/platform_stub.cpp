@@ -3,6 +3,7 @@
 
 namespace {
 
+/** The backend for builds without a windowing system: init() fails, everything else is inert. */
 class PlatformStub final : public Platform {
 public:
     [[nodiscard]] bool init(const WindowDesc& desc) override;

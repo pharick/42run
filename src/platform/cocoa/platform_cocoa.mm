@@ -49,6 +49,7 @@ std::optional<Key> keyFromKeyCode(unsigned int keyCode) noexcept {
     }
 }
 
+/** The macOS backend: NSWindow + NSOpenGLContext, keys from NSEvent, CLOCK_MONOTONIC. */
 class PlatformCocoa final : public Platform {
 public:
     [[nodiscard]] bool init(const WindowDesc& desc) override;

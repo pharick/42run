@@ -83,7 +83,9 @@ std::optional<engine::MeshData> fail(std::string_view name, int line, std::strin
     return std::nullopt;
 }
 
-// Applies one line to the lists / mesh. Returns nullptr on success, else the reason for fail().
+/**
+ * Applies one line to the lists and the mesh. Returns null on success, else the reason for fail().
+ */
 const char* parseLine(std::string_view line, ObjLists& lists, engine::MeshData& mesh) {
     const std::string_view token = engine::nextToken(line);
     if (token.empty() || token[0] == '#') {

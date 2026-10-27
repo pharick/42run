@@ -15,19 +15,30 @@
 
 namespace engine {
 
+/** Counters for one frame, reset by beginFrame and complete after endFrame. */
 struct FrameStats {
-    int submitted{};
-    int drawCalls{};
-    int vaoBinds{};
-    int wireframes{};
-    int hudElements{};
+    int submitted{};   // submitMesh calls
+    int drawCalls{};   // glDrawElements calls, all three lists
+    int vaoBinds{};    // VAO switches; low when meshes sort well
+    int wireframes{};  // submitWireframe calls
+    int hudElements{}; // submitHud calls
 };
 
+/**
+ * Draws one frame from three submit lists: lit meshes (sorted by VAO), debug wireframes and HUD
+ * glyphs on a virtual canvas kHudHeight units high. Per frame: beginFrame, submit*, endFrame.
+ * Submitted meshes are referenced, not copied, and must outlive endFrame. Needs a current GL
+ * context.
+ */
 class Renderer {
 public:
-    static constexpr int kDefaultDrawListCapacity{1024};
-    static constexpr float kHudHeight{100.0F}; // virtual canvas: 100 units high, 100 * aspect wide
+    static constexpr int kDefaultDrawListCapacity{1024}; // reserved per list; frames never allocate
+    static constexpr float kHudHeight{100.0F}; // HUD canvas height; width is kHudHeight * aspect
 
+    /**
+     * Loads the mesh shaders and the palette from `assetRoot`; prints the reason and returns
+     * nullopt on failure.
+     */
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
     Renderer(const Renderer&) = delete;
@@ -38,19 +49,33 @@ public:
 
     ~Renderer() = default;
 
+    /**
+     * Starts a frame: hot-reloads the shaders if changed, sets the viewport, clears with the clear
+     * colour, takes the view-projection from `camera` and empties the three lists.
+     */
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
+    /** Queues a lit mesh for endFrame; `mesh` must stay alive until then. */
     void submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix);
+    /** Queues a mesh drawn as lines, no depth test or culling, on top of the scene. */
     void submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix);
+    /**
+     * Queues a mesh in HUD canvas units: x in [0, hudWidth()], y in [0, kHudHeight], origin
+     * bottom-left.
+     */
     void submitHud(const Mesh& mesh, const math::Mat4& modelMatrix);
+    /** Draws the three lists in order and returns this frame's counters. */
     FrameStats endFrame();
 
     [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
+    /** HUD canvas width in canvas units: kHudHeight * aspect of the last beginFrame. */
     [[nodiscard]] float hudWidth() const noexcept;
 
+    /** The colour the next beginFrame clears with. */
     void setClearColor(const math::Vec3& color) noexcept;
     void setLight(const DirectionalLight& light) noexcept;
 
 private:
+    /** One queued draw; `mesh` is borrowed from the caller. */
     struct DrawItem {
         const Mesh* mesh{};
         math::Mat4 modelMatrix;
@@ -58,6 +83,7 @@ private:
 
     Renderer(ShaderProgram shaderProgram, Texture paletteTexture);
 
+    /** Draws `items` with the current program, rebinding the VAO only when it changes. */
     void drawList(std::span<const DrawItem> items, GLuint& boundVao);
 
     ShaderProgram shaderProgram_;

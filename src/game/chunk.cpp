@@ -10,7 +10,7 @@
 
 namespace {
 
-// Diagnostics are compiler style, "<name>:<line>: <message>", so a caller can print them as is.
+/** The failed result; `error` is compiler style, "<name>:<line>: <message>", printable as is. */
 game::ChunkParseResult fail(std::string_view name, int line, std::string_view message) {
     return game::ChunkParseResult{
         .prefab = std::nullopt,

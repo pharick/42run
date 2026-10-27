@@ -6,6 +6,10 @@
 
 namespace engine {
 
+/**
+ * An RGB8 Image uploaded as a 2D texture (nearest filtering, clamp to edge). Owns the GL object;
+ * moves transfer it. Needs a current GL context.
+ */
 class Texture {
 public:
     explicit Texture(const Image& image);
@@ -18,6 +22,7 @@ public:
     Texture& operator=(const Texture&) = delete;
     Texture& operator=(Texture&& other) noexcept;
 
+    /** Binds to texture unit `unit`, an index: 0 means GL_TEXTURE0. */
     void bind(GLuint unit) const;
 
     [[nodiscard]] GLuint id() const;
@@ -25,6 +30,7 @@ public:
     [[nodiscard]] int height() const;
 
 private:
+    /** Deletes the GL object and zeroes the handle and size; a no-op on a moved-from texture. */
     void release() noexcept;
 
     GLuint id_{0};
