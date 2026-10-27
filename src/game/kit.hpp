@@ -21,8 +21,8 @@ enum class ColliderKind : std::uint8_t {
 /** One line of assets/kit.txt: an asset's model file, its triangle count, bounds and collider. */
 struct KitAsset {
     std::string name;
-    std::string file; // model path relative to the asset root
-    int triangles{0}; // > 0
+    std::string file;     // model path relative to the asset root
+    int triangles{0};     // > 0
     math::Vec3 boundsMin; // model space, m
     math::Vec3 boundsMax; // model space, m
     ColliderKind collider{ColliderKind::None};

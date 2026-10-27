@@ -33,11 +33,11 @@ struct Camera {
  */
 struct OrbitCamera {
     math::Vec3 target{math::Vec3(0.0F, 0.4F, 0.0F)}; // m
-    float distance{4.5F};                             // m
-    float yaw{math::radians(30.0F)};                  // radians
-    float pitch{math::radians(25.0F)};                // radians, kept within +-89 degrees
-    float minDistance{0.5F};                          // m
-    float maxDistance{50.0F};                         // m
+    float distance{4.5F};                            // m
+    float yaw{math::radians(30.0F)};                 // radians
+    float pitch{math::radians(25.0F)};               // radians, kept within +-89 degrees
+    float minDistance{0.5F};                         // m
+    float maxDistance{50.0F};                        // m
 
     /** Adds the deltas (radians); pitch is clamped to +-89 degrees so `up` stays valid. */
     void rotate(float deltaYaw, float deltaPitch) noexcept;

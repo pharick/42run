@@ -15,9 +15,9 @@ struct KitAsset;
 /** One asset placed in a chunk, as a `place` line in the .chunk file describes it. */
 struct Placement {
     std::string assetName;
-    math::Vec3 position;              // chunk-local, m; z in [-ChunkPrefab::kLength, 0]
-    float rotY{0.0F};                 // degrees about y
-    float scale{1.0F};                // uniform, > 0
+    math::Vec3 position;               // chunk-local, m; z in [-ChunkPrefab::kLength, 0]
+    float rotY{0.0F};                  // degrees about y
+    float scale{1.0F};                 // uniform, > 0
     const KitAsset* kitAsset{nullptr}; // borrowed from the Kit; null until resolveAssets
 };
 

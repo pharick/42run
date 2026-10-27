@@ -46,8 +46,8 @@ private:
 
 /** What the Generator may pick when. */
 struct GeneratorRules {
-    int startChunks{2};                      // the first picks carry startTag
-    std::string_view startTag{"start"};      // obstacle-free chunks
+    int startChunks{2};                     // the first picks carry startTag
+    std::string_view startTag{"start"};     // obstacle-free chunks
     std::string_view featureTag{"feature"}; // never two in a row
 };
 
