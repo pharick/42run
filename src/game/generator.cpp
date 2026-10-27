@@ -103,14 +103,28 @@ void Generator::reset(std::uint32_t seed) {
     candidates_.clear();
 }
 
+void Generator::setEasyShare(float share) noexcept {
+    easyShare_ = std::clamp(share, 0.0F, 1.0F);
+}
+
+float Generator::easyShare() const noexcept {
+    return easyShare_;
+}
+
 const ChunkData& Generator::nextChunk() {
-    candidates_.clear();
     const bool startPhase = producedChunks_ < rules_.startChunks;
     const bool afterFeature = lastChunk_ != nullptr && lastChunk_->hasTag(rules_.featureTag);
+
+    const bool forceEasy = !startPhase && (easyShare_ > 0.0F) &&
+                           (rng_() % 1000) < static_cast<std::uint32_t>(easyShare_ * 1000.0F);
+    const bool onlyStart = startPhase || forceEasy;
+
+    candidates_.clear();
     for (const ChunkData* chunk : pool_) {
-        if (startPhase && !chunk->hasTag(rules_.startTag)) {
+        if (onlyStart && !chunk->hasTag(rules_.startTag)) {
             continue;
         }
+
         if (afterFeature && chunk->hasTag(rules_.featureTag)) {
             continue;
         }

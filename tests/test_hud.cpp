@@ -64,11 +64,13 @@ void installFakeGl() {
 }
 
 // Triangle counts tools/digits.py prints; the glyph set is the eleven files it writes.
+// NOLINTBEGIN(bugprone-throwing-static-initialization)
 const std::map<std::string, std::size_t> kTriangles{
     {"digit_0", 12}, {"digit_1", 4},  {"digit_2", 10}, {"digit_3", 10},
     {"digit_4", 8},  {"digit_5", 10}, {"digit_6", 12}, {"digit_7", 6},
     {"digit_8", 14}, {"digit_9", 12}, {"digit_m", 8},
 };
+// NOLINTEND(bugprone-throwing-static-initialization)
 
 // palette.png is 8 x 6 swatches, `white` at column 4, row 2 (tools/kitgen.py).
 constexpr float kWhiteU = (4.0F + 0.5F) / 8.0F;

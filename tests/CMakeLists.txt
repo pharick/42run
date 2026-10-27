@@ -88,3 +88,6 @@ run_add_test(test_collision test_collision.cpp LIBS game)
 # M2.8: the distance meter: glyph meshes from tools/digits.py (assets/hud/), Hud load + layout.
 run_add_test(test_hud test_hud.cpp LIBS game platform)
 add_dependencies(test_hud run_assets)
+
+# M2.9: Difficulty (speed and easy-share curves over distance) - header-only, constexpr.
+run_add_test(test_difficulty test_difficulty.cpp LIBS game)

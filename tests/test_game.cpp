@@ -2,11 +2,13 @@
 // go through a fake GL table (Mesh upload, Renderer draw calls) with the real assets/ copy.
 
 #include "engine/camera.hpp"
+#include "engine/frame_timer.hpp"
 #include "engine/gl/gl.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
 #include "game/chunk.hpp"
+#include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "platform/fs/fs.hpp"
 
@@ -473,15 +475,16 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
 }
 
 // ------------------------------------------------------------------ M2.3: the track
-TEST_CASE("Game runs the player down the track at kSpeed and keeps the floor under it",
+TEST_CASE("Game runs the player down the track at the curve's speed and keeps the floor under it",
           "[game][assets]") {
     installFakeGl();
     Game game = makeGame();
-    STATIC_CHECK(Game::kSpeed > 0.0F);
+    const game::Difficulty curve{};
+    STATIC_CHECK(game::Difficulty{}.baseSpeed > 0.0F);
 
-    advance(game, 120); // two seconds at 60 Hz
-    CHECK_THAT(game.player().z(),
-               Catch::Matchers::WithinAbs(-2.0 * static_cast<double>(Game::kSpeed), 1e-3));
+    advance(game, 120); // two seconds at 60 Hz: at least 2 * base, a little more as speed rises
+    CHECK(game.player().z() <= -2.0F * curve.baseSpeed);
+    CHECK(game.player().z() > -2.0F * curve.maxSpeed);
     CHECK(game.track().covers(game.player().z()));
     CHECK(game.track().covers(game.player().z() + 3.0F));
     // The camera moved with the player.
@@ -872,4 +875,68 @@ TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
     game.update(kDt, Input{.restart = true});
     CHECK(game.distance() < 1.0F);
     CHECK(hudGlyphs() == 2); // back to "0 m"
+}
+
+// ------------------------------------------------------------------ M2.9: difficulty
+TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][assets]") {
+    installFakeGl();
+    Game game = makeGame(3);
+    const game::Difficulty curve{};
+    CHECK(game.speed() == curve.baseSpeed);
+
+    // Drive the player through the start chunks: the speed rises with distance.
+    advance(game, 60 * 2);
+    REQUIRE(game.state() == GameState::Running);
+    // speed() is the value used for this frame's move, computed from the distance *before* the
+    // move, so it trails speedAt(distance()) by one frame of ramp: well under 0.01 m/s.
+    CHECK_THAT(game.speed(), Catch::Matchers::WithinAbs(
+                                 static_cast<double>(curve.speedAt(game.distance())), 1e-2));
+    CHECK(game.speed() > curve.baseSpeed);
+    // Faster than the constant 8 m/s of M2.3-M2.8 would have gone in the same time.
+    CHECK(game.distance() > 2.0F * curve.baseSpeed);
+
+    game.endRun();
+    const float frozen = game.speed();
+    advance(game, 30);
+    CHECK(game.speed() == frozen);
+    game.update(kDt, Input{.restart = true});
+    CHECK(game.speed() == curve.baseSpeed);
+}
+
+TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][assets]") {
+    installFakeGl();
+    // A game that has run far enough to be at the speed cap, then one clamped 1/20 s frame:
+    // 16 m/s * 0.05 s = 0.8 m, more than the 0.36 m depth of the low bar. Without sub-steps a
+    // frame could jump over it; with kMaxStep = 0.3 m each frame is split into >= 3 checks.
+    STATIC_CHECK(Game::kMaxStep <= 0.36F);
+    STATIC_CHECK(game::Difficulty{}.maxSpeed * engine::FrameTimer::kMaxDelta > 0.36F);
+
+    // Build the exact situation: find a seed whose fourth slot is cube_wall, then place the
+    // player 0.5 m before the bar in lane 0 by running at the clamped dt from the start.
+    std::optional<std::uint32_t> wallSeed;
+    for (std::uint32_t seed = 1; seed < 200 && !wallSeed; ++seed) {
+        const Game probe = makeGame(seed);
+        std::vector<const game::Chunk*> slots;
+        for (const game::Chunk& c : probe.track().chunks()) {
+            slots.push_back(&c);
+        }
+        std::ranges::sort(slots, [](const game::Chunk* a, const game::Chunk* b) {
+            return a->zStart > b->zStart;
+        });
+        if (slots[3]->data->name == "cube_wall") {
+            wallSeed = seed;
+        }
+    }
+    REQUIRE(wallSeed.has_value());
+    Game game = makeGame(wallSeed.value_or(0));
+    // The bar spans world z in [-27.18, -26.82] (box depth 0.62 * 0.6 at z = -27). Run with the
+    // clamped dt until the run ends; the hit must land inside the bar, never past it.
+    int frames = 0;
+    while (game.state() == GameState::Running && frames < 2000) {
+        game.update(engine::FrameTimer::kMaxDelta, Input{});
+        ++frames;
+    }
+    REQUIRE(game.state() == GameState::GameOver);
+    CHECK(game.player().z() > -27.5F);
+    CHECK(game.player().z() < -26.4F);
 }

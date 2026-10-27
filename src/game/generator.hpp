@@ -40,8 +40,10 @@ public:
               GeneratorRules rules = {});
 
     void reset(std::uint32_t seed);
-    [[nodiscard]] const ChunkData& nextChunk();
+    void setEasyShare(float share) noexcept;
 
+    [[nodiscard]] float easyShare() const noexcept;
+    [[nodiscard]] const ChunkData& nextChunk();
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] int producedChunks() const noexcept;
 
@@ -49,6 +51,7 @@ private:
     std::vector<const ChunkData*> pool_;
     std::vector<const ChunkData*> candidates_;
     GeneratorRules rules_;
+    float easyShare_{0.0F};
     std::mt19937 rng_;
     std::uint32_t seed_{0};
     const ChunkData* lastChunk_{nullptr};

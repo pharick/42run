@@ -273,3 +273,92 @@ TEST_CASE("Generator::nextChunk does not allocate", "[game][generator]") {
     CHECK(g_allocations == before);
     CHECK(last != nullptr);
 }
+
+// ------------------------------------------------------------------ M2.9: easy share
+TEST_CASE("Easy share 0 spends no draw: sequences are unchanged", "[game][generator]") {
+    const ChunkLibrary lib = cubeLibrary();
+    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+    Generator plain(pool, 2024);
+    CHECK(plain.easyShare() == 0.0F); // the default: the M2.5 behaviour
+    Generator zero(pool, 2024);
+    zero.setEasyShare(0.0F);
+    CHECK(sequence(plain, 500) == sequence(zero, 500));
+
+    SECTION("the share is clamped to [0, 1]") {
+        zero.setEasyShare(-1.0F);
+        CHECK(zero.easyShare() == 0.0F);
+        zero.setEasyShare(7.0F);
+        CHECK(zero.easyShare() == 1.0F);
+    }
+}
+
+TEST_CASE("Easy share forces start chunks with the given probability after the start phase",
+          "[game][generator]") {
+    const ChunkLibrary lib = cubeLibrary();
+    const std::vector<const ChunkData*> pool = lib.withTag("cube");
+
+    SECTION("share 1: only start chunks, for ever") {
+        Generator g(pool, 5);
+        g.setEasyShare(1.0F);
+        for (int i = 0; i < 200; ++i) {
+            CHECK(g.nextChunk().hasTag("start"));
+        }
+    }
+    SECTION("share 0.5: about half of the picks after the start phase are start chunks") {
+        Generator g(pool, 99, GeneratorRules{.startChunks = 0});
+        g.setEasyShare(0.5F);
+        int easy = 0;
+        for (int i = 0; i < 10000; ++i) {
+            easy += g.nextChunk().hasTag("start") ? 1 : 0;
+        }
+        // Forced picks are start chunks; the other half picks uniformly among all three cube
+        // chunks, one of which is the start chunk: expected 0.5 + 0.5 / 3 = 0.667.
+        CHECK(easy > 6300);
+        CHECK(easy < 7000);
+    }
+    SECTION("the share can change between picks, as the game lowers it with distance") {
+        Generator g(pool, 7, GeneratorRules{.startChunks = 0});
+        int easyLate = 0;
+        for (int i = 0; i < 2000; ++i) {
+            g.setEasyShare(i < 1000 ? 1.0F : 0.0F);
+            const bool start = g.nextChunk().hasTag("start");
+            if (i < 1000) {
+                CHECK(start);
+            } else {
+                easyLate += start ? 1 : 0;
+            }
+        }
+        CHECK(easyLate < 500); // ~1/3 by chance, never forced
+    }
+    SECTION("the same seed and share schedule replay identically") {
+        const auto run = [&] {
+            Generator g(pool, 31415);
+            std::vector<std::string> names;
+            for (int i = 0; i < 300; ++i) {
+                g.setEasyShare(0.5F - (static_cast<float>(i) / 600.0F));
+                names.push_back(g.nextChunk().name);
+            }
+            return names;
+        };
+        CHECK(run() == run());
+    }
+    SECTION("no start chunk in the pool: the share is ignored") {
+        ChunkLibrary noStart;
+        noStart.add(chunk("a", {"filler"}));
+        noStart.add(chunk("b", {"feature"}));
+        const std::vector<const ChunkData*> p2 = noStart.withTag("filler");
+        Generator g(p2, 1, GeneratorRules{.startChunks = 0});
+        g.setEasyShare(1.0F);
+        CHECK(g.nextChunk().name == "a");
+    }
+    SECTION("still no allocation") {
+        Generator g(pool, 77);
+        g.setEasyShare(0.5F);
+        (void)g.nextChunk();
+        const std::size_t before = g_allocations;
+        for (int i = 0; i < 10000; ++i) {
+            (void)g.nextChunk();
+        }
+        CHECK(g_allocations == before);
+    }
+}

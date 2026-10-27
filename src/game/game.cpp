@@ -4,6 +4,8 @@
 #include "engine/obj.hpp"
 #include "game/collision.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <utility>
 
@@ -86,8 +88,19 @@ void Game::update(float deltaTime, const Input& input) {
     if (state_ == GameState::Running) {
         runTime_ += deltaTime;
         player_.update(deltaTime, input);
-        player_.moveForward(kSpeed * deltaTime);
-        track_.update(player_.z(), generator_);
+
+        speed_ = difficulty_.speedAt(distance());
+        generator_.setEasyShare(difficulty_.easyShareAt(distance()));
+        const float advance = speed_ * deltaTime;
+        const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
+        for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
+            player_.moveForward(advance / static_cast<float>(steps));
+            track_.update(player_.z(), generator_);
+            if (findHit(playerAabb(player_), nearbyChunks())) {
+                endRun();
+            }
+        }
+
         const math::Vec3 playerPos = player_.position();
         camera_ = engine::Camera{
             .position = math::Vec3(0.0F, 2.5F, playerPos.z + 3.0F),
@@ -95,14 +108,6 @@ void Game::update(float deltaTime, const Input& input) {
             .up = math::Vec3(0.0F, 1.0F, 0.0F),
             .zFar = kFarPlane,
         };
-
-        const std::array<const Chunk*, 2> nearbyChunks{
-            track_.chunkAt(player_.z()),
-            track_.chunkAt(player_.z() - Track::kChunkLength),
-        };
-        if (findHit(playerAabb(player_), nearbyChunks)) {
-            endRun();
-        }
     }
     if (state_ == GameState::GameOver && input.restart) {
         restart();
@@ -148,11 +153,7 @@ void Game::render(engine::Renderer& renderer) const {
         };
         wire(playerAabb(player_));
 
-        const std::array<const Chunk*, 2> nearby{
-            track_.chunkAt(player_.z()),
-            track_.chunkAt(player_.z() - Track::kChunkLength),
-        };
-        for (const Chunk* chunk : nearby) {
+        for (const Chunk* chunk : nearbyChunks()) {
             if (chunk == nullptr || chunk->data == nullptr) {
                 continue;
             }
@@ -189,12 +190,27 @@ float Game::distance() const noexcept {
     return -player_.z();
 }
 
+float Game::speed() const noexcept {
+    return speed_;
+}
+
 std::uint32_t Game::seed() const noexcept {
     return generator_.seed();
 }
 
 bool Game::debugDraw() const noexcept {
     return debugDraw_;
+}
+
+void Game::startRun(std::uint32_t seed) {
+    generator_.reset(seed);
+    generator_.setEasyShare(difficulty_.easyShareAt(0.0F));
+    track_.reset(generator_);
+    std::cout << "game: seed " << seed << "\n";
+    player_.reset();
+    runTime_ = 0.0F;
+    speed_ = difficulty_.baseSpeed;
+    state_ = GameState::Running;
 }
 
 void Game::endRun() {
@@ -207,14 +223,7 @@ void Game::endRun() {
 }
 
 void Game::restart() {
-    const std::uint32_t seed =
-        generator_.seed() + 1; // increment the seed to avoid repeating the same run
-    generator_.reset(seed);
-    track_.reset(generator_);
-    std::cout << "game: seed " << seed << "\n";
-    player_.reset();
-    runTime_ = 0.0F;
-    state_ = GameState::Running;
+    startRun(generator_.seed() + 1);
 }
 
 Game::Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
@@ -225,8 +234,7 @@ Game::Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floor
       kit_(std::move(kit)), chunkLibrary_(std::move(chunkLibrary)),
       chunkPool_(chunkLibrary_.withTag("cube")), generator_(chunkPool_, seed, {.startChunks = 3}),
       hud_(std::move(hud)) {
-    track_.reset(generator_);
-    std::cout << "game: seed " << seed << "\n";
+    startRun(seed);
 }
 
 const engine::Mesh* Game::meshFor(std::string_view assetName) const noexcept {
@@ -240,6 +248,13 @@ const engine::Mesh* Game::meshFor(std::string_view assetName) const noexcept {
         return &floorTileMeshB_;
     }
     return nullptr;
+}
+
+std::array<const Chunk*, 2> Game::nearbyChunks() const noexcept {
+    return {
+        track_.chunkAt(player_.z()),
+        track_.chunkAt(player_.z() - Track::kChunkLength),
+    };
 }
 
 } // namespace game

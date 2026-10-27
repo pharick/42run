@@ -464,8 +464,21 @@ At the end of M2 the project is defensible.
 > `test_hud.cpp` (glyph meshes flat/white/CCW with the expected triangle counts, load, layout counts and
 > positions), `test_renderer.cpp` (HUD pass order, ortho upload, depth off/on, per-frame list),
 > `test_game.cpp` (2 / 3 glyphs by distance, kept on game over, reset on restart; zero allocations).
-- [ ] **M2.9 Difficulty curve**: `speed = min(base + distance * k, maxSpeed)`; density via tags.
+- [x] **M2.9 Difficulty curve**: `speed = min(base + distance * k, maxSpeed)`; density via tags.
       Done when: a first-time player survives ≈ 30–60 s.
+> **2026-10-27 note (M2.9):** `game/difficulty.hpp` (header-only, constexpr): `Difficulty {baseSpeed 8,
+> maxSpeed 16, rampDistance 600, easyShareStart 0.5, easyShareEnd 0}` with `progressAt` / `speedAt` /
+> `easyShareAt` as functions of distance run (12 m/s at ~30 s, the cap at ~52 s from a standing start).
+> Density via tags: `Generator::setEasyShare(e)` forces a `start`-tagged pick with probability e after
+> the start phase, drawn as `rng() % 1000` and only when e > 0, so share 0 replays every old seed
+> bit for bit; the share is reset to `easyShareAt(0)` at every run start so a session stays a pure
+> function of its first seed. `Game`: `speed_ = speedAt(distance())` once per frame (`speed()`), the
+> move is sub-stepped to `kMaxStep` = 0.3 m with the collision check per step (16 m/s at the 1/20 s
+> clamp is 0.8 m, more than the low bar's depth). Tests: `test_difficulty.cpp`, `test_generator.cpp`
+> (share 0 unchanged, share 1 / 0.5 statistics, schedules replay, no allocation), `test_game.cpp`
+> (speed follows the curve, frozen on game over, reset on restart; sub-stepping catches the bar at the
+> clamped dt; restart replay with the share reset). Playtest: a practised run ended at 619 m (~53 s), so a
+> first-timer lands inside 30-60 s. Screenshot: `docs/progress/m2/macos-difficulty-619m.png`.
 - [ ] **M2.10 Gate review**: tick every subject line (see appendix) against a feature; tag
       `v0.2-mandatory`. **Hard gate before M3.**
 
