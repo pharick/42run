@@ -479,8 +479,13 @@ At the end of M2 the project is defensible.
 > (speed follows the curve, frozen on game over, reset on restart; sub-stepping catches the bar at the
 > clamped dt; restart replay with the share reset). Playtest: a practised run ended at 619 m (~53 s), so a
 > first-timer lands inside 30-60 s. Screenshot: `docs/progress/m2/macos-difficulty-619m.png`.
-- [ ] **M2.10 Gate review**: tick every subject line (see appendix) against a feature; tag
+- [x] **M2.10 Gate review**: tick every subject line (see appendix) against a feature; tag
       `v0.2-mandatory`. **Hard gate before M3.**
+> **2026-10-27 note (M2.10):** appendix ticked line by line with the feature behind each (see below). One
+> line stays open by design: "inspired by the architectural elements of the campus" is M3's job, M2 plays
+> on cubes as planned. Added a `Makefile` wrapper over the presets (`make`, `make debug`, `make test`,
+> `make run`, `make clean/fclean/re`) for the "Makefile-like" constraint, refreshed README.md (status,
+> controls, flags), verified the Release preset runs with the copied assets. Tagged `v0.2-mandatory`.
 
 Concepts: frame-rate-independent easing, ring buffer vs `std::deque`, seeded RNG vs `rand()`,
 swept vs discrete AABB (discrete is fine; cap dt).
@@ -577,25 +582,25 @@ run log, `--screenshot <file>`.
 
 Mandatory elements:
 
-- [ ] A set with a cool perspective
-- [ ] A set that moves forward to give an impression of movement
-- [ ] A randomly generated set from a limited number of 3D elements and obstacles glued together
-- [ ] A set inspired by the architectural elements of the campus
-- [ ] A character in the foreground that can move laterally and jump
-- [ ] Obstacles to avoid and to jump over, otherwise the game stops
-- [ ] A distance meter
+- [x] A set with a cool perspective — `Camera` + `math::perspective` (M1.2/M1.6), runner camera at `(0, 2.5, z+3)` looking down the track (M2.2)
+- [x] A set that moves forward to give an impression of movement — the player's z advances at `speed(distance)`, the `Track` ring recycles chunks ahead (M2.3, M2.9)
+- [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
+- [ ] A set inspired by the architectural elements of the campus — **M3**: the 42 Bangkok kit (46 meshes, 8 prefabs) is in `assets/` and loads; M2 plays on `box` + floor tiles only
+- [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); the rig replaces the box in M3.3
+- [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB collision against the two nearby chunks, `endRun()` on a hit, R/Enter restarts (M2.6, M2.7)
+- [x] A distance meter — `Hud::drawDistance`, seven-segment glyphs in an orthographic pass (M2.8)
 
 Technical constraints:
 
-- [ ] Binary is called `42run`, produced by a compilation mechanism (Makefile-like)
-- [ ] Modern OpenGL ≥ 4.0 with shaders
-- [ ] Meshes created or loaded by own code
-- [ ] Own shaders
-- [ ] OpenGL API used directly, no library on top of it
-- [ ] Own transformation matrices
-- [ ] Windowing/events library only (here: none — native OS APIs)
-- [ ] No gameplay library
-- [ ] Image loading: only single-format libraries (here: own BMP loader)
-- [ ] Playable on the cluster computers
+- [x] Binary is called `42run`, produced by a compilation mechanism (Makefile-like) — CMake presets plus a `Makefile` wrapper (`make`, `make test`, `make run`, `make re`)
+- [x] Modern OpenGL ≥ 4.0 with shaders — 4.1 core profile on all three OSes, `#version 410 core` (M0, M1.3)
+- [x] Meshes created or loaded by own code — own OBJ parser (`engine/obj.*`), procedural unit cube and HUD glyphs (M1.5, M2.6, M2.8)
+- [x] Own shaders — `assets/shaders/mesh.vert|frag`, Lambert + toon ramp, hot reload (M1.3, M1.8)
+- [x] OpenGL API used directly, no library on top of it — own function loader (`engine/gl/`), every call through it, no glad/GLEW (M1.1)
+- [x] Own transformation matrices — `math::Mat4`, `translate/rotate/scale/perspective/orthographic/lookAt/inverse` (M1.2)
+- [x] Windowing/events library only (here: none — native OS APIs) — Cocoa, Win32, X11/GLX backends in `src/platform/` (M0)
+- [x] No gameplay library — collision, generator, track, player are all in `src/game/`
+- [x] Image loading: only single-format libraries (here: own BMP loader) — `engine/bmp.*` (M1.7)
+- [x] Playable on the cluster computers — macOS native build; Linux X11/GLX build smoke-tested in CI under llvmpipe (`LIBGL_ALWAYS_SOFTWARE=1`, 4.1 core); verify on a cluster iMac before the defence
 
 Bonus is only evaluated if the mandatory part is perfect.

@@ -5,13 +5,38 @@ hand-written platform layer: Cocoa on macOS, Win32 on Windows, X11/GLX on Linux.
 glad or GLEW: the window, the GL context, input, timing and the GL function loader are all in this
 repository.
 
-Status: **M0 complete** (window + 4.1 core context on all three OSes, CI green). Next: M1, the
-graphics foundation. The milestones and their "done when" checks are in [PLAN.md](PLAN.md).
+Status: **M2 complete** (`v0.2-mandatory`): every mandatory element of the subject works with
+coloured cubes on a checkered track. Next: M3, the art integration (the 42 Bangkok kit in
+`assets/models/` replaces the cubes). The milestones and their "done when" checks are in
+[PLAN.md](PLAN.md); the subject checklist with the feature behind each line is its appendix.
+
+## Play
+
+| Key | Action |
+| --- | --- |
+| Left / Right | change lane (one lane per press, also mid-air) |
+| Space | jump (1 m, about 0.6 s) |
+| R / Enter | restart after a game over (the next run uses `seed + 1`) |
+| F1 | collider overlay (wireframes of the player box and every nearby obstacle) |
+| Escape | quit |
+
+Speed ramps from 8 to 16 m/s over the first 600 m and the track fills up with obstacles as you go;
+the meter in the top-right counts metres. Every run prints `game: seed N`; `42run --seed N` replays
+it exactly, `--frames N` exits after N frames (used by the CI smoke test), `--help` lists the flags.
 
 ## Build
 
-Requirements: CMake ≥ 3.25, Ninja, a C++20 compiler. One configure preset per OS; all of them put
+Requirements: CMake ≥ 3.26, Ninja, a C++20 compiler (and `make` for the wrapper). One configure preset per OS; all of them put
 the binaries in `build/<preset>/bin/` with `assets/` copied alongside.
+
+```sh
+make                               # = cmake --preset <os>-release && cmake --build --preset <os>-release
+make test                          # + ctest: the Catch2 suites (one per milestone step, tests/)
+make run                           # build + run build/<os>-release/bin/42run
+make debug                         # the debug preset: shader hot reload reads assets/ from the source tree
+```
+
+or the presets directly:
 
 ```sh
 cmake --preset <preset>            # macos-debug | windows-debug | linux-debug (+ -release variants)
