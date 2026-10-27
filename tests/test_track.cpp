@@ -15,10 +15,10 @@
 #include <utility>
 #include <vector>
 
-using game::Chunk;
 using game::ChunkLibrary;
 using game::ChunkPrefab;
 using game::Generator;
+using game::PlacedChunk;
 using game::Track;
 
 namespace {
@@ -30,7 +30,7 @@ constexpr float kAhead = static_cast<float>(Track::kChunkCount - 1); // chunks a
 
 std::vector<float> sortedStarts(const Track& track) {
     std::vector<float> starts;
-    for (const Chunk& c : track.chunks()) {
+    for (const PlacedChunk& c : track.chunks()) {
         starts.push_back(c.zStart);
     }
     std::ranges::sort(starts);
@@ -50,9 +50,9 @@ bool contiguous(const Track& track) {
 
 } // namespace
 
-// ------------------------------------------------------------------ Chunk
-TEST_CASE("Chunk covers [zStart, zStart + length)", "[game][track]") {
-    const Chunk chunk{.zStart = -24.0F};
+// ------------------------------------------------------------------ PlacedChunk
+TEST_CASE("PlacedChunk covers [zStart, zStart + length)", "[game][track]") {
+    const PlacedChunk chunk{.zStart = -24.0F};
     CHECK(chunk.zEnd() == -24.0F + kL);
     CHECK(chunk.contains(-24.0F));
     CHECK(chunk.contains(-13.0F));
@@ -195,14 +195,15 @@ ChunkPrefab named(std::string name, std::vector<std::string> tags) {
 
 // The slots in track order, nearest-behind first (the head), then toward -Z.
 std::vector<std::string> namesTowardFront(const Track& track) {
-    std::vector<const Chunk*> slots;
-    for (const Chunk& c : track.chunks()) {
+    std::vector<const PlacedChunk*> slots;
+    for (const PlacedChunk& c : track.chunks()) {
         slots.push_back(&c);
     }
-    std::ranges::sort(slots, [](const Chunk* a, const Chunk* b) { return a->zStart > b->zStart; });
+    std::ranges::sort(
+        slots, [](const PlacedChunk* a, const PlacedChunk* b) { return a->zStart > b->zStart; });
     std::vector<std::string> names;
     names.reserve(slots.size());
-    for (const Chunk* c : slots) {
+    for (const PlacedChunk* c : slots) {
         names.push_back(c->prefab != nullptr ? c->prefab->name : "<null>");
     }
     return names;
@@ -223,11 +224,11 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
 
     SECTION("the geometry-only forms leave data null") {
         Track track;
-        for (const Chunk& c : track.chunks()) {
+        for (const PlacedChunk& c : track.chunks()) {
             CHECK(c.prefab == nullptr);
         }
         (void)track.update(-100.0F);
-        for (const Chunk& c : track.chunks()) {
+        for (const PlacedChunk& c : track.chunks()) {
             CHECK(c.prefab == nullptr);
         }
     }
@@ -254,7 +255,8 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
         for (std::size_t i = 0; i < Track::kChunkCount; ++i) {
             (void)twin.nextChunk();
         }
-        const Chunk* head = track.chunks().data(); // slot 0 is the one behind the player at reset
+        const PlacedChunk* head =
+            track.chunks().data(); // slot 0 is the one behind the player at reset
         REQUIRE(head->zStart == 0.0F);
         REQUIRE(track.update(-Track::kRecycleMargin - 0.1F, gen) == 1);
         REQUIRE(head->prefab != nullptr);
@@ -279,7 +281,7 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
         for (int frame = 0; frame < 10 * 60 * 120; ++frame) {
             z -= 8.0F / 120.0F;
             (void)track.update(z, gen);
-            for (const Chunk& c : track.chunks()) {
+            for (const PlacedChunk& c : track.chunks()) {
                 allHaveData = allHaveData && c.prefab != nullptr;
             }
         }

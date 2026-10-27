@@ -72,7 +72,7 @@ private:
                   Hud hud);
 
     [[nodiscard]] const engine::Mesh* meshFor(std::string_view assetName) const noexcept;
-    [[nodiscard]] std::array<const Chunk*, 2> nearbyChunks() const noexcept;
+    [[nodiscard]] std::array<const PlacedChunk*, 2> nearbyChunks() const noexcept;
 
     engine::Mesh boxMesh_;
     engine::Mesh floorTileMeshA_;

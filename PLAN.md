@@ -510,6 +510,8 @@ At the end of M2 the project is defensible.
 > constants; `Renderer::clearColor_` defaults to black (the game sets it every frame). `loadDirectory`
 > is a plain loop (sorted by filename, as before). `ChunkData` -> `ChunkPrefab`, `Chunk::data` ->
 > `Chunk::prefab`. `unitCube()` moved from game.cpp to `engine/primitives.*` with `test_primitives`.
+> Follow-up: `Chunk` (the Track ring slot) -> `PlacedChunk`, so the name pairs with `ChunkPrefab` and
+> no longer suggests it lives in chunk.hpp.
 
 Concepts: frame-rate-independent easing, ring buffer vs `std::deque`, seeded RNG vs `rand()`,
 swept vs discrete AABB (discrete is fine; cap dt).

@@ -351,16 +351,16 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
 
     SECTION("every slot carries a chunk tagged cube") {
         const Game game = makeGame();
-        for (const game::Chunk& c : game.track().chunks()) {
+        for (const game::PlacedChunk& c : game.track().chunks()) {
             REQUIRE(c.prefab != nullptr);
             CHECK(c.prefab->hasTag("cube"));
         }
         // The first two chunks (behind and under the player) are obstacle-free start chunks.
-        std::vector<const game::Chunk*> slots;
-        for (const game::Chunk& c : game.track().chunks()) {
+        std::vector<const game::PlacedChunk*> slots;
+        for (const game::PlacedChunk& c : game.track().chunks()) {
             slots.push_back(&c);
         }
-        std::ranges::sort(slots, [](const game::Chunk* a, const game::Chunk* b) {
+        std::ranges::sort(slots, [](const game::PlacedChunk* a, const game::PlacedChunk* b) {
             return a->zStart > b->zStart;
         });
         CHECK(slots[0]->prefab->hasTag("start"));
@@ -369,7 +369,7 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
     SECTION("the same seed gives the same track, a different seed a different one") {
         const auto names = [](const Game& which) {
             std::vector<std::string> out;
-            for (const game::Chunk& c : which.track().chunks()) {
+            for (const game::PlacedChunk& c : which.track().chunks()) {
                 out.push_back(c.prefab->name);
             }
             return out;
@@ -385,7 +385,7 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
             b.update(kDt, Input{});
         }
         CHECK(names(a) == names(b));
-        for (const game::Chunk& ch : a.track().chunks()) {
+        for (const game::PlacedChunk& ch : a.track().chunks()) {
             CHECK(ch.prefab != nullptr); // recycled slots got data from the generator
         }
         // 4321 differs somewhere in the first 300 m (three cube chunks, 30+ picks).
@@ -404,7 +404,7 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
         // how far the previous run got, so a whole session replays from one number.
         CHECK(game.seed() == first + 1);
         CHECK(game.track().backZ() == 0.0F);
-        for (const game::Chunk& ch : game.track().chunks()) {
+        for (const game::PlacedChunk& ch : game.track().chunks()) {
             CHECK(ch.prefab != nullptr);
         }
         // Deterministic: a second game from the same first seed restarts to the same second seed
@@ -457,11 +457,11 @@ TEST_CASE("Jumping clears the low bar; dodging passes the wall", "[game][assets]
     std::optional<std::uint32_t> wallSeed;
     for (std::uint32_t seed = 1; seed < 200 && !wallSeed; ++seed) {
         const Game probe = makeGame(seed);
-        std::vector<const game::Chunk*> slots;
-        for (const game::Chunk& c : probe.track().chunks()) {
+        std::vector<const game::PlacedChunk*> slots;
+        for (const game::PlacedChunk& c : probe.track().chunks()) {
             slots.push_back(&c);
         }
-        std::ranges::sort(slots, [](const game::Chunk* a, const game::Chunk* b) {
+        std::ranges::sort(slots, [](const game::PlacedChunk* a, const game::PlacedChunk* b) {
             return a->zStart > b->zStart;
         });
         if (slots[3]->prefab->name == "cube_wall") {
@@ -643,7 +643,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     CHECK(game.player().lane() == 0);
     CHECK(game.player().y() == 0.0F);
     CHECK(game.track().backZ() == 0.0F);
-    for (const game::Chunk& c : game.track().chunks()) {
+    for (const game::PlacedChunk& c : game.track().chunks()) {
         REQUIRE(c.prefab != nullptr);
         CHECK(c.prefab->hasTag("cube"));
     }
@@ -728,11 +728,11 @@ TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][asset
     std::optional<std::uint32_t> wallSeed;
     for (std::uint32_t seed = 1; seed < 200 && !wallSeed; ++seed) {
         const Game probe = makeGame(seed);
-        std::vector<const game::Chunk*> slots;
-        for (const game::Chunk& c : probe.track().chunks()) {
+        std::vector<const game::PlacedChunk*> slots;
+        for (const game::PlacedChunk& c : probe.track().chunks()) {
             slots.push_back(&c);
         }
-        std::ranges::sort(slots, [](const game::Chunk* a, const game::Chunk* b) {
+        std::ranges::sort(slots, [](const game::PlacedChunk* a, const game::PlacedChunk* b) {
             return a->zStart > b->zStart;
         });
         if (slots[3]->prefab->name == "cube_wall") {

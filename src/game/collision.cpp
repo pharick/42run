@@ -68,7 +68,8 @@ Aabb playerAabb(const Player& player) noexcept {
     };
 }
 
-std::optional<Hit> findHit(const Aabb& playerBox, std::span<const Chunk* const> chunks) noexcept {
+std::optional<Hit> findHit(const Aabb& playerBox,
+                           std::span<const PlacedChunk* const> chunks) noexcept {
     for (const auto* chunk : chunks) {
         if (!chunk || !chunk->prefab) {
             continue;

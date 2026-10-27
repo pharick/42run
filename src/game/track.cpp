@@ -4,11 +4,11 @@
 
 namespace game {
 
-float Chunk::zEnd() const noexcept {
+float PlacedChunk::zEnd() const noexcept {
     return zStart + ChunkPrefab::kLength;
 }
 
-bool Chunk::contains(float z) const noexcept {
+bool PlacedChunk::contains(float z) const noexcept {
     return z >= zStart && z < zStart + ChunkPrefab::kLength;
 }
 
@@ -32,7 +32,7 @@ int Track::update(float playerZ, Generator& generator) noexcept {
     return advance(playerZ, &generator);
 }
 
-std::span<const Chunk, Track::kChunkCount> Track::chunks() const noexcept {
+std::span<const PlacedChunk, Track::kChunkCount> Track::chunks() const noexcept {
     return {chunks_};
 }
 
@@ -45,10 +45,10 @@ float Track::backZ() const noexcept {
 }
 
 bool Track::covers(float z) const noexcept {
-    return std::ranges::any_of(chunks_, [z](const Chunk& c) { return c.contains(z); });
+    return std::ranges::any_of(chunks_, [z](const PlacedChunk& c) { return c.contains(z); });
 }
 
-const Chunk* Track::chunkAt(float z) const noexcept {
+const PlacedChunk* Track::chunkAt(float z) const noexcept {
     for (const auto& chunk : chunks_) {
         if (chunk.contains(z)) {
             return &chunk;

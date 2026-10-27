@@ -29,12 +29,12 @@ inline constexpr float kPlayerSkin{0.04F};
 [[nodiscard]] Aabb playerAabb(const Player& player) noexcept;
 
 struct Hit {
-    const Chunk* chunk{};
+    const PlacedChunk* chunk{};
     const Placement* placement{};
     Aabb box;
 };
 
 [[nodiscard]] std::optional<Hit> findHit(const Aabb& playerBox,
-                                         std::span<const Chunk* const> chunks) noexcept;
+                                         std::span<const PlacedChunk* const> chunks) noexcept;
 
 } // namespace game

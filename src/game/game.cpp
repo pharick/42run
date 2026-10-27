@@ -94,7 +94,7 @@ void Game::render(engine::Renderer& renderer) const {
     renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
 
     // Render chunk placements
-    for (const Chunk& chunk : track_.chunks()) {
+    for (const PlacedChunk& chunk : track_.chunks()) {
         if (chunk.prefab == nullptr) {
             continue;
         }
@@ -126,7 +126,7 @@ void Game::render(engine::Renderer& renderer) const {
         };
         wire(playerAabb(player_));
 
-        for (const Chunk* chunk : nearbyChunks()) {
+        for (const PlacedChunk* chunk : nearbyChunks()) {
             if (chunk == nullptr || chunk->prefab == nullptr) {
                 continue;
             }
@@ -223,7 +223,7 @@ const engine::Mesh* Game::meshFor(std::string_view assetName) const noexcept {
     return nullptr;
 }
 
-std::array<const Chunk*, 2> Game::nearbyChunks() const noexcept {
+std::array<const PlacedChunk*, 2> Game::nearbyChunks() const noexcept {
     return {
         track_.chunkAt(player_.z()),
         track_.chunkAt(player_.z() - ChunkPrefab::kLength),

@@ -9,7 +9,7 @@
 
 namespace game {
 
-struct Chunk {
+struct PlacedChunk {
     float zStart{0.0F};
     const ChunkPrefab* prefab{nullptr};
 
@@ -30,11 +30,11 @@ public:
     int update(float playerZ) noexcept;
     int update(float playerZ, Generator& generator) noexcept;
 
-    [[nodiscard]] std::span<const Chunk, kChunkCount> chunks() const noexcept;
+    [[nodiscard]] std::span<const PlacedChunk, kChunkCount> chunks() const noexcept;
     [[nodiscard]] float frontZ() const noexcept;
     [[nodiscard]] float backZ() const noexcept;
     [[nodiscard]] bool covers(float z) const noexcept;
-    [[nodiscard]] const Chunk* chunkAt(float z) const noexcept;
+    [[nodiscard]] const PlacedChunk* chunkAt(float z) const noexcept;
 
 private:
     // Recycles the head slot to the front while playerZ is past it.
@@ -44,7 +44,7 @@ private:
     // Lays the ring out from z 0 backwards; with a generator every slot also gets its next chunk.
     void refill(Generator* generator) noexcept;
 
-    std::array<Chunk, kChunkCount> chunks_{};
+    std::array<PlacedChunk, kChunkCount> chunks_{};
     std::size_t headIndex_{0};
 };
 
