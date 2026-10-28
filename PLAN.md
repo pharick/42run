@@ -536,6 +536,11 @@ swept vs discrete AABB (discrete is fine; cap dt).
 Goal: cubes become the 42 Bangkok kit; runner is the hoodie character with the cat; the eight
 chunk prefabs are the track. No new engine features.
 
+> **2026-10-28 note:** M3.3 (track frames, 90° turns) inserted after the prefab chunks because it is the
+> same mechanism as the stairs' `exit_y` (a chunk changes the track frame at its exit) and everything
+> later composes with that frame: rig, collectibles, obstacles, fog, shadow fitting, origin rebasing.
+> Former M3.3-M3.8 are now M3.4-M3.9.
+
 - [ ] **M3.1 Asset registry**: `assets.cpp` loads every OBJ from `assets/kit.txt`
       (`name file tris`) into `std::vector<Mesh>` + `unordered_map<string, MeshId>`.
       Done when: all 46 meshes load in < 200 ms (Release); log prints the triangle total.
@@ -543,18 +548,27 @@ chunk prefabs are the track. No new engine features.
       `atrium`, `bridge`, `thai`, `start`); `stairs` carries `exit_y`, track keeps `baseY`; add
       `stairs_down`. Done when: a 5-minute run shows all types and no stair clipping
       (ramp `y_floor = baseY + 0.5 * (z0 - z)`).
-- [ ] **M3.3 Character rig**: six parts from `kit.json` attach offsets;
+- [ ] **M3.3 Track frames and 90° turns**: the simulation stays in track space (distance along
+      the track, lane x, height y); each `PlacedChunk` carries a world frame (origin + heading in
+      0/90/180/270°) accumulated from the previous slot's exit, and `ChunkPrefab` gains `exitTurn`
+      (-1/0/+1, a `turn left|right` line) next to `exitY`. Placements, the player and the camera
+      map through the chunk's frame; collision is unchanged. Turns are automatic (arrows stay lane
+      changes); the camera heading eases across the boundary. Corner prefabs `turn_left` /
+      `turn_right`. Done when: a 5-minute run shows both turns, the camera never clips a corner
+      wall, the same seed gives the same heading sequence, F1 boxes stay on the geometry after a
+      turn.
+- [ ] **M3.4 Character rig**: six parts from `kit.json` attach offsets;
       `root = T(x, 0.8 + jumpY, z) * Ry(180°)`, limbs `Rx(±A sin(ωt))`, head bob, jump pose.
       Done when: reads as running at 8 m/s, feet don't sink.
-- [ ] **M3.4 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
-- [ ] **M3.5 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
+- [ ] **M3.5 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
+- [ ] **M3.6 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
       spin + bob, 0.15 s pop, recycle; HUD shows distance + score.
       Done when: never double-counts across a chunk recycle.
-- [ ] **M3.6 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
+- [ ] **M3.7 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
       turnstile) vs `dodge` (chair_stack, box_stack); always a solvable lane; low_bar spans two lanes.
-- [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
+- [ ] **M3.8 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
-- [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
+- [ ] **M3.9 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 
 Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
@@ -571,7 +585,8 @@ One screenshot per item in `docs/progress/`.
       Done when: draw calls ~400 → ~50 and Debug frame time halves.
 - [ ] **M4.4 Shadow map** (ortho sun fitted to next 30 m, PCF 3×3, slope-scaled bias).
       Done when: runner shadow follows the jump, no acne.
-- [ ] **M4.5 Origin rebasing** (shift +500 when `player.z < -500`).
+- [ ] **M4.5 Origin rebasing** (shift x and z, and every chunk frame, by 500 m once the player is
+      500 m from the origin).
       Done when: no jitter after 30 minutes.
 - [ ] **M4.6 Post-process** (FBO, full-screen triangle, vignette, grade, optional outline).
 - [ ] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
@@ -627,7 +642,7 @@ Mandatory elements:
 - [x] A set that moves forward to give an impression of movement — the player's z advances at `speed(distance)`, the `Track` ring recycles chunks ahead (M2.3, M2.9)
 - [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
 - [ ] A set inspired by the architectural elements of the campus — **M3**: the 42 Bangkok kit (46 meshes, 8 prefabs) is in `assets/` and loads; M2 plays on `box` + floor tiles only
-- [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); the rig replaces the box in M3.3
+- [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); the rig replaces the box in M3.4
 - [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB collision against the two nearby chunks, `endRun()` on a hit, R/Enter restarts (M2.6, M2.7)
 - [x] A distance meter — `Hud::drawDistance`, seven-segment glyphs in an orthographic pass (M2.8)
 
