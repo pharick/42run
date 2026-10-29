@@ -1,7 +1,6 @@
 #include "game/game.hpp"
 
 #include "engine/math/transform.hpp"
-#include "engine/obj.hpp"
 #include "engine/primitives.hpp"
 #include "game/collision.hpp"
 
@@ -13,14 +12,6 @@
 namespace game {
 
 std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed) {
-    // loading meshes
-    const auto boxMeshData = engine::loadObj(assetRoot / "models/box.obj");
-    const auto floorTileAMeshData = engine::loadObj(assetRoot / "models/floor_tile_a.obj");
-    const auto floorTileBMeshData = engine::loadObj(assetRoot / "models/floor_tile_b.obj");
-    if (!boxMeshData || !floorTileAMeshData || !floorTileBMeshData) {
-        return std::nullopt; // loadObj printed the reason
-    }
-
     // Initialize the chunk library
     ChunkLibrary chunkLibrary;
     if (!chunkLibrary.loadDirectory(assetRoot / "chunks")) {
@@ -37,7 +28,12 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // Kit::load printed the reason
     }
 
-    const int unresolvedAssets = chunkLibrary.resolveAssets(kit);
+    std::optional<MeshRegistry> meshRegistry = MeshRegistry::load(kit, assetRoot);
+    if (!meshRegistry) {
+        return std::nullopt; // MeshRegistry::load printed the reason
+    }
+
+    const int unresolvedAssets = chunkLibrary.resolveAssets(kit, *meshRegistry);
     if (unresolvedAssets > 0) {
         return std::nullopt;
     }
@@ -47,13 +43,14 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // Hud::load printed the reason
     }
 
-    return Game{engine::Mesh(*boxMeshData),
-                engine::Mesh(*floorTileAMeshData),
-                engine::Mesh(*floorTileBMeshData),
-                engine::Mesh(engine::unitCube()),
-                std::move(chunkLibrary),
-                seed,
-                std::move(kit),
+    std::optional<MeshId> playerMeshId = meshRegistry->find("box");
+    if (!playerMeshId) {
+        std::cerr << "game: kit has no asset called 'box' for the player\n";
+        return std::nullopt;
+    }
+
+    return Game{std::move(*meshRegistry), *playerMeshId, engine::Mesh(engine::unitCube()),
+                std::move(chunkLibrary),  seed,          std::move(kit),
                 std::move(*hud)};
 }
 
@@ -99,13 +96,13 @@ void Game::render(engine::Renderer& renderer) const {
             continue;
         }
         for (const Placement& p : chunk.prefab->placements) {
-            const engine::Mesh* mesh = meshFor(p.assetName);
-            if (mesh == nullptr) {
+            if (!p.meshId) {
                 continue;
             }
+            const engine::Mesh& mesh = meshes_.mesh(*p.meshId);
             const math::Vec3 pos(p.position.x, p.position.y, chunk.zEnd() + p.position.z);
-            renderer.submitMesh(*mesh, math::translate(pos) * math::rotateY(math::radians(p.rotY)) *
-                                           math::scale(math::Vec3(p.scale, p.scale, p.scale)));
+            renderer.submitMesh(mesh, math::translate(pos) * math::rotateY(math::radians(p.rotY)) *
+                                          math::scale(math::Vec3(p.scale, p.scale, p.scale)));
         }
     }
 
@@ -115,7 +112,7 @@ void Game::render(engine::Renderer& renderer) const {
 
     const math::Mat4 playerModelMatrix = math::translate(player_.position()) * math::scale(s);
 
-    renderer.submitMesh(boxMesh_, playerModelMatrix);
+    renderer.submitMesh(meshes_.mesh(playerMeshId_), playerModelMatrix);
 
     hud_.drawDistance(renderer, distance());
 
@@ -199,28 +196,13 @@ void Game::restart() {
     startRun(generator_.seed() + 1);
 }
 
-Game::Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
-           engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit,
-           Hud hud)
-    : boxMesh_(std::move(boxMesh)), floorTileMeshA_(std::move(floorTileAMesh)),
-      floorTileMeshB_(std::move(floorTileBMesh)), unitCubeMesh_(std::move(unitCubeMesh)),
-      kit_(std::move(kit)), chunkLibrary_(std::move(chunkLibrary)),
-      chunkPool_(chunkLibrary_.withTag("cube")), generator_(chunkPool_, seed, {.startChunks = 3}),
-      hud_(std::move(hud)) {
+Game::Game(MeshRegistry meshes, MeshId playerMeshId, engine::Mesh unitCubeMesh,
+           ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit, Hud hud)
+    : meshes_(std::move(meshes)), playerMeshId_(playerMeshId),
+      unitCubeMesh_(std::move(unitCubeMesh)), kit_(std::move(kit)),
+      chunkLibrary_(std::move(chunkLibrary)), chunkPool_(chunkLibrary_.withTag("cube")),
+      generator_(chunkPool_, seed, {.startChunks = 3}), hud_(std::move(hud)) {
     startRun(seed);
-}
-
-const engine::Mesh* Game::meshFor(std::string_view assetName) const noexcept {
-    if (assetName == "box") {
-        return &boxMesh_;
-    }
-    if (assetName == "floor_tile_a") {
-        return &floorTileMeshA_;
-    }
-    if (assetName == "floor_tile_b") {
-        return &floorTileMeshB_;
-    }
-    return nullptr;
 }
 
 std::array<const PlacedChunk*, 2> Game::nearbyChunks() const noexcept {

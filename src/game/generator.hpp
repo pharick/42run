@@ -21,16 +21,16 @@ namespace game {
 class ChunkLibrary {
 public:
     /**
-     * Loads every .chunk file in `dir` in filename order; prints the reason and returns false on
-     * failure.
+     * Loads every .chunk file in `dir` in filename order;
+     * prints the reason and returns false on failure.
      */
     [[nodiscard]] bool loadDirectory(const std::filesystem::path& dir);
     void add(ChunkPrefab chunk);
     /**
-     * Points every placement at its KitAsset; prints each unknown asset and returns how many there
-     * were.
+     * Points every placement at its KitAsset and MeshId;
+     * prints each unknown asset and returns the count.
      */
-    int resolveAssets(const Kit& kit);
+    int resolveAssets(const Kit& kit, const MeshRegistry& meshRegistry);
 
     [[nodiscard]] std::span<const ChunkPrefab> chunks() const noexcept;
     /** The prefab called `name`, or null. */

@@ -92,6 +92,10 @@ run_add_test(test_hud test_hud.cpp ASSETS LIBS game platform)
 # M2.9: Difficulty (speed and easy-share curves over distance) - header-only, constexpr.
 run_add_test(test_difficulty test_difficulty.cpp LIBS game)
 
+# M3.1: MeshRegistry - every kit asset uploaded through the fake GL table, ids in kit order, the
+# kit's triangle column cross-checked against the OBJ files.
+run_add_test(test_mesh_registry test_mesh_registry.cpp ASSETS LIBS game platform)
+
 # M2.13: app/options - the command line parsed without printing (every flag, every failure).
 run_add_test(test_options test_options.cpp LIBS app)
 

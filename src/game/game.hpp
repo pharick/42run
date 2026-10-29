@@ -15,7 +15,6 @@
 #include <cstdint>
 #include <filesystem>
 #include <optional>
-#include <string_view>
 #include <vector>
 
 namespace game {
@@ -90,18 +89,14 @@ public:
     void restart();
 
 private:
-    explicit Game(engine::Mesh boxMesh, engine::Mesh floorTileAMesh, engine::Mesh floorTileBMesh,
-                  engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit,
-                  Hud hud);
+    explicit Game(MeshRegistry meshes, MeshId playerMeshId, engine::Mesh unitCubeMesh,
+                  ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit, Hud hud);
 
-    /** The mesh for a kit asset name, or null when it has none yet (M3.1 replaces this). */
-    [[nodiscard]] const engine::Mesh* meshFor(std::string_view assetName) const noexcept;
     /** The chunk under the player and the one ahead; either may be null. */
     [[nodiscard]] std::array<const PlacedChunk*, 2> nearbyChunks() const noexcept;
 
-    engine::Mesh boxMesh_;
-    engine::Mesh floorTileMeshA_;
-    engine::Mesh floorTileMeshB_;
+    MeshRegistry meshes_;
+    MeshId playerMeshId_;
     engine::Mesh unitCubeMesh_;
 
     Kit kit_;

@@ -50,13 +50,20 @@ void ChunkLibrary::add(ChunkPrefab chunk) {
     chunks_.push_back(std::move(chunk));
 }
 
-int ChunkLibrary::resolveAssets(const Kit& kit) {
+int ChunkLibrary::resolveAssets(const Kit& kit, const MeshRegistry& meshRegistry) {
     int unresolved{0};
     for (auto& chunk : chunks_) {
         for (auto& placement : chunk.placements) {
             placement.kitAsset = kit.find(placement.assetName);
             if (placement.kitAsset == nullptr) {
                 std::cerr << chunk.name << ": unknown asset '" << placement.assetName << "'\n";
+                ++unresolved;
+                continue;
+            }
+
+            placement.meshId = meshRegistry.find(placement.assetName);
+            if (!placement.meshId) {
+                std::cerr << chunk.name << ": unknown mesh '" << placement.assetName << "'\n";
                 ++unresolved;
             }
         }

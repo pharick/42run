@@ -541,9 +541,17 @@ chunk prefabs are the track. No new engine features.
 > later composes with that frame: rig, collectibles, obstacles, fog, shadow fitting, origin rebasing.
 > Former M3.3-M3.8 are now M3.4-M3.9.
 
-- [ ] **M3.1 Asset registry**: `assets.cpp` loads every OBJ from `assets/kit.txt`
+- [x] **M3.1 Asset registry**: `assets.cpp` loads every OBJ from `assets/kit.txt`
       (`name file tris`) into `std::vector<Mesh>` + `unordered_map<string, MeshId>`.
       Done when: all 46 meshes load in < 200 ms (Release); log prints the triangle total.
+> **2026-10-30 note (M3.1):** `game/mesh_registry.*`: `MeshRegistry::load(kit, assetRoot)` uploads every
+> kit asset in kit order, so a `MeshId` is the asset's kit position; names resolve by linear scan (only at
+> resolve time), no hash map. `Placement::meshId` is set next to `kitAsset` by
+> `ChunkLibrary::resolveAssets(kit, meshes)`, so `Game::render` is an index lookup and `meshFor` plus
+> the three hard-coded meshes are gone; the player still draws the kit's `box` (`playerMeshId_`) until
+> M3.4. The triangle column in kit.txt is not checked at runtime (a stale table is a data bug, not a
+> launch failure); `test_mesh_registry` cross-checks it against the OBJ files instead. Release:
+> `game: loaded 46 meshes, 3628 triangles in 2.3 ms`.
 - [ ] **M3.2 Prefab chunks**: all eight prefabs (`filler`, `lab`, `corridor`, `elevation`,
       `atrium`, `bridge`, `thai`, `start`); `stairs` carries `exit_y`, track keeps `baseY`; add
       `stairs_down`. Done when: a 5-minute run shows all types and no stair clipping

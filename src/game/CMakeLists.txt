@@ -6,6 +6,7 @@ add_library(game STATIC
     generator.cpp
     hud.cpp
     kit.cpp
+    mesh_registry.cpp
     player.cpp
     track.cpp
 )

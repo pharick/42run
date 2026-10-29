@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/math/vec.hpp"
+#include "game/mesh_registry.hpp"
 
 #include <filesystem>
 #include <optional>
@@ -19,6 +20,7 @@ struct Placement {
     float rotY{0.0F};                  // degrees about y
     float scale{1.0F};                 // uniform, > 0
     const KitAsset* kitAsset{nullptr}; // borrowed from the Kit; null until resolveAssets
+    std::optional<MeshId> meshId;      // set with kitAsset by resolveAssets
 };
 
 /**
