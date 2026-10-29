@@ -11,6 +11,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -188,8 +189,12 @@ ChunkPrefab named(std::string name, std::vector<std::string> tags) {
     ChunkPrefab c;
     c.name = std::move(name);
     c.tags = std::move(tags);
-    c.placements.push_back(
-        game::Placement{.assetName = "box", .position = {}, .rotY = 0.0F, .scale = 1.0F});
+    c.placements.push_back(game::Placement{.assetName = "box",
+                                           .position = {},
+                                           .rotY = 0.0F,
+                                           .scale = 1.0F,
+                                           .kitAsset = nullptr,
+                                           .meshId = std::nullopt});
     return c;
 }
 

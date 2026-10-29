@@ -98,7 +98,8 @@ Placement place(const KitAsset* asset, float x, float y, float z, float rotY = 0
                      .position = math::Vec3(x, y, z),
                      .rotY = rotY,
                      .scale = scale,
-                     .kitAsset = asset};
+                     .kitAsset = asset,
+                     .meshId = std::nullopt};
 }
 
 // The player box exactly as the engine should compute it: kSize centred on (x, z), standing on
