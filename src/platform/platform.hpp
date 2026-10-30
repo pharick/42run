@@ -44,7 +44,7 @@ constexpr std::size_t keyIndex(Key key) noexcept {
     return static_cast<std::size_t>(key);
 }
 
-/** Mouse position and motion in window points; reserved for the M3.9 orbit walk. */
+/** Mouse position and motion in window points; reserved for the M3.8 orbit walk. */
 struct MouseState {
     float x{0.0F};
     float y{0.0F};

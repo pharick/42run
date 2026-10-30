@@ -460,7 +460,7 @@ At the end of M2 the project is defensible.
 > (`kHudHeight`, `hudWidth()`), depth test off, `FrameStats::hudElements`. `game/hud.*`: `Hud::load`,
 > `digitsOf` (units first, clamps to 0 and to nine nines), `layout` (the `m` at the top-right anchor,
 > digits one `kAdvance` to the left each) and `drawDistance`; `Game` draws `distance()` in both states.
-> The world light shades the glyphs at the middle band (81 % white) until M3.7's emissive mask. Tests:
+> The world light shades the glyphs at the middle band (81 % white) until M3.6's emissive mask. Tests:
 > `test_hud.cpp` (glyph meshes flat/white/CCW with the expected triangle counts, load, layout counts and
 > positions), `test_renderer.cpp` (HUD pass order, ortho upload, depth off/on, per-frame list),
 > `test_game.cpp` (2 / 3 glyphs by distance, kept on game over, reset on restart; zero allocations).
@@ -540,6 +540,9 @@ chunk prefabs are the track. No new engine features.
 > same mechanism as the stairs' `exit_y` (a chunk changes the track frame at its exit) and everything
 > later composes with that frame: rig, collectibles, obstacles, fog, shadow fitting, origin rebasing.
 > Former M3.3-M3.8 are now M3.4-M3.9.
+> **2026-10-30 note:** turns dropped again, not needed for the gameplay; the track stays straight
+> along -z and the elevation profile from M3.2 is the only per-chunk frame change. The original
+> numbering M3.3-M3.8 is restored.
 
 - [x] **M3.1 Asset registry**: `assets.cpp` loads every OBJ from `assets/kit.txt`
       (`name file tris`) into `std::vector<Mesh>` + `unordered_map<string, MeshId>`.
@@ -549,7 +552,7 @@ chunk prefabs are the track. No new engine features.
 > resolve time), no hash map. `Placement::meshId` is set next to `kitAsset` by
 > `ChunkLibrary::resolveAssets(kit, meshes)`, so `Game::render` is an index lookup and `meshFor` plus
 > the three hard-coded meshes are gone; the player still draws the kit's `box` (`playerMeshId_`) until
-> M3.4. The triangle column in kit.txt is not checked at runtime (a stale table is a data bug, not a
+> M3.3. The triangle column in kit.txt is not checked at runtime (a stale table is a data bug, not a
 > launch failure); `test_mesh_registry` cross-checks it against the OBJ files instead. Release:
 > `game: loaded 46 meshes, 3628 triangles in 2.3 ms`.
 - [x] **M3.2 Prefab chunks**: all eight prefabs (`filler`, `lab`, `corridor`, `elevation`,
@@ -567,29 +570,20 @@ chunk prefabs are the track. No new engine features.
 > (exit -1, `ramp -6 2`); the three cube chunks stay as test fixtures. Chunk-local z is `z - zEnd()`:
 > `zStart` is the far (-z) edge, `zEnd()` the entry edge the player crosses first (the M2.14 comments
 > had this backwards). Deferred: a lane-0 run cannot reach `stairs_down`'s ramp (barrier at local -3) and
-> the outer lanes graze the railings of `sky_walk`/`stairs`/`stairs_down` by 1 cm; both are M3.7/M3.9
-> data fixes, listed under M3.7. `Renderer::kDefaultDrawListCapacity` (1024) is below the worst frame
+> the outer lanes graze the railings of `sky_walk`/`stairs`/`stairs_down` by 1 cm; both are M3.6/M3.8
+> data fixes, listed under M3.6. `Renderer::kDefaultDrawListCapacity` (1024) is below the worst frame
 > of nine kit slots (up to 9 x 134 + 1 draws). `entrance` lost its two shut `door` meshes, which
 > blocked the camera for 0.4 s every pass; its doorway is now 6 m (glass panels at x = ±4/±6/±8,
 > pillars at ±4.2). `--ghost` (`Game::setGhost`) turns collisions off for playtesting while the track
 > is not yet solvable; a session setting that survives restarts, F1 still outlines the obstacles.
-- [ ] **M3.3 Track frames and 90° turns**: the simulation stays in track space (distance along
-      the track, lane x, height y); each `PlacedChunk` carries a world frame (origin + heading in
-      0/90/180/270°) accumulated from the previous slot's exit, and `ChunkPrefab` gains `exitTurn`
-      (-1/0/+1, a `turn left|right` line) next to `exitY`. Placements, the player and the camera
-      map through the chunk's frame; collision is unchanged. Turns are automatic (arrows stay lane
-      changes); the camera heading eases across the boundary. Corner prefabs `turn_left` /
-      `turn_right`. Done when: a 5-minute run shows both turns, the camera never clips a corner
-      wall, the same seed gives the same heading sequence, F1 boxes stay on the geometry after a
-      turn.
-- [ ] **M3.4 Character rig**: six parts from `kit.json` attach offsets;
+- [ ] **M3.3 Character rig**: six parts from `kit.json` attach offsets;
       `root = T(x, 0.8 + jumpY, z) * Ry(180°)`, limbs `Rx(±A sin(ωt))`, head bob, jump pose.
       Done when: reads as running at 8 m/s, feet don't sink.
-- [ ] **M3.5 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
-- [ ] **M3.6 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
+- [ ] **M3.4 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
+- [ ] **M3.5 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
       spin + bob, 0.15 s pop, recycle; HUD shows distance + score.
       Done when: never double-counts across a chunk recycle.
-- [ ] **M3.7 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
+- [ ] **M3.6 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
       turnstile) vs `dodge` (chair_stack, box_stack); always a solvable lane; low_bar spans two lanes.
       Also: `start` doubles as the generator's easy pool, so `entrance` (an outdoor plaza) recurs
       mid-run; give `straight` an `easy` tag, point `GeneratorRules`' easy picks at it and keep
@@ -598,9 +592,9 @@ chunk prefabs are the track. No new engine features.
       The 1 m `jump` obstacles (barrier, crate, turnstile) equal the 1 m jump apex, so they clear
       only at the apex instant: raise `jumpHeight` or lower the assets. As of M3.2, stairs and
       stairs_down block all three lanes; every other chunk has a route.
-- [ ] **M3.8 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
+- [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
-- [ ] **M3.9 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
+- [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 
 Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
@@ -617,7 +611,7 @@ One screenshot per item in `docs/progress/`.
       Done when: draw calls ~400 → ~50 and Debug frame time halves.
 - [ ] **M4.4 Shadow map** (ortho sun fitted to next 30 m, PCF 3×3, slope-scaled bias).
       Done when: runner shadow follows the jump, no acne.
-- [ ] **M4.5 Origin rebasing** (shift x and z, and every chunk frame, by 500 m once the player is
+- [ ] **M4.5 Origin rebasing** (shift z by 500 m once the player is
       500 m from the origin).
       Done when: no jitter after 30 minutes.
 - [ ] **M4.6 Post-process** (FBO, full-screen triangle, vignette, grade, optional outline).
@@ -674,7 +668,7 @@ Mandatory elements:
 - [x] A set that moves forward to give an impression of movement — the player's z advances at `speed(distance)`, the `Track` ring recycles chunks ahead (M2.3, M2.9)
 - [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
 - [ ] A set inspired by the architectural elements of the campus — **M3**: the 42 Bangkok kit (46 meshes, 8 prefabs) is in `assets/` and loads; M2 plays on `box` + floor tiles only
-- [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); the rig replaces the box in M3.4
+- [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); the rig replaces the box in M3.3
 - [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB collision against the two nearby chunks, `endRun()` on a hit, R/Enter restarts (M2.6, M2.7)
 - [x] A distance meter — `Hud::drawDistance`, seven-segment glyphs in an orthographic pass (M2.8)
 

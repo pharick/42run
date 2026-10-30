@@ -28,7 +28,7 @@ struct Camera {
 /* OrbitCamera */
 
 /**
- * An eye orbiting `target`: yaw around y, pitch above the horizon. Reserved for the M3.9 orbit
+ * An eye orbiting `target`: yaw around y, pitch above the horizon. Reserved for the M3.8 orbit
  * walk.
  */
 struct OrbitCamera {
