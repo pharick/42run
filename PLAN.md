@@ -571,7 +571,10 @@ chunk prefabs are the track. No new engine features.
 > `zStart` is the far (-z) edge, `zEnd()` the entry edge the player crosses first (the M2.14 comments
 > had this backwards). Deferred: a lane-0 run cannot reach `stairs_down`'s ramp (barrier at local -3) and
 > the outer lanes graze the railings of `sky_walk`/`stairs`/`stairs_down` by 1 cm; both are M3.6/M3.8
-> data fixes, listed under M3.6. `Renderer::kDefaultDrawListCapacity` (1024) is below the worst frame
+> data fixes, listed under M3.6. Railings fixed the same day: the 18 `railing` placements in sky_walk and
+> stairs were laid across the track (`rot_y` 0/180, spanning x = ±2.2..±4.2 and grazing the outer lanes);
+> the kit note says along the edges, so they are now `rot_y` ±90 at x = ±3.2, a continuous balustrade
+> that clears the lanes by 0.95 m. `Renderer::kDefaultDrawListCapacity` (1024) is below the worst frame
 > of nine kit slots (up to 9 x 134 + 1 draws). `entrance` lost its two shut `door` meshes, which
 > blocked the camera for 0.4 s every pass; its doorway is now 6 m (glass panels at x = ±4/±6/±8,
 > pillars at ±4.2). `--ghost` (`Game::setGhost`) turns collisions off for playtesting while the track
@@ -587,11 +590,11 @@ chunk prefabs are the track. No new engine features.
       turnstile) vs `dodge` (chair_stack, box_stack); always a solvable lane; low_bar spans two lanes.
       Also: `start` doubles as the generator's easy pool, so `entrance` (an outdoor plaza) recurs
       mid-run; give `straight` an `easy` tag, point `GeneratorRules`' easy picks at it and keep
-      `start` for the opening three chunks only. Fix the outer-lane railing graze (sky_walk, stairs,
-      stairs_down: railings at x = ±3.2 reach ±2.2) and the barrier in front of stairs_down's ramp.
+      `start` for the opening three chunks only. Decide the barrier in front of stairs_down's ramp
+      (local z = -3, lane 0; the outer lanes pass it since the railing fix below).
       The 1 m `jump` obstacles (barrier, crate, turnstile) equal the 1 m jump apex, so they clear
-      only at the apex instant: raise `jumpHeight` or lower the assets. As of M3.2, stairs and
-      stairs_down block all three lanes; every other chunk has a route.
+      only at the apex instant: raise `jumpHeight` or lower the assets. As of M3.2 every chunk has
+      a route (stairs and stairs_down through the outer lanes).
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

@@ -2357,37 +2357,37 @@
         {
           "asset": "railing",
           "pos": [-3.2, 1.0, -7],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [-3.2, 1.0, -9],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [-3.2, 1.0, -11],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 1.0, -7],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 1.0, -9],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 1.0, -11],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
@@ -3467,73 +3467,73 @@
         {
           "asset": "railing",
           "pos": [-3.2, 0, -1],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [-3.2, 0, -3],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [-3.2, 0, -5],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [-3.2, 0, -7],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [-3.2, 0, -9],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [-3.2, 0, -11],
-          "rot_y": 0,
+          "rot_y": 90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 0, -1],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 0, -3],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 0, -5],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 0, -7],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 0, -9],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
           "asset": "railing",
           "pos": [3.2, 0, -11],
-          "rot_y": 180,
+          "rot_y": -90,
           "scale": 1.0
         },
         {
