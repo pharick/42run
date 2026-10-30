@@ -17,8 +17,8 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     if (!chunkLibrary.loadDirectory(assetRoot / "chunks")) {
         return std::nullopt; // loadDirectory printed the reason
     }
-    if (chunkLibrary.withTag("cube").empty()) {
-        std::cerr << "game: no chunks with tag 'cube' found in " << (assetRoot / "chunks").string()
+    if (chunkLibrary.withTag("kit").empty()) {
+        std::cerr << "game: no chunks with tag 'kit' found in " << (assetRoot / "chunks").string()
                   << "\n";
         return std::nullopt;
     }
@@ -66,15 +66,17 @@ void Game::update(float deltaTime, const Input& input) {
         for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
             player_.moveForward(advance / static_cast<float>(steps));
             track_.update(player_.z(), generator_);
+            player_.setGround(track_.floorAt(player_.z()));
             if (findHit(playerAabb(player_), nearbyChunks())) {
                 endRun();
             }
         }
 
         const math::Vec3 playerPos = player_.position();
+        const float floorY = track_.floorAt(playerPos.z);
         camera_ = engine::Camera{
-            .position = math::Vec3(0.0F, kCameraHeight, playerPos.z + kCameraBack),
-            .target = math::Vec3(0.0F, kLookAtHeight, playerPos.z - kLookAhead),
+            .position = math::Vec3(0.0F, floorY + kCameraHeight, playerPos.z + kCameraBack),
+            .target = math::Vec3(0.0F, floorY + kLookAtHeight, playerPos.z - kLookAhead),
             .up = math::Vec3(0.0F, 1.0F, 0.0F),
             .zFar = kFarPlane,
         };
@@ -100,7 +102,8 @@ void Game::render(engine::Renderer& renderer) const {
                 continue;
             }
             const engine::Mesh& mesh = meshes_.mesh(*p.meshId);
-            const math::Vec3 pos(p.position.x, p.position.y, chunk.zEnd() + p.position.z);
+            const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
+                                 chunk.zEnd() + p.position.z);
             renderer.submitMesh(mesh, math::translate(pos) * math::rotateY(math::radians(p.rotY)) *
                                           math::scale(math::Vec3(p.scale, p.scale, p.scale)));
         }
@@ -129,7 +132,7 @@ void Game::render(engine::Renderer& renderer) const {
             }
             for (const Placement& p : chunk->prefab->placements) {
                 if (p.kitAsset != nullptr && p.kitAsset->collider == ColliderKind::Box) {
-                    wire(placementAabb(p, chunk->zEnd()));
+                    wire(placementAabb(p, chunk->zEnd(), chunk->baseY));
                 }
             }
         }
@@ -200,7 +203,7 @@ Game::Game(MeshRegistry meshes, MeshId playerMeshId, engine::Mesh unitCubeMesh,
            ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit, Hud hud)
     : meshes_(std::move(meshes)), playerMeshId_(playerMeshId),
       unitCubeMesh_(std::move(unitCubeMesh)), kit_(std::move(kit)),
-      chunkLibrary_(std::move(chunkLibrary)), chunkPool_(chunkLibrary_.withTag("cube")),
+      chunkLibrary_(std::move(chunkLibrary)), chunkPool_(chunkLibrary_.withTag("kit")),
       generator_(chunkPool_, seed, {.startChunks = 3}), hud_(std::move(hud)) {
     startRun(seed);
 }

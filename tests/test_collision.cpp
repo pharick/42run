@@ -161,12 +161,12 @@ TEST_CASE("placementAabb scales about the pivot and offsets into the chunk", "[g
 
     SECTION("unit scale at the chunk's entry edge") {
         const Placement p = place(&asset, 0, 0, 0);
-        const Aabb b = game::placementAabb(p, 12.0F);
+        const Aabb b = game::placementAabb(p, 12.0F, 0.0F);
         CHECK(approx(b, box(-0.3F, -0.001F, 12.0F - 0.31F, 0.3F, 0.605F, 12.0F + 0.31F)));
     }
     SECTION("scale 1.67 grows upward from the base, not about the centre") {
         const Placement p = place(&asset, 2, 0, -5, 0, 1.67F);
-        const Aabb b = game::placementAabb(p, 12.0F);
+        const Aabb b = game::placementAabb(p, 12.0F, 0.0F);
         CHECK_THAT(b.min.y, Catch::Matchers::WithinAbs(-0.001 * 1.67, 1e-4));
         CHECK_THAT(b.max.y, Catch::Matchers::WithinAbs(0.605 * 1.67, 1e-4));
         CHECK_THAT(b.min.x, Catch::Matchers::WithinAbs(2.0 - (0.3 * 1.67), 1e-4));
@@ -176,14 +176,23 @@ TEST_CASE("placementAabb scales about the pivot and offsets into the chunk", "[g
     }
     SECTION("y offset moves the box up") {
         const Placement p = place(&asset, 0, 1.5F, -1);
-        const Aabb b = game::placementAabb(p, 0.0F);
+        const Aabb b = game::placementAabb(p, 0.0F, 0.0F);
         CHECK_THAT(b.min.y, Catch::Matchers::WithinAbs(1.5 - 0.001, 1e-4));
         CHECK_THAT(b.max.y, Catch::Matchers::WithinAbs(1.5 + 0.605, 1e-4));
+    }
+    SECTION("chunkBaseY lifts the whole box, on top of the local y offset") {
+        const Placement p = place(&asset, 0, 0.5F, -1);
+        const Aabb b = game::placementAabb(p, 0.0F, 1.0F);
+        CHECK_THAT(b.min.y, Catch::Matchers::WithinAbs(1.5 - 0.001, 1e-4));
+        CHECK_THAT(b.max.y, Catch::Matchers::WithinAbs(1.5 + 0.605, 1e-4));
+        // x and z do not move with the floor.
+        CHECK(approx(game::placementAabb(p, 0.0F, -1.0F),
+                     box(-0.3F, -0.5F - 0.001F, -1.31F, 0.3F, -0.5F + 0.605F, -0.69F)));
     }
     SECTION("the world z is chunkZEnd + local z for any slot") {
         for (const float zEnd : {12.0F, 0.0F, -36.0F, -4800.0F}) {
             const Placement p = place(&asset, 0, 0, -11);
-            const Aabb b = game::placementAabb(p, zEnd);
+            const Aabb b = game::placementAabb(p, zEnd, 0.0F);
             INFO("zEnd " << zEnd);
             CHECK_THAT(b.min.z,
                        Catch::Matchers::WithinAbs(static_cast<double>(zEnd) - 11.31, 2e-3));
@@ -198,30 +207,31 @@ TEST_CASE("placementAabb rotates asymmetric bounds about Y and encloses them",
     const KitAsset asset = cornerAsset(); // x in [0,2], y in [0,1], z in [0,1] before rotation
 
     SECTION("0 degrees: as modelled") {
-        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0), 0.0F), box(0, 0, 0, 2, 1, 1)));
+        CHECK(
+            approx(game::placementAabb(place(&asset, 0, 0, 0), 0.0F, 0.0F), box(0, 0, 0, 2, 1, 1)));
     }
     SECTION("+90 degrees: x' = z, z' = -x (right-handed, Y up)") {
-        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, 90.0F), 0.0F),
+        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, 90.0F), 0.0F, 0.0F),
                      box(0, 0, -2, 1, 1, 0)));
     }
     SECTION("180 degrees: both horizontal axes flip") {
-        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, 180.0F), 0.0F),
+        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, 180.0F), 0.0F, 0.0F),
                      box(-2, 0, -1, 0, 1, 0)));
     }
     SECTION("-90 degrees: x' = -z, z' = x") {
-        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, -90.0F), 0.0F),
+        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, -90.0F), 0.0F, 0.0F),
                      box(-1, 0, 0, 0, 1, 2)));
     }
     SECTION("270 equals -90") {
-        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, 270.0F), 0.0F),
-                     game::placementAabb(place(&asset, 0, 0, 0, -90.0F), 0.0F)));
+        CHECK(approx(game::placementAabb(place(&asset, 0, 0, 0, 270.0F), 0.0F, 0.0F),
+                     game::placementAabb(place(&asset, 0, 0, 0, -90.0F), 0.0F, 0.0F)));
     }
     SECTION("rotation happens before translation") {
-        const Aabb b = game::placementAabb(place(&asset, 3, 0, -4, 90.0F), 0.0F);
+        const Aabb b = game::placementAabb(place(&asset, 3, 0, -4, 90.0F), 0.0F, 0.0F);
         CHECK(approx(b, box(3, 0, -6, 4, 1, -4)));
     }
     SECTION("45 degrees: a conservative enclosing box, never smaller than the shape") {
-        const Aabb b = game::placementAabb(place(&asset, 0, 0, 0, 45.0F), 0.0F);
+        const Aabb b = game::placementAabb(place(&asset, 0, 0, 0, 45.0F), 0.0F, 0.0F);
         // The rotated 2 x 1 footprint spans sqrt(2) * 1.5 = 2.12 along the diagonal directions.
         CHECK(b.max.x - b.min.x > 2.0F);
         CHECK(b.max.z - b.min.z > 1.4F);
@@ -230,9 +240,9 @@ TEST_CASE("placementAabb rotates asymmetric bounds about Y and encloses them",
     }
     SECTION("a symmetric box is unchanged by 180 and swaps x/z extents at 90") {
         const KitAsset kitBox = boxAsset();
-        const Aabb b0 = game::placementAabb(place(&kitBox, 0, 0, 0), 0.0F);
-        const Aabb b180 = game::placementAabb(place(&kitBox, 0, 0, 0, 180.0F), 0.0F);
-        const Aabb b90 = game::placementAabb(place(&kitBox, 0, 0, 0, 90.0F), 0.0F);
+        const Aabb b0 = game::placementAabb(place(&kitBox, 0, 0, 0), 0.0F, 0.0F);
+        const Aabb b180 = game::placementAabb(place(&kitBox, 0, 0, 0, 180.0F), 0.0F, 0.0F);
+        const Aabb b90 = game::placementAabb(place(&kitBox, 0, 0, 0, 90.0F), 0.0F, 0.0F);
         CHECK(approx(b0, b180));
         CHECK_THAT(b90.max.x - b90.min.x, Catch::Matchers::WithinAbs(0.62, 1e-4));
         CHECK_THAT(b90.max.z - b90.min.z, Catch::Matchers::WithinAbs(0.6, 1e-4));
@@ -291,7 +301,7 @@ TEST_CASE("findHit: the PLAN.md scenarios", "[game][collision]") {
         const Hit hit = found.value_or(Hit{});
         CHECK(hit.chunk == &chunk);
         CHECK(hit.placement == data.placements.data());
-        CHECK(approx(hit.box, game::placementAabb(data.placements[0], chunk.zEnd())));
+        CHECK(approx(hit.box, game::placementAabb(data.placements[0], chunk.zEnd(), 0.0F)));
     }
     SECTION("hit while sliding between lanes: the player box is 0.5 m wide") {
         CHECK(game::findHit(playerAt(0.6F, 0, -6), chunks).has_value());
@@ -317,6 +327,20 @@ TEST_CASE("findHit: the PLAN.md scenarios", "[game][collision]") {
         CHECK(found.value_or(Hit{}).chunk == &next);
         // ...and not with only the current chunk in view.
         CHECK_FALSE(game::findHit(playerAt(0, 0, -12.9F), chunks).has_value());
+    }
+    SECTION("a raised chunk lifts its obstacles: findHit uses the slot's baseY") {
+        const PlacedChunk raised{.zStart = -12.0F, .baseY = 2.0F, .prefab = &data};
+        const std::array<const PlacedChunk*, 2> raisedChunks{&raised, nullptr};
+        // The cube now spans y in [2, 2 + cubeTop]: a 1.7 m player on the old floor passes under
+        // it...
+        CHECK_FALSE(game::findHit(playerAt(0, 0, -6), raisedChunks).has_value());
+        // ...a player standing on the raised floor hits it...
+        const std::optional<Hit> found = game::findHit(playerAt(0, 2, -6), raisedChunks);
+        REQUIRE(found.has_value());
+        CHECK(approx(found.value_or(Hit{}).box,
+                     game::placementAabb(data.placements[0], raised.zEnd(), 2.0F)));
+        // ...and a jump clears it at the same height above the floor as before.
+        CHECK_FALSE(game::findHit(playerAt(0, 2 + cubeTop + 0.05F, -6), raisedChunks).has_value());
     }
     SECTION("placements that cannot hit are skipped") {
         KitAsset tile = boxAsset();

@@ -7,8 +7,14 @@ nextLine / nextToken / from_chars helpers as the OBJ loader.
     # full-line comment
     tag filler                     # one tag per line, at least one per chunk
     exitY 1                        # optional, default 0: the next chunk starts this much higher
+    ramp -4 2                      # optional, with exitY: the floor goes from 0 to exitY over
+                                   # chunk-local z in [-4, -6]; without it the floor steps at the exit
     ceilingY 4                     # optional, default 3
     place <asset> <x> <y> <z> <rotY_deg> <scale>
+
+Every chunk from chunks.json also carries the tag `kit` (the Game's pool, M3.2); the three
+hand-written cube chunks do not, so they stay test fixtures. `stairs_down` is derived from `stairs`
+by mirroring it front to back (see stairs_down()).
 
 Coordinates are chunk-local: x across the lanes (-2/0/+2), y up, z in [-12, 0] with 0 at the
 entry edge and the chunk running toward -Z (see assets/README.md).
@@ -53,6 +59,8 @@ class Chunk:
     placements: list[Placement]
     exit_y: float = 0.0
     ceiling_y: float = DEFAULT_CEILING_Y
+    ramp_z: float | None = None  # chunk-local z where the floor starts changing
+    ramp_length: float = 0.0  # metres along -z over which it reaches exit_y
     comment: str = ""
     extra_headers: dict[str, str] = field(default_factory=dict)
 
@@ -62,6 +70,8 @@ class Chunk:
         lines.extend(f"tag {tag}" for tag in self.tags)
         if self.exit_y != 0.0:
             lines.append(f"exitY {_num(self.exit_y)}")
+        if self.ramp_z is not None:
+            lines.append(f"ramp {_num(self.ramp_z)} {_num(self.ramp_length)}")
         if self.ceiling_y != DEFAULT_CEILING_Y:
             lines.append(f"ceilingY {_num(self.ceiling_y)}")
         for key, value in self.extra_headers.items():
@@ -95,18 +105,47 @@ def from_json(path: Path) -> list[Chunk]:
             )
             for p in c["placements"]
         ]
+        ramp = c.get("ramp")
         chunks.append(
             Chunk(
                 name=name,
-                tags=list(c["tags"]),
+                tags=["kit", *c["tags"]],
                 placements=placements,
                 exit_y=float(c.get("exit_y") or 0.0),
                 # null ceiling (outdoor chunks) is "open sky": the loader's default applies
                 ceiling_y=float(c.get("ceiling_y") or DEFAULT_CEILING_Y),
+                ramp_z=float(ramp["z"]) if ramp else None,
+                ramp_length=float(ramp["length"]) if ramp else 0.0,
                 comment="from assets/chunks.json (tools/chunks.py)",
             )
         )
     return chunks
+
+
+def stairs_down(stairs: Chunk) -> Chunk:
+    """The descending flight: `stairs` mirrored front to back.
+
+    z' = -12 - z and every prop turns 180 degrees, so the upper landing becomes the entry and the
+    lower one the exit; y' = y - 1 puts the entry floor at 0 and the exit at -1 (ceiling 4 -> 3).
+    The stair mesh spans [z - 2, z] unrotated and [z, z + 2] turned, so the mirrored flight at
+    z' = -8 covers [-8, -6], and the floor ramps from 0 at z = -6 to -1 at z = -8.
+    """
+    if stairs.ramp_z is None:
+        raise SystemExit("stairs has no ramp; stairs_down needs one to mirror")
+    placements = [
+        Placement(p.asset, p.x, p.y - 1.0, -CHUNK_LENGTH - p.z, (p.rot_y + 180.0) % 360.0, p.scale)
+        for p in stairs.placements
+    ]
+    return Chunk(
+        name="stairs_down",
+        tags=list(stairs.tags),
+        placements=placements,
+        exit_y=-stairs.exit_y,
+        ceiling_y=stairs.ceiling_y - stairs.exit_y,
+        ramp_z=-CHUNK_LENGTH - stairs.ramp_z + stairs.ramp_length,
+        ramp_length=stairs.ramp_length,
+        comment="stairs mirrored front to back (json2chunk.stairs_down)",
+    )
 
 
 # ---------------------------------------------------------------- the M2 cube chunks
@@ -172,6 +211,14 @@ def check(path: Path, kit_assets: set[str]) -> int:
             if len(parts) != 2:
                 raise SystemExit(f"{where}: '{keyword}' takes exactly one number")
             float(parts[1])
+        elif keyword == "ramp":
+            if len(parts) != 3:
+                raise SystemExit(f"{where}: 'ramp' takes a z and a length")
+            ramp_z, ramp_length = float(parts[1]), float(parts[2])
+            if not -CHUNK_LENGTH <= ramp_z <= 0.0 or ramp_length <= 0.0:
+                raise SystemExit(f"{where}: ramp must start inside the chunk and have a length")
+            if ramp_z - ramp_length < -CHUNK_LENGTH:
+                raise SystemExit(f"{where}: ramp runs past the chunk's far edge")
         elif keyword == "place":
             if len(parts) != FIELDS_PER_PLACEMENT:
                 raise SystemExit(
@@ -205,7 +252,9 @@ def main(argv: list[str]) -> int:
     check_only = "--check" in argv
     if not check_only:
         CHUNK_DIR.mkdir(parents=True, exist_ok=True)
-        for chunk in from_json(ASSETS / "chunks.json") + cube_chunks():
+        chunks = from_json(ASSETS / "chunks.json")
+        chunks.append(stairs_down(next(c for c in chunks if c.name == "stairs")))
+        for chunk in chunks + cube_chunks():
             (CHUNK_DIR / f"{chunk.name}.chunk").write_text(chunk.text())
     kit = kit_asset_names()
     total = 0

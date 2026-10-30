@@ -294,3 +294,193 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
         CHECK(gen.producedChunks() >= 400 + static_cast<int>(Track::kChunkCount));
     }
 }
+
+// ------------------------------------------------------------------ M3.2: floor height
+namespace {
+
+// A prefab with a floor profile: exitY reached over [rampZ, rampZ - rampLength], or a step when
+// the length is 0. Tagged start so the generator's opening rule is always satisfiable.
+ChunkPrefab profiled(std::string name, float exitY, float rampZ = 0.0F, float rampLength = 0.0F) {
+    ChunkPrefab c = named(std::move(name), {"start", "filler"});
+    c.exitY = exitY;
+    c.rampZ = rampZ;
+    c.rampLength = rampLength;
+    return c;
+}
+
+// The slots from the one behind the player toward the front (descending zStart).
+std::vector<const PlacedChunk*> slotsTowardFront(const Track& track) {
+    std::vector<const PlacedChunk*> slots;
+    for (const PlacedChunk& c : track.chunks()) {
+        slots.push_back(&c);
+    }
+    std::ranges::sort(
+        slots, [](const PlacedChunk* a, const PlacedChunk* b) { return a->zStart > b->zStart; });
+    return slots;
+}
+
+// Each slot's baseY is the previous slot's baseY plus its prefab's exitY (0 without a prefab).
+bool elevationChains(const Track& track) {
+    const std::vector<const PlacedChunk*> slots = slotsTowardFront(track);
+    for (std::size_t i = 1; i < slots.size(); ++i) {
+        const float exitY = slots[i - 1]->prefab != nullptr ? slots[i - 1]->prefab->exitY : 0.0F;
+        if (std::fabs(slots[i]->baseY - (slots[i - 1]->baseY + exitY)) > 1e-4F) {
+            return false;
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+TEST_CASE("PlacedChunk::floorAt adds baseY to the prefab's profile", "[game][track]") {
+    SECTION("without a prefab the floor is flat at baseY") {
+        const PlacedChunk slot{.zStart = -24.0F, .baseY = 2.0F};
+        CHECK(slot.floorAt(-24.0F) == 2.0F);
+        CHECK(slot.floorAt(-30.0F) == 2.0F);
+        CHECK(slot.floorAt(-35.9F) == 2.0F);
+    }
+    SECTION("with the stairs profile the ramp is in world coordinates") {
+        // The slot covers [-24, -12): the player enters at zEnd() = -12, where local z is 0.
+        const ChunkPrefab stairs = profiled("stairs", 1.0F, -4.0F, 2.0F);
+        const PlacedChunk slot{.zStart = -24.0F, .baseY = 2.0F, .prefab = &stairs};
+        REQUIRE(slot.zEnd() == -12.0F);
+        CHECK(slot.floorAt(-12.0F) == 2.0F); // entry edge, local 0
+        CHECK(slot.floorAt(-15.9F) == 2.0F); // flat before the ramp
+        CHECK(slot.floorAt(-16.0F) == 2.0F); // local -4, ramp start
+        CHECK_THAT(slot.floorAt(-17.0F), Catch::Matchers::WithinAbs(2.5, 1e-6));
+        CHECK(slot.floorAt(-18.0F) == 3.0F); // local -6, ramp end
+        CHECK(slot.floorAt(-23.9F) == 3.0F); // up to the far edge
+    }
+}
+
+TEST_CASE("Track::floorAt: a geometry-only track is flat at 0", "[game][track]") {
+    Track track;
+    for (const PlacedChunk& c : track.chunks()) {
+        CHECK(c.baseY == 0.0F);
+    }
+    for (const float z : {12.0F, 0.0F, -0.5F, -30.0F, -59.9F}) {
+        CHECK(track.floorAt(z) == 0.0F);
+    }
+    CHECK(track.floorAt(-1000.0F) == 0.0F); // outside the ring: 0, not a crash
+    (void)track.update(-200.0F);
+    CHECK(elevationChains(track));
+    CHECK(track.floorAt(-200.0F) == 0.0F);
+}
+
+TEST_CASE("Track accumulates baseY from each slot's exitY", "[game][track]") {
+    ChunkLibrary lib;
+    lib.add(profiled("step_up", 1.0F)); // a 1 m step at the far edge, no ramp
+    std::vector<const ChunkPrefab*> pool;
+    for (const ChunkPrefab& c : lib.chunks()) {
+        pool.push_back(&c);
+    }
+
+    SECTION("reset(generator): slot i sits i metres up") {
+        Generator gen(pool, 1);
+        Track track;
+        track.reset(gen);
+        const std::vector<const PlacedChunk*> slots = slotsTowardFront(track);
+        REQUIRE(slots.size() == Track::kChunkCount);
+        for (std::size_t i = 0; i < slots.size(); ++i) {
+            INFO("slot " << i);
+            CHECK(slots[i]->zStart == -(static_cast<float>(i) * kL));
+            CHECK(slots[i]->baseY == static_cast<float>(i));
+        }
+        // Slot 0 covers [0, 12) behind the player; its step is at z = 0, so the player at z < 0
+        // already stands one metre up, in slot 1.
+        CHECK(track.floorAt(6.0F) == 0.0F);
+        CHECK(track.floorAt(-0.5F) == 1.0F);
+        CHECK(track.floorAt(-11.9F) == 1.0F); // a step: flat right up to the far edge...
+        CHECK(track.floorAt(-12.0F) == 1.0F); // ...which is still this slot's (contains is
+        CHECK(track.floorAt(-12.1F) == 2.0F); // [zStart, zEnd)), then the next slot's level
+        CHECK(track.floorAt(-23.9F) == 2.0F);
+        CHECK(track.floorAt(-59.9F) == 5.0F);
+    }
+    SECTION("update(z, generator): the recycled slot continues from the front slot") {
+        Generator gen(pool, 1);
+        Track track;
+        track.reset(gen);
+        const float frontBefore = track.frontZ();
+        REQUIRE(track.update(-kMargin - 0.1F, gen) == 1);
+        const PlacedChunk* front = track.chunkAt(frontBefore - 1.0F);
+        REQUIRE(front != nullptr);
+        CHECK(front->zStart == frontBefore - kL);
+        CHECK(front->baseY == static_cast<float>(Track::kChunkCount));
+        CHECK(elevationChains(track));
+    }
+    SECTION("a long walk: the floor under z counts the steps passed") {
+        Generator gen(pool, 1);
+        Track track;
+        track.reset(gen);
+        for (int n = 1; n <= 500; ++n) {
+            const float z = -(static_cast<float>(n) * kL) - 1.0F; // 1 m into slot n + 1
+            (void)track.update(z, gen);
+            INFO("chunk " << n);
+            REQUIRE(track.floorAt(z) == static_cast<float>(n + 1));
+        }
+        CHECK(elevationChains(track));
+    }
+    SECTION("reset() keeps the prefabs and starts the elevation over at 0") {
+        Generator gen(pool, 1);
+        Track track;
+        track.reset(gen);
+        (void)track.update(-20.0F * kL, gen);
+        REQUIRE(track.chunks()[0].baseY > 0.0F);
+        track.reset();
+        CHECK(track.chunks()[0].zStart == 0.0F);
+        CHECK(track.chunks()[0].baseY == 0.0F);
+        CHECK(track.chunks()[0].prefab != nullptr); // reset() leaves the data alone
+        CHECK(elevationChains(track));
+        CHECK(track.floorAt(6.0F) == 0.0F);
+        CHECK(track.floorAt(-0.5F) == 1.0F);
+        CHECK(track.floorAt(-12.5F) == 2.0F);
+    }
+}
+
+TEST_CASE("Track::floorAt is continuous across chunk edges with ramps up and down",
+          "[game][track]") {
+    ChunkLibrary lib;
+    lib.add(profiled("flat", 0.0F));
+    lib.add(profiled("stairs", 1.0F, -4.0F, 2.0F));
+    lib.add(profiled("stairs_down", -1.0F, -6.0F, 2.0F));
+    std::vector<const ChunkPrefab*> pool;
+    for (const ChunkPrefab& c : lib.chunks()) {
+        pool.push_back(&c);
+    }
+    Generator gen(pool, 7);
+    Track track;
+    track.reset(gen);
+    CHECK(elevationChains(track));
+
+    // Walk ten minutes at 8 m/s, 120 Hz. At every frame the chain holds, the floor is continuous
+    // across every edge inside the ring, and the slope never exceeds the stairs' 0.5.
+    float z = 0.0F;
+    bool chained = true;
+    bool continuous = true;
+    float worstSlope = 0.0F;
+    float minFloor = 0.0F;
+    float maxFloor = 0.0F;
+    const float dz = 8.0F / 120.0F;
+    float lastFloor = track.floorAt(0.0F);
+    for (int frame = 0; frame < 10 * 60 * 120; ++frame) {
+        z -= dz;
+        (void)track.update(z, gen);
+        chained = chained && elevationChains(track);
+        const float floor = track.floorAt(z);
+        worstSlope = std::max(worstSlope, std::fabs(floor - lastFloor) / dz);
+        lastFloor = floor;
+        minFloor = std::min(minFloor, floor);
+        maxFloor = std::max(maxFloor, floor);
+        for (const PlacedChunk& c : track.chunks()) {
+            if (track.chunkAt(c.zStart - 0.001F) != nullptr) { // the slot ahead is in the ring
+                continuous = continuous && std::fabs(track.floorAt(c.zStart - 0.001F) -
+                                                     track.floorAt(c.zStart + 0.001F)) < 0.01F;
+            }
+        }
+    }
+    CHECK(chained);
+    CHECK(continuous);
+    CHECK_THAT(worstSlope, Catch::Matchers::WithinAbs(0.5, 0.01));
+    CHECK(maxFloor - minFloor > 1.0F); // the walk did go up and down
+}

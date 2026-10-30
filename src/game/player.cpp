@@ -33,8 +33,8 @@ void Player::update(float deltaTime, const Input& input) noexcept {
         verticalSpeed_ -= tuning_.gravity() * deltaTime;
         y_ += verticalSpeed_ * deltaTime;
 
-        if (y_ <= 0.0F && verticalSpeed_ < 0.0F) {
-            y_ = 0.0F;
+        if (y_ <= groundY_ && verticalSpeed_ < 0.0F) {
+            y_ = groundY_;
             verticalSpeed_ = 0.0F;
             state_ = PlayerState::Grounded;
         }
@@ -56,7 +56,19 @@ void Player::reset() noexcept {
     y_ = 0.0F;
     z_ = 0.0F;
     verticalSpeed_ = 0.0F;
+    groundY_ = 0.0F;
     state_ = PlayerState::Grounded;
+}
+
+void Player::setGround(float groundY) noexcept {
+    groundY_ = groundY;
+    if (state_ == PlayerState::Grounded) {
+        y_ = groundY;
+    } else if (y_ <= groundY) {
+        y_ = groundY;
+        verticalSpeed_ = 0.0F;
+        state_ = PlayerState::Grounded;
+    }
 }
 
 int Player::lane() const noexcept {

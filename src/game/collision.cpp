@@ -21,7 +21,7 @@ bool intersects(const Aabb& aabb, const Sphere& sphere) noexcept {
     return distanceSquared < (sphere.radius * sphere.radius);
 }
 
-Aabb placementAabb(const Placement& placement, float chunkZEnd) noexcept {
+Aabb placementAabb(const Placement& placement, float chunkZEnd, float chunkBaseY) noexcept {
     const KitAsset& asset = *placement.kitAsset;
 
     // 1. Scale about the pivot (the model origin), so a box grows up from its base.
@@ -49,7 +49,7 @@ Aabb placementAabb(const Placement& placement, float chunkZEnd) noexcept {
     }
 
     // 3. Translate into the world: the chunk's entry edge plus the chunk-local position.
-    const math::Vec3 world(placement.position.x, placement.position.y,
+    const math::Vec3 world(placement.position.x, chunkBaseY + placement.position.y,
                            chunkZEnd + placement.position.z);
     return Aabb{.min = world + math::Vec3(minX, lo.y, minZ),
                 .max = world + math::Vec3(maxX, hi.y, maxZ)};
@@ -78,7 +78,7 @@ std::optional<Hit> findHit(const Aabb& playerBox,
             if (!placement.kitAsset || placement.kitAsset->collider != ColliderKind::Box) {
                 continue;
             }
-            const auto placementBox = placementAabb(placement, chunk->zEnd());
+            const auto placementBox = placementAabb(placement, chunk->zEnd(), chunk->baseY);
             if (playerBox.overlaps(placementBox)) {
                 return Hit{
                     .chunk = chunk,

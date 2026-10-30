@@ -3,7 +3,7 @@
   "lanes": [-2, 0, 2],
   "chunks": {
     "straight": {
-      "tags": ["filler"],
+      "tags": ["filler", "start"],
       "ceiling_y": 3.0,
       "placements": [
         {
@@ -2064,6 +2064,7 @@
       "tags": ["elevation"],
       "ceiling_y": 4.0,
       "exit_y": 1.0,
+      "ramp": {"z": -4, "length": 2},
       "placements": [
         {
           "asset": "floor_tile_b",
@@ -4665,61 +4666,49 @@
         },
         {
           "asset": "wall_glass",
-          "pos": [-7, 0, -12],
+          "pos": [-8, 0, -12],
           "rot_y": 0,
           "scale": 1.0
         },
         {
           "asset": "wall_glass",
-          "pos": [-5, 0, -12],
+          "pos": [-6, 0, -12],
           "rot_y": 0,
           "scale": 1.0
         },
         {
           "asset": "wall_glass",
-          "pos": [-3, 0, -12],
+          "pos": [-4, 0, -12],
           "rot_y": 0,
           "scale": 1.0
         },
         {
           "asset": "wall_glass",
-          "pos": [3, 0, -12],
+          "pos": [4, 0, -12],
           "rot_y": 0,
           "scale": 1.0
         },
         {
           "asset": "wall_glass",
-          "pos": [5, 0, -12],
+          "pos": [6, 0, -12],
           "rot_y": 0,
           "scale": 1.0
         },
         {
           "asset": "wall_glass",
-          "pos": [7, 0, -12],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "door",
-          "pos": [-1, 0, -12],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "door",
-          "pos": [1, 0, -12],
+          "pos": [8, 0, -12],
           "rot_y": 0,
           "scale": 1.0
         },
         {
           "asset": "pillar_42",
-          "pos": [-3.2, 0, -11.2],
+          "pos": [-4.2, 0, -11.2],
           "rot_y": 0,
           "scale": 1.0
         },
         {
           "asset": "pillar_42",
-          "pos": [3.2, 0, -11.2],
+          "pos": [4.2, 0, -11.2],
           "rot_y": 0,
           "scale": 1.0
         },

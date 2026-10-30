@@ -259,3 +259,112 @@ TEST_CASE("Player::reset returns to the starting state from mid-flight", "[game]
     // Tuning survives a reset.
     CHECK(player.tuning().jumpHeight == 1.0F);
 }
+
+// ------------------------------------------------------------------ M3.2: the floor moves
+TEST_CASE("Player::setGround: a grounded player follows the floor up and down", "[game][player]") {
+    Player player;
+    player.setGround(0.5F);
+    CHECK(player.y() == 0.5F);
+    CHECK(player.state() == PlayerState::Grounded);
+    CHECK(player.verticalSpeed() == 0.0F);
+
+    player.setGround(-1.0F); // a step down is followed too: no fall, no bounce
+    CHECK(player.y() == -1.0F);
+    CHECK(player.state() == PlayerState::Grounded);
+
+    advance(player, 10, k60Hz); // frames on the new floor stay put
+    CHECK(player.y() == -1.0F);
+    CHECK(player.state() == PlayerState::Grounded);
+}
+
+TEST_CASE("A jump from a raised floor lands on that floor, not at y = 0", "[game][player]") {
+    Player raised;
+    raised.setGround(1.0F);
+    const JumpResult onFloor = simulateJump(raised, k120Hz);
+    Player flat;
+    const JumpResult onGround = simulateJump(flat, k120Hz);
+
+    CHECK(onFloor.airborneFrames == onGround.airborneFrames);
+    CHECK_THAT(onFloor.apex - 1.0F,
+               Catch::Matchers::WithinAbs(static_cast<double>(onGround.apex), 1e-5));
+    CHECK(raised.y() == 1.0F);
+    CHECK(raised.state() == PlayerState::Grounded);
+
+    SECTION("the same from below zero: the landing check uses the floor, not 0") {
+        Player sunk;
+        sunk.setGround(-1.0F);
+        const JumpResult below = simulateJump(sunk, k120Hz);
+        CHECK(below.airborneFrames == onGround.airborneFrames);
+        CHECK(sunk.y() == -1.0F);
+    }
+}
+
+TEST_CASE("Player::setGround mid-air: the floor drops away or rises to meet the feet",
+          "[game][player]") {
+    SECTION("a lower floor extends the fall and the player lands on it") {
+        Player player;
+        player.update(k120Hz, Input{.jump = true});
+        player.setGround(-1.0F); // stepped off a ledge at takeoff
+        CHECK(player.state() == PlayerState::Airborne);
+        int frames = 1;
+        while (player.state() == PlayerState::Airborne && frames < 100000) {
+            player.update(k120Hz, Input{});
+            ++frames;
+        }
+        CHECK(player.y() == -1.0F);
+        CHECK(player.verticalSpeed() == 0.0F);
+        Player flat;
+        CHECK(frames > simulateJump(flat, k120Hz).airborneFrames);
+    }
+    SECTION("a floor below the feet changes nothing; one at or above them lands the player") {
+        Player player;
+        player.update(k120Hz, Input{.jump = true});
+        advance(player, 30, k120Hz); // 0.26 s in: near the apex
+        const float y = player.y();
+        REQUIRE(y > 0.9F);
+        REQUIRE(player.state() == PlayerState::Airborne);
+
+        player.setGround(y - 0.1F);
+        CHECK(player.state() == PlayerState::Airborne);
+        CHECK(player.y() == y);
+
+        player.setGround(y + 0.2F); // the ramp came up under the feet
+        CHECK(player.state() == PlayerState::Grounded);
+        CHECK(player.y() == y + 0.2F);
+        CHECK(player.verticalSpeed() == 0.0F);
+
+        player.update(k120Hz, Input{}); // and stays on it
+        CHECK(player.y() == y + 0.2F);
+        CHECK(player.state() == PlayerState::Grounded);
+    }
+}
+
+TEST_CASE("Player::reset puts the floor back at 0", "[game][player]") {
+    Player player;
+    player.setGround(3.0F);
+    player.reset();
+    CHECK(player.y() == 0.0F);
+    const JumpResult jump = simulateJump(player, k120Hz);
+    CHECK(player.y() == 0.0F); // landed at 0, not at 3
+    CHECK(jump.apex < 1.1F);
+}
+
+TEST_CASE(
+    "Walking up the stairs profile: setGround after every sub-step keeps the feet on the slope",
+    "[game][player]") {
+    // The stairs chunk rises 1 m over the 2 m of chunk-local z in [-6, -4]. Game samples the floor
+    // after each sub-step of at most 0.3 m; the player must sit exactly on the sampled floor.
+    const auto floorAt = [](float z) { return std::clamp((-4.0F - z) / 2.0F, 0.0F, 1.0F); };
+    Player player;
+    bool onSlope = false;
+    for (int i = 0; i < 40; ++i) {
+        player.moveForward(0.3F);
+        const float floor = floorAt(player.z());
+        player.setGround(floor);
+        CHECK(player.y() == floor);
+        CHECK(player.state() == PlayerState::Grounded);
+        onSlope = onSlope || (floor > 0.0F && floor < 1.0F);
+    }
+    CHECK(onSlope); // the ramp was sampled mid-way at least once
+    CHECK(player.y() == 1.0F);
+}

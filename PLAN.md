@@ -552,10 +552,26 @@ chunk prefabs are the track. No new engine features.
 > M3.4. The triangle column in kit.txt is not checked at runtime (a stale table is a data bug, not a
 > launch failure); `test_mesh_registry` cross-checks it against the OBJ files instead. Release:
 > `game: loaded 46 meshes, 3628 triangles in 2.3 ms`.
-- [ ] **M3.2 Prefab chunks**: all eight prefabs (`filler`, `lab`, `corridor`, `elevation`,
+- [x] **M3.2 Prefab chunks**: all eight prefabs (`filler`, `lab`, `corridor`, `elevation`,
       `atrium`, `bridge`, `thai`, `start`); `stairs` carries `exit_y`, track keeps `baseY`; add
       `stairs_down`. Done when: a 5-minute run shows all types and no stair clipping
       (ramp `y_floor = baseY + 0.5 * (z0 - z)`).
+> **2026-10-30 note (M3.2):** the floor is a track-space profile. `.chunk` gains `ramp <z> <length>`
+> (`ChunkPrefab::rampZ/rampLength`, `floorAt(localZ)`: 0 before the ramp, linear to `exitY` over it;
+> `exitY` without a ramp stays a step at the far edge). `PlacedChunk::baseY` accumulates the previous
+> slot's `exitY` in `refill`/`advance`; `Track::floorAt(z)`; `Player::setGround` (grounded follows,
+> airborne lands, the landing check uses the floor instead of 0); `placementAabb(..., chunkBaseY)` and
+> `render` add `baseY`; the camera rides the floor under the player, not the player's y. The pool is
+> `withTag("kit")`: `tools/json2chunk.py` tags every chunks.json prefab `kit`, writes `ramp -4 2` into
+> stairs, tags `straight` as a second `start` chunk and derives `stairs_down` by mirroring `stairs`
+> (exit -1, `ramp -6 2`); the three cube chunks stay as test fixtures. Chunk-local z is `z - zEnd()`:
+> `zStart` is the far (-z) edge, `zEnd()` the entry edge the player crosses first (the M2.14 comments
+> had this backwards). Deferred: a lane-0 run cannot reach `stairs_down`'s ramp (barrier at local -3) and
+> the outer lanes graze the railings of `sky_walk`/`stairs`/`stairs_down` by 1 cm; both are M3.7/M3.9
+> data fixes, listed under M3.7. `Renderer::kDefaultDrawListCapacity` (1024) is below the worst frame
+> of nine kit slots (up to 9 x 134 + 1 draws). `entrance` lost its two shut `door` meshes, which
+> blocked the camera for 0.4 s every pass; its doorway is now 6 m (glass panels at x = ±4/±6/±8,
+> pillars at ±4.2).
 - [ ] **M3.3 Track frames and 90° turns**: the simulation stays in track space (distance along
       the track, lane x, height y); each `PlacedChunk` carries a world frame (origin + heading in
       0/90/180/270°) accumulated from the previous slot's exit, and `ChunkPrefab` gains `exitTurn`
@@ -574,6 +590,13 @@ chunk prefabs are the track. No new engine features.
       Done when: never double-counts across a chunk recycle.
 - [ ] **M3.7 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
       turnstile) vs `dodge` (chair_stack, box_stack); always a solvable lane; low_bar spans two lanes.
+      Also: `start` doubles as the generator's easy pool, so `entrance` (an outdoor plaza) recurs
+      mid-run; give `straight` an `easy` tag, point `GeneratorRules`' easy picks at it and keep
+      `start` for the opening three chunks only. Fix the outer-lane railing graze (sky_walk, stairs,
+      stairs_down: railings at x = ±3.2 reach ±2.2) and the barrier in front of stairs_down's ramp.
+      The 1 m `jump` obstacles (barrier, crate, turnstile) equal the 1 m jump apex, so they clear
+      only at the apex instant: raise `jumpHeight` or lower the assets. As of M3.2, stairs and
+      stairs_down block all three lanes; every other chunk has a route.
 - [ ] **M3.8 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.9 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

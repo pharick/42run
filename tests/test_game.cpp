@@ -25,6 +25,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -188,11 +189,12 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     constGame.render(renderer);
     const FrameStats stats = renderer.endFrame();
 
-    // M2.3 scene: the checkered track (two tile meshes) plus the player box -> three VAO runs.
+    // The kit chunks' placements plus the player box; every mesh switch is one VAO bind.
     CHECK(stats.submitted >= 2);
     CHECK(stats.hudElements == 2); // "0 m"
     CHECK(stats.drawCalls == stats.submitted + stats.hudElements);
-    CHECK(stats.vaoBinds == 3 + 2); // + the two HUD glyph meshes
+    CHECK(stats.vaoBinds >= 3 + 2); // at least the player box, two tile meshes, two HUD glyphs
+    CHECK(stats.vaoBinds <= stats.drawCalls);
     CHECK(g.drawCalls == stats.drawCalls);
     CHECK(game.runTime() == before);
     CHECK(game.state() == GameState::Running);
@@ -327,6 +329,10 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     };
 
     // Warm up: first-frame growth of the draw list and the uniform-location cache is allowed.
+    // The fixture's own per-draw recording is sized up front: kit chunks differ in how many
+    // meshes they draw, so a later frame may record more than the first one did.
+    g.modelMatrices.reserve(fakegl::kRecordingCapacity);
+    g.drawVaos.reserve(fakegl::kRecordingCapacity);
     frame();
     frame();
 
@@ -346,16 +352,18 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
 }
 
 // ------------------------------------------------------------------ M2.5: generator in the game
-TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[game][assets]") {
+TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[game][assets]") {
     fakegl::install();
 
-    SECTION("every slot carries a chunk tagged cube") {
+    SECTION("every slot carries a chunk tagged kit; the cube fixtures never appear") {
         const Game game = makeGame();
         for (const game::PlacedChunk& c : game.track().chunks()) {
             REQUIRE(c.prefab != nullptr);
-            CHECK(c.prefab->hasTag("cube"));
+            CHECK(c.prefab->hasTag("kit"));
+            CHECK_FALSE(c.prefab->hasTag("cube"));
         }
-        // The first two chunks (behind and under the player) are obstacle-free start chunks.
+        // The first three chunks (behind, under and ahead of the player) are start chunks, which
+        // leave lane 0 free.
         std::vector<const game::PlacedChunk*> slots;
         for (const game::PlacedChunk& c : game.track().chunks()) {
             slots.push_back(&c);
@@ -365,6 +373,7 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
         });
         CHECK(slots[0]->prefab->hasTag("start"));
         CHECK(slots[1]->prefab->hasTag("start"));
+        CHECK(slots[2]->prefab->hasTag("start"));
     }
     SECTION("the same seed gives the same track, a different seed a different one") {
         const auto names = [](const Game& which) {
@@ -388,7 +397,7 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
         for (const game::PlacedChunk& ch : a.track().chunks()) {
             CHECK(ch.prefab != nullptr); // recycled slots got data from the generator
         }
-        // 4321 differs somewhere in the first 300 m (three cube chunks, 30+ picks).
+        // 4321 differs somewhere in the first 300 m (nine kit chunks, 30+ picks).
         for (int i = 0; i < 2400; ++i) {
             c.update(kDt, Input{});
         }
@@ -424,11 +433,12 @@ TEST_CASE("Game fills the track from the cube pool and reseeds on restart", "[ga
 }
 
 // ------------------------------------------------------------------ M2.6: collision in the game
-TEST_CASE("Running straight ends the run on the first cube in the lane", "[game][assets]") {
+TEST_CASE("Running straight ends the run on the first obstacle in the lane", "[game][assets]") {
     fakegl::install();
-    // Every non-empty cube chunk blocks lane 0 at ground level (a slalom cube or the low bar),
-    // and only the first two chunks of a run are empty, so a passive run must end within the
-    // first few chunks for any seed.
+    // Every kit chunk but the two start chunks blocks lane 0 at ground level somewhere (a chair
+    // stack, a box stack, the low bar, a barrier) and the first three picks of a run are start
+    // chunks, so a passive run ends in the first non-start chunk, or a little later when the
+    // generator happens to draw start chunks again.
     for (const std::uint32_t seed : {1U, 7U, 1234U, 99999U}) {
         Game game = makeGame(seed);
         INFO("seed " << seed);
@@ -438,7 +448,7 @@ TEST_CASE("Running straight ends the run on the first cube in the lane", "[game]
             ++frames;
         }
         CHECK(game.state() == GameState::GameOver);
-        // Past the two start chunks (24 m) but not absurdly far.
+        // Past the start chunk under the player at the start (24 m) but not absurdly far.
         CHECK(game.player().z() < -24.0F);
         CHECK(game.player().z() > -120.0F);
         // The run time and position freeze on game over.
@@ -450,12 +460,12 @@ TEST_CASE("Running straight ends the run on the first cube in the lane", "[game]
     }
 }
 
-TEST_CASE("Jumping clears the low bar; dodging passes the wall", "[game][assets]") {
-    fakegl::install();
-    // Find a seed whose first non-start chunk (the fourth slot: behind, under, next are start
-    // chunks) is cube_wall so the scenario is deterministic.
-    std::optional<std::uint32_t> wallSeed;
-    for (std::uint32_t seed = 1; seed < 200 && !wallSeed; ++seed) {
+namespace {
+
+// The first seed in [1, 200) whose fourth slot (the first non-start chunk, world z in [-36, -24))
+// is `name`, so a scenario against that chunk's layout is deterministic.
+std::optional<std::uint32_t> seedWithFourthSlot(std::string_view name) {
+    for (std::uint32_t seed = 1; seed < 200; ++seed) {
         const Game probe = makeGame(seed);
         std::vector<const game::PlacedChunk*> slots;
         for (const game::PlacedChunk& c : probe.track().chunks()) {
@@ -464,40 +474,122 @@ TEST_CASE("Jumping clears the low bar; dodging passes the wall", "[game][assets]
         std::ranges::sort(slots, [](const game::PlacedChunk* a, const game::PlacedChunk* b) {
             return a->zStart > b->zStart;
         });
-        if (slots[3]->prefab->name == "cube_wall") {
-            wallSeed = seed;
+        if (slots[3]->prefab != nullptr && slots[3]->prefab->name == name) {
+            return seed;
         }
     }
-    REQUIRE(wallSeed.has_value());
-    const std::uint32_t seed = wallSeed.value_or(0);
+    return std::nullopt;
+}
 
-    // cube_wall: a 0.36 m bar across lanes -2 and 0 at local z = -3, then 1 m cubes in lanes 0
-    // and 2 at local z = -9. The fourth slot covers world z in [-36, -24): bar at z = -27,
-    // wall at z = -33. Left lane is open at the wall.
-    SECTION("no input: the bar ends the run") {
+} // namespace
+
+TEST_CASE("narrow_corridor: dodge the box stack, jump the low bar, step back for the box",
+          "[game][assets]") {
+    fakegl::install();
+    const std::optional<std::uint32_t> found = seedWithFourthSlot("narrow_corridor");
+    REQUIRE(found.has_value());
+    const std::uint32_t seed = found.value_or(0);
+
+    // narrow_corridor in the fourth slot (entry edge z = -24): a 1.4 m box stack in lane 0 at
+    // z = -27.5 (world box [-27.96, -27.04]), a 0.6 m box in lane 2 beside it, the 0.45 m low bar
+    // across lanes -2 and 0 at z = -32 ([-32.15, -31.85]) and a 0.6 m box in lane -2 at z = -35
+    // ([-35.31, -34.69]). The start chunk before it has no outer-lane obstacle past z = -21.5.
+    SECTION("no input: the box stack ends the run") {
         Game game = makeGame(seed);
         advance(game, 60 * 5); // 40 m
         CHECK(game.state() == GameState::GameOver);
-        CHECK(game.player().z() > -28.0F);
-        CHECK(game.player().z() < -26.0F);
+        CHECK(game.player().z() > -27.5F);
+        CHECK(game.player().z() < -26.5F);
     }
-    SECTION("jump over the bar, then step left before the wall") {
+    SECTION("left past the stack, jump the bar, right during the jump to miss the box") {
         Game game = makeGame(seed);
-        // Run to ~1.5 m before the bar, jump (0.6 s airtime covers 4.8 m), land past it.
-        while (game.player().z() > -25.5F) {
+        while (game.player().z() > -22.5F) {
             game.update(kDt, Input{});
         }
-        game.update(kDt, Input{.jump = true});
-        while (game.player().z() > -29.0F) {
+        game.update(kDt, Input{.left = true});
+        while (game.player().z() > -30.5F) {
+            game.update(kDt, Input{});
+            REQUIRE(game.state() == GameState::Running); // lane -2 is clear past the stack
+        }
+        REQUIRE(game.player().lane() == -1);
+        game.update(kDt, Input{.jump = true}); // 0.6 s of air carries over the bar at z = -32
+        while (game.player().z() > -32.5F) {
             game.update(kDt, Input{});
             REQUIRE(game.state() == GameState::Running);
         }
-        game.update(kDt, Input{.left = true});
-        while (game.player().z() > -35.0F) {
+        REQUIRE(game.player().state() == game::PlayerState::Airborne);
+        game.update(kDt, Input{.right = true}); // lanes change mid-air
+        while (game.player().z() > -36.5F) {
             game.update(kDt, Input{});
         }
-        CHECK(game.state() == GameState::Running); // past the wall in the open lane
-        CHECK(game.player().lane() == -1);
+        CHECK(game.state() == GameState::Running); // past the lane -2 box, in the open lane 0
+        CHECK(game.player().lane() == 0);
+        CHECK(game.player().state() == game::PlayerState::Grounded);
+    }
+}
+
+TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obstacles sit on top",
+          "[game][assets]") {
+    fakegl::install();
+    const std::optional<std::uint32_t> found = seedWithFourthSlot("stairs");
+    REQUIRE(found.has_value());
+    const std::uint32_t seed = found.value_or(0);
+
+    // stairs in the fourth slot: flat until z = -28, a 1 m rise over [-30, -28], then the upper
+    // floor with a barrier across lane 0 at z = -33 ([-33.3, -32.7]) that ends a passive run.
+    SECTION("passive run: grounded y equals the floor every frame, up to the barrier") {
+        Game game = makeGame(seed);
+        bool onFloor = true;
+        bool cameraOnFloor = true;
+        bool sawSlope = false;
+        int frames = 0;
+        while (game.state() == GameState::Running && frames < 600) {
+            game.update(kDt, Input{});
+            ++frames;
+            const float floor = game.track().floorAt(game.player().z());
+            onFloor = onFloor && std::fabs(game.player().y() - floor) < 1e-5F;
+            cameraOnFloor =
+                cameraOnFloor &&
+                std::fabs(game.camera().position.y - (floor + Game::kCameraHeight)) < 1e-5F &&
+                std::fabs(game.camera().target.y - (floor + Game::kLookAtHeight)) < 1e-5F;
+            sawSlope = sawSlope || (floor > 0.1F && floor < 0.9F);
+        }
+        CHECK(onFloor);
+        CHECK(cameraOnFloor);
+        CHECK(sawSlope);
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.player().y() == 1.0F);  // standing on the upper floor...
+        CHECK(game.player().z() < -32.4F); // ...stopped by the barrier that stands on it
+        CHECK(game.player().z() > -33.5F);
+    }
+    SECTION("a jump before the ramp lands on the slope and the player then walks up it") {
+        Game game = makeGame(seed);
+        while (game.player().z() > -26.0F) {
+            game.update(kDt, Input{});
+        }
+        game.update(kDt, Input{.jump = true});
+        REQUIRE(game.player().state() == game::PlayerState::Airborne);
+        while (game.player().state() == game::PlayerState::Airborne &&
+               game.state() == GameState::Running) {
+            game.update(kDt, Input{});
+        }
+        REQUIRE(game.state() == GameState::Running);
+        const float landedZ = game.player().z();
+        const float landedFloor = game.track().floorAt(landedZ);
+        CHECK(landedZ < -28.0F); // on the ramp...
+        CHECK(landedZ > -30.0F);
+        CHECK(landedFloor > 0.3F); // ...part way up: not back at 0, not already on top
+        CHECK(landedFloor < 1.0F);
+        CHECK_THAT(game.player().y(),
+                   Catch::Matchers::WithinAbs(static_cast<double>(landedFloor), 1e-5));
+        while (game.player().z() > -31.0F) {
+            game.update(kDt, Input{});
+            const float floor = game.track().floorAt(game.player().z());
+            CHECK_THAT(game.player().y(),
+                       Catch::Matchers::WithinAbs(static_cast<double>(floor), 1e-5));
+        }
+        CHECK(game.player().y() == 1.0F);
+        CHECK(game.state() == GameState::Running);
     }
 }
 
@@ -613,7 +705,10 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
         game.render(renderer);
         (void)renderer.endFrame();
     };
-    // Warm-up: one run into a game over and back, so every path has sized its containers.
+    // Warm-up: one run into a game over and back, so every path has sized its containers; the
+    // fixture's per-draw recording is sized up front since later runs may draw more meshes.
+    g.modelMatrices.reserve(fakegl::kRecordingCapacity);
+    g.drawVaos.reserve(fakegl::kRecordingCapacity);
     while (game.state() == GameState::Running) {
         frame(Input{});
     }
@@ -645,7 +740,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     CHECK(game.track().backZ() == 0.0F);
     for (const game::PlacedChunk& c : game.track().chunks()) {
         REQUIRE(c.prefab != nullptr);
-        CHECK(c.prefab->hasTag("cube"));
+        CHECK(c.prefab->hasTag("kit"));
     }
 }
 
@@ -717,38 +812,29 @@ TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][as
 
 TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][assets]") {
     fakegl::install();
-    // A game that has run far enough to be at the speed cap, then one clamped 1/20 s frame:
-    // 16 m/s * 0.05 s = 0.8 m, more than the 0.36 m depth of the low bar. Without sub-steps a
-    // frame could jump over it; with kMaxStep = 0.3 m each frame is split into >= 3 checks.
-    STATIC_CHECK(Game::kMaxStep <= 0.36F);
-    STATIC_CHECK(game::Difficulty{}.maxSpeed * engine::FrameTimer::kMaxDelta > 0.36F);
+    // The thinnest kit obstacle is the 0.3 m low bar; with the 0.32 m player box the overlap
+    // window along z is 0.62 m, so a sub-step of kMaxStep can never leap it, while one clamped
+    // frame at the speed cap moves 0.8 m and could.
+    STATIC_CHECK(Game::kMaxStep < 0.3F + 0.32F);
+    STATIC_CHECK(game::Difficulty{}.maxSpeed * engine::FrameTimer::kMaxDelta > 0.3F + 0.32F);
 
-    // Build the exact situation: find a seed whose fourth slot is cube_wall, then place the
-    // player 0.5 m before the bar in lane 0 by running at the clamped dt from the start.
-    std::optional<std::uint32_t> wallSeed;
-    for (std::uint32_t seed = 1; seed < 200 && !wallSeed; ++seed) {
-        const Game probe = makeGame(seed);
-        std::vector<const game::PlacedChunk*> slots;
-        for (const game::PlacedChunk& c : probe.track().chunks()) {
-            slots.push_back(&c);
-        }
-        std::ranges::sort(slots, [](const game::PlacedChunk* a, const game::PlacedChunk* b) {
-            return a->zStart > b->zStart;
-        });
-        if (slots[3]->prefab->name == "cube_wall") {
-            wallSeed = seed;
-        }
+    // narrow_corridor in the fourth slot, player in lane -2 where the bar is the first obstacle:
+    // run at the clamped dt; the run must end inside the bar's window, never past it.
+    const std::optional<std::uint32_t> found = seedWithFourthSlot("narrow_corridor");
+    REQUIRE(found.has_value());
+    Game game = makeGame(found.value_or(0));
+    while (game.player().z() > -22.5F) {
+        game.update(engine::FrameTimer::kMaxDelta, Input{});
     }
-    REQUIRE(wallSeed.has_value());
-    Game game = makeGame(wallSeed.value_or(0));
-    // The bar spans world z in [-27.18, -26.82] (box depth 0.62 * 0.6 at z = -27). Run with the
-    // clamped dt until the run ends; the hit must land inside the bar, never past it.
+    game.update(engine::FrameTimer::kMaxDelta, Input{.left = true});
     int frames = 0;
     while (game.state() == GameState::Running && frames < 2000) {
         game.update(engine::FrameTimer::kMaxDelta, Input{});
         ++frames;
     }
     REQUIRE(game.state() == GameState::GameOver);
-    CHECK(game.player().z() > -27.5F);
-    CHECK(game.player().z() < -26.4F);
+    CHECK(game.player().lane() == -1);
+    // The bar spans z in [-32.15, -31.85]; the player box reaches 0.16 m ahead of z.
+    CHECK(game.player().z() > -32.35F);
+    CHECK(game.player().z() < -31.65F);
 }

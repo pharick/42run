@@ -12,6 +12,13 @@ bool PlacedChunk::contains(float z) const noexcept {
     return z >= zStart && z < zStart + ChunkPrefab::kLength;
 }
 
+float PlacedChunk::floorAt(float z) const noexcept {
+    if (prefab != nullptr) {
+        return prefab->floorAt(z - zEnd()) + baseY;
+    }
+    return baseY;
+}
+
 Track::Track() noexcept {
     reset();
 }
@@ -57,13 +64,22 @@ const PlacedChunk* Track::chunkAt(float z) const noexcept {
     return nullptr;
 }
 
+float Track::floorAt(float z) const noexcept {
+    if (const PlacedChunk* chunk = chunkAt(z); chunk != nullptr) {
+        return chunk->floorAt(z);
+    }
+    return 0.0F;
+}
+
 int Track::advance(float playerZ, Generator* generator) noexcept {
     int advanceCount = 0;
     while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
         if (generator != nullptr) {
             chunks_[headIndex_].prefab = &generator->nextChunk();
         }
-        chunks_[headIndex_].zStart = frontZ() - ChunkPrefab::kLength;
+        const PlacedChunk& front = chunks_[(headIndex_ + kChunkCount - 1) % kChunkCount];
+        chunks_[headIndex_].zStart = front.zStart - ChunkPrefab::kLength;
+        chunks_[headIndex_].baseY = front.baseY + exitOf(front);
         headIndex_ = (headIndex_ + 1) % kChunkCount;
         ++advanceCount;
     }
@@ -78,7 +94,15 @@ void Track::refill(Generator* generator) noexcept {
             chunks_[i].prefab = &generator->nextChunk();
         }
         chunks_[i].zStart = -(static_cast<float>(i) * ChunkPrefab::kLength);
+        chunks_[i].baseY = i == 0 ? 0.0F : chunks_[i - 1].baseY + exitOf(chunks_[i - 1]);
     }
+}
+
+float Track::exitOf(const PlacedChunk& chunk) noexcept {
+    if (chunk.prefab == nullptr) {
+        return 0.0F;
+    }
+    return chunk.prefab->exitY;
 }
 
 } // namespace game

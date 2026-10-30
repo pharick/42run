@@ -32,7 +32,7 @@ struct FrameStats {
  */
 class Renderer {
 public:
-    static constexpr int kDefaultDrawListCapacity{1024}; // reserved per list; frames never allocate
+    static constexpr int kDefaultDrawListCapacity{2048}; // reserved per list; frames never allocate
     static constexpr float kHudHeight{100.0F}; // HUD canvas height; width is kHudHeight * aspect
 
     /**

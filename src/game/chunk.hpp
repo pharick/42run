@@ -31,12 +31,16 @@ struct ChunkPrefab {
     static constexpr float kLength{12.0F}; // m along -z
 
     std::string name;              // file stem
-    std::vector<std::string> tags; // at least one; "start", "feature", "cube" drive the Generator
-    float exitY{0.0F};             // m
+    std::vector<std::string> tags; // at least one; "start", "feature", "kit" drive the Generator
+    float exitY{0.0F};             // m; the next chunk's floor relative to this one's entry
+    float rampZ{0.0F};             // m; chunk-local z where the floor starts changing toward exitY
+    float rampLength{0.0F};        // m along -z; 0: a step at the exit
     float ceilingY{3.0F};          // m
     std::vector<Placement> placements; // at least one
 
     [[nodiscard]] bool hasTag(std::string_view tag) const;
+    /** Floor height at chunk-local z: 0 before rampZ, exitY past the ramp, linear between. */
+    [[nodiscard]] float floorAt(float z) const noexcept;
 };
 
 /** Either the prefab or the diagnostic, never both; `error` is a complete compiler-style line. */

@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstring>
 #include <set>
 #include <utility>
@@ -52,6 +53,9 @@ struct State {
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 // NOLINTBEGIN(bugprone-throwing-static-initialization)
 inline State g;
+
+/** Draws a frame can record without `g`'s vectors growing; allocation-counting tests reserve it. */
+inline constexpr std::size_t kRecordingCapacity{8192};
 // NOLINTEND(bugprone-throwing-static-initialization)
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 

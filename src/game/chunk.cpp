@@ -22,6 +22,28 @@ bool atLineEnd(std::string_view line) {
     return engine::nextToken(line).empty();
 }
 
+/** Parses the rest of a 'ramp' line into chunk; returns the error message, empty on success. */
+std::string parseRamp(std::string_view line, game::ChunkPrefab& chunk) {
+    float rampZ{};
+    float rampLength{};
+    if (!engine::parseFloat(engine::nextToken(line), rampZ) ||
+        !engine::parseFloat(engine::nextToken(line), rampLength) || !atLineEnd(line)) {
+        return "'ramp' needs two numbers";
+    }
+    if (rampZ < -game::ChunkPrefab::kLength || rampZ > 0.0F) {
+        return "ramp z outside [-12, 0]";
+    }
+    if (rampLength <= 0.0F) {
+        return "ramp length must be positive";
+    }
+    if (rampZ - rampLength < -game::ChunkPrefab::kLength) {
+        return "ramp runs past the far edge";
+    }
+    chunk.rampZ = rampZ;
+    chunk.rampLength = rampLength;
+    return {};
+}
+
 std::string parseLine(std::string_view line, std::string_view token, game::ChunkPrefab& chunk) {
     if (token.empty() || token[0] == '#') {
         return {};
@@ -36,6 +58,8 @@ std::string parseLine(std::string_view line, std::string_view token, game::Chunk
         if (!engine::parseFloat(engine::nextToken(line), chunk.exitY) || !atLineEnd(line)) {
             return "'exitY' needs one number";
         }
+    } else if (token == "ramp") {
+        return parseRamp(line, chunk);
     } else if (token == "ceilingY") {
         if (!engine::parseFloat(engine::nextToken(line), chunk.ceilingY) || !atLineEnd(line)) {
             return "'ceilingY' needs one number";
@@ -67,6 +91,16 @@ namespace game {
 
 bool ChunkPrefab::hasTag(std::string_view tag) const {
     return std::ranges::find(tags, tag) != tags.end();
+}
+
+float ChunkPrefab::floorAt(float z) const noexcept {
+    if (rampLength <= 0.0F || z >= rampZ) {
+        return 0.0F;
+    }
+    if (z <= rampZ - rampLength) {
+        return exitY;
+    }
+    return ((rampZ - z) / rampLength) * exitY;
 }
 
 ChunkParseResult parseChunk(std::string_view data, std::string_view name) {

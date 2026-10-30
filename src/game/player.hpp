@@ -46,6 +46,11 @@ public:
     void moveForward(float distance) noexcept;
     /** Back to the origin, middle lane, grounded. */
     void reset() noexcept;
+    /**
+     * The floor under the player, world y in m. Grounded players follow it; airborne ones land when
+     * at or below it.
+     */
+    void setGround(float groundY) noexcept;
 
     [[nodiscard]] int lane() const noexcept;
     [[nodiscard]] float x() const noexcept;
@@ -63,6 +68,7 @@ private:
     float y_{0.0F};
     float z_{0.0F};
     float verticalSpeed_{0.0F};
+    float groundY_{0.0F};
     PlayerState state_{PlayerState::Grounded};
 };
 

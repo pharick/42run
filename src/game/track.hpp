@@ -12,17 +12,20 @@ namespace game {
 /* PlacedChunk */
 
 /**
- * One slot of the track ring: a prefab laid over [zStart - ChunkPrefab::kLength, zStart], the
- * track running toward -z.
+ * One slot of the track ring: a prefab laid over [zStart, zEnd()). The track runs toward -z, so
+ * the player enters at zEnd() and leaves through zStart.
  */
 struct PlacedChunk {
-    float zStart{0.0F};                 // entry edge, m
+    float zStart{0.0F};                 // far edge (-z side), m
+    float baseY{0.0F};                  // floor height at the entry edge, m
     const ChunkPrefab* prefab{nullptr}; // borrowed from the library; null until reset(Generator&)
 
-    /** The far edge, zStart - ChunkPrefab::kLength. */
+    /** The entry edge, zStart + ChunkPrefab::kLength; chunk-local z is `z - zEnd()`. */
     [[nodiscard]] float zEnd() const noexcept;
-    /** True for z in [zEnd, zStart). */
+    /** True for z in [zStart, zEnd()). */
     [[nodiscard]] bool contains(float z) const noexcept;
+    /** World floor height at world `z` inside this slot; baseY when there is no prefab. */
+    [[nodiscard]] float floorAt(float z) const noexcept;
 };
 
 /* Track */
@@ -65,6 +68,8 @@ public:
     [[nodiscard]] bool covers(float z) const noexcept;
     /** The slot containing `z`, or null. */
     [[nodiscard]] const PlacedChunk* chunkAt(float z) const noexcept;
+    /** World floor height under `z`: the containing slot's floorAt, else 0. */
+    [[nodiscard]] float floorAt(float z) const noexcept;
 
 private:
     /**
@@ -76,6 +81,9 @@ private:
      * Lays the ring out from z 0 backwards; with a generator every slot also takes the next prefab.
      */
     void refill(Generator* generator) noexcept;
+
+    /** The prefab's exitY; 0 without a prefab. */
+    static float exitOf(const PlacedChunk& chunk) noexcept;
 
     std::array<PlacedChunk, kChunkCount> chunks_{};
     std::size_t headIndex_{0};

@@ -25,6 +25,7 @@ constexpr std::string_view kFixture = "# a hand-written fixture\n"
                                       "tag feature\n"
                                       "tag thai\n"
                                       "exitY 1\n"
+                                      "ramp -4 2\n"
                                       "ceilingY 4.5\n"
                                       "\n"
                                       "place floor_tile_a -5 0 -1 0 1\n"
@@ -64,6 +65,8 @@ TEST_CASE("parseChunk reads tags, headers and placements", "[game][chunk]") {
     CHECK_FALSE(c.hasTag("filler"));
     CHECK_FALSE(c.hasTag("fea")); // whole-word match only
     CHECK(c.exitY == 1.0F);
+    CHECK(c.rampZ == -4.0F);
+    CHECK(c.rampLength == 2.0F);
     CHECK(c.ceilingY == 4.5F);
 
     REQUIRE(c.placements.size() == 3);
@@ -80,10 +83,15 @@ TEST_CASE("parseChunk reads tags, headers and placements", "[game][chunk]") {
 }
 
 TEST_CASE("parseChunk defaults, whitespace and line endings", "[game][chunk]") {
-    SECTION("exitY and ceilingY are optional") {
+    SECTION("exitY, ramp and ceilingY are optional") {
         const ChunkPrefab c = parsed("tag filler\nplace box 0 0 -1 0 1\n");
         CHECK(c.exitY == 0.0F);
+        CHECK(c.rampLength == 0.0F); // no ramp
         CHECK(c.ceilingY == 3.0F);
+    }
+    SECTION("ramp may start at either edge as long as it fits") {
+        CHECK(parsed("tag t\nramp 0 12\nplace box 0 0 -1 0 1\n").rampLength == 12.0F);
+        CHECK(parsed("tag t\nramp -11.5 0.5\nplace box 0 0 -1 0 1\n").rampZ == -11.5F);
     }
     SECTION("CRLF endings, tabs, leading spaces and a missing final newline") {
         const ChunkPrefab c =
@@ -135,6 +143,21 @@ TEST_CASE("parseChunk rejects a bad line with name:line", "[game][chunk]") {
         CHECK(startsWith(rejected("tag t\nplace box 0 0 1 0 1\n"), "bad.chunk:2:"));
         CHECK(startsWith(rejected("tag t\nplace box 0 0 -12.5 0 1\n"), "bad.chunk:2:"));
     }
+    SECTION("ramp takes exactly two numbers") {
+        CHECK(startsWith(rejected("tag t\nramp -4\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+        CHECK(startsWith(rejected("tag t\nramp -4 2 1\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+        CHECK(startsWith(rejected("tag t\nramp -4 two\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+    }
+    SECTION("ramp must lie inside the chunk and run toward -z") {
+        CHECK(startsWith(rejected("tag t\nramp 1 2\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+        CHECK(startsWith(rejected("tag t\nramp -13 2\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+        CHECK(startsWith(rejected("tag t\nramp -4 0\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+        CHECK(startsWith(rejected("tag t\nramp -4 -2\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+        // z - length past the far edge
+        CHECK(startsWith(rejected("tag t\nramp -11 2\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+        // ...but ending exactly on it is fine
+        CHECK(parsed("tag t\nramp -10 2\nplace box 0 0 -1 0 1\n").rampLength == 2.0F);
+    }
     SECTION("non-positive scale") {
         CHECK(startsWith(rejected("tag t\nplace box 0 0 -1 0 0\n"), "bad.chunk:2:"));
         CHECK(startsWith(rejected("tag t\nplace box 0 0 -1 0 -1\n"), "bad.chunk:2:"));
@@ -152,6 +175,47 @@ TEST_CASE("parseChunk rejects a bad line with name:line", "[game][chunk]") {
 }
 
 // ------------------------------------------------------------------ the files on disk
+// ------------------------------------------------------------------ floor profile
+TEST_CASE("ChunkPrefab::floorAt is 0, then linear over the ramp, then exitY", "[game][chunk]") {
+    SECTION("the stairs shape: exitY 1 over ramp -4 2") {
+        const ChunkPrefab c = parsed("tag t\nexitY 1\nramp -4 2\nplace box 0 0 -1 0 1\n");
+        CHECK(c.floorAt(0.0F) == 0.0F);  // entry edge
+        CHECK(c.floorAt(-3.9F) == 0.0F); // flat part before the ramp
+        CHECK(c.floorAt(-4.0F) == 0.0F); // ramp start
+        CHECK_THAT(c.floorAt(-4.5F), Catch::Matchers::WithinAbs(0.25, 1e-6));
+        CHECK_THAT(c.floorAt(-5.0F), Catch::Matchers::WithinAbs(0.5, 1e-6));
+        CHECK_THAT(c.floorAt(-5.5F), Catch::Matchers::WithinAbs(0.75, 1e-6));
+        CHECK(c.floorAt(-6.0F) == 1.0F); // ramp end
+        CHECK(c.floorAt(-9.0F) == 1.0F);
+        CHECK(c.floorAt(-12.0F) == 1.0F); // far edge
+    }
+    SECTION("a descent: negative exitY goes down the same way") {
+        const ChunkPrefab c = parsed("tag t\nexitY -1\nramp -6 2\nplace box 0 0 -1 0 1\n");
+        CHECK(c.floorAt(-6.0F) == 0.0F);
+        CHECK_THAT(c.floorAt(-7.0F), Catch::Matchers::WithinAbs(-0.5, 1e-6));
+        CHECK(c.floorAt(-8.0F) == -1.0F);
+        CHECK(c.floorAt(-12.0F) == -1.0F);
+    }
+    SECTION("exitY without a ramp is a step at the far edge: the floor inside stays 0") {
+        const ChunkPrefab c = parsed("tag t\nexitY 1\nplace box 0 0 -1 0 1\n");
+        CHECK(c.floorAt(0.0F) == 0.0F);
+        CHECK(c.floorAt(-6.0F) == 0.0F);
+        CHECK(c.floorAt(-12.0F) == 0.0F);
+    }
+    SECTION("a flat chunk is 0 everywhere") {
+        const ChunkPrefab c = parsed("tag t\nplace box 0 0 -1 0 1\n");
+        for (const float z : {0.0F, -0.5F, -6.0F, -11.99F, -12.0F}) {
+            CHECK(c.floorAt(z) == 0.0F);
+        }
+    }
+    SECTION("outside the chunk it clamps rather than extrapolates") {
+        const ChunkPrefab c = parsed("tag t\nexitY 1\nramp -4 2\nplace box 0 0 -1 0 1\n");
+        CHECK(c.floorAt(1.0F) == 0.0F);
+        CHECK(c.floorAt(-13.0F) == 1.0F);
+    }
+}
+
+// ------------------------------------------------------------------ assets
 TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][assets]") {
     const fs::path root = platform::fs::assetRoot();
     const fs::path dir = root / "chunks";
@@ -189,19 +253,59 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         placements += c.placements.size();
     }
 
-    // The eight prefabs from chunks.json plus the three M2 cube chunks.
+    // The eight prefabs from chunks.json, stairs_down derived from stairs, and the three M2 cube
+    // chunks.
     CHECK(names == std::set<std::string>{"cube_empty", "cube_slalom", "cube_wall", "desk_area",
                                          "entrance", "narrow_corridor", "open_space", "sky_walk",
-                                         "stairs", "straight", "thai_area"});
-    CHECK(placements == 916); // tools/json2chunk.py prints this total
+                                         "stairs", "stairs_down", "straight", "thai_area"});
+    CHECK(placements == 1018); // tools/json2chunk.py prints this total
 
     SECTION("a few known facts from chunks.json survive the conversion") {
         const ChunkPrefab stairs =
             game::loadChunk(dir / "stairs.chunk").prefab.value_or(ChunkPrefab{});
+        CHECK(stairs.hasTag("kit"));
         CHECK(stairs.hasTag("elevation"));
         CHECK(stairs.exitY == 1.0F);
+        CHECK(stairs.rampZ == -4.0F);
+        CHECK(stairs.rampLength == 2.0F);
         CHECK(stairs.ceilingY == 4.0F);
         CHECK(stairs.placements.size() == 104);
+        // The six stair meshes sit at z = -4 and span [-6, -4]: exactly the ramp.
+        int stairMeshes = 0;
+        for (const Placement& p : stairs.placements) {
+            if (p.assetName == "stairs") {
+                ++stairMeshes;
+                CHECK(p.position.z == -4.0F);
+                CHECK(p.position.y == 0.0F);
+            }
+        }
+        CHECK(stairMeshes == 6);
+
+        // stairs_down is stairs mirrored front to back: same tags and placement count, the
+        // mirrored ramp, the floor one metre lower on exit and the ceiling back at the default.
+        const ChunkPrefab down =
+            game::loadChunk(dir / "stairs_down.chunk").prefab.value_or(ChunkPrefab{});
+        CHECK(down.hasTag("kit"));
+        CHECK(down.hasTag("elevation"));
+        CHECK(down.exitY == -1.0F);
+        CHECK(down.rampZ == -6.0F);
+        CHECK(down.rampLength == 2.0F);
+        CHECK(down.ceilingY == 3.0F);
+        CHECK(down.placements.size() == stairs.placements.size());
+        for (const Placement& p : down.placements) {
+            if (p.assetName == "stairs") {
+                CHECK(p.position.z == -8.0F); // mesh spans [-2, 0] rotated 180: covers [-8, -6]
+                CHECK(p.position.y == -1.0F); // stands on the lower floor
+                CHECK(p.rotY == 180.0F);
+            }
+        }
+        // Up then down returns to the entry height, and the profiles mirror each other.
+        CHECK(stairs.exitY + down.exitY == 0.0F);
+        for (const float z : {-1.0F, -4.5F, -5.0F, -7.0F, -11.0F}) {
+            // down's floor at the mirrored z is stairs' floor there, one metre lower.
+            CHECK_THAT(stairs.floorAt(z) - down.floorAt(-ChunkPrefab::kLength - z),
+                       Catch::Matchers::WithinAbs(1.0, 1e-6));
+        }
 
         const ChunkPrefab sky =
             game::loadChunk(dir / "sky_walk.chunk").prefab.value_or(ChunkPrefab{});
@@ -212,6 +316,21 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         const ChunkPrefab straight =
             game::loadChunk(dir / "straight.chunk").prefab.value_or(ChunkPrefab{});
         CHECK(straight.placements.size() == 121);
+        CHECK(straight.hasTag("start")); // the kit pool's second start chunk
+    }
+    SECTION("every chunk from chunks.json is tagged kit; the cube fixtures are not") {
+        for (const std::string& name : names) {
+            const ChunkPrefab c =
+                game::loadChunk(dir / (name + ".chunk")).prefab.value_or(ChunkPrefab{});
+            INFO(name);
+            CHECK(c.hasTag("kit") == !startsWith(name, "cube_"));
+            // A ramp, when declared, lies inside the chunk and ends before or at the far edge.
+            if (c.rampLength > 0.0F) {
+                CHECK(c.rampZ <= 0.0F);
+                CHECK(c.rampZ - c.rampLength >= -ChunkPrefab::kLength);
+                CHECK(c.exitY != 0.0F); // a ramp to nowhere would be a mistake
+            }
+        }
     }
     SECTION("the cube chunks: a 6 x 6 floor plus cubes") {
         const ChunkPrefab empty =

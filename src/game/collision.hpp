@@ -32,7 +32,8 @@ struct Sphere {
  * y (exact for multiples of 90 degrees, conservative otherwise) and moved to `chunkZEnd` + the
  * chunk-local position. `placement.kitAsset` must be resolved.
  */
-[[nodiscard]] Aabb placementAabb(const Placement& placement, float chunkZEnd) noexcept;
+[[nodiscard]] Aabb placementAabb(const Placement& placement, float chunkZEnd,
+                                 float chunkBaseY) noexcept;
 
 inline constexpr float kPlayerSkin{0.04F}; // m shaved off each side of the player box
 /** The player's box: Player::kSize centred on x and z, standing on y, shrunk by kPlayerSkin. */
