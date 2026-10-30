@@ -571,7 +571,8 @@ chunk prefabs are the track. No new engine features.
 > data fixes, listed under M3.7. `Renderer::kDefaultDrawListCapacity` (1024) is below the worst frame
 > of nine kit slots (up to 9 x 134 + 1 draws). `entrance` lost its two shut `door` meshes, which
 > blocked the camera for 0.4 s every pass; its doorway is now 6 m (glass panels at x = ±4/±6/±8,
-> pillars at ±4.2).
+> pillars at ±4.2). `--ghost` (`Game::setGhost`) turns collisions off for playtesting while the track
+> is not yet solvable; a session setting that survives restarts, F1 still outlines the obstacles.
 - [ ] **M3.3 Track frames and 90° turns**: the simulation stays in track space (distance along
       the track, lane x, height y); each `PlacedChunk` carries a world frame (origin + heading in
       0/90/180/270°) accumulated from the previous slot's exit, and `ChunkPrefab` gains `exitTurn`

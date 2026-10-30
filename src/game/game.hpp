@@ -81,6 +81,10 @@ public:
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] bool debugDraw() const noexcept;
 
+    /** Collisions off: obstacles are drawn and F1 outlines them, but never end the run. */
+    void setGhost(bool ghost) noexcept;
+    [[nodiscard]] bool ghost() const noexcept;
+
     /** Reseeds the generator, refills the track, resets the player and prints the seed line. */
     void startRun(std::uint32_t seed);
     /** Switches to GameOver and prints the game-over line; a no-op when already over. */
@@ -112,6 +116,7 @@ private:
     float speed_{difficulty_.baseSpeed};
     float runTime_{0.0F};
     bool debugDraw_{false};
+    bool ghost_{false};
 };
 
 } // namespace game

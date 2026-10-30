@@ -34,6 +34,7 @@ TEST_CASE("parseArgs: no arguments gives the defaults", "[app][options]") {
     CHECK(opts(r).maxFrames == -1);
     CHECK_FALSE(opts(r).seed.has_value());
     CHECK_FALSE(opts(r).help);
+    CHECK_FALSE(opts(r).ghostMode);
 }
 
 TEST_CASE("parseArgs: --frames N", "[app][options]") {
@@ -110,6 +111,28 @@ TEST_CASE("parseArgs: --help, combinations, order", "[app][options]") {
     }
 }
 
+TEST_CASE("parseArgs: --ghost", "[app][options]") {
+    SECTION("alone") {
+        const OptionsParseResult r = parse({"--ghost"});
+        REQUIRE(r.options.has_value());
+        CHECK(opts(r).ghostMode);
+        CHECK(opts(r).maxFrames == -1); // nothing else changes
+        CHECK_FALSE(opts(r).help);
+    }
+    SECTION("with the other flags, anywhere") {
+        const OptionsParseResult r = parse({"--seed", "9", "--ghost", "--frames", "2"});
+        REQUIRE(r.options.has_value());
+        CHECK(opts(r).ghostMode);
+        CHECK(opts(r).seed.value_or(0) == 9U);
+        CHECK(opts(r).maxFrames == 2);
+    }
+    SECTION("takes no value: a word after it is an unknown argument") {
+        const OptionsParseResult r = parse({"--ghost", "on"});
+        CHECK_FALSE(r.options.has_value());
+        CHECK(r.error == "main: unrecognized argument 'on'");
+    }
+}
+
 TEST_CASE("parseArgs: unknown arguments fail with the offending word", "[app][options]") {
     CHECK(parse({"--bogus"}).error == "main: unrecognized argument '--bogus'");
     CHECK(parse({"42"}).error == "main: unrecognized argument '42'");
@@ -123,5 +146,6 @@ TEST_CASE("kUsage names every flag and ends with a newline", "[app][options]") {
     CHECK(usage.find("--frames") != std::string::npos);
     CHECK(usage.find("--seed") != std::string::npos);
     CHECK(usage.find("--help") != std::string::npos);
+    CHECK(usage.find("--ghost") != std::string::npos);
     CHECK(usage.ends_with('\n'));
 }

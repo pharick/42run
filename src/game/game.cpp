@@ -67,7 +67,7 @@ void Game::update(float deltaTime, const Input& input) {
             player_.moveForward(advance / static_cast<float>(steps));
             track_.update(player_.z(), generator_);
             player_.setGround(track_.floorAt(player_.z()));
-            if (findHit(playerAabb(player_), nearbyChunks())) {
+            if (!ghost_ && findHit(playerAabb(player_), nearbyChunks())) {
                 endRun();
             }
         }
@@ -173,6 +173,14 @@ std::uint32_t Game::seed() const noexcept {
 
 bool Game::debugDraw() const noexcept {
     return debugDraw_;
+}
+
+void Game::setGhost(bool ghost) noexcept {
+    ghost_ = ghost;
+}
+
+bool Game::ghost() const noexcept {
+    return ghost_;
 }
 
 void Game::startRun(std::uint32_t seed) {

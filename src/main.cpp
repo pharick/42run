@@ -72,6 +72,11 @@ int run(int argc, char** argv) {
         return 1; // Game::create printed the reason
     }
 
+    if (options.ghostMode) {
+        game->setGhost(true);
+        std::cout << "game: ghost mode, collisions off\n";
+    }
+
     engine::FrameTimer frameTimer(platform->now(), options.maxFrames);
     app::FrameReporter frameReporter(platform->now());
     InputState platformInput{};

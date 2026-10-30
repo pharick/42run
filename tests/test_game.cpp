@@ -810,6 +810,51 @@ TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][as
     CHECK(game.speed() == curve.baseSpeed);
 }
 
+TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][assets]") {
+    fakegl::install();
+    const std::optional<std::uint32_t> found = seedWithFourthSlot("narrow_corridor");
+    REQUIRE(found.has_value());
+    const std::uint32_t seed = found.value_or(0);
+
+    Game game = makeGame(seed);
+    CHECK_FALSE(game.ghost()); // off by default: the normal run below ends on the box stack
+    game.setGhost(true);
+    CHECK(game.ghost());
+
+    // Straight through the box stack at z = -27.5 and everything after it: a passive run that
+    // ends in under 40 m without ghost mode survives 150 m with it.
+    advance(game, 60 * 15);
+    CHECK(game.state() == GameState::Running);
+    CHECK(game.player().z() < -100.0F);
+
+    SECTION("F1 and the overlay still work; a game over still comes from endRun") {
+        game.update(kDt, Input{.toggleDebug = true});
+        CHECK(game.debugDraw());
+        Renderer renderer = makeRenderer();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        CHECK(renderer.endFrame().submitted > 0);
+        game.endRun();
+        CHECK(game.state() == GameState::GameOver);
+    }
+    SECTION("restart keeps ghost mode: it is a session setting, not run state") {
+        game.endRun();
+        game.update(kDt, Input{.restart = true});
+        CHECK(game.ghost());
+        advance(game, 60 * 15);
+        CHECK(game.state() == GameState::Running);
+    }
+    SECTION("switching it off mid-run restores collisions") {
+        game.setGhost(false);
+        int frames = 0;
+        while (game.state() == GameState::Running && frames < 60 * 60) {
+            game.update(kDt, Input{});
+            ++frames;
+        }
+        CHECK(game.state() == GameState::GameOver); // every kit chunk blocks lane 0 somewhere
+    }
+}
+
 TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][assets]") {
     fakegl::install();
     // The thinnest kit obstacle is the 0.3 m low bar; with the 0.32 m player box the overlap

@@ -13,12 +13,14 @@ struct Options {
     int maxFrames{-1};                 // -1: no limit
     std::optional<std::uint32_t> seed; // nullopt: draw one from std::random_device
     bool help{false};
+    bool ghostMode{false};
 };
 
 inline constexpr std::string_view kUsage =
-    "usage: 42run [--frames N] [--seed N] [--help]\n"
+    "usage: 42run [--frames N] [--seed N] [--ghost] [--help]\n"
     "  --frames N   render N frames, then exit (smoke tests)\n"
-    "  --seed N     chunk generator seed (printed at start; reuse to replay)\n";
+    "  --seed N     chunk generator seed (printed at start; reuse to replay)\n"
+    "  --ghost      run through obstacles (collisions off; F1 still shows them)\n";
 
 /** Either the options or the diagnostic, never both; the caller prints `error` then kUsage. */
 struct OptionsParseResult {

@@ -41,6 +41,8 @@ OptionsParseResult parseArgs(std::span<const char* const> args) {
             }
             options.seed = seed;
             ++i;
+        } else if (arg == "--ghost") {
+            options.ghostMode = true;
         } else if (arg == "--help") {
             options.help = true;
         } else {
