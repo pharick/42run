@@ -268,16 +268,19 @@ TEST_CASE("CharacterRig::update drives the phase by distance, not time", "[game]
         }
     }
     SECTION("a 60 Hz run at 8 m/s cycles every 0.2 s") {
+        // 66 frames = 1.1 s = 8.8 m = 5.5 strides: the fifth wrap is well inside the window and
+        // the sixth well outside it, so float rounding at the 2π boundary cannot move the count.
         int wraps = 0;
         float last = rig.phase();
-        for (int i = 0; i < 60; ++i) { // one second
+        for (int i = 0; i < 66; ++i) {
             rig.update(kDt, 8.0F * kDt, PlayerState::Grounded);
             if (rig.phase() < last) {
                 ++wraps;
             }
             last = rig.phase();
         }
-        CHECK(wraps == 5); // 8 m / 1.6 m per stride
+        CHECK(wraps == 5);
+        CHECK_THAT(rig.phase(), within(math::kPi, 1e-3)); // half a stride into the sixth
     }
 }
 
