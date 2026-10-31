@@ -5,9 +5,6 @@
     "editor.formatOnSave": true,
     "editor.codeActionsOnSave": { "source.organizeImports.ruff": "explicit" }
   },
-
-  // C/C++: clangd does IntelliSense + formatting; cpptools stays only for its debugger
-  "C_Cpp.intelliSenseEngine": "disabled",
   "clangd.arguments": [
     "--background-index",
     "--clang-tidy",
