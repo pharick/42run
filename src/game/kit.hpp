@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,6 +30,13 @@ struct KitAsset {
     float radius{0.0F}; // m, sphere collider only
 };
 
+/** A named socket of an asset, model space: where a child part's pivot goes. */
+struct KitAttachment {
+    std::string asset;
+    std::string point;
+    math::Vec3 offset; // model space, m
+};
+
 /** The asset table from assets/kit.txt. Owns the KitAsset records that Placements point at. */
 class Kit {
 public:
@@ -39,15 +47,28 @@ public:
     /** The asset called `name`, or null. Valid as long as the Kit lives. */
     [[nodiscard]] const KitAsset* find(std::string_view name) const noexcept;
 
+    /** The socket `point` of `asset`, or nullopt. Linear scan: resolve once, not per frame. */
+    [[nodiscard]] std::optional<math::Vec3> attach(std::string_view asset,
+                                                   std::string_view point) const noexcept;
+    [[nodiscard]] std::span<const KitAttachment> attachments() const noexcept;
+
 private:
     /**
-     * Parses `asset <name> <file> <triangles> <min xyz> <max xyz> <none|box|sphere [radius]>` lines
-     * and `#` comments; names must be unique. Prints "<name>:<line>: <reason>" and returns false on
-     * error.
+     * Parses `asset <name> <file> <triangles> <min xyz> <max xyz> <none|box|sphere [radius]>`
+     * lines, and `attach <asset> <point> <offset xyz>` lines, ignoring blank lines and `#`
+     * comments; names must be unique. Prints "<name>:<line>: <reason>" and returns false on error.
+     * An attach line must follow its asset's line.
      */
     [[nodiscard]] bool parseKit(std::string_view data, std::string_view name);
+    /** Parses one line; returns the error reason, empty on success or for blanks and comments. */
+    [[nodiscard]] std::string parseLine(std::string_view line);
+    /** Parses rest of an 'asset' line into assets_; returns error reason or empty string. */
+    [[nodiscard]] std::string parseAsset(std::string_view line);
+    /** Parses rest of an 'attach' line into attachments_; returns error reason or empty string. */
+    [[nodiscard]] std::string parseAttachment(std::string_view line);
 
     std::vector<KitAsset> assets_;
+    std::vector<KitAttachment> attachments_;
 };
 
 } // namespace game

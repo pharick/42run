@@ -579,9 +579,22 @@ chunk prefabs are the track. No new engine features.
 > blocked the camera for 0.4 s every pass; its doorway is now 6 m (glass panels at x = ±4/±6/±8,
 > pillars at ±4.2). `--ghost` (`Game::setGhost`) turns collisions off for playtesting while the track
 > is not yet solvable; a session setting that survives restarts, F1 still outlines the obstacles.
-- [ ] **M3.3 Character rig**: six parts from `kit.json` attach offsets;
+- [x] **M3.3 Character rig**: six parts from `kit.json` attach offsets;
       `root = T(x, 0.8 + jumpY, z) * Ry(180°)`, limbs `Rx(±A sin(ωt))`, head bob, jump pose.
       Done when: reads as running at 8 m/s, feet don't sink.
+> **2026-11-01 note (M3.3):** the sockets travel through the kit, not the code: `tools/json2kit.py`
+> emits `attach <asset> <point> <x> <y> <z>` lines after each asset (char_torso's five, cat_body's
+> neck and tail for M3.4), `Kit::load` parses them (`Kit::attach(asset, point)`, `attachments()`;
+> an attach line must follow its asset's line). `game/character.*`: `Skeleton::fromKit` (nullopt
+> when a socket is missing, `Game::create` prints the kit path), `CharacterRig` with
+> `update(dt, distanceDelta, state)` (phase is distance-driven, 2π per `kStrideLength` 1.6 m,
+> frozen in the air; jump weight blends at 15/s) and `pose(feet)` returning six `Mat4` by `Part`
+> (`root = T(feet + (0, 0.8 + bob, 0)) * Ry(180°)`, limbs `root * T(socket) * Rx(angle)`, legs ±35°,
+> arms ∓30°, bob 0.03 m upward only, jump pose = limbs hanging straight, a tuck constant can replace
+> the 0 later). `Game` holds the rig and a `Part`-indexed mesh table (`char_arm`/`char_leg` shared
+> left and right); the renderer sorts by mesh, so the six parts cost four VAO binds. `kBoxMeshSize`
+> and the `box` lookup are gone. Tests: `test_character` (sockets, standing pose, cycle, swing,
+> bob, jump blend, reset, no allocation), `test_kit` and `test_game` extended.
 - [ ] **M3.4 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
 - [ ] **M3.5 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
       spin + bob, 0.15 s pop, recycle; HUD shows distance + score.

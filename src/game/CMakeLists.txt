@@ -1,5 +1,6 @@
 # game: the runner. Pure logic + draw submission; sees engine/ headers only.
 add_library(game STATIC
+    character.cpp
     chunk.cpp
     collision.cpp
     game.cpp

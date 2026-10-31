@@ -3,6 +3,7 @@
 #include "engine/camera.hpp"
 #include "engine/mesh.hpp"
 #include "engine/renderer.hpp"
+#include "game/character.hpp"
 #include "game/difficulty.hpp"
 #include "game/generator.hpp"
 #include "game/hud.hpp"
@@ -32,8 +33,6 @@ enum class GameState : std::uint8_t {
  */
 class Game {
 public:
-    /** box.obj bounds in m; the player box is scaled from this to Player::kSize. */
-    static constexpr math::Vec3 kBoxMeshSize{math::Vec3(0.6F, 0.606F, 0.62F)};
     static constexpr float kFarPlane{80.0F}; // m
     static constexpr uint32_t kDefaultSeed{42};
     static constexpr float kMaxStep{0.3F}; // m per collision sub-step
@@ -93,21 +92,24 @@ public:
     void restart();
 
 private:
-    explicit Game(MeshRegistry meshes, MeshId playerMeshId, engine::Mesh unitCubeMesh,
-                  ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit, Hud hud);
+    explicit Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary,
+                  Kit kit, Hud hud, CharacterRig characterRig,
+                  std::array<MeshId, CharacterRig::kPartCount> characterMeshIds,
+                  std::uint32_t seed);
 
     /** The chunk under the player and the one ahead; either may be null. */
     [[nodiscard]] std::array<const PlacedChunk*, 2> nearbyChunks() const noexcept;
 
     MeshRegistry meshes_;
-    MeshId playerMeshId_;
     engine::Mesh unitCubeMesh_;
-
-    Kit kit_;
     ChunkLibrary chunkLibrary_;
+    Kit kit_;
+    Hud hud_;
+    CharacterRig characterRig_;
+    std::array<MeshId, CharacterRig::kPartCount> characterMeshIds_;
+
     std::vector<const ChunkPrefab*> chunkPool_;
     Generator generator_;
-    Hud hud_;
     Track track_;
     Player player_;
     engine::Camera camera_;

@@ -13,6 +13,7 @@
 #include <fstream>
 #include <ios>
 #include <iostream>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <streambuf>
@@ -32,7 +33,9 @@ constexpr std::string_view kFixture =
     "asset box models/box.obj 36 -0.3 -0.001 -0.31 0.3 0.605 0.31 box\n"
     "\n"
     "asset coin models/coin.obj 52 -0.277 -0.307 -0.04 0.277 0.247 0.06 sphere 0.3\n"
-    "asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none\n";
+    "asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none\n"
+    "attach box top 0 0.605 0\n"
+    "attach box side_l -0.3 0.3 0\n";
 
 // Scratch files live in a unique per-process directory under the system temp dir.
 class TempDir {
@@ -133,11 +136,28 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
         CHECK(kit.assets()[0].name == "box");
         CHECK(kit.assets()[2].name == "floor_tile_a");
     }
-    SECTION("loading again replaces the table") {
+    SECTION("attach resolves a socket by asset and point, in model space") {
+        REQUIRE(kit.attachments().size() == 2);
+        CHECK(kit.attachments()[0].asset == "box");
+        CHECK(kit.attachments()[0].point == "top");
+        CHECK(kit.attachments()[0].offset == math::Vec3(0.0F, 0.605F, 0.0F));
+
+        const std::optional<math::Vec3> top = kit.attach("box", "top");
+        CHECK(top == math::Vec3(0.0F, 0.605F, 0.0F)); // optional == value: no deref needed
+        CHECK(kit.attach("box", "side_l") == math::Vec3(-0.3F, 0.3F, 0.0F));
+
+        CHECK_FALSE(kit.attach("box", "bottom").has_value()); // unknown point
+        CHECK_FALSE(kit.attach("coin", "top").has_value());   // right point, other asset
+        CHECK_FALSE(kit.attach("crate", "top").has_value());  // unknown asset
+        CHECK_FALSE(kit.attach("box", "Top").has_value());    // exact match only
+    }
+    SECTION("loading again replaces the table and its sockets") {
         const LoadResult again =
             loadText(tmp, "one.txt", "asset box models/box.obj 36 0 0 0 1 1 1 box\n", kit);
         REQUIRE(again.ok);
         CHECK(kit.assets().size() == 1);
+        CHECK(kit.attachments().empty());
+        CHECK_FALSE(kit.attach("box", "top").has_value());
     }
 }
 
@@ -151,6 +171,7 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
         CHECK_FALSE(r.ok);
         CHECK(mentions(r.err, std::string("bad.txt:") + std::string(expectLine) + ":"));
         CHECK(kit.assets().empty()); // a failed load leaves no partial table behind
+        CHECK(kit.attachments().empty());
     };
     const std::string good = "asset box models/box.obj 36 0 0 0 1 1 1 box\n";
 
@@ -192,6 +213,30 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
     }
     SECTION("duplicate names") {
         rejects(good + "asset box models/box.obj 36 0 0 0 1 1 1 box\n", "2");
+    }
+    SECTION("attach must follow its asset's line") {
+        rejects("attach box top 0 1 0\n" + good, "1");
+        rejects(good + "attach crate top 0 1 0\n", "2");
+        const LoadResult r = loadText(tmp, "bad.txt", good + "attach crate top 0 1 0\n", kit);
+        CHECK(mentions(r.err, "asset"));
+    }
+    SECTION("attach takes a point and exactly three numbers") {
+        rejects(good + "attach\n", "2");
+        rejects(good + "attach box\n", "2");
+        rejects(good + "attach box top\n", "2");
+        rejects(good + "attach box top 0 1\n", "2");
+        rejects(good + "attach box top 0 one 0\n", "2");
+        rejects(good + "attach box top 0 1 0 0\n", "2");
+    }
+    SECTION("duplicate attach points, but the same point on another asset is fine") {
+        rejects(good + "attach box top 0 1 0\nattach box top 0 2 0\n", "3");
+        const std::string two = good + "asset coin models/coin.obj 52 0 0 0 1 1 1 sphere 0.3\n";
+        const LoadResult r =
+            loadText(tmp, "ok.txt", two + "attach box top 0 1 0\nattach coin top 0 2 0\n", kit);
+        INFO(r.err);
+        CHECK(r.ok);
+        CHECK(kit.attachments().size() == 2);
+        CHECK(kit.attach("coin", "top") == math::Vec3(0.0F, 2.0F, 0.0F));
     }
     SECTION("an empty or comment-only file has no assets") {
         const LoadResult empty = loadText(tmp, "bad.txt", "", kit);
@@ -262,5 +307,37 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         const KitAsset* stairs = kit.find("stairs");
         REQUIRE(stairs != nullptr);
         CHECK(stairs->collider == ColliderKind::None); // a ramp, never a hit (exit_y in M3)
+    }
+
+    SECTION("the sockets the M3.3 character rig hangs parts from") {
+        CHECK(kit.attachments().size() == 7);
+        for (const game::KitAttachment& a : kit.attachments()) {
+            INFO(a.asset << " " << a.point);
+            CHECK(kit.find(a.asset) != nullptr);
+            CHECK(kit.attach(a.asset, a.point) == a.offset);
+        }
+
+        // char_torso: the neck sits on the top face, shoulders and hips are mirror pairs.
+        const KitAsset* torso = kit.find("char_torso");
+        REQUIRE(torso != nullptr);
+        CHECK(kit.attach("char_torso", "neck") == math::Vec3(0.0F, torso->boundsMax.y, 0.0F));
+        CHECK(kit.attach("char_torso", "shoulder_l") == math::Vec3(-0.31F, 0.52F, 0.0F));
+        CHECK(kit.attach("char_torso", "shoulder_r") == math::Vec3(0.31F, 0.52F, 0.0F));
+        CHECK(kit.attach("char_torso", "hip_l") == math::Vec3(-0.13F, 0.0F, 0.0F));
+        CHECK(kit.attach("char_torso", "hip_r") == math::Vec3(0.13F, 0.0F, 0.0F));
+        CHECK(torso->boundsMin.y == 0.0F); // so the legs hang from the torso's base
+
+        // The limb meshes are modelled hanging from their pivot: bounds end at y = 0.
+        for (const char* limb : {"char_arm", "char_leg"}) {
+            const KitAsset* part = kit.find(limb);
+            REQUIRE(part != nullptr);
+            CHECK(part->boundsMax.y == 0.0F);
+            CHECK(part->boundsMin.y < -0.6F);
+        }
+
+        // cat_body: head forward (+z), tail back.
+        CHECK(kit.attach("cat_body", "neck") == math::Vec3(0.0F, 0.32F, 0.2F));
+        CHECK(kit.attach("cat_body", "tail") == math::Vec3(0.0F, 0.3F, -0.26F));
+        CHECK_FALSE(kit.attach("char_head", "neck").has_value()); // the child has no sockets
     }
 }

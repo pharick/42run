@@ -15,28 +15,21 @@ bool fail(std::string_view name, int line, std::string_view message) {
     return false;
 }
 
-std::string parseLine(std::string_view line, std::vector<game::KitAsset>& assets) {
+} // namespace
+
+namespace game {
+
+std::string Kit::parseAsset(std::string_view line) {
     // asset <name> <file> <tris> <min x y z> <max x y z> <none|box|sphere [radius]>
-
+    KitAsset asset{};
     std::string_view token = engine::nextToken(line);
-    if (token.empty() || token[0] == '#') {
-        return {};
-    }
-
-    if (token != "asset") {
-        return "unknown keyword '" + std::string(token) + "'";
-    }
-
-    game::KitAsset asset{};
-    token = engine::nextToken(line);
 
     if (token.empty()) {
         return "expected asset name";
     }
     asset.name = std::string(token);
-    if (std::ranges::find_if(assets, [&](const game::KitAsset& a) {
-            return a.name == asset.name;
-        }) != assets.end()) {
+    if (std::ranges::find_if(assets_, [&](const KitAsset& a) { return a.name == asset.name; }) !=
+        assets_.end()) {
         return "duplicate asset name";
     }
 
@@ -70,11 +63,11 @@ std::string parseLine(std::string_view line, std::vector<game::KitAsset>& assets
         return "expected asset collider kind";
     }
     if (token == "none") {
-        asset.collider = game::ColliderKind::None;
+        asset.collider = ColliderKind::None;
     } else if (token == "box") {
-        asset.collider = game::ColliderKind::Box;
+        asset.collider = ColliderKind::Box;
     } else if (token == "sphere") {
-        asset.collider = game::ColliderKind::Sphere;
+        asset.collider = ColliderKind::Sphere;
         token = engine::nextToken(line);
         if (token.empty()) {
             return "expected sphere radius";
@@ -91,28 +84,80 @@ std::string parseLine(std::string_view line, std::vector<game::KitAsset>& assets
         return "unexpected extra tokens";
     }
 
-    assets.push_back(std::move(asset));
+    assets_.push_back(std::move(asset));
     return {};
 }
 
-} // namespace
+std::string Kit::parseAttachment(std::string_view line) {
+    // attach <asset> <point> <x> <y> <z>
 
-namespace game {
+    KitAttachment attachment{};
+    std::string_view token = engine::nextToken(line);
+
+    if (token.empty()) {
+        return "expected attachment asset name";
+    }
+    attachment.asset = std::string(token);
+    if (!find(attachment.asset)) {
+        return "unknown attachment asset";
+    }
+
+    token = engine::nextToken(line);
+    if (token.empty()) {
+        return "expected attachment point name";
+    }
+    attachment.point = std::string(token);
+
+    if (std::ranges::find_if(attachments_, [&](const KitAttachment& a) {
+            return a.asset == attachment.asset && a.point == attachment.point;
+        }) != attachments_.end()) {
+        return "duplicate attachment point";
+    }
+
+    if (!engine::parseVec3(line, attachment.offset)) {
+        return "bad attachment offset";
+    }
+
+    token = engine::nextToken(line);
+    if (!token.empty()) {
+        return "unexpected extra tokens";
+    }
+
+    attachments_.push_back(std::move(attachment));
+    return {};
+}
+
+std::string Kit::parseLine(std::string_view line) {
+    std::string_view token = engine::nextToken(line);
+
+    if (token.empty() || token[0] == '#') {
+        return {};
+    }
+    if (token == "asset") {
+        return parseAsset(line);
+    }
+    if (token == "attach") {
+        return parseAttachment(line);
+    }
+
+    return "unknown keyword '" + std::string(token) + "'";
+}
 
 bool Kit::parseKit(std::string_view data, std::string_view name) {
     assets_.clear();
+    attachments_.clear();
 
     int lineNumber{0};
     while (!data.empty()) {
         ++lineNumber;
-        if (std::string reason = parseLine(engine::nextLine(data), assets_); !reason.empty()) {
+        if (std::string reason = parseLine(engine::nextLine(data)); !reason.empty()) {
             assets_.clear();
+            attachments_.clear();
             return fail(name, lineNumber, reason);
         }
     }
     if (assets_.empty()) {
-        assets_.clear();
-        return fail(name, lineNumber, "no assets");
+        return fail(name, 0, "no assets");
     }
     return true;
 }
@@ -138,6 +183,20 @@ const KitAsset* Kit::find(std::string_view name) const noexcept {
         }
     }
     return nullptr;
+}
+
+std::optional<math::Vec3> Kit::attach(std::string_view asset,
+                                      std::string_view point) const noexcept {
+    for (const auto& attachment : attachments_) {
+        if (attachment.asset == asset && attachment.point == point) {
+            return attachment.offset;
+        }
+    }
+    return std::nullopt;
+}
+
+std::span<const KitAttachment> Kit::attachments() const noexcept {
+    return {attachments_.data(), attachments_.size()};
 }
 
 } // namespace game

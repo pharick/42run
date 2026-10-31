@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <string_view>
 #include <utility>
 
 namespace game {
@@ -43,15 +44,30 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // Hud::load printed the reason
     }
 
-    std::optional<MeshId> playerMeshId = meshRegistry->find("box");
-    if (!playerMeshId) {
-        std::cerr << "game: kit has no asset called 'box' for the player\n";
+    std::optional<Skeleton> skeleton = Skeleton::fromKit(kit);
+    if (!skeleton) {
+        std::cerr << (assetRoot / "kit.txt").string()
+                  << ": char_torso needs neck, shoulder_l/r and hip_l/r attach lines\n";
         return std::nullopt;
     }
 
-    return Game{std::move(*meshRegistry), *playerMeshId, engine::Mesh(engine::unitCube()),
-                std::move(chunkLibrary),  seed,          std::move(kit),
-                std::move(*hud)};
+    constexpr std::array<std::string_view, CharacterRig::kPartCount> kPartAssets{
+        "char_torso", "char_head", "char_arm", "char_arm", "char_leg", "char_leg"};
+    std::array<MeshId, CharacterRig::kPartCount> characterMeshIds{};
+    for (std::size_t i = 0; i < kPartAssets.size(); ++i) {
+        const std::optional<MeshId> id = meshRegistry->find(kPartAssets[i]);
+        if (!id) {
+            std::cerr << "game: kit has no asset called '" << kPartAssets[i]
+                      << "' for the character\n";
+            return std::nullopt;
+        }
+        characterMeshIds[i] = *id;
+    }
+
+    return Game{std::move(*meshRegistry), engine::Mesh(engine::unitCube()),
+                std::move(chunkLibrary),  std::move(kit),
+                std::move(*hud),          CharacterRig{*skeleton},
+                characterMeshIds,         seed};
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -71,6 +87,7 @@ void Game::update(float deltaTime, const Input& input) {
                 endRun();
             }
         }
+        characterRig_.update(deltaTime, advance, player_.state());
 
         const math::Vec3 playerPos = player_.position();
         const float floorY = track_.floorAt(playerPos.z);
@@ -109,13 +126,13 @@ void Game::render(engine::Renderer& renderer) const {
         }
     }
 
-    // Render player box
-    const math::Vec3 s(Player::kSize.x / kBoxMeshSize.x, Player::kSize.y / kBoxMeshSize.y,
-                       Player::kSize.z / kBoxMeshSize.z);
-
-    const math::Mat4 playerModelMatrix = math::translate(player_.position()) * math::scale(s);
-
-    renderer.submitMesh(meshes_.mesh(playerMeshId_), playerModelMatrix);
+    // Render player
+    const math::Vec3 feet = player_.position();
+    const std::array<math::Mat4, CharacterRig::kPartCount> pose = characterRig_.pose(feet);
+    for (std::size_t i = 0; i < pose.size(); ++i) {
+        const engine::Mesh& mesh = meshes_.mesh(characterMeshIds_[i]);
+        renderer.submitMesh(mesh, pose[i]);
+    }
 
     hud_.drawDistance(renderer, distance());
 
@@ -189,6 +206,7 @@ void Game::startRun(std::uint32_t seed) {
     track_.reset(generator_);
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
+    characterRig_.reset();
     runTime_ = 0.0F;
     speed_ = difficulty_.baseSpeed;
     state_ = GameState::Running;
@@ -207,12 +225,13 @@ void Game::restart() {
     startRun(generator_.seed() + 1);
 }
 
-Game::Game(MeshRegistry meshes, MeshId playerMeshId, engine::Mesh unitCubeMesh,
-           ChunkLibrary chunkLibrary, std::uint32_t seed, Kit kit, Hud hud)
-    : meshes_(std::move(meshes)), playerMeshId_(playerMeshId),
-      unitCubeMesh_(std::move(unitCubeMesh)), kit_(std::move(kit)),
-      chunkLibrary_(std::move(chunkLibrary)), chunkPool_(chunkLibrary_.withTag("kit")),
-      generator_(chunkPool_, seed, {.startChunks = 3}), hud_(std::move(hud)) {
+Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, Kit kit,
+           Hud hud, CharacterRig characterRig,
+           std::array<MeshId, CharacterRig::kPartCount> characterMeshIds, std::uint32_t seed)
+    : meshes_(std::move(meshes)), unitCubeMesh_(std::move(unitCubeMesh)),
+      chunkLibrary_(std::move(chunkLibrary)), kit_(std::move(kit)), hud_(std::move(hud)),
+      characterRig_(characterRig), characterMeshIds_(characterMeshIds),
+      chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed, {.startChunks = 3}) {
     startRun(seed);
 }
 

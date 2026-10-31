@@ -96,6 +96,10 @@ run_add_test(test_difficulty test_difficulty.cpp LIBS game)
 # kit's triangle column cross-checked against the OBJ files.
 run_add_test(test_mesh_registry test_mesh_registry.cpp ASSETS LIBS game platform)
 
+# M3.3: the character rig - sockets from assets/kit.txt, the distance-driven walk cycle, the
+# jump pose blend and the six part matrices (pure math, no GL).
+run_add_test(test_character test_character.cpp ASSETS LIBS game platform)
+
 # M2.13: app/options - the command line parsed without printing (every flag, every failure).
 run_add_test(test_options test_options.cpp LIBS app)
 

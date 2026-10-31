@@ -7,9 +7,11 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
+#include "game/character.hpp"
 #include "game/chunk.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
+#include "game/player.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/fake_gl.hpp"
@@ -33,9 +35,11 @@
 namespace fs = std::filesystem;
 using engine::FrameStats;
 using engine::Renderer;
+using game::CharacterRig;
 using game::Game;
 using game::GameState;
 using game::Input;
+using game::PlayerState;
 
 namespace {
 
@@ -74,6 +78,42 @@ void advance(Game& game, int frames, const Input& input = Input{}) {
     for (int i = 0; i < frames; ++i) {
         game.update(kDt, input);
     }
+}
+
+// One recorded draw of the fake GL: its model matrix and the VAO it was drawn with.
+struct Draw {
+    math::Mat4 matrix;
+    GLuint vao{0};
+};
+
+math::Vec3 translationOf(const math::Mat4& m) {
+    return math::Vec3(m.at(0, 3), m.at(1, 3), m.at(2, 3));
+}
+
+// The draws standing on the player's feet: within the character's width in x, at its z, and at
+// least kRootHeight up. Floor tiles and lane obstacles never qualify; the six rig parts always do.
+std::vector<Draw> drawsAtFeet(math::Vec3 feet) {
+    std::vector<Draw> out;
+    for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
+        const math::Vec3 t = translationOf(g.modelMatrices[i]);
+        if (std::fabs(t.x - feet.x) < 0.32F && std::fabs(t.z - feet.z) < 1e-3F &&
+            t.y >= feet.y + CharacterRig::kRootHeight - 1e-3F) {
+            out.push_back({.matrix = g.modelMatrices[i], .vao = g.drawVaos[i]});
+        }
+    }
+    return out;
+}
+
+// The draw whose pivot is `at`, allowing `slackY` above it (the bob); null when there is none.
+const Draw* findPart(const std::vector<Draw>& draws, math::Vec3 at, float slackY = 0.0F) {
+    for (const Draw& d : draws) {
+        const math::Vec3 t = translationOf(d.matrix);
+        if (std::fabs(t.x - at.x) < 1e-4F && std::fabs(t.z - at.z) < 1e-4F && t.y >= at.y - 1e-4F &&
+            t.y <= at.y + slackY + 1e-4F) {
+            return &d;
+        }
+    }
+    return nullptr;
 }
 
 } // namespace
@@ -189,52 +229,102 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     constGame.render(renderer);
     const FrameStats stats = renderer.endFrame();
 
-    // The kit chunks' placements plus the player box; every mesh switch is one VAO bind.
-    CHECK(stats.submitted >= 2);
+    // The kit chunks' placements plus the character's six parts; every mesh switch is one VAO bind.
+    CHECK(stats.submitted >= 2 + 6);
     CHECK(stats.hudElements == 2); // "0 m"
     CHECK(stats.drawCalls == stats.submitted + stats.hudElements);
-    CHECK(stats.vaoBinds >= 3 + 2); // at least the player box, two tile meshes, two HUD glyphs
+    CHECK(stats.vaoBinds >= 4 + 2 + 2); // the character's four meshes, two tiles, two HUD glyphs
     CHECK(stats.vaoBinds <= stats.drawCalls);
     CHECK(g.drawCalls == stats.drawCalls);
     CHECK(game.runTime() == before);
     CHECK(game.state() == GameState::Running);
 
-    SECTION(
-        "exactly one draw is the player box: at the player's position, scaled to 0.5 x 1.7 x 0.4") {
-        // The box mesh is 0.6 x 0.606 x 0.62 with a bottom-centre pivot, so the model matrix is
-        // translate(player) * scale(0.5/0.6, 1.7/0.606, 0.4/0.62): the translation column holds
-        // the player's position and the axis columns the scale factors.
-        const math::Vec3 pos = game.player().position();
-        int playerBoxes = 0;
-        for (const math::Mat4& m : g.modelMatrices) {
-            const bool scaled = std::fabs(m.at(0, 0) - (0.5F / 0.6F)) < 1e-4F &&
-                                std::fabs(m.at(1, 1) - (1.7F / 0.606F)) < 1e-4F &&
-                                std::fabs(m.at(2, 2) - (0.4F / 0.62F)) < 1e-4F;
-            if (!scaled) {
-                continue;
-            }
-            ++playerBoxes;
-            CHECK_THAT(m.at(0, 3), Catch::Matchers::WithinAbs(static_cast<double>(pos.x), 1e-5));
-            CHECK_THAT(m.at(1, 3), Catch::Matchers::WithinAbs(static_cast<double>(pos.y), 1e-5));
-            CHECK_THAT(m.at(2, 3), Catch::Matchers::WithinAbs(static_cast<double>(pos.z), 1e-5));
-        }
-        CHECK(playerBoxes == 1);
+    SECTION("six draws are the character, hung from the player's feet") {
+        // The renderer sorts draws by mesh, so the parts are found by where they stand: the torso
+        // pivot is the hips, kRootHeight above the feet plus the bob of the stride, at the
+        // player's x and z; the other five parts hang from the torso's sockets.
+        const math::Vec3 feet = game.player().position();
+        REQUIRE(g.modelMatrices.size() == g.drawVaos.size()); // one upload per draw
+        const std::vector<Draw> parts = drawsAtFeet(feet);
+        REQUIRE(parts.size() == 6);
+        const Draw* torso = findPart(
+            parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F), CharacterRig::kBob);
+        REQUIRE(torso != nullptr);
+        const math::Vec3 hips = translationOf(torso->matrix);
+        CHECK(hips.y <= feet.y + CharacterRig::kRootHeight + CharacterRig::kBob + 1e-5F);
+
+        // Facing -z: the model's +z axis points down the track, +x is mirrored.
+        CHECK_THAT(torso->matrix.at(2, 2), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+        CHECK_THAT(torso->matrix.at(0, 0), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+
+        const Draw* head = findPart(parts, hips + math::Vec3(0.0F, 0.64F, 0.0F));
+        const Draw* armL = findPart(parts, hips + math::Vec3(0.31F, 0.52F, 0.0F)); // mirrored
+        const Draw* armR = findPart(parts, hips + math::Vec3(-0.31F, 0.52F, 0.0F));
+        const Draw* legL = findPart(parts, hips + math::Vec3(0.13F, 0.0F, 0.0F));
+        const Draw* legR = findPart(parts, hips + math::Vec3(-0.13F, 0.0F, 0.0F));
+        REQUIRE(head != nullptr);
+        REQUIRE(armL != nullptr);
+        REQUIRE(armR != nullptr);
+        REQUIRE(legL != nullptr);
+        REQUIRE(legR != nullptr);
+
+        // Four meshes for six parts: both arms share char_arm and both legs char_leg.
+        CHECK(armL->vao == armR->vao);
+        CHECK(legL->vao == legR->vao);
+        CHECK(torso->vao != head->vao);
+        CHECK(head->vao != armL->vao);
+        CHECK(armL->vao != legL->vao);
+        CHECK(torso->vao != legL->vao);
     }
-    SECTION("the box follows the player into the right lane and up into a jump") {
+    SECTION("the character follows the player into the right lane and up into a jump") {
         game.update(kDt, Input{.right = true, .jump = true});
         advance(game, 10);
         REQUIRE(game.player().x() > 0.1F);
         REQUIRE(game.player().y() > 0.1F);
+        REQUIRE(game.player().state() == PlayerState::Airborne);
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
         (void)renderer.endFrame();
-        const math::Vec3 pos = game.player().position();
-        const auto it = std::ranges::find_if(g.modelMatrices, [&](const math::Mat4& m) {
-            return std::fabs(m.at(0, 3) - pos.x) < 1e-5F && std::fabs(m.at(1, 3) - pos.y) < 1e-5F;
-        });
-        CHECK(it != g.modelMatrices.end());
+        const math::Vec3 feet = game.player().position();
+        const std::vector<Draw> parts = drawsAtFeet(feet);
+        CHECK(parts.size() == 6); // in the lane and up in the air, not on the floor at x = 0
+        CHECK(findPart(parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F),
+                       CharacterRig::kBob) != nullptr);
+    }
+    SECTION("the legs swing while running and hang straight after a restart") {
+        // Over ten frames at 8 m/s the phase is well into the stride: rotateX tilts the legs'
+        // y axis, by the same angle in opposite directions.
+        const auto legs = [&]() {
+            g.modelMatrices.clear();
+            g.drawVaos.clear();
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+            const math::Vec3 feet = game.player().position();
+            const std::vector<Draw> parts = drawsAtFeet(feet);
+            const Draw* torso =
+                findPart(parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F),
+                         CharacterRig::kBob);
+            REQUIRE(torso != nullptr);
+            const math::Vec3 hips = translationOf(torso->matrix);
+            const Draw* legL = findPart(parts, hips + math::Vec3(0.13F, 0.0F, 0.0F));
+            const Draw* legR = findPart(parts, hips + math::Vec3(-0.13F, 0.0F, 0.0F));
+            REQUIRE(legL != nullptr);
+            REQUIRE(legR != nullptr);
+            return std::pair{legL->matrix, legR->matrix};
+        };
+        const auto [leftRun, rightRun] = legs();
+        CHECK(std::fabs(leftRun.at(1, 1) - rightRun.at(1, 1)) < 1e-6F); // same |angle| ...
+        CHECK(std::fabs(leftRun.at(2, 1) + rightRun.at(2, 1)) < 1e-6F); // ... opposite sign
+        CHECK(std::fabs(leftRun.at(2, 1)) > 0.01F);                     // and not zero
+
+        game.endRun();
+        game.update(kDt, Input{.restart = true}); // startRun resets the rig
+        const auto [leftNew, rightNew] = legs();
+        CHECK(std::fabs(leftNew.at(2, 1)) < 1e-6F); // phase 0: vertical
+        CHECK(std::fabs(rightNew.at(2, 1)) < 1e-6F);
     }
     SECTION("the same again on the game-over screen") {
         game.endRun();
