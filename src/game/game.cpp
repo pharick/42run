@@ -10,6 +10,20 @@
 #include <string_view>
 #include <utility>
 
+namespace {
+
+/** Submits each part's mesh with its matrix; `meshIds` and `pose` are indexed alike. */
+template <std::size_t N>
+void submitParts(engine::Renderer& renderer, const game::MeshRegistry& meshes,
+                 const std::array<game::MeshId, N>& meshIds,
+                 const std::array<math::Mat4, N>& pose) {
+    for (std::size_t i = 0; i < N; ++i) {
+        renderer.submitMesh(meshes.mesh(meshIds[i]), pose[i]);
+    }
+}
+
+} // namespace
+
 namespace game {
 
 std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed) {
@@ -44,30 +58,51 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // Hud::load printed the reason
     }
 
-    std::optional<Skeleton> skeleton = Skeleton::fromKit(kit);
-    if (!skeleton) {
+    std::optional<Skeleton> characterSkeleton = Skeleton::fromKit(kit);
+    if (!characterSkeleton) {
         std::cerr << (assetRoot / "kit.txt").string()
                   << ": char_torso needs neck, shoulder_l/r and hip_l/r attach lines\n";
         return std::nullopt;
     }
 
-    constexpr std::array<std::string_view, CharacterRig::kPartCount> kPartAssets{
+    constexpr std::array<std::string_view, CharacterRig::kPartCount> kCharacterPartAssets{
         "char_torso", "char_head", "char_arm", "char_arm", "char_leg", "char_leg"};
     std::array<MeshId, CharacterRig::kPartCount> characterMeshIds{};
-    for (std::size_t i = 0; i < kPartAssets.size(); ++i) {
-        const std::optional<MeshId> id = meshRegistry->find(kPartAssets[i]);
+    for (std::size_t i = 0; i < kCharacterPartAssets.size(); ++i) {
+        const std::optional<MeshId> id = meshRegistry->find(kCharacterPartAssets[i]);
         if (!id) {
-            std::cerr << "game: kit has no asset called '" << kPartAssets[i]
+            std::cerr << "game: kit has no asset called '" << kCharacterPartAssets[i]
                       << "' for the character\n";
             return std::nullopt;
         }
         characterMeshIds[i] = *id;
     }
 
+    std::optional<CatSkeleton> catSkeleton = CatSkeleton::fromKit(kit);
+    if (!catSkeleton) {
+        std::cerr << (assetRoot / "kit.txt").string()
+                  << ": cat_body needs neck and tail attach lines\n";
+        return std::nullopt;
+    }
+
+    constexpr std::array<std::string_view, CompanionRig::kPartCount> kCompanionPartAssets{
+        "cat_body", "cat_head", "cat_tail"};
+    std::array<MeshId, CompanionRig::kPartCount> companionMeshIds{};
+    for (std::size_t i = 0; i < kCompanionPartAssets.size(); ++i) {
+        const std::optional<MeshId> id = meshRegistry->find(kCompanionPartAssets[i]);
+        if (!id) {
+            std::cerr << "game: kit has no asset called '" << kCompanionPartAssets[i]
+                      << "' for the companion\n";
+            return std::nullopt;
+        }
+        companionMeshIds[i] = *id;
+    }
+
     return Game{std::move(*meshRegistry), engine::Mesh(engine::unitCube()),
                 std::move(chunkLibrary),  std::move(kit),
-                std::move(*hud),          CharacterRig{*skeleton},
-                characterMeshIds,         seed};
+                std::move(*hud),          CharacterRig{*characterSkeleton},
+                characterMeshIds,         CompanionRig{*catSkeleton},
+                companionMeshIds,         seed};
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -88,6 +123,7 @@ void Game::update(float deltaTime, const Input& input) {
             }
         }
         characterRig_.update(deltaTime, advance, player_.state());
+        companionRig_.update(deltaTime, advance, player_.x());
 
         const math::Vec3 playerPos = player_.position();
         const float floorY = track_.floorAt(playerPos.z);
@@ -97,6 +133,9 @@ void Game::update(float deltaTime, const Input& input) {
             .up = math::Vec3(0.0F, 1.0F, 0.0F),
             .zFar = kFarPlane,
         };
+    } else if (state_ == GameState::GameOver) {
+        // The player is frozen, but the companion still chases the lane and bobs
+        companionRig_.update(deltaTime, 0.0F, player_.x());
     }
     if (state_ == GameState::GameOver && input.restart) {
         restart();
@@ -129,10 +168,13 @@ void Game::render(engine::Renderer& renderer) const {
     // Render player
     const math::Vec3 feet = player_.position();
     const std::array<math::Mat4, CharacterRig::kPartCount> pose = characterRig_.pose(feet);
-    for (std::size_t i = 0; i < pose.size(); ++i) {
-        const engine::Mesh& mesh = meshes_.mesh(characterMeshIds_[i]);
-        renderer.submitMesh(mesh, pose[i]);
-    }
+    submitParts(renderer, meshes_, characterMeshIds_, pose);
+
+    // Render companion
+    const float companionZ = feet.z + CompanionRig::kOffsetZ;
+    const std::array<math::Mat4, CompanionRig::kPartCount> companionPose =
+        companionRig_.pose(track_.floorAt(companionZ), companionZ);
+    submitParts(renderer, meshes_, companionMeshIds_, companionPose);
 
     hud_.drawDistance(renderer, distance());
 
@@ -207,6 +249,7 @@ void Game::startRun(std::uint32_t seed) {
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
     characterRig_.reset();
+    companionRig_.reset(player_.x());
     runTime_ = 0.0F;
     speed_ = difficulty_.baseSpeed;
     state_ = GameState::Running;
@@ -227,11 +270,13 @@ void Game::restart() {
 
 Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, Kit kit,
            Hud hud, CharacterRig characterRig,
-           std::array<MeshId, CharacterRig::kPartCount> characterMeshIds, std::uint32_t seed)
+           std::array<MeshId, CharacterRig::kPartCount> characterMeshIds, CompanionRig companionRig,
+           std::array<MeshId, CompanionRig::kPartCount> companionMeshIds, std::uint32_t seed)
     : meshes_(std::move(meshes)), unitCubeMesh_(std::move(unitCubeMesh)),
       chunkLibrary_(std::move(chunkLibrary)), kit_(std::move(kit)), hud_(std::move(hud)),
-      characterRig_(characterRig), characterMeshIds_(characterMeshIds),
-      chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed, {.startChunks = 3}) {
+      characterRig_(characterRig), characterMeshIds_(characterMeshIds), companionRig_(companionRig),
+      companionMeshIds_(companionMeshIds), chunkPool_(chunkLibrary_.withTag("kit")),
+      generator_(chunkPool_, seed, {.startChunks = 3}) {
     startRun(seed);
 }
 

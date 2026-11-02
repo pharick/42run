@@ -4,6 +4,7 @@
 #include "engine/mesh.hpp"
 #include "engine/renderer.hpp"
 #include "game/character.hpp"
+#include "game/companion.hpp"
 #include "game/difficulty.hpp"
 #include "game/generator.hpp"
 #include "game/hud.hpp"
@@ -39,7 +40,7 @@ public:
     static constexpr math::Vec3 kRunningClearColor{math::Vec3(0.16F, 0.17F, 0.20F)};
     static constexpr math::Vec3 kGameOverClearColor{math::Vec3(0.30F, 0.12F, 0.12F)};
     static constexpr float kCameraHeight{2.5F}; // eye y
-    static constexpr float kCameraBack{3.0F};   // eye z offset behind the player
+    static constexpr float kCameraBack{4.5F};   // eye z offset behind the player
     static constexpr float kLookAtHeight{1.1F}; // target y
     static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
 
@@ -95,6 +96,8 @@ private:
     explicit Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary,
                   Kit kit, Hud hud, CharacterRig characterRig,
                   std::array<MeshId, CharacterRig::kPartCount> characterMeshIds,
+                  CompanionRig companionRig,
+                  std::array<MeshId, CompanionRig::kPartCount> companionMeshIds,
                   std::uint32_t seed);
 
     /** The chunk under the player and the one ahead; either may be null. */
@@ -105,8 +108,12 @@ private:
     ChunkLibrary chunkLibrary_;
     Kit kit_;
     Hud hud_;
+
     CharacterRig characterRig_;
     std::array<MeshId, CharacterRig::kPartCount> characterMeshIds_;
+
+    CompanionRig companionRig_;
+    std::array<MeshId, CompanionRig::kPartCount> companionMeshIds_;
 
     std::vector<const ChunkPrefab*> chunkPool_;
     Generator generator_;

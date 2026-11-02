@@ -595,7 +595,17 @@ chunk prefabs are the track. No new engine features.
 > left and right); the renderer sorts by mesh, so the six parts cost four VAO binds. `kBoxMeshSize`
 > and the `box` lookup are gone. Tests: `test_character` (sockets, standing pose, cycle, swing,
 > bob, jump blend, reset, no allocation), `test_kit` and `test_game` extended.
-- [ ] **M3.4 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
+- [x] **M3.4 Cat companion**: three parts, x = −0.65, tail `Rz(sin)`, 80 ms lane lag. Cosmetic.
+> **2026-11-02 note (M3.4):** `game/companion.*`: `CatSkeleton::fromKit` (cat_body's neck and tail
+> sockets, already in kit.txt since M3.3) and `CompanionRig` with `update(dt, distanceDelta, playerX)`
+> and `pose(floorY, z)`. The lane follow is the same exponential approach as the player's lane ease,
+> time constant `kLaneLag` 0.08 s, so it is frame-rate independent; `reset(playerX)` snaps. The bob
+> is distance-driven (`kStrideLength` 0.8 m, `kBob` 0.02 m upward only), the head nods with it, the
+> tail wags on a clock (`kTailRate` 8 rad/s, `kTailSwing` 35° about z) and keeps wagging on the
+> game-over screen. The cat stands at `player.x - 0.65`, `player.z + 0.3`, on `Track::floorAt` of
+> its own z (15 cm below the player half way up the stairs), never jumps, has no collider.
+> `Game::render` submits both rigs through one `submitParts` helper. Tests: `test_companion`;
+> test_game checks the three cat draws, the lag and the snap, and the stairs floor.
 - [ ] **M3.5 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
       spin + bob, 0.15 s pop, recycle; HUD shows distance + score.
       Done when: never double-counts across a chunk recycle.
@@ -612,6 +622,12 @@ chunk prefabs are the track. No new engine features.
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
+> **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge
+> met the ground 0.6 m up at the player (feet cut off) and 0.8 m up at the cat (hidden), and lane
+> -2 sat ~38° off-axis with half the torso outside a 16:9 window. `kCameraBack` 3 -> 4.5 m: the
+> bottom edge now reaches the floor 0.25 m behind the feet and just under the cat, lane ±2 is 27°
+> off-axis, and the camera still sees a 1 m barrier 10 m ahead over the player's head (5° to
+> spare; 5 m would leave 3.5°). No sway: the camera stays on x = 0.
 
 Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
 pooling, interleaved vs separate vertex buffers.

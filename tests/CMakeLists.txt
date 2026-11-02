@@ -100,6 +100,10 @@ run_add_test(test_mesh_registry test_mesh_registry.cpp ASSETS LIBS game platform
 # jump pose blend and the six part matrices (pure math, no GL).
 run_add_test(test_character test_character.cpp ASSETS LIBS game platform)
 
+# M3.4: the cat companion - sockets from assets/kit.txt, the lagging lane follow, bob, tail clock
+# and the three part matrices (pure math, no GL).
+run_add_test(test_companion test_companion.cpp ASSETS LIBS game platform)
+
 # M2.13: app/options - the command line parsed without printing (every flag, every failure).
 run_add_test(test_options test_options.cpp LIBS app)
 

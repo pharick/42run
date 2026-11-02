@@ -36,6 +36,7 @@ namespace fs = std::filesystem;
 using engine::FrameStats;
 using engine::Renderer;
 using game::CharacterRig;
+using game::CompanionRig;
 using game::Game;
 using game::GameState;
 using game::Input;
@@ -98,6 +99,20 @@ std::vector<Draw> drawsAtFeet(math::Vec3 feet) {
         const math::Vec3 t = translationOf(g.modelMatrices[i]);
         if (std::fabs(t.x - feet.x) < 0.32F && std::fabs(t.z - feet.z) < 1e-3F &&
             t.y >= feet.y + CharacterRig::kRootHeight - 1e-3F) {
+            out.push_back({.matrix = g.modelMatrices[i], .vao = g.drawVaos[i]});
+        }
+    }
+    return out;
+}
+
+// The draws whose pivot is within `radius` of `at` in x and z and no lower than `at`.y: the cat's
+// three parts when `at` is the cat's feet (the body pivot is the feet, head and tail hang higher).
+std::vector<Draw> drawsNear(math::Vec3 at, float radius) {
+    std::vector<Draw> out;
+    for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
+        const math::Vec3 t = translationOf(g.modelMatrices[i]);
+        if (std::fabs(t.x - at.x) < radius && std::fabs(t.z - at.z) < radius &&
+            t.y >= at.y - 1e-3F) {
             out.push_back({.matrix = g.modelMatrices[i], .vao = g.drawVaos[i]});
         }
     }
@@ -293,6 +308,69 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(findPart(parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F),
                        CharacterRig::kBob) != nullptr);
     }
+    SECTION("three draws are the cat: left of the player, a step behind, on the floor") {
+        const math::Vec3 feet = game.player().position();
+        const math::Vec3 catFeet(feet.x + CompanionRig::kOffsetX, feet.y,
+                                 feet.z + CompanionRig::kOffsetZ);
+        const std::vector<Draw> cat = drawsNear(catFeet, 0.3F);
+        REQUIRE(cat.size() == 3);
+        const Draw* body = findPart(cat, catFeet, CompanionRig::kBob);
+        REQUIRE(body != nullptr);
+        const math::Vec3 root = translationOf(body->matrix);
+        // Facing -z like the runner; head 0.2 m down the track, tail 0.26 m toward the camera.
+        CHECK_THAT(body->matrix.at(2, 2), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+        const Draw* head = findPart(cat, root + math::Vec3(0.0F, 0.32F, -0.2F));
+        const Draw* tail = findPart(cat, root + math::Vec3(0.0F, 0.3F, 0.26F));
+        REQUIRE(head != nullptr);
+        REQUIRE(tail != nullptr);
+        CHECK(body->vao != head->vao);
+        CHECK(head->vao != tail->vao);
+        CHECK(body->vao != tail->vao);
+        // Nothing of the cat stands in the character's footprint.
+        CHECK(drawsAtFeet(feet).size() == 6);
+    }
+    SECTION("the cat arrives in the new lane after the player, and snaps there on a restart") {
+        for (int i = 0; i < 6; ++i) { // 0.1 s of moving right
+            game.update(kDt, Input{.right = true});
+        }
+        const float playerX = game.player().x();
+        REQUIRE(playerX > 0.5F);
+        g.modelMatrices.clear();
+        g.drawVaos.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        const math::Vec3 feet = game.player().position();
+        // The body is the only draw at the cat's z within 1.5 m to the player's left...
+        int bodies = 0;
+        float catX = 0.0F;
+        for (const math::Mat4& m : g.modelMatrices) {
+            const math::Vec3 t = translationOf(m);
+            if (std::fabs(t.z - (feet.z + CompanionRig::kOffsetZ)) < 1e-4F && t.x < feet.x &&
+                t.x > feet.x - 1.5F && t.y >= feet.y - 1e-4F &&
+                t.y <= feet.y + CompanionRig::kBob + 1e-4F) {
+                ++bodies;
+                catX = t.x;
+            }
+        }
+        REQUIRE(bodies == 1);
+        // ...and it trails the lane change: still left of where it will settle.
+        CHECK(catX < playerX + CompanionRig::kOffsetX - 0.05F);
+        CHECK(catX > CompanionRig::kOffsetX); // but it has started moving
+
+        game.endRun();
+        game.update(kDt, Input{.restart = true}); // startRun: the player is back in lane 0...
+        g.modelMatrices.clear();
+        g.drawVaos.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        const math::Vec3 newFeet = game.player().position();
+        const math::Vec3 newCat(newFeet.x + CompanionRig::kOffsetX, newFeet.y,
+                                newFeet.z + CompanionRig::kOffsetZ);
+        CHECK(findPart(drawsNear(newCat, 0.3F), newCat, CompanionRig::kBob) !=
+              nullptr); // ...and so is the cat
+    }
     SECTION("the legs swing while running and hang straight after a restart") {
         // Over ten frames at 8 m/s the phase is well into the stride: rotateX tilts the legs'
         // y axis, by the same angle in opposite directions.
@@ -339,13 +417,15 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
     Game game = makeGame();
     advance(game, 1); // the camera is placed in update
 
-    // (0, 2.5, z + 3) looking at (0, 1.1, z - 8): behind and above, down the track, and it does
-    // not sway with the player's x.
+    // (0, 2.5, z + kCameraBack) looking at (0, 1.1, z - 8): behind and above, down the track, and
+    // it does not sway with the player's x. 4.5 m back keeps the feet, the cat at z + 0.3 and the
+    // outer lanes inside a 50-degree frame (M3.4).
     const auto expectCamera = [&](float z) {
         const engine::Camera& cam = game.camera();
         CHECK_THAT(cam.position.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
         CHECK_THAT(cam.position.y, Catch::Matchers::WithinAbs(2.5, 1e-5));
-        CHECK_THAT(cam.position.z, Catch::Matchers::WithinAbs(static_cast<double>(z) + 3.0, 1e-4));
+        CHECK_THAT(cam.position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(z + Game::kCameraBack), 1e-4));
         CHECK_THAT(cam.target.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
         CHECK_THAT(cam.target.y, Catch::Matchers::WithinAbs(1.1, 1e-5));
         CHECK_THAT(cam.target.z, Catch::Matchers::WithinAbs(static_cast<double>(z) - 8.0, 1e-4));
@@ -385,10 +465,11 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
     CHECK(game.player().z() <= -2.0F * curve.baseSpeed);
     CHECK(game.player().z() > -2.0F * curve.maxSpeed);
     CHECK(game.track().covers(game.player().z()));
-    CHECK(game.track().covers(game.player().z() + 3.0F));
+    CHECK(game.track().covers(game.player().z() + Game::kCameraBack)); // the camera too
     // The camera moved with the player.
     CHECK_THAT(game.camera().position.z,
-               Catch::Matchers::WithinAbs(static_cast<double>(game.player().z()) + 3.0, 1e-4));
+               Catch::Matchers::WithinAbs(
+                   static_cast<double>(game.player().z() + Game::kCameraBack), 1e-4));
 
     SECTION("game over stops the run; restart starts over on a fresh track") {
         game.endRun();
@@ -651,6 +732,29 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
         CHECK(game.player().y() == 1.0F);  // standing on the upper floor...
         CHECK(game.player().z() < -32.4F); // ...stopped by the barrier that stands on it
         CHECK(game.player().z() > -33.5F);
+    }
+    SECTION("the cat stands on the floor under its own z, not the player's, on the ramp") {
+        // Half way up the ramp the cat, 0.3 m behind, is 15 cm lower than the player.
+        Game game = makeGame(seed);
+        Renderer renderer = makeRenderer();
+        while (game.player().z() > -29.0F) {
+            game.update(kDt, Input{});
+        }
+        REQUIRE(game.player().y() > 0.3F);
+        REQUIRE(game.player().y() < 0.7F);
+        g.modelMatrices.clear();
+        g.drawVaos.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        const math::Vec3 feet = game.player().position();
+        const float catZ = feet.z + CompanionRig::kOffsetZ;
+        const float catFloor = game.track().floorAt(catZ);
+        REQUIRE(catFloor < feet.y - 0.1F);
+        const math::Vec3 catFeet(feet.x + CompanionRig::kOffsetX, catFloor, catZ);
+        const std::vector<Draw> cat = drawsNear(catFeet, 0.3F);
+        REQUIRE(cat.size() == 3);
+        CHECK(findPart(cat, catFeet, CompanionRig::kBob) != nullptr);
     }
     SECTION("a jump before the ramp lands on the slope and the player then walks up it") {
         Game game = makeGame(seed);
