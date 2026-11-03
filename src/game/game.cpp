@@ -22,6 +22,17 @@ void submitParts(engine::Renderer& renderer, const game::MeshRegistry& meshes,
     }
 }
 
+void submitItems(engine::Renderer& renderer, const game::MeshRegistry& meshes,
+                 const game::CollectibleField& collectibles) {
+    for (const game::Collectible& item : collectibles.items()) {
+        if (!item.live) {
+            continue;
+        }
+        const math::Mat4 transform = collectibles.transformOf(item);
+        renderer.submitMesh(meshes.mesh(collectibles.meshOf(item.kind)), transform);
+    }
+}
+
 } // namespace
 
 namespace game {
@@ -98,11 +109,30 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         companionMeshIds[i] = *id;
     }
 
-    return Game{std::move(*meshRegistry), engine::Mesh(engine::unitCube()),
-                std::move(chunkLibrary),  std::move(kit),
-                std::move(*hud),          CharacterRig{*characterSkeleton},
-                characterMeshIds,         CompanionRig{*catSkeleton},
-                companionMeshIds,         seed};
+    std::array<MeshId, kCollectibleKindCount> collectibleMeshIds{};
+    for (std::size_t i = 0; i < kCollectibleKindCount; ++i) {
+        const std::optional<MeshId> id = meshRegistry->find(kCollectibleAssets[i]);
+        if (!id) {
+            std::cerr << "game: kit has no asset called '" << kCollectibleAssets[i]
+                      << "' for the collectibles\n";
+            return std::nullopt;
+        }
+        collectibleMeshIds[i] = *id;
+    }
+
+    CollectibleField collectibles{collectibleMeshIds};
+
+    return Game{std::move(*meshRegistry),
+                engine::Mesh(engine::unitCube()),
+                std::move(chunkLibrary),
+                std::move(kit),
+                std::move(*hud),
+                CharacterRig{*characterSkeleton},
+                characterMeshIds,
+                CompanionRig{*catSkeleton},
+                companionMeshIds,
+                collectibles,
+                seed};
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -117,13 +147,16 @@ void Game::update(float deltaTime, const Input& input) {
         for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
             player_.moveForward(advance / static_cast<float>(steps));
             track_.update(player_.z(), generator_);
+            collectibles_.fill(track_.chunks());
             player_.setGround(track_.floorAt(player_.z()));
+            collectibles_.collect(playerAabb(player_));
             if (!ghost_ && findHit(playerAabb(player_), nearbyChunks())) {
                 endRun();
             }
         }
         characterRig_.update(deltaTime, advance, player_.state());
         companionRig_.update(deltaTime, advance, player_.x());
+        collectibles_.tick(deltaTime, player_.z());
 
         const math::Vec3 playerPos = player_.position();
         const float floorY = track_.floorAt(playerPos.z);
@@ -176,7 +209,13 @@ void Game::render(engine::Renderer& renderer) const {
         companionRig_.pose(track_.floorAt(companionZ), companionZ);
     submitParts(renderer, meshes_, companionMeshIds_, companionPose);
 
+    // Render collectibles
+    submitItems(renderer, meshes_, collectibles_);
+    collectibles_.submitPops(renderer, meshes_);
+
+    // Render HUD
     hud_.drawDistance(renderer, distance());
+    hud_.drawScore(renderer, collectibles_.score());
 
     if (debugDraw_) {
         const auto wire = [&](const Aabb& box) {
@@ -230,6 +269,14 @@ std::uint32_t Game::seed() const noexcept {
     return generator_.seed();
 }
 
+int Game::score() const noexcept {
+    return collectibles_.score();
+}
+
+const CollectibleField& Game::collectibles() const noexcept {
+    return collectibles_;
+}
+
 bool Game::debugDraw() const noexcept {
     return debugDraw_;
 }
@@ -246,6 +293,8 @@ void Game::startRun(std::uint32_t seed) {
     generator_.reset(seed);
     generator_.setEasyShare(difficulty_.easyShareAt(0.0F));
     track_.reset(generator_);
+    collectibles_.reset(seed);
+    collectibles_.fill(track_.chunks());
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
     characterRig_.reset();
@@ -271,12 +320,13 @@ void Game::restart() {
 Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, Kit kit,
            Hud hud, CharacterRig characterRig,
            std::array<MeshId, CharacterRig::kPartCount> characterMeshIds, CompanionRig companionRig,
-           std::array<MeshId, CompanionRig::kPartCount> companionMeshIds, std::uint32_t seed)
+           std::array<MeshId, CompanionRig::kPartCount> companionMeshIds,
+           CollectibleField collectibles, std::uint32_t seed)
     : meshes_(std::move(meshes)), unitCubeMesh_(std::move(unitCubeMesh)),
       chunkLibrary_(std::move(chunkLibrary)), kit_(std::move(kit)), hud_(std::move(hud)),
       characterRig_(characterRig), characterMeshIds_(characterMeshIds), companionRig_(companionRig),
-      companionMeshIds_(companionMeshIds), chunkPool_(chunkLibrary_.withTag("kit")),
-      generator_(chunkPool_, seed, {.startChunks = 3}) {
+      companionMeshIds_(companionMeshIds), collectibles_(collectibles),
+      chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed, {.startChunks = 3}) {
     startRun(seed);
 }
 

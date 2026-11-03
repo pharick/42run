@@ -606,9 +606,25 @@ chunk prefabs are the track. No new engine features.
 > its own z (15 cm below the player half way up the stairs), never jumps, has no collider.
 > `Game::render` submits both rigs through one `submitParts` helper. Tests: `test_companion`;
 > test_game checks the three cat draws, the lag and the snap, and the stairs floor.
-- [ ] **M3.5 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
+- [x] **M3.5 Collectibles + score**: coin / thai_tea / thai_flower / royal_emblem (1/2/3/10),
       spin + bob, 0.15 s pop, recycle; HUD shows distance + score.
       Done when: never double-counts across a chunk recycle.
+> **2026-11-03 note (M3.5):** pickups are no longer chunk placements (the 45 authored rows left
+> chunks.json; 970 placements remain). `game/collectibles.*`: `LaneOccupancy::of(slot)` samples the
+> slot's box colliders against a player-wide band per lane and metre (height-filtered against the
+> floor there, so the stairs barrier on the upper floor counts and ceiling tiles do not);
+> `CollectibleField` owns a 128-entry pool. `fill(slots)` lays rows into every slot beyond a zStart
+> frontier: three 4 m segments per chunk, 60 % chance each, one lane drawn from the lanes clear over
+> the row, one weighted kind (40/6/3/1), three items 1 m apart at floor + 1 m with a 0.7 rad phase
+> step; one `std::mt19937` of its own seeded from the run seed, so chunk picks and replays are
+> untouched and the draw count never depends on the chunk. `collect(playerBox)` runs in the
+> sub-step loop (rest-position sphere, r 0.3 m), `tick` retires items kRecycleMargin behind the
+> player and ages up to eight pops (0.15 s, scale 1 -> 1.6, oldest overwritten), `transformOf` spins
+> at 3 rad/s and hovers 5 cm at 4 rad/s off a 2π-wrapped clock. The HUD gained a digits-only score
+> row (`Hud::layout(row, withUnit)`, `drawScore`); `digitsOf` takes an int and clamps to an int
+> nine-nines constant (the float version rounded to 10^9 and would have printed nine zeros). Tests:
+> `test_collectibles` (occupancy on the real chunks, rows, determinism, weights, collect, tick, pop
+> overflow, a 24 km walk without allocation), test_hud and test_game extended.
 - [ ] **M3.6 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
       turnstile) vs `dodge` (chair_stack, box_stack); always a solvable lane; low_bar spans two lanes.
       Also: `start` doubles as the generator's easy pool, so `entrance` (an outdoor plaza) recurs

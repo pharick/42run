@@ -104,6 +104,10 @@ run_add_test(test_character test_character.cpp ASSETS LIBS game platform)
 # and the three part matrices (pure math, no GL).
 run_add_test(test_companion test_companion.cpp ASSETS LIBS game platform)
 
+# M3.5: collectibles - lane occupancy from the chunk files resolved against the kit by hand, then
+# the pooled pickups, rows, score and pops (pure logic, no GL).
+run_add_test(test_collectibles test_collectibles.cpp ASSETS LIBS game platform)
+
 # M2.13: app/options - the command line parsed without printing (every flag, every failure).
 run_add_test(test_options test_options.cpp LIBS app)
 

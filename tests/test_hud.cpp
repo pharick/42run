@@ -2,15 +2,18 @@
 // loading and right-aligned layout on the 100-unit canvas. Mesh creation goes through
 // support/fake_gl.hpp; the submit path through the renderer is covered in test_game.
 
+#include "engine/camera.hpp"
 #include "engine/gl/gl.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/obj.hpp"
+#include "engine/renderer.hpp"
 #include "game/hud.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/fake_gl.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
@@ -24,6 +27,7 @@
 #include <utility>
 
 namespace fs = std::filesystem;
+using fakegl::g;
 using game::Hud;
 
 namespace {
@@ -95,42 +99,76 @@ TEST_CASE("Hud::load reads the eleven glyphs", "[game][hud][assets]") {
 
 // ------------------------------------------------------------------ digits + layout
 namespace {
-// What drawDistance does: digitsOf, then layout over exactly the digits it produced.
+// What drawDistance does: whole metres, digitsOf, then layout over exactly the digits it produced.
 int layoutMeters(float canvasWidth, float meters,
                  std::array<math::Vec2, Hud::kMaxDigits + 1>& origins) {
     std::array<int, Hud::kMaxDigits> digits{};
-    const int numDigits = Hud::digitsOf(meters, digits);
+    const double clamped = std::clamp(static_cast<double>(meters), 0.0, 999'999'999.0);
+    const int numDigits = Hud::digitsOf(static_cast<int>(clamped), digits);
     return Hud::layout(canvasWidth, std::span(digits).first(static_cast<std::size_t>(numDigits)),
                        origins);
+}
+
+// A renderer over the fake GL, to count what drawDistance/drawScore submit.
+engine::Renderer makeRenderer() {
+    std::optional<engine::Renderer> renderer = engine::Renderer::create(platform::fs::assetRoot());
+    if (!renderer) {
+        std::abort();
+    }
+    return std::move(*renderer);
 }
 } // namespace
 
 TEST_CASE("Hud::digitsOf writes the decimal digits units first", "[game][hud]") {
     std::array<int, Hud::kMaxDigits> digits{};
     SECTION("zero is one digit") {
-        REQUIRE(Hud::digitsOf(0.0F, digits) == 1);
+        REQUIRE(Hud::digitsOf(0, digits) == 1);
         CHECK(digits[0] == 0);
     }
-    SECTION("truncates, never rounds") {
-        REQUIRE(Hud::digitsOf(7.9F, digits) == 1);
-        CHECK(digits[0] == 7);
-    }
     SECTION("480 -> 0, 8, 4") {
-        REQUIRE(Hud::digitsOf(480.0F, digits) == 3);
+        REQUIRE(Hud::digitsOf(480, digits) == 3);
         CHECK(digits[0] == 0);
         CHECK(digits[1] == 8);
         CHECK(digits[2] == 4);
     }
     SECTION("negative clamps to 0") {
-        REQUIRE(Hud::digitsOf(-3.0F, digits) == 1);
+        REQUIRE(Hud::digitsOf(-3, digits) == 1);
         CHECK(digits[0] == 0);
     }
-    SECTION("overflow clamps to all nines") {
-        REQUIRE(Hud::digitsOf(1.0e12F, digits) == Hud::kMaxDigits);
+    SECTION("the largest nine-digit value is nine nines") {
+        REQUIRE(Hud::digitsOf(999'999'999, digits) == Hud::kMaxDigits);
         for (const int d : digits) {
             CHECK(d == 9);
         }
     }
+    SECTION("a ten-digit value clamps to all nines, never to a truncated ten-digit number") {
+        REQUIRE(Hud::digitsOf(1'000'000'000, digits) == Hud::kMaxDigits);
+        for (const int d : digits) {
+            CHECK(d == 9);
+        }
+        REQUIRE(Hud::digitsOf(2'147'483'647, digits) == Hud::kMaxDigits); // INT_MAX
+        CHECK(digits[Hud::kMaxDigits - 1] == 9);
+    }
+}
+
+TEST_CASE("Hud::drawDistance shows whole metres: truncated, clamped, plus the 'm'",
+          "[game][hud][assets]") {
+    fakegl::install();
+    engine::Renderer renderer = makeRenderer();
+    std::optional<Hud> loaded = Hud::load(platform::fs::assetRoot());
+    REQUIRE(loaded.has_value());
+    const Hud& hud = *loaded; // NOLINT(bugprone-unchecked-optional-access): REQUIRE above
+    const auto elementsFor = [&](float meters) {
+        renderer.beginFrame(1280, 720, engine::Camera{});
+        hud.drawDistance(renderer, meters);
+        return renderer.endFrame().hudElements;
+    };
+    CHECK(elementsFor(0.0F) == 2);                      // "0 m"
+    CHECK(elementsFor(7.9F) == 2);                      // "7 m": truncated, never rounded up to 8
+    CHECK(elementsFor(480.0F) == 4);                    // "480 m"
+    CHECK(elementsFor(-3.0F) == 2);                     // "0 m"
+    CHECK(elementsFor(1.0e12F) == Hud::kMaxDigits + 1); // all nines, no overflow
+    CHECK(elementsFor(3.0e9F) == Hud::kMaxDigits + 1);  // past INT_MAX as a float: still nines
 }
 
 TEST_CASE("Hud::layout right-aligns '<meters> m' in the top-right corner", "[game][hud][assets]") {
@@ -180,5 +218,68 @@ TEST_CASE("Hud::layout right-aligns '<meters> m' in the top-right corner", "[gam
         std::array<math::Vec2, Hud::kMaxDigits + 1> tight{};
         const int n = layoutMeters(133.33F, 1.0e12F, tight);
         CHECK(tight[static_cast<std::size_t>(n - 1)].x >= 0.0F);
+    }
+    SECTION("row 1 without the unit: digits only, one row lower, units digit at the anchor") {
+        const std::array<int, 3> three{5, 2, 1}; // 125
+        const int n = Hud::layout(kWidth, three, origins, 1, false);
+        CHECK(n == 3);
+        const float top0 = 100.0F - Hud::kMargin - Hud::kGlyphHeight;
+        const float top1 = top0 - Hud::kGlyphHeight - Hud::kRowGap;
+        const float anchor = kWidth - Hud::kMargin - (0.6F * Hud::kGlyphHeight);
+        CHECK_THAT(origins[0].x, Catch::Matchers::WithinAbs(static_cast<double>(anchor), 1e-3));
+        for (int i = 0; i < n; ++i) {
+            CHECK_THAT(origins[static_cast<std::size_t>(i)].y,
+                       Catch::Matchers::WithinAbs(static_cast<double>(top1), 1e-3));
+        }
+        CHECK_THAT(origins[2].x, Catch::Matchers::WithinAbs(
+                                     static_cast<double>(anchor - (2.0F * Hud::kAdvance)), 1e-3));
+        // The two rows do not touch.
+        CHECK(top1 + Hud::kGlyphHeight < top0);
+        // Row 0 with the unit is the old behaviour, defaults included.
+        CHECK(Hud::layout(kWidth, three, origins, 0, true) == 4);
+        CHECK(Hud::layout(kWidth, three, origins) == 4);
+        CHECK_THAT(origins[0].y, Catch::Matchers::WithinAbs(static_cast<double>(top0), 1e-3));
+    }
+}
+
+TEST_CASE("Hud::drawScore draws digits only, under the distance", "[game][hud][assets]") {
+    fakegl::install();
+    engine::Renderer renderer = makeRenderer();
+    std::optional<Hud> loaded = Hud::load(platform::fs::assetRoot());
+    REQUIRE(loaded.has_value());
+    const Hud& hud = *loaded; // NOLINT(bugprone-unchecked-optional-access): REQUIRE above
+
+    SECTION("element counts: no 'm' on the score row") {
+        const auto elementsFor = [&](int score) {
+            renderer.beginFrame(1280, 720, engine::Camera{});
+            hud.drawScore(renderer, score);
+            return renderer.endFrame().hudElements;
+        };
+        CHECK(elementsFor(0) == 1);
+        CHECK(elementsFor(7) == 1);
+        CHECK(elementsFor(125) == 3);
+        CHECK(elementsFor(-5) == 1);                          // clamps to "0"
+        CHECK(elementsFor(2'000'000'000) == Hud::kMaxDigits); // nines
+    }
+    SECTION("both rows in one frame: the score sits one glyph height plus the gap lower") {
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, engine::Camera{});
+        hud.drawDistance(renderer, 480.0F); // 4 glyphs
+        hud.drawScore(renderer, 12);        // 2 glyphs
+        const engine::FrameStats stats = renderer.endFrame();
+        CHECK(stats.hudElements == 6);
+        REQUIRE(g.modelMatrices.size() >= 6);
+        // The HUD draws come last and in submit order; translation y is the glyph origin.
+        const std::size_t first = g.modelMatrices.size() - 6;
+        const float distanceY = g.modelMatrices[first].at(1, 3);
+        const float scoreY = g.modelMatrices[first + 4].at(1, 3);
+        CHECK_THAT(distanceY - scoreY,
+                   Catch::Matchers::WithinAbs(static_cast<double>(Hud::kGlyphHeight + Hud::kRowGap),
+                                              1e-3));
+        // Same right edge: the 'm' of the distance and the units digit of the score share x.
+        CHECK_THAT(g.modelMatrices[first].at(0, 3) - g.modelMatrices[first + 4].at(0, 3),
+                   Catch::Matchers::WithinAbs(0.0, 1e-3));
+        // The score's two glyphs are a different mesh pair from an 'm' + digit: both are digits,
+        // so the score row never submits the 'm' mesh (checked through the element count above).
     }
 }

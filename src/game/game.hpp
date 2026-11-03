@@ -4,6 +4,7 @@
 #include "engine/mesh.hpp"
 #include "engine/renderer.hpp"
 #include "game/character.hpp"
+#include "game/collectibles.hpp"
 #include "game/companion.hpp"
 #include "game/difficulty.hpp"
 #include "game/generator.hpp"
@@ -79,6 +80,9 @@ public:
     /** Current run speed, m/s. */
     [[nodiscard]] float speed() const noexcept;
     [[nodiscard]] std::uint32_t seed() const noexcept;
+    [[nodiscard]] int score() const noexcept;
+    /** The pickups, for tests and debug views. */
+    [[nodiscard]] const CollectibleField& collectibles() const noexcept;
     [[nodiscard]] bool debugDraw() const noexcept;
 
     /** Collisions off: obstacles are drawn and F1 outlines them, but never end the run. */
@@ -98,7 +102,7 @@ private:
                   std::array<MeshId, CharacterRig::kPartCount> characterMeshIds,
                   CompanionRig companionRig,
                   std::array<MeshId, CompanionRig::kPartCount> companionMeshIds,
-                  std::uint32_t seed);
+                  CollectibleField collectibles, std::uint32_t seed);
 
     /** The chunk under the player and the one ahead; either may be null. */
     [[nodiscard]] std::array<const PlacedChunk*, 2> nearbyChunks() const noexcept;
@@ -114,6 +118,8 @@ private:
 
     CompanionRig companionRig_;
     std::array<MeshId, CompanionRig::kPartCount> companionMeshIds_;
+
+    CollectibleField collectibles_;
 
     std::vector<const ChunkPrefab*> chunkPool_;
     Generator generator_;

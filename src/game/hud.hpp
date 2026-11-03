@@ -16,7 +16,9 @@ public:
     static constexpr float kAdvance{0.8F * kGlyphHeight}; // canvas units between glyph origins
     static constexpr float kMargin{3.0F};                 // canvas units from top and right
     static constexpr int kMaxDigits{9};                   // longer values clamp to all nines
+    static constexpr int kMaxValue{999'999'999};          // kMaxDigits nines
     static constexpr float kGlyphCellWidth{0.6F};         // glyph width as a share of its height
+    static constexpr float kRowGap{1.5F}; // canvas units between the distance and score rows
 
     /** Loads the ten digit meshes and the 'm'; prints the reason and returns nullopt on failure. */
     [[nodiscard]] static std::optional<Hud> load(const std::filesystem::path& assetRoot);
@@ -34,22 +36,33 @@ public:
      * than kMaxDigits digits clamp to all nines. Never allocates.
      */
     void drawDistance(engine::Renderer& renderer, float meters) const;
+    /** Submits the score, digits only, right-aligned under the distance. Never allocates. */
+    void drawScore(engine::Renderer& renderer, int score) const;
 
     /**
-     * Writes the glyph origins for `digits` (units first) into `origins`: index 0 is the 'm', then
-     * the units digit, tens, ... Returns the number of glyphs, digits.size() + 1.
+     * Computes the layout of `digits` on a row of the HUD canvas, writing the glyph origins into
+     * `origins`. Returns the number of glyphs (digits plus the 'm' if `withUnit` is true). Never
+     * allocates.
      */
     [[nodiscard]] static int layout(float canvasWidth, std::span<const int> digits,
-                                    std::array<math::Vec2, kMaxDigits + 1>& origins) noexcept;
+                                    std::array<math::Vec2, kMaxDigits + 1>& origins, int row = 0,
+                                    bool withUnit = true) noexcept;
 
     /**
-     * Writes the decimal digits of `meters`, units first, into `out`; returns how many (>= 1).
-     * Negative clamps to 0, more than kMaxDigits digits clamps to all nines.
+     * Writes the decimal digits of value, units first, into out; returns how many (>= 1). Negative
+     * clamps to 0, more than kMaxDigits digits clamps to all nines. Never allocates.
      */
-    [[nodiscard]] static int digitsOf(float meters, std::array<int, kMaxDigits>& out) noexcept;
+    [[nodiscard]] static int digitsOf(int value, std::array<int, kMaxDigits>& out) noexcept;
 
 private:
     explicit Hud(std::array<engine::Mesh, 10> digitMeshes, engine::Mesh mMesh);
+
+    /**
+     *Lays out and submits digits` (units first) on `row`, the 'm' first when `withUnit`. Never
+     * allocates.
+     */
+    void drawGlyphs(engine::Renderer& renderer, std::span<const int> digits, int row,
+                    bool withUnit) const noexcept;
 
     std::array<engine::Mesh, 10> digitMeshes_;
     engine::Mesh mMesh_;

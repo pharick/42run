@@ -3,6 +3,7 @@ add_library(game STATIC
     character.cpp
     companion.cpp
     chunk.cpp
+    collectibles.cpp
     collision.cpp
     game.cpp
     generator.cpp

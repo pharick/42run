@@ -713,24 +713,6 @@
           "pos": [2, 0, -9],
           "rot_y": 0,
           "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -4],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -5],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -6],
-          "rot_y": 60,
-          "scale": 1.0
         }
       ]
     },
@@ -1505,42 +1487,6 @@
           "pos": [2, 0, -10],
           "rot_y": 0,
           "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -3],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -4],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -5],
-          "rot_y": 60,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -8],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -9],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -10],
-          "rot_y": 60,
-          "scale": 1.0
         }
       ]
     },
@@ -2020,42 +1966,6 @@
           "asset": "box",
           "pos": [-2, 0, -11],
           "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -2.5],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -3.5],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -4.5],
-          "rot_y": 60,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_tea",
-          "pos": [2, 1.0, -7],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_tea",
-          "pos": [2, 1.0, -8],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_tea",
-          "pos": [2, 1.0, -9],
-          "rot_y": 60,
           "scale": 1.0
         }
       ]
@@ -2671,24 +2581,6 @@
           "pos": [0, 1.0, -9],
           "rot_y": 0,
           "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 2.0, -7],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 2.0, -8],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 2.0, -9],
-          "rot_y": 60,
-          "scale": 1.0
         }
       ]
     },
@@ -3277,42 +3169,6 @@
           "pos": [0, 0, -9],
           "rot_y": 0,
           "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -3],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -4],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -5],
-          "rot_y": 60,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_flower",
-          "pos": [-2, 1.0, -8],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_flower",
-          "pos": [-2, 1.0, -9],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_flower",
-          "pos": [-2, 1.0, -10],
-          "rot_y": 60,
-          "scale": 1.0
         }
       ]
     },
@@ -3624,42 +3480,6 @@
           "asset": "barrier",
           "pos": [2, 0, -10],
           "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -3],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -4],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [-2, 1.0, -5],
-          "rot_y": 60,
-          "scale": 1.0
-        },
-        {
-          "asset": "royal_emblem",
-          "pos": [0, 1.2, -7],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "royal_emblem",
-          "pos": [0, 1.2, -8],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "royal_emblem",
-          "pos": [0, 1.2, -9],
-          "rot_y": 60,
           "scale": 1.0
         }
       ]
@@ -4315,60 +4135,6 @@
           "pos": [0, 0, -11],
           "rot_y": 0,
           "scale": 1.0
-        },
-        {
-          "asset": "thai_flower",
-          "pos": [0, 1.0, -3],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_flower",
-          "pos": [0, 1.0, -4],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_flower",
-          "pos": [0, 1.0, -5],
-          "rot_y": 60,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -3],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -4],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -5],
-          "rot_y": 60,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_tea",
-          "pos": [-2, 1.0, -9],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_tea",
-          "pos": [-2, 1.0, -10],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "thai_tea",
-          "pos": [-2, 1.0, -11],
-          "rot_y": 60,
-          "scale": 1.0
         }
       ]
     },
@@ -4800,42 +4566,6 @@
           "asset": "turnstile",
           "pos": [2, 0, -8],
           "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -7],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -8],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [0, 1.0, -9],
-          "rot_y": 60,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -2],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -3],
-          "rot_y": 30,
-          "scale": 1.0
-        },
-        {
-          "asset": "coin",
-          "pos": [2, 1.0, -4],
-          "rot_y": 60,
           "scale": 1.0
         }
       ]

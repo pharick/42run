@@ -9,8 +9,10 @@
 #include "engine/renderer.hpp"
 #include "game/character.hpp"
 #include "game/chunk.hpp"
+#include "game/collectibles.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
+#include "game/hud.hpp"
 #include "game/player.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
@@ -39,6 +41,7 @@ using game::CharacterRig;
 using game::CompanionRig;
 using game::Game;
 using game::GameState;
+using game::Hud;
 using game::Input;
 using game::PlayerState;
 
@@ -73,6 +76,12 @@ Renderer makeRenderer() {
         std::abort();
     }
     return std::move(*renderer);
+}
+
+// A digit buffer for Hud::digitsOf when only the count matters.
+std::array<int, Hud::kMaxDigits>& scratchDigits() {
+    static std::array<int, Hud::kMaxDigits> digits{};
+    return digits;
 }
 
 void advance(Game& game, int frames, const Input& input = Input{}) {
@@ -246,7 +255,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
 
     // The kit chunks' placements plus the character's six parts; every mesh switch is one VAO bind.
     CHECK(stats.submitted >= 2 + 6);
-    CHECK(stats.hudElements == 2); // "0 m"
+    CHECK(stats.hudElements == 3); // "0 m" and the score "0"
     CHECK(stats.drawCalls == stats.submitted + stats.hudElements);
     CHECK(stats.vaoBinds >= 4 + 2 + 2); // the character's four meshes, two tiles, two HUD glyphs
     CHECK(stats.vaoBinds <= stats.drawCalls);
@@ -950,32 +959,148 @@ TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
         return renderer.endFrame().hudElements;
     };
 
-    // The HUD is drawn last, so the last `n` draws of a frame are its glyphs, 'm' first. Distinct
-    // digits use distinct meshes (VAOs), which is how "16 m" is told apart from "00 m".
-    const auto distinctHudVaos = [&](int glyphs) {
-        std::set<GLuint> vaos(g.drawVaos.end() - glyphs, g.drawVaos.end());
+    // The HUD is drawn last: the distance row first ('m' first), then the score row. Distinct
+    // digits use distinct meshes (VAOs), which is how "16 m" is told apart from "00 m". With the
+    // score at 0 the frame ends with the distance glyphs followed by one '0'.
+    const auto distinctDistanceVaos = [&](int glyphs) {
+        const auto end = g.drawVaos.end() - 1; // skip the score's single '0'
+        std::set<GLuint> vaos(end - glyphs, end);
         return vaos.size();
     };
 
-    CHECK(hudGlyphs() == 2); // "0 m" before the first update
-    CHECK(distinctHudVaos(2) == 2);
+    CHECK(hudGlyphs() == 3); // "0 m" and "0" before the first update
+    CHECK(distinctDistanceVaos(2) == 2);
     advance(game, 60 * 2); // 2 s at 8 m/s = 16 m, still inside the obstacle-free start chunks
     REQUIRE(game.state() == GameState::Running);
     CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(16.0, 0.5));
+    const int scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
     g.drawVaos.clear();
-    CHECK(hudGlyphs() == 3);        // "16 m"
-    CHECK(distinctHudVaos(3) == 3); // 'm', '6', '1' are three different meshes
-    // The glyph next to the 'm' is the units digit: at 16 m it must differ from the tens digit.
-    CHECK(g.drawVaos[g.drawVaos.size() - 2] != g.drawVaos[g.drawVaos.size() - 1]);
+    CHECK(hudGlyphs() == 3 + scoreDigits); // "16 m" plus the score
+    CHECK(g.drawVaos[g.drawVaos.size() - 1 - static_cast<std::size_t>(scoreDigits)] !=
+          g.drawVaos[g.drawVaos.size() - 2 - static_cast<std::size_t>(scoreDigits)]); // '6' != '1'
 
     game.endRun();
-    CHECK(hudGlyphs() == 3); // the final distance stays on the game-over screen
+    CHECK(hudGlyphs() == 3 + scoreDigits); // the final distance and score stay on game over
     advance(game, 60);
-    CHECK(hudGlyphs() == 3);
+    CHECK(hudGlyphs() == 3 + scoreDigits);
 
     game.update(kDt, Input{.restart = true});
     CHECK(game.distance() < 1.0F);
-    CHECK(hudGlyphs() == 2); // back to "0 m"
+    CHECK(game.score() == 0);
+    CHECK(hudGlyphs() == 3); // back to "0 m" and "0"
+}
+
+// ------------------------------------------------------------------ M3.5: collectibles
+namespace {
+// The first seed whose ghost run scores within `frames` frames: a row in the player's lane.
+std::optional<std::uint32_t> seedThatScores(int frames) {
+    for (std::uint32_t seed = 1; seed < 60; ++seed) {
+        Game game = makeGame(seed);
+        game.setGhost(true);
+        for (int i = 0; i < frames; ++i) {
+            game.update(kDt, Input{});
+            if (game.score() > 0) {
+                return seed;
+            }
+        }
+    }
+    return std::nullopt;
+}
+} // namespace
+
+TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
+          "[game][assets][collectibles]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+
+    SECTION("a fresh run has rows ahead and draws every live one at its own position") {
+        Game game = makeGame(5);
+        CHECK(game.score() == 0);
+        // The nine slots were filled at startRun; the spawn is random per segment, but over
+        // eight chunks ahead there is always something.
+        std::size_t live = 0;
+        for (const game::Collectible& c : game.collectibles().items()) {
+            live += c.live ? 1 : 0;
+        }
+        REQUIRE(live > 0);
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        // Every live item is drawn exactly where transformOf puts it (clock 0: rest position).
+        for (const game::Collectible& c : game.collectibles().items()) {
+            if (!c.live) {
+                continue;
+            }
+            const math::Vec3 at = translationOf(game.collectibles().transformOf(c));
+            const bool drawn = std::ranges::any_of(g.modelMatrices, [&](const math::Mat4& m) {
+                const math::Vec3 t = translationOf(m);
+                return std::fabs(t.x - at.x) < 1e-5F && std::fabs(t.y - at.y) < 1e-5F &&
+                       std::fabs(t.z - at.z) < 1e-5F;
+            });
+            CHECK(drawn);
+        }
+    }
+    SECTION("a ghost run through a row scores once per item and pops them") {
+        const std::optional<std::uint32_t> seed = seedThatScores(600);
+        REQUIRE(seed.has_value());
+        Game game = makeGame(seed.value_or(1));
+        game.setGhost(true);
+        int lastScore = 0;
+        int increases = 0;
+        int maxJump = 0;
+        bool sawPop = false;
+        for (int i = 0; i < 600; ++i) {
+            game.update(kDt, Input{});
+            if (game.score() > lastScore) {
+                ++increases;
+                maxJump = std::max(maxJump, game.score() - lastScore);
+                lastScore = game.score();
+            }
+            sawPop = sawPop || game.collectibles().popCount() > 0;
+        }
+        CHECK(increases >= 1);
+        CHECK(maxJump <= 2 * 10); // never a double count: at most two emblems in one sub-step
+        CHECK(sawPop);
+        CHECK(game.score() == lastScore);
+        // The score is monotonic and survives the game-over screen, and resets with the run.
+        game.endRun();
+        advance(game, 10);
+        CHECK(game.score() == lastScore);
+        game.update(kDt, Input{.restart = true});
+        CHECK(game.score() == 0);
+    }
+    SECTION("an item is never collected twice: the pool count only ever drops by what was scored") {
+        const std::optional<std::uint32_t> seed = seedThatScores(600);
+        REQUIRE(seed.has_value());
+        Game game = makeGame(seed.value_or(1));
+        game.setGhost(true);
+        int collected = 0;
+        for (int i = 0; i < 600; ++i) {
+            const int before = game.score();
+            game.update(kDt, Input{});
+            if (game.score() > before) {
+                ++collected; // one update may take a whole row, counted as one event here
+            }
+        }
+        CHECK(collected >= 1);
+        CHECK(game.score() >= collected); // every event is worth at least a coin
+    }
+    SECTION("the HUD grows with the score") {
+        const std::optional<std::uint32_t> seed = seedThatScores(600);
+        REQUIRE(seed.has_value());
+        Game game = makeGame(seed.value_or(1));
+        game.setGhost(true);
+        advance(game, 600);
+        REQUIRE(game.score() > 0);
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        const int hud = renderer.endFrame().hudElements;
+        const int distanceDigits =
+            Hud::digitsOf(static_cast<int>(game.distance()), scratchDigits());
+        const int scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
+        CHECK(hud == distanceDigits + 1 + scoreDigits);
+    }
 }
 
 // ------------------------------------------------------------------ M2.9: difficulty

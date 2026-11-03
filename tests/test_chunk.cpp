@@ -258,7 +258,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
     CHECK(names == std::set<std::string>{"cube_empty", "cube_slalom", "cube_wall", "desk_area",
                                          "entrance", "narrow_corridor", "open_space", "sky_walk",
                                          "stairs", "stairs_down", "straight", "thai_area"});
-    CHECK(placements == 1018); // tools/json2chunk.py prints this total
+    CHECK(placements == 970); // tools/json2chunk.py prints this total (pickups left in M3.5)
 
     SECTION("a few known facts from chunks.json survive the conversion") {
         const ChunkPrefab stairs =
@@ -269,7 +269,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         CHECK(stairs.rampZ == -4.0F);
         CHECK(stairs.rampLength == 2.0F);
         CHECK(stairs.ceilingY == 4.0F);
-        CHECK(stairs.placements.size() == 104);
+        CHECK(stairs.placements.size() == 101);
         // The six stair meshes sit at z = -4 and span [-6, -4]: exactly the ramp.
         int stairMeshes = 0;
         for (const Placement& p : stairs.placements) {
@@ -315,7 +315,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
 
         const ChunkPrefab straight =
             game::loadChunk(dir / "straight.chunk").prefab.value_or(ChunkPrefab{});
-        CHECK(straight.placements.size() == 121);
+        CHECK(straight.placements.size() == 118);
         CHECK(straight.hasTag("start")); // the kit pool's second start chunk
     }
     SECTION("every chunk from chunks.json is tagged kit; the cube fixtures are not") {
