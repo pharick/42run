@@ -88,7 +88,7 @@ bool LaneOccupancy::freeLane(int lane) const noexcept {
 
 /* CollectibleField */
 
-// NOLINTNEXTLINE(cert-msc32-c,cert-msc51-cpp): reset(seed) seeds rng_ before any draw
+// NOLINTNEXTLINE(bugprone-random-generator-seed): reset(seed) seeds rng_ before any draw
 CollectibleField::CollectibleField(std::array<MeshId, kCollectibleKindCount> meshes) noexcept
     : meshes_(meshes) {}
 
