@@ -120,7 +120,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         collectibleMeshIds[i] = *id;
     }
 
-    CollectibleField collectibles{collectibleMeshIds};
+    CollectibleField collectibles{collectibleMeshIds, seed};
 
     return Game{std::move(*meshRegistry),
                 engine::Mesh(engine::unitCube()),

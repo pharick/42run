@@ -88,9 +88,9 @@ bool LaneOccupancy::freeLane(int lane) const noexcept {
 
 /* CollectibleField */
 
-// NOLINTNEXTLINE(bugprone-random-generator-seed): reset(seed) seeds rng_ before any draw
-CollectibleField::CollectibleField(std::array<MeshId, kCollectibleKindCount> meshes) noexcept
-    : meshes_(meshes) {}
+CollectibleField::CollectibleField(std::array<MeshId, kCollectibleKindCount> meshes,
+                                   std::uint32_t seed) noexcept
+    : meshes_(meshes), rng_(seed) {}
 
 void CollectibleField::reset(std::uint32_t seed) noexcept {
     std::ranges::fill(pool_, Collectible{});

@@ -333,7 +333,7 @@ game::Aabb boxAround(math::Vec3 at) {
 } // namespace
 
 TEST_CASE("CollectibleField::reset leaves an empty field with score 0", "[game][collectibles]") {
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(7);
     CHECK(field.score() == 0);
     CHECK(field.liveCount() == 0);
@@ -347,7 +347,7 @@ TEST_CASE("CollectibleField::fill lays rows only where the lane is clear, on the
           "[game][collectibles][assets]") {
     const Library lib;
     const std::array<PlacedChunk, 3> slots = threeSlots(lib, 2.0F);
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(1);
     field.fill(slots);
 
@@ -410,7 +410,7 @@ TEST_CASE("CollectibleField::fill is idempotent and only ever fills beyond the f
           "[game][collectibles][assets]") {
     const Library lib;
     std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(3);
     field.fill(slots);
     const std::size_t once = field.liveCount();
@@ -451,7 +451,7 @@ TEST_CASE("CollectibleField: a seed replays the same rows, another seed differs"
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
 
     const auto snapshot = [&](std::uint32_t seed) {
-        CollectibleField field(kMeshes);
+        CollectibleField field(kMeshes, 0);
         field.reset(seed);
         field.fill(slots);
         std::vector<Collectible> out;
@@ -490,7 +490,7 @@ TEST_CASE("CollectibleField: kinds follow the weights, coins by far the most com
           "[game][collectibles][assets]") {
     // Fill many fresh slots and count kinds per row (each row is kRowLength items of one kind).
     const Library lib;
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(11);
     std::array<int, kCollectibleKindCount> counts{};
     float zEnd = -12.0F;
@@ -517,7 +517,7 @@ TEST_CASE("CollectibleField::collect takes an item once and scores its kind",
           "[game][collectibles][assets]") {
     const Library lib;
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(1);
     field.fill(slots);
     const std::vector<const Collectible*> live = liveItems(field);
@@ -564,7 +564,7 @@ TEST_CASE("CollectibleField::tick retires items behind the player and ages the p
           "[game][collectibles][assets]") {
     const Library lib;
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(1);
     field.fill(slots);
     const std::size_t all = field.liveCount();
@@ -620,7 +620,7 @@ TEST_CASE("CollectibleField: more than kMaxPops pickups at once keeps the newest
           "[game][collectibles][assets]") {
     const Library lib;
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(1);
     field.fill(slots);
     REQUIRE(field.liveCount() > CollectibleField::kMaxPops);
@@ -642,7 +642,7 @@ TEST_CASE("CollectibleField: more than kMaxPops pickups at once keeps the newest
 
 TEST_CASE("CollectibleField::transformOf spins about y and hovers around the rest position",
           "[game][collectibles]") {
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(1);
     const game::KitAsset crate{.name = "crate",
                                .file = "x",
@@ -725,7 +725,7 @@ TEST_CASE("CollectibleField: a long walk never overflows the pool and keeps spaw
         slots[i] = PlacedChunk{.zStart = -static_cast<float>(i + 1) * ChunkPrefab::kLength,
                                .prefab = prefabs[i % 3]};
     }
-    CollectibleField field(kMeshes);
+    CollectibleField field(kMeshes, 0);
     field.reset(5);
     field.fill(slots);
 

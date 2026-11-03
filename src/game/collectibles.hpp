@@ -83,8 +83,12 @@ public:
         ChunkPrefab::kLength /
         static_cast<float>(kRowsPerChunk); // m, kRowsPerChunk segments per slot
 
-    /** `meshes` is indexed by CollectibleKind; resolved once by Game::create. */
-    explicit CollectibleField(std::array<MeshId, kCollectibleKindCount> meshes) noexcept;
+    /**
+     * meshes is indexed by CollectibleKind, resolved once by Game::create;
+     * seed starts the row RNG.
+     */
+    explicit CollectibleField(std::array<MeshId, kCollectibleKindCount> meshes,
+                              std::uint32_t seed) noexcept;
 
     /** Empties the pool and the pops, score 0, clock 0, frontier 0, reseeds the row RNG. */
     void reset(std::uint32_t seed) noexcept;
