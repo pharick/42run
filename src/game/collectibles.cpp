@@ -247,8 +247,13 @@ CollectibleKind CollectibleField::rollKind() noexcept {
 }
 
 Collectible* CollectibleField::takeFree() noexcept {
-    auto* const it = std::ranges::find_if(pool_, [](const Collectible& c) { return !c.live; });
-    return it == pool_.end() ? nullptr : &*it;
+    // A plain loop: std::array's iterator is a class on MSVC's STL, so `auto*` does not bind.
+    for (Collectible& item : pool_) {
+        if (!item.live) {
+            return &item;
+        }
+    }
+    return nullptr;
 }
 
 } // namespace game
