@@ -454,12 +454,12 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         }
         // Nine slots is a small sample; walk further for the rarer patterns.
         ObstacleField more = assets.field(3);
-        std::vector<PlacedChunk> far = slots;
+        std::vector<PlacedChunk> ahead = slots;
         for (int round = 0; round < 40 && !(twoLane && pair && follow); ++round) {
-            for (PlacedChunk& s : far) {
+            for (PlacedChunk& s : ahead) {
                 s.zStart -= ChunkPrefab::kLength * 9.0F;
             }
-            more.fill(far, 8.0F, 1.0F, 1.0F);
+            more.fill(ahead, 8.0F, 1.0F, 1.0F);
             const std::vector<const Obstacle*> batch = liveItems(more);
             for (std::size_t i = 0; i < batch.size(); ++i) {
                 twoLane = twoLane || more.specOf(*batch[i]).lanes == 2;
@@ -469,7 +469,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
                     follow = follow || d == 3.0F;
                 }
             }
-            more.tick(far.front().zStart - 1000.0F); // retire everything: keep the pool free
+            more.tick(ahead.front().zStart - 1000.0F); // retire everything: keep the pool free
         }
         CHECK(twoLane);
         CHECK(pair);
@@ -781,8 +781,8 @@ TEST_CASE("ObstacleField::occupancyOf is the grid the live pieces mark, per slot
     SECTION("the slots inside the opening are all free, and so is a slot nothing was spawned in") {
         CHECK(field.occupancyOf(slots[0]).allFree());
         CHECK(field.occupancyOf(slots[1]).allFree());
-        const PlacedChunk far = slotEndingAt(straight, -500.0F);
-        CHECK(field.occupancyOf(far).allFree());
+        const PlacedChunk distant = slotEndingAt(straight, -500.0F);
+        CHECK(field.occupancyOf(distant).allFree());
     }
     SECTION("retired pieces leave the grid") {
         field.tick(-1000.0F);
