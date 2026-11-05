@@ -355,14 +355,16 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(obstacleNames == std::set<std::string>{"barrier", "box", "box_stack", "chair_stack",
                                                      "crate", "fallen_monitor", "low_bar",
                                                      "turnstile"});
-        const auto obstacle = [&](std::string_view name) -> const game::KitObstacle& {
+        // By value, with lanes 0 for a missing name so the checks below fail on it (a FAIL
+        // followed by a return is unreachable code to MSVC).
+        const auto obstacle = [&](std::string_view name) {
             for (const game::KitObstacle& o : kit.obstacles()) {
                 if (o.asset == name) {
                     return o;
                 }
             }
-            FAIL("no obstacle " << name);
-            return kit.obstacles().front();
+            return game::KitObstacle{
+                .asset = std::string(name), .lanes = 0, .context = game::ObstacleContext::Any};
         };
         CHECK(obstacle("low_bar").lanes == 2);
         CHECK(obstacle("low_bar").context == game::ObstacleContext::Any);
