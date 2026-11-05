@@ -46,17 +46,16 @@ private:
 
 /** What the Generator may pick when. */
 struct GeneratorRules {
-    int startChunks{2};                     // the first picks carry startTag
-    std::string_view startTag{"start"};     // obstacle-free chunks
+    int flatStart{3};                       // first picks have exitY == 0
     std::string_view featureTag{"feature"}; // never two in a row
 };
 
 /* Generator */
 
 /**
- * Picks the next chunk from a pool with a seeded std::mt19937, so a seed replays a run. Rules: the
- * first startChunks picks and an easyShare of the rest come from startTag chunks, and a featureTag
- * chunk never follows another. Never allocates after construction.
+ * Picks the next chunk from a pool with a seeded std::mt19937, so a seed replays a run. The first
+ * flatStart picks are flat chunks (exitY == 0), and a featureTag chunk never follows another.
+ * Never allocates after construction.
  */
 class Generator {
 public:
@@ -68,13 +67,6 @@ public:
 
     /** Reseeds and forgets the pick history, as if freshly constructed. */
     void reset(std::uint32_t seed);
-    /**
-     * Probability (clamped to 0..1) that a pick after the start phase is forced to a startTag
-     * chunk.
-     */
-    void setEasyShare(float share) noexcept;
-
-    [[nodiscard]] float easyShare() const noexcept;
     /** The next pick; the reference is into the pool and lives as long as the library. */
     [[nodiscard]] const ChunkPrefab& nextChunk();
     [[nodiscard]] std::uint32_t seed() const noexcept;
@@ -84,7 +76,6 @@ private:
     std::vector<const ChunkPrefab*> pool_;
     std::vector<const ChunkPrefab*> candidates_;
     GeneratorRules rules_;
-    float easyShare_{0.0F};
     std::mt19937 rng_;
     std::uint32_t seed_{0};
     const ChunkPrefab* lastChunk_{nullptr};

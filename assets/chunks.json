@@ -701,18 +701,6 @@
           "pos": [5.2, 0, -9.5],
           "rot_y": -30,
           "scale": 1.0
-        },
-        {
-          "asset": "box",
-          "pos": [-2, 0, -5],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "barrier",
-          "pos": [2, 0, -9],
-          "rot_y": 0,
-          "scale": 1.0
         }
       ]
     },
@@ -1469,24 +1457,6 @@
           "pos": [3.5, 0, -11],
           "rot_y": -90,
           "scale": 1.0
-        },
-        {
-          "asset": "crate",
-          "pos": [-2, 0, -4],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "chair_stack",
-          "pos": [0, 0, -7],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "fallen_monitor",
-          "pos": [2, 0, -10],
-          "rot_y": 0,
-          "scale": 1.0
         }
       ]
     },
@@ -1941,30 +1911,6 @@
         {
           "asset": "plant",
           "pos": [-3.5, 0, -9],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "box_stack",
-          "pos": [0, 0, -3.5],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "box",
-          "pos": [2, 0, -3.5],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "low_bar",
-          "pos": [-1, 0, -8],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "box",
-          "pos": [-2, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         }
@@ -2575,12 +2521,6 @@
           "pos": [3, 4.0, -9],
           "rot_y": 0,
           "scale": 1.0
-        },
-        {
-          "asset": "barrier",
-          "pos": [0, 1.0, -9],
-          "rot_y": 0,
-          "scale": 1.0
         }
       ]
     },
@@ -3151,24 +3091,6 @@
           "pos": [5.5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
-        },
-        {
-          "asset": "turnstile",
-          "pos": [-2, 0, -4],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "turnstile",
-          "pos": [2, 0, -4],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "box_stack",
-          "pos": [0, 0, -9],
-          "rot_y": 0,
-          "scale": 1.0
         }
       ]
     },
@@ -3461,24 +3383,6 @@
         {
           "asset": "ceiling_beam",
           "pos": [3, 2.8, -11.7],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "low_bar",
-          "pos": [1, 0, -4],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "box",
-          "pos": [-2, 0, -8],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "barrier",
-          "pos": [2, 0, -10],
           "rot_y": 0,
           "scale": 1.0
         }
@@ -4117,24 +4021,6 @@
           "pos": [-4.5, 0, -6],
           "rot_y": 90,
           "scale": 1.0
-        },
-        {
-          "asset": "barrier",
-          "pos": [-2, 0, -4],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "crate",
-          "pos": [2, 0, -8],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "chair_stack",
-          "pos": [0, 0, -11],
-          "rot_y": 0,
-          "scale": 1.0
         }
       ]
     },
@@ -4553,18 +4439,6 @@
         {
           "asset": "plant",
           "pos": [-4.2, 0, -9.5],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "turnstile",
-          "pos": [-2, 0, -8],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "turnstile",
-          "pos": [2, 0, -8],
           "rot_y": 0,
           "scale": 1.0
         }

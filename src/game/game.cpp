@@ -33,6 +33,17 @@ void submitItems(engine::Renderer& renderer, const game::MeshRegistry& meshes,
     }
 }
 
+void submitObstacles(engine::Renderer& renderer, const game::MeshRegistry& meshes,
+                     const game::ObstacleField& obstacles) {
+    for (const game::Obstacle& obstacle : obstacles.items()) {
+        if (!obstacle.live) {
+            continue;
+        }
+        const math::Mat4 transform = game::ObstacleField::transformOf(obstacle);
+        renderer.submitMesh(meshes.mesh(obstacles.specOf(obstacle).mesh), transform);
+    }
+}
+
 } // namespace
 
 namespace game {
@@ -122,6 +133,14 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
 
     CollectibleField collectibles{collectibleMeshIds, seed};
 
+    const PlayerTuning tuning{};
+
+    std::optional<ObstacleField> obstacles =
+        ObstacleField::create(kit, *meshRegistry, tuning.maxJumpTop(), seed);
+    if (!obstacles) {
+        return std::nullopt; // ObstacleField::create printed the reason
+    }
+
     return Game{std::move(*meshRegistry),
                 engine::Mesh(engine::unitCube()),
                 std::move(chunkLibrary),
@@ -132,7 +151,9 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
                 CompanionRig{*catSkeleton},
                 companionMeshIds,
                 collectibles,
-                seed};
+                *obstacles,
+                seed,
+                tuning};
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -141,21 +162,25 @@ void Game::update(float deltaTime, const Input& input) {
         player_.update(deltaTime, input);
 
         speed_ = difficulty_.speedAt(distance());
-        generator_.setEasyShare(difficulty_.easyShareAt(distance()));
         const float advance = speed_ * deltaTime;
         const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
         for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
             player_.moveForward(advance / static_cast<float>(steps));
             track_.update(player_.z(), generator_);
-            collectibles_.fill(track_.chunks());
+            obstacles_.fill(track_.chunks(), speed_, difficulty_.progressAt(distance()),
+                            difficulty_.densityAt(distance()));
+            collectibles_.fill(track_.chunks(), obstacles_);
             player_.setGround(track_.floorAt(player_.z()));
             collectibles_.collect(playerAabb(player_));
-            if (!ghost_ && findHit(playerAabb(player_), nearbyChunks())) {
+            std::optional<Hit> hit = findHit(playerAabb(player_), nearbyChunks());
+            const Obstacle* obstacle = obstacles_.hit(playerAabb(player_));
+            if (!ghost_ && (hit.has_value() || obstacle != nullptr)) {
                 endRun();
             }
         }
         characterRig_.update(deltaTime, advance, player_.state());
         companionRig_.update(deltaTime, advance, player_.x());
+        obstacles_.tick(player_.z());
         collectibles_.tick(deltaTime, player_.z());
 
         const math::Vec3 playerPos = player_.position();
@@ -209,6 +234,9 @@ void Game::render(engine::Renderer& renderer) const {
         companionRig_.pose(track_.floorAt(companionZ), companionZ);
     submitParts(renderer, meshes_, companionMeshIds_, companionPose);
 
+    // Render obstacles
+    submitObstacles(renderer, meshes_, obstacles_);
+
     // Render collectibles
     submitItems(renderer, meshes_, collectibles_);
     collectibles_.submitPops(renderer, meshes_);
@@ -224,15 +252,11 @@ void Game::render(engine::Renderer& renderer) const {
         };
         wire(playerAabb(player_));
 
-        for (const PlacedChunk* chunk : nearbyChunks()) {
-            if (chunk == nullptr || chunk->prefab == nullptr) {
+        for (const Obstacle& obstacle : obstacles_.items()) {
+            if (!obstacle.live) {
                 continue;
             }
-            for (const Placement& p : chunk->prefab->placements) {
-                if (p.kitAsset != nullptr && p.kitAsset->collider == ColliderKind::Box) {
-                    wire(placementAabb(p, chunk->zEnd(), chunk->baseY));
-                }
-            }
+            wire(obstacle.box);
         }
     }
 }
@@ -277,6 +301,10 @@ const CollectibleField& Game::collectibles() const noexcept {
     return collectibles_;
 }
 
+const ObstacleField& Game::obstacles() const noexcept {
+    return obstacles_;
+}
+
 bool Game::debugDraw() const noexcept {
     return debugDraw_;
 }
@@ -291,10 +319,12 @@ bool Game::ghost() const noexcept {
 
 void Game::startRun(std::uint32_t seed) {
     generator_.reset(seed);
-    generator_.setEasyShare(difficulty_.easyShareAt(0.0F));
     track_.reset(generator_);
+    obstacles_.reset(seed);
+    obstacles_.fill(track_.chunks(), difficulty_.baseSpeed, difficulty_.progressAt(0.0F),
+                    difficulty_.densityAt(0.0F));
     collectibles_.reset(seed);
-    collectibles_.fill(track_.chunks());
+    collectibles_.fill(track_.chunks(), obstacles_);
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
     characterRig_.reset();
@@ -321,12 +351,13 @@ Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLib
            Hud hud, CharacterRig characterRig,
            std::array<MeshId, CharacterRig::kPartCount> characterMeshIds, CompanionRig companionRig,
            std::array<MeshId, CompanionRig::kPartCount> companionMeshIds,
-           CollectibleField collectibles, std::uint32_t seed)
+           CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
+           PlayerTuning tuning)
     : meshes_(std::move(meshes)), unitCubeMesh_(std::move(unitCubeMesh)),
       chunkLibrary_(std::move(chunkLibrary)), kit_(std::move(kit)), hud_(std::move(hud)),
       characterRig_(characterRig), characterMeshIds_(characterMeshIds), companionRig_(companionRig),
-      companionMeshIds_(companionMeshIds), collectibles_(collectibles),
-      chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed, {.startChunks = 3}) {
+      companionMeshIds_(companionMeshIds), collectibles_(collectibles), obstacles_(obstacles),
+      chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed), player_(tuning) {
     startRun(seed);
 }
 

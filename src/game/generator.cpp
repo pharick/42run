@@ -1,5 +1,8 @@
 #include "game/generator.hpp"
 
+#include "game/lanes.hpp"
+#include "game/track.hpp"
+
 #include <algorithm>
 #include <iostream>
 #include <system_error>
@@ -67,7 +70,20 @@ int ChunkLibrary::resolveAssets(const Kit& kit, const MeshRegistry& meshRegistry
                 ++unresolved;
             }
         }
+
+        if (chunk.hasTag("kit")) {
+            const PlacedChunk slot{
+                .zStart = -ChunkPrefab::kLength,
+                .prefab = &chunk,
+            };
+            const auto occupancy = LaneOccupancy::of(slot);
+            if (!occupancy.allFree()) {
+                std::cerr << chunk.name << ": kit chunk must have no obstacles\n";
+                ++unresolved;
+            }
+        }
     }
+
     return unresolved;
 }
 
@@ -111,29 +127,15 @@ void Generator::reset(std::uint32_t seed) {
     candidates_.clear();
 }
 
-void Generator::setEasyShare(float share) noexcept {
-    easyShare_ = std::clamp(share, 0.0F, 1.0F);
-}
-
-float Generator::easyShare() const noexcept {
-    return easyShare_;
-}
-
 const ChunkPrefab& Generator::nextChunk() {
-    const bool startPhase = producedChunks_ < rules_.startChunks;
     const bool afterFeature = lastChunk_ != nullptr && lastChunk_->hasTag(rules_.featureTag);
-
-    const bool forceEasy = !startPhase && (easyShare_ > 0.0F) &&
-                           (rng_() % 1000) < static_cast<std::uint32_t>(easyShare_ * 1000.0F);
-    const bool onlyStart = startPhase || forceEasy;
 
     candidates_.clear();
     for (const ChunkPrefab* chunk : pool_) {
-        if (onlyStart && !chunk->hasTag(rules_.startTag)) {
+        if (afterFeature && chunk->hasTag(rules_.featureTag)) {
             continue;
         }
-
-        if (afterFeature && chunk->hasTag(rules_.featureTag)) {
+        if (producedChunks_ < rules_.flatStart && chunk->exitY != 0.0F) {
             continue;
         }
         candidates_.push_back(chunk);

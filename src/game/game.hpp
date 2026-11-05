@@ -11,6 +11,7 @@
 #include "game/hud.hpp"
 #include "game/input.hpp"
 #include "game/kit.hpp"
+#include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
 
@@ -83,6 +84,7 @@ public:
     [[nodiscard]] int score() const noexcept;
     /** The pickups, for tests and debug views. */
     [[nodiscard]] const CollectibleField& collectibles() const noexcept;
+    [[nodiscard]] const ObstacleField& obstacles() const noexcept;
     [[nodiscard]] bool debugDraw() const noexcept;
 
     /** Collisions off: obstacles are drawn and F1 outlines them, but never end the run. */
@@ -102,7 +104,8 @@ private:
                   std::array<MeshId, CharacterRig::kPartCount> characterMeshIds,
                   CompanionRig companionRig,
                   std::array<MeshId, CompanionRig::kPartCount> companionMeshIds,
-                  CollectibleField collectibles, std::uint32_t seed);
+                  CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
+                  PlayerTuning tuning);
 
     /** The chunk under the player and the one ahead; either may be null. */
     [[nodiscard]] std::array<const PlacedChunk*, 2> nearbyChunks() const noexcept;
@@ -120,6 +123,7 @@ private:
     std::array<MeshId, CompanionRig::kPartCount> companionMeshIds_;
 
     CollectibleField collectibles_;
+    ObstacleField obstacles_;
 
     std::vector<const ChunkPrefab*> chunkPool_;
     Generator generator_;

@@ -34,6 +34,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
 CHUNK_DIR = ASSETS / "chunks"
+KIT_JSON = ASSETS / "kit.json"
+KIT_TXT = ASSETS / "kit.txt"
 CHUNK_LENGTH = 12.0
 DEFAULT_CEILING_Y = 3.0
 FIELDS_PER_PLACEMENT = 7  # place + asset + 5 numbers
@@ -193,8 +195,57 @@ def cube_chunks() -> list[Chunk]:
 
 
 # ---------------------------------------------------------------- validation
+LANE_HALF_BAND = 0.45  # m, LaneOccupancy::kBandHalfWidth: the player's half-width plus a margin
+PLAYER_HEIGHT = 1.7  # m, Player::kSize.y
+
+
+def obstacle_asset_names() -> set[str]:
+    """The kit.json assets in the 'obstacles' category: spawned at run time, never authored."""
+    data = json.loads(KIT_JSON.read_text())
+    return {name for name, a in data["assets"].items() if a.get("category") == "obstacles"}
+
+
+def kit_box_extents() -> dict[str, tuple[list[float], list[float]]]:
+    """Model-space bounds (min, max) of every kit asset with a box collider, from kit.txt."""
+    out: dict[str, tuple[list[float], list[float]]] = {}
+    for raw in KIT_TXT.read_text().splitlines():
+        parts = raw.split()
+        if parts and parts[0] == "asset" and parts[10] == "box":
+            out[parts[1]] = ([float(v) for v in parts[4:7]], [float(v) for v in parts[7:10]])
+    return out
+
+
+def lane_intrusion(
+    asset: str,
+    x: float,
+    y: float,
+    rot_y: float,
+    scale: float,
+    boxes: dict[str, tuple[list[float], list[float]]],
+) -> int | None:
+    """The lane (-1, 0, 1) whose band a placed box collider enters, or None. Ramps are ignored:
+    LaneOccupancy::of in the game is the authority, this is the authoring-time guard."""
+    if asset not in boxes:
+        return None
+    lo, hi = boxes[asset]
+    turned = int(rot_y) % 180 == 90
+    half = scale * (max(abs(lo[2]), abs(hi[2])) if turned else max(abs(lo[0]), abs(hi[0])))
+    top, bottom = y + scale * hi[1], y + scale * lo[1]
+    if top <= 0.05 or bottom >= PLAYER_HEIGHT:
+        return None
+    for lane in (-1, 0, 1):
+        lane_x = 2.0 * lane
+        if x - half < lane_x + LANE_HALF_BAND and x + half > lane_x - LANE_HALF_BAND:
+            return lane
+    return None
+
+
 def check(path: Path, kit_assets: set[str]) -> int:
     """Re-read a .chunk the way the C++ parser will; return the number of placements."""
+    obstacles = obstacle_asset_names()
+    boxes = kit_box_extents()
+    tag_words: set[str] = set()
+    intrusions: list[str] = []
     tags = 0
     count = 0
     for lineno, raw in enumerate(path.read_text().splitlines(), start=1):
@@ -207,6 +258,7 @@ def check(path: Path, kit_assets: set[str]) -> int:
             if len(parts) != 2:
                 raise SystemExit(f"{where}: 'tag' takes exactly one word")
             tags += 1
+            tag_words.add(parts[1])
         elif keyword in ("exitY", "ceilingY"):
             if len(parts) != 2:
                 raise SystemExit(f"{where}: '{keyword}' takes exactly one number")
@@ -234,6 +286,15 @@ def check(path: Path, kit_assets: set[str]) -> int:
                 raise SystemExit(f"{where}: z {zf} outside [-{CHUNK_LENGTH:g}, 0]")
             if sf <= 0.0:
                 raise SystemExit(f"{where}: scale must be positive")
+            if asset in obstacles:
+                intrusions.append(
+                    f"{where}: '{asset}' is an obstacle; obstacles are spawned at run time"
+                )
+            lane = lane_intrusion(asset, float(x), float(y), float(rot_y), sf, boxes)
+            if lane is not None:
+                intrusions.append(
+                    f"{where}: '{asset}' enters lane {lane}; kit chunks keep lanes clear"
+                )
             count += 1
         else:
             raise SystemExit(f"{where}: unknown keyword '{keyword}'")
@@ -241,6 +302,8 @@ def check(path: Path, kit_assets: set[str]) -> int:
         raise SystemExit(f"{path.name}: no 'tag' line")
     if count == 0:
         raise SystemExit(f"{path.name}: no placements")
+    if "kit" in tag_words and intrusions:
+        raise SystemExit("\n".join(intrusions))
     return count
 
 

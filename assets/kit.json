@@ -545,6 +545,8 @@
       "bounds_min": [-0.51, 0.0, -0.51],
       "bounds_max": [0.51, 1.0, 0.51],
       "collider": "box 1x1x1",
+      "lanes": 1,
+      "context": "any",
       "attach": {},
       "instanced": true,
       "notes": "Jump over. One lane."
@@ -558,6 +560,8 @@
       "bounds_min": [-0.9, 0.0, -0.3],
       "bounds_max": [0.9, 1.0, 0.3],
       "collider": "box 1.8x1x0.6",
+      "lanes": 1,
+      "context": "any",
       "attach": {},
       "instanced": true,
       "notes": "Jump over OR change lane. One lane wide."
@@ -571,6 +575,8 @@
       "bounds_min": [-0.338, 0.0, -0.338],
       "bounds_max": [0.338, 1.65, 0.338],
       "collider": "box 0.6x1.7x0.6",
+      "lanes": 1,
+      "context": "indoor",
       "attach": {},
       "instanced": true,
       "notes": "Too tall to jump; forces a lane change."
@@ -584,6 +590,8 @@
       "bounds_min": [-1.9, 0.0, -0.15],
       "bounds_max": [1.9, 0.45, 0.15],
       "collider": "box 3.8x0.45x0.3",
+      "lanes": 2,
+      "context": "any",
       "attach": {},
       "instanced": true,
       "notes": "Spans two lanes; jump it."
@@ -727,6 +735,8 @@
       "bounds_min": [-0.9, 0.0, -0.5],
       "bounds_max": [0.9, 1.02, 0.5],
       "collider": "box 1.8x1x1",
+      "lanes": 1,
+      "context": "outdoor",
       "attach": {},
       "instanced": true,
       "notes": "Entrance gate. Jump over (1.0 m) or change lane. Line three across for an 'entrance' chunk with one left open."
@@ -740,6 +750,8 @@
       "bounds_min": [-0.3, -0.001, -0.31],
       "bounds_max": [0.3, 0.605, 0.31],
       "collider": "box 0.6x0.6x0.6",
+      "lanes": 1,
+      "context": "any",
       "attach": {},
       "instanced": true,
       "notes": "Small box, jump."
@@ -753,6 +765,8 @@
       "bounds_min": [-0.5, 0.0, -0.46],
       "bounds_max": [0.5, 1.405, 0.46],
       "collider": "box 1x1.4x0.9",
+      "lanes": 1,
+      "context": "indoor",
       "attach": {},
       "instanced": true,
       "notes": "1.4 m - forces a lane change."
@@ -766,6 +780,8 @@
       "bounds_min": [-0.55, -0.061, -0.699],
       "bounds_max": [0.59, 0.303, 0.3],
       "collider": "box 1x0.6x0.8",
+      "lanes": 1,
+      "context": "indoor",
       "attach": {},
       "instanced": true,
       "notes": "Low obstacle, jump."

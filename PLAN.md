@@ -625,7 +625,7 @@ chunk prefabs are the track. No new engine features.
 > nine-nines constant (the float version rounded to 10^9 and would have printed nine zeros). Tests:
 > `test_collectibles` (occupancy on the real chunks, rows, determinism, weights, collect, tick, pop
 > overflow, a 24 km walk without allocation), test_hud and test_game extended.
-- [ ] **M3.6 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
+- [x] **M3.6 Obstacle semantics**: `jump` (crate, box, barrier, low_bar, fallen_monitor,
       turnstile) vs `dodge` (chair_stack, box_stack); always a solvable lane; low_bar spans two lanes.
       Also: `start` doubles as the generator's easy pool, so `entrance` (an outdoor plaza) recurs
       mid-run; give `straight` an `easy` tag, point `GeneratorRules`' easy picks at it and keep
@@ -634,6 +634,34 @@ chunk prefabs are the track. No new engine features.
       The 1 m `jump` obstacles (barrier, crate, turnstile) equal the 1 m jump apex, so they clear
       only at the apex instant: raise `jumpHeight` or lower the assets. As of M3.2 every chunk has
       a route (stairs and stairs_down through the outer lanes).
+> **2026-11-05 note (M3.6):** done by a different route than the lines above. Obstacles left the
+> chunks: a chunk is scenery only and must leave every lane clear, enforced three times
+> (`ChunkLibrary::resolveAssets` for `kit` chunks, `test_chunk`, `json2chunk.py --check`); the 21
+> obstacle placements were removed from `chunks.json`. `game/lanes.hpp`: `LaneOccupancy`, a slot as
+> 3 lanes x 12 one-metre cells of `CellKind` (`Free < Jump < Dodge`); grid coordinates are the
+> source of truth for placed things and world coordinates are derived (`zOfCell`). `of()` survives
+> as the validator only. `game/obstacles.hpp`: `ObstacleField`, a pool of 64 `Obstacle`s laid by
+> `fill()` in patterns (`kPatterns`: single jump, single dodge, low bar, dodge pair, jump then
+> dodge) relative to an anchor lane that stays open, mirrored when a piece would leave the track;
+> nothing in the first 30 m, patterns at least `max(6, ceil(speed * 1 s))` cells apart across slot
+> boundaries, nothing on a ramp or the cell either side, slots filled nearest first so ring order
+> does not matter. The kinds are data: `kit.json` `lanes`/`context` -> `obstacle <asset> <1|2>
+> <any|indoor|outdoor>` lines in `kit.txt` -> `KitObstacle` -> `ObstacleSpec`, classed Jump when the
+> box top is at most `PlayerTuning::maxJumpTop()`; adding an obstacle is a kit edit, no code.
+> `jumpHeight` 1 -> 1.25 m with `jumpClearance` 0.2, so the 1 m pieces clear with 0.25 m to spare and
+> the stacks (1.4 m, 1.65 m) are the dodge kinds. `Difficulty`: `easyShare*` replaced by
+> `obstacleDensityStart/End` 0.12 -> 0.30 (`densityAt`), the chance that a candidate cell starts a
+> pattern; `minProgress` unlocks the harder patterns. `Generator`: the `start` tag rule and the easy
+> share are gone; `GeneratorRules::flatStart` (3) makes the first picks flat chunks (`exitY == 0`) so
+> a run begins on floor 0, and the feature rule stays. `CollectibleField::fill(slots, obstacles)`
+> reads `ObstacleField::occupancyOf` and lays its rows on cells (anchors 0/4/8). `Game`: obstacles
+> filled before pickups, `hit()` beside `findHit` in the sub-step loop, drawn from the pool, F1
+> outlines each live obstacle's cached box. Known data gap: every dodge kind is `indoor`, so outdoor
+> chunks get jump pieces only until the kit gains an outdoor dodge asset. Not done from the lines
+> above: the `easy` tag (moot), the stairs_down barrier (removed with the other placements).
+> Tests: `test_lanes.cpp`, `test_obstacles.cpp` (new), `test_game.cpp` (passive run dies on the first
+> lane-0 obstacle, timed jump, sidestep, ghost mode, clamped-dt sub-stepping), `test_collectibles`,
+> `test_generator`, `test_difficulty`, `test_kit`, `test_chunk`, `test_player` updated.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

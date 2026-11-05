@@ -35,7 +35,8 @@ constexpr std::string_view kFixture =
     "asset coin models/coin.obj 52 -0.277 -0.307 -0.04 0.277 0.247 0.06 sphere 0.3\n"
     "asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none\n"
     "attach box top 0 0.605 0\n"
-    "attach box side_l -0.3 0.3 0\n";
+    "attach box side_l -0.3 0.3 0\n"
+    "obstacle box 1 indoor\n";
 
 // Scratch files live in a unique per-process directory under the system temp dir.
 class TempDir {
@@ -151,12 +152,19 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
         CHECK_FALSE(kit.attach("crate", "top").has_value());  // unknown asset
         CHECK_FALSE(kit.attach("box", "Top").has_value());    // exact match only
     }
+    SECTION("an obstacle line is read into obstacles()") {
+        REQUIRE(kit.obstacles().size() == 1);
+        CHECK(kit.obstacles()[0].asset == "box");
+        CHECK(kit.obstacles()[0].lanes == 1);
+        CHECK(kit.obstacles()[0].context == game::ObstacleContext::Indoor);
+    }
     SECTION("loading again replaces the table and its sockets") {
         const LoadResult again =
             loadText(tmp, "one.txt", "asset box models/box.obj 36 0 0 0 1 1 1 box\n", kit);
         REQUIRE(again.ok);
         CHECK(kit.assets().size() == 1);
         CHECK(kit.attachments().empty());
+        CHECK(kit.obstacles().empty());
         CHECK_FALSE(kit.attach("box", "top").has_value());
     }
 }
@@ -172,6 +180,7 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
         CHECK(mentions(r.err, std::string("bad.txt:") + std::string(expectLine) + ":"));
         CHECK(kit.assets().empty()); // a failed load leaves no partial table behind
         CHECK(kit.attachments().empty());
+        CHECK(kit.obstacles().empty());
     };
     const std::string good = "asset box models/box.obj 36 0 0 0 1 1 1 box\n";
 
@@ -227,6 +236,23 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
         rejects(good + "attach box top 0 1\n", "2");
         rejects(good + "attach box top 0 one 0\n", "2");
         rejects(good + "attach box top 0 1 0 0\n", "2");
+    }
+    SECTION("obstacle lines: after the asset, 1 or 2 lanes, a known context, a box collider") {
+        rejects("obstacle box 1 any\n" + good, "1");       // before its asset
+        rejects(good + "obstacle crate 1 any\n", "2");     // unknown asset
+        rejects(good + "obstacle box\n", "2");             // missing lanes
+        rejects(good + "obstacle box 1\n", "2");           // missing context
+        rejects(good + "obstacle box 0 any\n", "2");       // lanes out of range
+        rejects(good + "obstacle box 3 any\n", "2");       // a three-lane piece blocks every lane
+        rejects(good + "obstacle box two any\n", "2");     // not a number
+        rejects(good + "obstacle box 1 outside\n", "2");   // unknown context
+        rejects(good + "obstacle box 1 any extra\n", "2"); // extra token
+        rejects(good + "obstacle box 1 any\nobstacle box 2 indoor\n", "3"); // one line per asset
+        rejects(good + "asset coin models/coin.obj 52 0 0 0 1 1 1 sphere 0.3\n" +
+                    "obstacle coin 1 any\n",
+                "3"); // a sphere collider cannot be an obstacle
+        const LoadResult r = loadText(tmp, "bad.txt", good + "obstacle crate 1 any\n", kit);
+        CHECK(mentions(r.err, "obstacle")); // the reason names the line kind
     }
     SECTION("duplicate attach points, but the same point on another asset is fine") {
         rejects(good + "attach box top 0 1 0\nattach box top 0 2 0\n", "3");
@@ -311,6 +337,48 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
 
     SECTION("the sockets the M3.3 character rig hangs parts from") {
         CHECK(kit.attachments().size() == 7);
+    }
+
+    SECTION("the obstacles the M3.6 spawner may place") {
+        // Eight kit.json assets of the obstacles category, each with a box collider; the low bar
+        // is the one two-lane piece, the turnstile is outdoor only, office furniture indoor only.
+        REQUIRE(kit.obstacles().size() == 8);
+        std::set<std::string> obstacleNames;
+        for (const game::KitObstacle& o : kit.obstacles()) {
+            INFO(o.asset);
+            obstacleNames.insert(o.asset);
+            const KitAsset* asset = kit.find(o.asset);
+            REQUIRE(asset != nullptr);
+            CHECK(asset->collider == ColliderKind::Box);
+            CHECK((o.lanes == 1 || o.lanes == 2));
+        }
+        CHECK(obstacleNames == std::set<std::string>{"barrier", "box", "box_stack", "chair_stack",
+                                                     "crate", "fallen_monitor", "low_bar",
+                                                     "turnstile"});
+        const auto obstacle = [&](std::string_view name) -> const game::KitObstacle& {
+            for (const game::KitObstacle& o : kit.obstacles()) {
+                if (o.asset == name) {
+                    return o;
+                }
+            }
+            FAIL("no obstacle " << name);
+            return kit.obstacles().front();
+        };
+        CHECK(obstacle("low_bar").lanes == 2);
+        CHECK(obstacle("low_bar").context == game::ObstacleContext::Any);
+        CHECK(obstacle("barrier").lanes == 1);
+        CHECK(obstacle("turnstile").context == game::ObstacleContext::Outdoor);
+        CHECK(obstacle("box_stack").context == game::ObstacleContext::Indoor);
+        CHECK(obstacle("chair_stack").context == game::ObstacleContext::Indoor);
+        CHECK(obstacle("fallen_monitor").context == game::ObstacleContext::Indoor);
+        CHECK(obstacle("crate").context == game::ObstacleContext::Any);
+        CHECK(obstacle("box").context == game::ObstacleContext::Any);
+        // Heights the jump rule will sort: 1 m and under are jumpable at a 1.25 m apex, the two
+        // stacks are not (kit bounds, model space).
+        CHECK(kit.find("crate")->boundsMax.y <= 1.05F);
+        CHECK(kit.find("turnstile")->boundsMax.y <= 1.05F);
+        CHECK(kit.find("box_stack")->boundsMax.y > 1.05F);
+        CHECK(kit.find("chair_stack")->boundsMax.y > 1.05F);
         for (const game::KitAttachment& a : kit.attachments()) {
             INFO(a.asset << " " << a.point);
             CHECK(kit.find(a.asset) != nullptr);

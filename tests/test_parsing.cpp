@@ -62,16 +62,6 @@ TEST_CASE("parseNumber accepts the whole token or nothing", "[engine][parsing]")
         CHECK_FALSE(engine::parseNumber("1.5x", v));
         CHECK_FALSE(engine::parseNumber("", v));
     }
-    SECTION("parseInt and parseFloat are the named forms") {
-        int i{};
-        float f{};
-        CHECK(engine::parseInt("3", i));
-        CHECK(i == 3);
-        CHECK_FALSE(engine::parseInt("3.0", i));
-        CHECK(engine::parseFloat("3.0", f));
-        CHECK(f == 3.0F);
-        CHECK_FALSE(engine::parseFloat("three", f));
-    }
 }
 
 TEST_CASE("parseVec3 / parseVec2 consume their tokens and leave the rest", "[engine][parsing]") {

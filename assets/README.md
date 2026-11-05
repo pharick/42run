@@ -31,10 +31,13 @@ python3 blender_render.py all     # blender_kit_sheet.png, blender_chunk_*.png, 
 
 The board's "track chunk examples" as data — `straight`, `desk_area`, `narrow_corridor`, `stairs`,
 `open_space`, `sky_walk`, `thai_area`, `entrance`. Each is 12 m of placements
-`{asset, pos[x,y,z], rot_y, scale}` with lanes at x = −2/0/+2; obstacle rows always leave a lane open.
-Your generator can literally load this file and pick chunks at random (see `tags`), then randomise the
-obstacle slots. `stairs` has `exit_y: 1.0` — the next chunk starts 1 m higher (or drop back down with
-a mirrored flight; left as a TODO).
+`{asset, pos[x,y,z], rot_y, scale}` with lanes at x = −2/0/+2. Since M3.6 a chunk is scenery only:
+it never puts a box collider in a lane (`tools/json2chunk.py --check` and the game both reject one
+that does). Obstacles and pickups are spawned at run time on a 3 x 12 grid of one-metre cells per
+chunk. Which assets are obstacles is data too: an asset with `lanes` (1 or 2) and `context`
+(`any`, `indoor`, `outdoor`) in `kit.json` gets an `obstacle <asset> <lanes> <context>` line in
+`kit.txt`, and the game classes it as jump or dodge from its box height. `stairs` has
+`exit_y: 1.0` — the next chunk starts 1 m higher; `stairs_down` is the mirrored flight.
 
 **Facing convention**: props are modelled facing +Z. The runner faces −Z, so the game applies
 `Ry(180°)` to the player (and cat) root — `blender_render.py → player()` shows the exact matrices.

@@ -1,5 +1,8 @@
 // M2.5: game::ChunkLibrary (owns the prefabs) and game::Generator (seeded, rule-filtered picks).
 // Pure logic on hand-built chunks, plus the real assets/chunks/ directory for the library.
+// M3.6 dropped the start tag and the easy share: every kit chunk is obstacle-free now and the
+// opening lives in ObstacleField. Two rules are left: the first flatStart picks are flat chunks
+// (exitY == 0), so a run begins on level floor, and a feature chunk never follows another.
 
 #include "game/chunk.hpp"
 #include "game/generator.hpp"
@@ -42,7 +45,7 @@ ChunkPrefab chunk(std::string name, std::vector<std::string> tags) {
     return c;
 }
 
-// The M2 cube set: one start chunk, one plain filler, one feature.
+// The M2 cube set: two plain fillers (one still carries the old `start` label), one feature.
 ChunkLibrary cubeLibrary() {
     ChunkLibrary lib;
     lib.add(chunk("cube_empty", {"cube", "filler", "start"}));
@@ -138,8 +141,8 @@ TEST_CASE("The same seed gives the same sequence; a different seed does not", "[
     }
     SECTION("std::mt19937 is standardised: the first draw for seed 5489 is fixed") {
         // This pins the picking formula (rng() % n) across platforms: with n = 3 the first
-        // non-start pick for seed 5489 must be the same everywhere.
-        Generator g(pool, 5489, GeneratorRules{.startChunks = 0});
+        // pick for seed 5489 must be the same everywhere.
+        Generator g(pool, 5489);
         const std::string first = g.nextChunk().name;
         // mt19937's first output for 5489 is 3499211612; 3499211612 % 3 == 2 -> cube_wall
         CHECK(first == "cube_wall");
@@ -147,32 +150,94 @@ TEST_CASE("The same seed gives the same sequence; a different seed does not", "[
 }
 
 // ------------------------------------------------------------------ rules
-TEST_CASE("The first chunks after every reset are start chunks", "[game][generator]") {
-    const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
+namespace {
 
-    for (const std::uint32_t seed : {1U, 2U, 3U, 12345U, 0xFFFFFFFFU}) {
+// Two flat chunks and both staircases: what the flat-start rule tells apart.
+ChunkLibrary stairsLibrary() {
+    ChunkLibrary lib;
+    lib.add(chunk("flat_a", {"kit"}));
+    lib.add(chunk("flat_b", {"kit"}));
+    ChunkPrefab up = chunk("up", {"kit"});
+    up.exitY = 1.0F;
+    lib.add(std::move(up));
+    ChunkPrefab down = chunk("down", {"kit"});
+    down.exitY = -1.0F;
+    lib.add(std::move(down));
+    return lib;
+}
+
+} // namespace
+
+TEST_CASE("The first flatStart picks after every reset are flat chunks", "[game][generator]") {
+    const ChunkLibrary lib = stairsLibrary();
+    const std::vector<const ChunkPrefab*> pool = lib.withTag("kit");
+    STATIC_CHECK(GeneratorRules{}.flatStart == 3);
+    STATIC_CHECK(GeneratorRules{}.featureTag == "feature");
+
+    // The slot behind the start line, the one under the player and the one ahead: with all
+    // three flat the spawn floor is 0 and the first 24 m have no ramp.
+    std::set<std::string> first;
+    for (std::uint32_t seed = 1; seed <= 60; ++seed) {
         Generator g(pool, seed);
         INFO("seed " << seed);
-        CHECK(g.nextChunk().hasTag("start"));
-        CHECK(g.nextChunk().hasTag("start"));
+        const ChunkPrefab& a = g.nextChunk();
+        first.insert(a.name);
+        CHECK(a.exitY == 0.0F);
+        CHECK(g.nextChunk().exitY == 0.0F);
+        CHECK(g.nextChunk().exitY == 0.0F);
         (void)sequence(g, 50);
         g.reset(seed + 1);
-        CHECK(g.nextChunk().hasTag("start"));
-        CHECK(g.nextChunk().hasTag("start"));
+        CHECK(g.nextChunk().exitY == 0.0F);
+        CHECK(g.nextChunk().exitY == 0.0F);
+        CHECK(g.nextChunk().exitY == 0.0F);
     }
+    CHECK(first == std::set<std::string>{"flat_a", "flat_b"}); // no tag picks the opener
 
-    SECTION("startChunks is configurable, including zero") {
-        Generator g(pool, 99, GeneratorRules{.startChunks = 4});
-        for (int i = 0; i < 4; ++i) {
-            CHECK(g.nextChunk().hasTag("start"));
+    SECTION("after the phase the staircases come up like everything else") {
+        Generator g(pool, 2024);
+        (void)sequence(g, 3);
+        std::map<std::string, int> counts;
+        for (int i = 0; i < 4000; ++i) {
+            ++counts[g.nextChunk().name];
         }
-        std::set<std::string> seen;
-        Generator h(pool, 99, GeneratorRules{.startChunks = 0});
-        for (int i = 0; i < 100; ++i) {
-            seen.insert(h.nextChunk().name);
+        CHECK(counts.size() == 4);
+        for (const auto& [name, n] : counts) {
+            INFO(name);
+            CHECK(n > 700); // uniform over the four
         }
-        CHECK(seen.size() == 3); // no forced start phase: everything shows up early
+    }
+    SECTION("flatStart is configurable, including zero") {
+        Generator five(pool, 99, GeneratorRules{.flatStart = 5});
+        for (int i = 0; i < 5; ++i) {
+            CHECK(five.nextChunk().exitY == 0.0F);
+        }
+        bool stairsFirst = false;
+        for (std::uint32_t seed = 1; seed <= 60 && !stairsFirst; ++seed) {
+            Generator none(pool, seed, GeneratorRules{.flatStart = 0});
+            stairsFirst = none.nextChunk().exitY != 0.0F;
+        }
+        CHECK(stairsFirst); // no phase: a staircase may open the run
+    }
+    SECTION("the flat phase and the feature rule hold together") {
+        ChunkLibrary mixed;
+        mixed.add(chunk("flat_feature", {"kit", "feature"}));
+        mixed.add(chunk("flat_plain", {"kit"}));
+        ChunkPrefab ramp = chunk("ramp_feature", {"kit", "feature"});
+        ramp.exitY = 1.0F;
+        mixed.add(std::move(ramp));
+        const std::vector<const ChunkPrefab*> mixedPool = mixed.withTag("kit");
+        for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+            Generator g(mixedPool, seed);
+            bool previousFeature = false;
+            for (int i = 0; i < 30; ++i) {
+                const ChunkPrefab& c = g.nextChunk();
+                if (i < 3) {
+                    CHECK(c.exitY == 0.0F);
+                }
+                CHECK_FALSE((previousFeature && c.hasTag("feature")));
+                previousFeature = c.hasTag("feature");
+            }
+        }
     }
 }
 
@@ -202,24 +267,31 @@ TEST_CASE("Never two feature chunks in a row, and everything else gets used", "[
 
 TEST_CASE("Rules that cannot be met fall back to the whole pool instead of failing",
           "[game][generator]") {
-    SECTION("no start chunk in the pool: the start phase still produces chunks") {
-        ChunkLibrary lib;
-        lib.add(chunk("a", {"filler"}));
-        lib.add(chunk("b", {"feature"}));
-        const std::vector<const ChunkPrefab*> pool = lib.withTag("filler");
-        Generator g(pool, 1);
-        CHECK(g.nextChunk().name == "a");
-        CHECK(g.nextChunk().name == "a");
-    }
     SECTION("only feature chunks: adjacency cannot be avoided, so it is allowed") {
         ChunkLibrary lib;
         lib.add(chunk("f1", {"feature"}));
         lib.add(chunk("f2", {"feature"}));
         const std::vector<const ChunkPrefab*> pool = lib.withTag("feature");
-        Generator g(pool, 1, GeneratorRules{.startChunks = 0});
+        Generator g(pool, 1);
         for (int i = 0; i < 20; ++i) {
             CHECK(g.nextChunk().hasTag("feature"));
         }
+    }
+    SECTION("only staircases: the flat start cannot be met, so the pool is used as it is") {
+        ChunkLibrary lib;
+        ChunkPrefab up = chunk("up", {"kit"});
+        up.exitY = 1.0F;
+        lib.add(std::move(up));
+        ChunkPrefab down = chunk("down", {"kit"});
+        down.exitY = -1.0F;
+        lib.add(std::move(down));
+        const std::vector<const ChunkPrefab*> pool = lib.withTag("kit");
+        Generator g(pool, 1);
+        std::set<std::string> seen;
+        for (int i = 0; i < 40; ++i) {
+            seen.insert(g.nextChunk().name);
+        }
+        CHECK(seen.size() == 2);
     }
     SECTION("a single-chunk pool just repeats it") {
         ChunkLibrary lib;
@@ -244,93 +316,4 @@ TEST_CASE("Generator::nextChunk does not allocate", "[game][generator]") {
     }
     CHECK(g_allocations == before);
     CHECK(last != nullptr);
-}
-
-// ------------------------------------------------------------------ M2.9: easy share
-TEST_CASE("Easy share 0 spends no draw: sequences are unchanged", "[game][generator]") {
-    const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
-    Generator plain(pool, 2024);
-    CHECK(plain.easyShare() == 0.0F); // the default: the M2.5 behaviour
-    Generator zero(pool, 2024);
-    zero.setEasyShare(0.0F);
-    CHECK(sequence(plain, 500) == sequence(zero, 500));
-
-    SECTION("the share is clamped to [0, 1]") {
-        zero.setEasyShare(-1.0F);
-        CHECK(zero.easyShare() == 0.0F);
-        zero.setEasyShare(7.0F);
-        CHECK(zero.easyShare() == 1.0F);
-    }
-}
-
-TEST_CASE("Easy share forces start chunks with the given probability after the start phase",
-          "[game][generator]") {
-    const ChunkLibrary lib = cubeLibrary();
-    const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");
-
-    SECTION("share 1: only start chunks, for ever") {
-        Generator g(pool, 5);
-        g.setEasyShare(1.0F);
-        for (int i = 0; i < 200; ++i) {
-            CHECK(g.nextChunk().hasTag("start"));
-        }
-    }
-    SECTION("share 0.5: about half of the picks after the start phase are start chunks") {
-        Generator g(pool, 99, GeneratorRules{.startChunks = 0});
-        g.setEasyShare(0.5F);
-        int easy = 0;
-        for (int i = 0; i < 10000; ++i) {
-            easy += g.nextChunk().hasTag("start") ? 1 : 0;
-        }
-        // Forced picks are start chunks; the other half picks uniformly among all three cube
-        // chunks, one of which is the start chunk: expected 0.5 + 0.5 / 3 = 0.667.
-        CHECK(easy > 6300);
-        CHECK(easy < 7000);
-    }
-    SECTION("the share can change between picks, as the game lowers it with distance") {
-        Generator g(pool, 7, GeneratorRules{.startChunks = 0});
-        int easyLate = 0;
-        for (int i = 0; i < 2000; ++i) {
-            g.setEasyShare(i < 1000 ? 1.0F : 0.0F);
-            const bool start = g.nextChunk().hasTag("start");
-            if (i < 1000) {
-                CHECK(start);
-            } else {
-                easyLate += start ? 1 : 0;
-            }
-        }
-        CHECK(easyLate < 500); // ~1/3 by chance, never forced
-    }
-    SECTION("the same seed and share schedule replay identically") {
-        const auto run = [&] {
-            Generator g(pool, 31415);
-            std::vector<std::string> names;
-            for (int i = 0; i < 300; ++i) {
-                g.setEasyShare(0.5F - (static_cast<float>(i) / 600.0F));
-                names.push_back(g.nextChunk().name);
-            }
-            return names;
-        };
-        CHECK(run() == run());
-    }
-    SECTION("no start chunk in the pool: the share is ignored") {
-        ChunkLibrary noStart;
-        noStart.add(chunk("a", {"filler"}));
-        noStart.add(chunk("b", {"feature"}));
-        const std::vector<const ChunkPrefab*> p2 = noStart.withTag("filler");
-        Generator g(p2, 1, GeneratorRules{.startChunks = 0});
-        g.setEasyShare(1.0F);
-        CHECK(g.nextChunk().name == "a");
-    }
-    SECTION("still no allocation") {
-        Generator g(pool, 77);
-        g.setEasyShare(0.5F);
-        (void)g.nextChunk();
-        const std::size_t before = g_allocations;
-        for (int i = 0; i < 10000; ++i) {
-            (void)g.nextChunk();
-        }
-        CHECK(g_allocations == before);
-    }
 }

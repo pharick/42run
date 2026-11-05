@@ -37,6 +37,20 @@ struct KitAttachment {
     math::Vec3 offset; // model space, m
 };
 
+/** Where an obstacle may be spawned, matched against a chunk's tags. */
+enum class ObstacleContext : std::uint8_t {
+    Any,
+    Indoor,
+    Outdoor,
+};
+
+/** One `obstacle` line of kit.txt: an asset the spawner may place, and how. */
+struct KitObstacle {
+    std::string asset;
+    std::uint8_t lanes{1}; // lanes covered from its lower lane toward +x
+    ObstacleContext context{ObstacleContext::Any};
+};
+
 /** The asset table from assets/kit.txt. Owns the KitAsset records that Placements point at. */
 class Kit {
 public:
@@ -46,6 +60,9 @@ public:
     [[nodiscard]] std::span<const KitAsset> assets() const noexcept;
     /** The asset called `name`, or null. Valid as long as the Kit lives. */
     [[nodiscard]] const KitAsset* find(std::string_view name) const noexcept;
+
+    /** The spawnable obstacles in file order. */
+    [[nodiscard]] std::span<const KitObstacle> obstacles() const noexcept;
 
     /** The socket `point` of `asset`, or nullopt. Linear scan: resolve once, not per frame. */
     [[nodiscard]] std::optional<math::Vec3> attach(std::string_view asset,
@@ -66,9 +83,14 @@ private:
     [[nodiscard]] std::string parseAsset(std::string_view line);
     /** Parses rest of an 'attach' line into attachments_; returns error reason or empty string. */
     [[nodiscard]] std::string parseAttachment(std::string_view line);
+    /** Parses rest of an 'obstacle' line into obstacles_; returns error reason or empty string. */
+    [[nodiscard]] std::string parseObstacle(std::string_view line);
+    /** Forgets every table, as before a load. */
+    void clear() noexcept;
 
     std::vector<KitAsset> assets_;
     std::vector<KitAttachment> attachments_;
+    std::vector<KitObstacle> obstacles_;
 };
 
 } // namespace game

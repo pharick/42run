@@ -11,13 +11,14 @@ namespace {
 constexpr Difficulty kDefault{};
 } // namespace
 
-TEST_CASE("Difficulty defaults: 8 to 16 m/s over 600 m, easy share 0.5 to 0",
+TEST_CASE("Difficulty defaults: 8 to 16 m/s over 600 m, obstacle density 0.12 to 0.30",
           "[game][difficulty]") {
     STATIC_CHECK(kDefault.baseSpeed == 8.0F);
     STATIC_CHECK(kDefault.maxSpeed == 16.0F);
     STATIC_CHECK(kDefault.rampDistance == 600.0F);
-    STATIC_CHECK(kDefault.easyShareStart == 0.5F);
-    STATIC_CHECK(kDefault.easyShareEnd == 0.0F);
+    STATIC_CHECK(kDefault.obstacleDensityStart == 0.12F);
+    STATIC_CHECK(kDefault.obstacleDensityEnd == 0.30F);
+    STATIC_CHECK(kDefault.obstacleDensityEnd > kDefault.obstacleDensityStart);
     STATIC_CHECK(kDefault.maxSpeed > kDefault.baseSpeed);
     STATIC_CHECK(kDefault.rampDistance > 0.0F);
 }
@@ -77,16 +78,20 @@ TEST_CASE("speedAt is linear up to the cap and never below base", "[game][diffic
     }
 }
 
-TEST_CASE("easyShareAt falls from start to end along the ramp", "[game][difficulty]") {
-    STATIC_CHECK(kDefault.easyShareAt(0.0F) == 0.5F);
-    STATIC_CHECK(kDefault.easyShareAt(300.0F) == 0.25F);
-    STATIC_CHECK(kDefault.easyShareAt(600.0F) == 0.0F);
-    STATIC_CHECK(kDefault.easyShareAt(9000.0F) == 0.0F);
-    float previous = kDefault.easyShareAt(0.0F);
+TEST_CASE("densityAt rises from start to end along the ramp and stays a probability",
+          "[game][difficulty]") {
+    // M3.6: the chance that a candidate cell starts an obstacle pattern (ObstacleField::fill).
+    STATIC_CHECK(kDefault.densityAt(0.0F) == 0.12F);
+    STATIC_CHECK(kDefault.densityAt(600.0F) == 0.30F);
+    STATIC_CHECK(kDefault.densityAt(9000.0F) == 0.30F);
+    STATIC_CHECK(kDefault.densityAt(-10.0F) == 0.12F);
+    CHECK_THAT(kDefault.densityAt(300.0F), Catch::Matchers::WithinAbs(0.21, 1e-6));
+    float previous = kDefault.densityAt(0.0F);
     for (int d = 1; d <= 1000; ++d) {
-        const float e = kDefault.easyShareAt(static_cast<float>(d));
-        CHECK(e <= previous);
+        const float e = kDefault.densityAt(static_cast<float>(d));
+        CHECK(e >= previous);
         CHECK(e >= 0.0F);
+        CHECK(e <= 1.0F);
         previous = e;
     }
 }
@@ -95,13 +100,13 @@ TEST_CASE("Custom tuning goes through the same formulas", "[game][difficulty]") 
     constexpr Difficulty gentle{.baseSpeed = 6.0F,
                                 .maxSpeed = 9.0F,
                                 .rampDistance = 1200.0F,
-                                .easyShareStart = 0.8F,
-                                .easyShareEnd = 0.2F};
+                                .obstacleDensityStart = 0.2F,
+                                .obstacleDensityEnd = 0.8F};
     STATIC_CHECK(gentle.speedAt(600.0F) == 7.5F);
     STATIC_CHECK(gentle.speedAt(2400.0F) == 9.0F);
-    STATIC_CHECK(gentle.easyShareAt(600.0F) == 0.5F);
-    CHECK_THAT(gentle.easyShareAt(1200.0F),
-               Catch::Matchers::WithinAbs(0.2, 1e-6)); // lerp endpoint, float rounding
+    STATIC_CHECK(gentle.densityAt(600.0F) == 0.5F);
+    CHECK_THAT(gentle.densityAt(1200.0F),
+               Catch::Matchers::WithinAbs(0.8, 1e-6)); // lerp endpoint, float rounding
 
     // A flat curve: base == max keeps the constant-speed game of M2.3-M2.8.
     constexpr Difficulty flat{.baseSpeed = 8.0F, .maxSpeed = 8.0F, .rampDistance = 1.0F};

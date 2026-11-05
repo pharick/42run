@@ -6,11 +6,11 @@ namespace game {
 
 /** The difficulty curve: speed and the obstacle-free pick share, linear ramps over distance. */
 struct Difficulty {
-    float baseSpeed{8.0F};      // m/s at the start
-    float maxSpeed{16.0F};      // m/s cap
-    float rampDistance{600.0F}; // meters from baseSpeed to maxSpeed
-    float easyShareStart{0.5F}; // probability of an obstacle-free pick at distance 0
-    float easyShareEnd{0.0F};   // ... at rampDistance and beyond
+    float baseSpeed{8.0F};             // m/s at the start
+    float maxSpeed{16.0F};             // m/s cap
+    float rampDistance{600.0F};        // meters from baseSpeed to maxSpeed
+    float obstacleDensityStart{0.12F}; // chance per candidate cell at distance 0
+    float obstacleDensityEnd{0.30F};   // ... at rampDistance and beyond
 
     /** Where `distance` (m) sits on the ramp, 0 to 1. */
     [[nodiscard]] constexpr float progressAt(float distance) const noexcept {
@@ -22,9 +22,10 @@ struct Difficulty {
         return baseSpeed + ((maxSpeed - baseSpeed) * progressAt(distance));
     }
 
-    /** Probability of an obstacle-free pick at `distance`, 0 to 1. */
-    [[nodiscard]] constexpr float easyShareAt(float distance) const noexcept {
-        return easyShareStart + ((easyShareEnd - easyShareStart) * progressAt(distance));
+    /** Chance that a candidate cell starts a pattern at `distance`, 0 to 1. */
+    [[nodiscard]] constexpr float densityAt(float distance) const noexcept {
+        return obstacleDensityStart +
+               ((obstacleDensityEnd - obstacleDensityStart) * progressAt(distance));
     }
 };
 

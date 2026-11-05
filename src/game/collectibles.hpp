@@ -5,6 +5,7 @@
 #include "engine/renderer.hpp"
 #include "game/collision.hpp"
 #include "game/mesh_registry.hpp"
+#include "game/obstacles.hpp"
 #include "game/track.hpp"
 
 #include <array>
@@ -39,27 +40,6 @@ struct Collectible {
 };
 
 /**
- * Which of the three lanes a slot's box colliders block, per metre of chunk-local z. Built from
- * the placements' world boxes against a player-wide band in each lane.
- */
-class LaneOccupancy {
-public:
-    static constexpr std::size_t kMeters{12};     // one cell per metre of ChunkPrefab::kLength
-    static constexpr float kBandHalfWidth{0.45F}; // m, player half-width plus a margin
-
-    /** Samples `slot`; a slot without a prefab blocks nothing. Never allocates. */
-    [[nodiscard]] static LaneOccupancy of(const PlacedChunk& slot) noexcept;
-    /** True when `lane` (-1, 0, 1) is blocked anywhere in world z range [zFar, zNear). */
-    [[nodiscard]] bool blocked(int lane, float zFar, float zNear) const noexcept;
-    /** True when `lane` is free over the whole slot. */
-    [[nodiscard]] bool freeLane(int lane) const noexcept;
-
-private:
-    std::array<std::array<bool, kMeters>, 3> cells_{}; // [lane + 1][metre from the entry edge]
-    float zEnd_{0.0F};                                 // the slot's entry edge, m
-};
-
-/**
  * Pickups and score: fills freshly placed slots with rows in free lanes, collects what the player
  * box meets, animates live items and plays a pop where one was taken.
  */
@@ -79,9 +59,7 @@ public:
     static constexpr float kPhaseStep{0.7F};       // radians between row neighbours
     static constexpr float kPopDuration{0.15F};    // seconds
     static constexpr float kPopScale{1.6F};        // scale at the end of the pop
-    static constexpr float kSegmentLength =
-        ChunkPrefab::kLength /
-        static_cast<float>(kRowsPerChunk); // m, kRowsPerChunk segments per slot
+    static constexpr std::size_t kSegmentCells{4}; // cells per candidate segment
 
     /**
      * meshes is indexed by CollectibleKind, resolved once by Game::create;
@@ -96,7 +74,7 @@ public:
      * Spawns rows into every slot whose zStart lies beyond the frontier (the slots that got a
      * prefab since the last call) and moves the frontier. Skips full pools. Never allocates.
      */
-    void fill(std::span<const PlacedChunk> slots) noexcept;
+    void fill(std::span<const PlacedChunk> slots, const ObstacleField& obstacles) noexcept;
     /** Advances the clock and the pops; retires items kRecycleMargin behind `playerZ`. */
     void tick(float deltaTime, float playerZ) noexcept;
     /** Takes every live item whose sphere meets `playerBox`; returns the points gained. */

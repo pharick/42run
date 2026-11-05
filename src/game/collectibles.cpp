@@ -1,7 +1,7 @@
 #include "game/collectibles.hpp"
 
 #include "game/collision.hpp"
-#include "game/player.hpp"
+#include "game/lanes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -14,77 +14,6 @@ constexpr float kTau{2.0F * math::kPi};
 } // namespace
 
 namespace game {
-
-/* LaneOccupancy */
-
-LaneOccupancy LaneOccupancy::of(const PlacedChunk& slot) noexcept {
-    constexpr auto kLength = static_cast<float>(kMeters);
-    if (!slot.prefab) {
-        return {};
-    }
-    const float zEnd = slot.zEnd();
-    LaneOccupancy occupancy;
-    occupancy.zEnd_ = zEnd;
-    for (const auto& placement : slot.prefab->placements) {
-        if (placement.kitAsset == nullptr || placement.kitAsset->collider != ColliderKind::Box) {
-            continue;
-        }
-        const Aabb box = placementAabb(placement, zEnd, slot.baseY);
-        const float floor = slot.floorAt(0.5F * (box.min.z + box.max.z));
-        if (box.min.y >= floor + Player::kSize.y || box.max.y <= floor + 0.05F) {
-            continue;
-        }
-        const float dNear = std::clamp(zEnd - box.max.z, 0.0F, kLength);
-        const float dFar = std::clamp(zEnd - box.min.z, 0.0F, kLength);
-        if (dFar <= 0.0F || dNear >= kLength) {
-            continue;
-        }
-        const auto from = static_cast<std::size_t>(std::floor(dNear));
-        const auto to = static_cast<std::size_t>(std::ceil(dFar));
-        for (std::size_t metre = from; metre < to; ++metre) {
-            for (std::size_t laneIndex = 0; laneIndex < 3; ++laneIndex) {
-                const float laneX = 2.0F * (static_cast<float>(laneIndex) - 1.0F);
-                if (box.min.x < laneX + kBandHalfWidth && box.max.x > laneX - kBandHalfWidth) {
-                    occupancy.cells_[laneIndex][metre] = true;
-                }
-            }
-        }
-    }
-
-    return occupancy;
-}
-
-bool LaneOccupancy::blocked(int lane, float zFar, float zNear) const noexcept {
-    constexpr auto kLength = static_cast<float>(kMeters);
-    if (lane < -1 || lane > 1) {
-        return true; // out of bounds lanes are always blocked
-    }
-    const float dFrom = std::clamp(zEnd_ - zNear, 0.0F, kLength);
-    const float dTo = std::clamp(zEnd_ - zFar, 0.0F, kLength);
-    if (dFrom >= dTo) {
-        return false;
-    }
-    const auto from = static_cast<std::size_t>(std::floor(dFrom));
-    const auto to = static_cast<std::size_t>(std::ceil(dTo));
-    for (std::size_t metre = from; metre < to; ++metre) {
-        if (cells_[lane + 1][metre]) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool LaneOccupancy::freeLane(int lane) const noexcept {
-    if (lane < -1 || lane > 1) {
-        return false;
-    }
-    for (std::size_t metre = 0; metre < kMeters; ++metre) {
-        if (cells_[lane + 1][metre]) {
-            return false;
-        }
-    }
-    return true;
-}
 
 /* CollectibleField */
 
@@ -102,27 +31,29 @@ void CollectibleField::reset(std::uint32_t seed) noexcept {
     rng_.seed(seed);
 }
 
-void CollectibleField::fill(std::span<const PlacedChunk> slots) noexcept {
-    // A row spans kRowLength items from zNear toward -z; the half metre on each side keeps a
-    // pickup's sphere out of the face of a box.
-    constexpr float kRowSpan = (static_cast<float>(kRowLength - 1) * kRowSpacing) + 1.0F;
-
+void CollectibleField::fill(std::span<const PlacedChunk> slots,
+                            const ObstacleField& obstacles) noexcept {
     for (const PlacedChunk& slot : slots) {
         if (slot.zStart >= frontier_ || slot.prefab == nullptr) {
             continue; // already filled, or nothing to fill yet
         }
-        const LaneOccupancy occupancy = LaneOccupancy::of(slot);
+        const LaneOccupancy occupancy = obstacles.occupancyOf(slot);
         for (int segment = 0; segment < kRowsPerChunk; ++segment) {
             // One chance draw per segment, then one lane draw and one kind draw when it fires:
             // the same seed lays the same rows whatever the chunk.
             if (static_cast<int>(rng_() % 100) >= kRowChance) {
                 continue;
             }
-            const float zNear = slot.zEnd() - (kSegmentLength * static_cast<float>(segment)) - 0.5F;
+            const std::size_t anchor = static_cast<std::size_t>(segment) * kSegmentCells;
+            const float zNear = occupancy.zOfCell(anchor);
             std::array<int, 3> candidates{};
             std::size_t count = 0;
             for (int lane = -1; lane <= 1; ++lane) {
-                if (!occupancy.blocked(lane, zNear - kRowSpan, zNear + 0.5F)) {
+                bool free = true;
+                for (std::size_t i = 0; i < static_cast<std::size_t>(kRowLength); ++i) {
+                    free = free && occupancy.at(lane, anchor + i) == CellKind::Free;
+                }
+                if (free) {
                     candidates[count++] = lane;
                 }
             }

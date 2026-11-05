@@ -3,6 +3,9 @@
 // for the integration side (needs the assets/ copy next to the binaries).
 
 #include "game/chunk.hpp"
+#include "game/kit.hpp"
+#include "game/lanes.hpp"
+#include "game/track.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -258,7 +261,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
     CHECK(names == std::set<std::string>{"cube_empty", "cube_slalom", "cube_wall", "desk_area",
                                          "entrance", "narrow_corridor", "open_space", "sky_walk",
                                          "stairs", "stairs_down", "straight", "thai_area"});
-    CHECK(placements == 970); // tools/json2chunk.py prints this total (pickups left in M3.5)
+    CHECK(placements == 948); // tools/json2chunk.py prints this total (M3.6: obstacles are spawned)
 
     SECTION("a few known facts from chunks.json survive the conversion") {
         const ChunkPrefab stairs =
@@ -269,7 +272,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         CHECK(stairs.rampZ == -4.0F);
         CHECK(stairs.rampLength == 2.0F);
         CHECK(stairs.ceilingY == 4.0F);
-        CHECK(stairs.placements.size() == 101);
+        CHECK(stairs.placements.size() == 100);
         // The six stair meshes sit at z = -4 and span [-6, -4]: exactly the ramp.
         int stairMeshes = 0;
         for (const Placement& p : stairs.placements) {
@@ -315,8 +318,42 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
 
         const ChunkPrefab straight =
             game::loadChunk(dir / "straight.chunk").prefab.value_or(ChunkPrefab{});
-        CHECK(straight.placements.size() == 118);
+        CHECK(straight.placements.size() == 116);
         CHECK(straight.hasTag("start")); // the kit pool's second start chunk
+    }
+    SECTION("the kit invariant: no kit chunk puts a box collider in a lane (M3.6)") {
+        // Obstacles are spawned at run time; a chunk is architecture and props only. Resolve the
+        // placements against the kit by hand (no mesh registry needed) and rasterise each kit
+        // chunk at a slot: every cell must be Free. The cube fixtures may block lanes.
+        game::Kit table;
+        REQUIRE(table.load(root / "kit.txt"));
+        int kitChunks = 0;
+        for (const fs::directory_entry& e : fs::directory_iterator(dir)) {
+            if (e.path().extension() != ".chunk") {
+                continue;
+            }
+            ChunkPrefab prefab = game::loadChunk(e.path()).prefab.value_or(ChunkPrefab{});
+            if (!prefab.hasTag("kit")) {
+                continue;
+            }
+            ++kitChunks;
+            for (Placement& p : prefab.placements) {
+                p.kitAsset = table.find(p.assetName);
+            }
+            const game::PlacedChunk slot{.zStart = -ChunkPrefab::kLength, .prefab = &prefab};
+            const game::LaneOccupancy occ = game::LaneOccupancy::of(slot);
+            std::string blockedCells;
+            for (int lane = -1; lane <= 1; ++lane) {
+                for (std::size_t m = 0; m < game::LaneOccupancy::kMeters; ++m) {
+                    if (occ.at(lane, m) != game::CellKind::Free) {
+                        blockedCells += std::to_string(lane) + ":" + std::to_string(m) + " ";
+                    }
+                }
+            }
+            INFO(prefab.name << " blocks " << blockedCells);
+            CHECK(occ.allFree());
+        }
+        CHECK(kitChunks == 9);
     }
     SECTION("every chunk from chunks.json is tagged kit; the cube fixtures are not") {
         for (const std::string& name : names) {

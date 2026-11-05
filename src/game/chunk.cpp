@@ -26,8 +26,8 @@ bool atLineEnd(std::string_view line) {
 std::string parseRamp(std::string_view line, game::ChunkPrefab& chunk) {
     float rampZ{};
     float rampLength{};
-    if (!engine::parseFloat(engine::nextToken(line), rampZ) ||
-        !engine::parseFloat(engine::nextToken(line), rampLength) || !atLineEnd(line)) {
+    if (!engine::parseNumber(engine::nextToken(line), rampZ) ||
+        !engine::parseNumber(engine::nextToken(line), rampLength) || !atLineEnd(line)) {
         return "'ramp' needs two numbers";
     }
     if (rampZ < -game::ChunkPrefab::kLength || rampZ > 0.0F) {
@@ -55,21 +55,21 @@ std::string parseLine(std::string_view line, std::string_view token, game::Chunk
         }
         chunk.tags.emplace_back(tag);
     } else if (token == "exitY") {
-        if (!engine::parseFloat(engine::nextToken(line), chunk.exitY) || !atLineEnd(line)) {
+        if (!engine::parseNumber(engine::nextToken(line), chunk.exitY) || !atLineEnd(line)) {
             return "'exitY' needs one number";
         }
     } else if (token == "ramp") {
         return parseRamp(line, chunk);
     } else if (token == "ceilingY") {
-        if (!engine::parseFloat(engine::nextToken(line), chunk.ceilingY) || !atLineEnd(line)) {
+        if (!engine::parseNumber(engine::nextToken(line), chunk.ceilingY) || !atLineEnd(line)) {
             return "'ceilingY' needs one number";
         }
     } else if (token == "place") {
         game::Placement placement{};
         placement.assetName = engine::nextToken(line);
         if (placement.assetName.empty() || !engine::parseVec3(line, placement.position) ||
-            !engine::parseFloat(engine::nextToken(line), placement.rotY) ||
-            !engine::parseFloat(engine::nextToken(line), placement.scale) || !atLineEnd(line)) {
+            !engine::parseNumber(engine::nextToken(line), placement.rotY) ||
+            !engine::parseNumber(engine::nextToken(line), placement.scale) || !atLineEnd(line)) {
             return "expected 'place <asset> <x> <y> <z> <rotY> <scale>'";
         }
         if (placement.position.z > 0.0F || placement.position.z < -game::ChunkPrefab::kLength) {

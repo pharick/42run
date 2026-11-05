@@ -15,15 +15,18 @@ enum class PlayerState : std::uint8_t {
 
 /** Movement constants; the jump is derived from its height and duration. */
 struct PlayerTuning {
-    float laneWidth{2.0F};    // m between lane centres
-    float laneEase{10.0F};    // 1/s; the lane change is an exponential approach with this rate
-    float jumpHeight{1.0F};   // m at the apex
-    float jumpDuration{0.6F}; // seconds from takeoff to landing
+    float laneWidth{2.0F};     // m between lane centres
+    float laneEase{10.0F};     // 1/s; the lane change is an exponential approach with this rate
+    float jumpHeight{1.25F};   // m at the apex
+    float jumpDuration{0.6F};  // seconds from takeoff to landing
+    float jumpClearance{0.2F}; // m an obstacle top must stay under the apex to count as jumpable
 
     /** Downward acceleration that gives jumpHeight in jumpDuration, m/s^2. */
     [[nodiscard]] float gravity() const noexcept;
     /** Initial vertical speed of a jump, m/s. */
     [[nodiscard]] float takeoffSpeed() const noexcept;
+    /** Highest obstacle top the jump clears, m above the floor. */
+    [[nodiscard]] float maxJumpTop() const noexcept;
 };
 
 /**

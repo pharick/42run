@@ -31,7 +31,7 @@ struct ChunkPrefab {
     static constexpr float kLength{12.0F}; // m along -z
 
     std::string name;              // file stem
-    std::vector<std::string> tags; // at least one; "start", "feature", "kit" drive the Generator
+    std::vector<std::string> tags; // at least one; "feature", "kit" drive the Generator
     float exitY{0.0F};             // m; the next chunk's floor relative to this one's entry
     float rampZ{0.0F};             // m; chunk-local z where the floor starts changing toward exitY
     float rampLength{0.0F};        // m along -z; 0: a step at the exit

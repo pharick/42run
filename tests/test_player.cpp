@@ -62,6 +62,13 @@ TEST_CASE("PlayerTuning derives gravity and take-off speed from height and durat
 
     const PlayerTuning tall{.jumpHeight = 2.0F, .jumpDuration = 1.0F};
     CHECK_THAT(tall.gravity(), Catch::Matchers::WithinRel(16.0F, 1e-5F));
+
+    // The highest obstacle a jump clears sits jumpClearance under the apex (M3.6).
+    CHECK_THAT(t.maxJumpTop(), Catch::Matchers::WithinAbs(1.0 - 0.2, 1e-6));
+    const PlayerTuning stock{};
+    CHECK_THAT(stock.maxJumpTop(),
+               Catch::Matchers::WithinAbs(1.05, 1e-6)); // crate 1.0 yes, box stack 1.41 no
+    CHECK(stock.maxJumpTop() < stock.jumpHeight);
     CHECK_THAT(tall.takeoffSpeed(), Catch::Matchers::WithinRel(8.0F, 1e-5F));
 }
 
@@ -157,19 +164,19 @@ TEST_CASE("A zero dt changes nothing but the lane", "[game][player]") {
 }
 
 // ------------------------------------------------------------------ jump
-TEST_CASE("Space jumps 1 m in about 0.6 s and lands exactly on the ground", "[game][player]") {
+TEST_CASE("Space jumps 1.25 m in about 0.6 s and lands exactly on the ground", "[game][player]") {
     Player player;
 
     SECTION("at 120 Hz") {
         const JumpResult jump = simulateJump(player, k120Hz);
-        // Semi-implicit Euler lands a little under the analytic apex (g*t*dt/2 ~ 3 cm here).
-        CHECK_THAT(jump.apex, Catch::Matchers::WithinAbs(1.0, 0.05));
+        // Semi-implicit Euler lands a little under the analytic apex (g*t*dt/2 ~ 4 cm here).
+        CHECK_THAT(jump.apex, Catch::Matchers::WithinAbs(1.25, 0.06));
         CHECK_THAT(static_cast<float>(jump.airborneFrames) * k120Hz,
                    Catch::Matchers::WithinAbs(0.6, 2.0 / 120.0));
     }
     SECTION("at 60 Hz the numbers hold within a frame") {
         const JumpResult jump = simulateJump(player, k60Hz);
-        CHECK_THAT(jump.apex, Catch::Matchers::WithinAbs(1.0, 0.08));
+        CHECK_THAT(jump.apex, Catch::Matchers::WithinAbs(1.25, 0.1));
         CHECK_THAT(static_cast<float>(jump.airborneFrames) * k60Hz,
                    Catch::Matchers::WithinAbs(0.6, 2.0 / 60.0));
     }
@@ -257,7 +264,7 @@ TEST_CASE("Player::reset returns to the starting state from mid-flight", "[game]
     CHECK(player.verticalSpeed() == 0.0F);
     CHECK(player.state() == PlayerState::Grounded);
     // Tuning survives a reset.
-    CHECK(player.tuning().jumpHeight == 1.0F);
+    CHECK(player.tuning().jumpHeight == 1.25F);
 }
 
 // ------------------------------------------------------------------ M3.2: the floor moves
@@ -346,7 +353,8 @@ TEST_CASE("Player::reset puts the floor back at 0", "[game][player]") {
     CHECK(player.y() == 0.0F);
     const JumpResult jump = simulateJump(player, k120Hz);
     CHECK(player.y() == 0.0F); // landed at 0, not at 3
-    CHECK(jump.apex < 1.1F);
+    CHECK(jump.apex > 1.1F);   // a full 1.25 m jump measured from the new floor...
+    CHECK(jump.apex < 1.3F);   // ...not 3 m up
 }
 
 TEST_CASE(

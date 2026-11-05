@@ -15,12 +15,13 @@ coloured cubes on a checkered track. Next: M3, the art integration (the 42 Bangk
 | Key | Action |
 | --- | --- |
 | Left / Right | change lane (one lane per press, also mid-air) |
-| Space | jump (1 m, about 0.6 s) |
+| Space | jump (1.25 m, about 0.6 s; clears anything up to 1.05 m) |
 | R / Enter | restart after a game over (the next run uses `seed + 1`) |
-| F1 | collider overlay (wireframes of the player box and every nearby obstacle) |
+| F1 | collider overlay (wireframes of the player box and every live obstacle) |
 | Escape | quit |
 
-Speed ramps from 8 to 16 m/s over the first 600 m and the track fills up with obstacles as you go;
+Speed ramps from 8 to 16 m/s over the first 600 m. Obstacles are spawned at run time in patterns
+that always leave a lane open, none in the first 30 m and more of them as you go;
 the meter in the top-right counts metres. Every run prints `game: seed N`; `42run --seed N` replays
 it exactly, `--frames N` exits after N frames (used by the CI smoke test), `--help` lists the flags.
 

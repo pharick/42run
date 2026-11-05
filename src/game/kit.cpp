@@ -43,7 +43,7 @@ std::string Kit::parseAsset(std::string_view line) {
     if (token.empty()) {
         return "expected asset triangles";
     }
-    if (!engine::parseInt(token, asset.triangles) || asset.triangles <= 0) {
+    if (!engine::parseNumber(token, asset.triangles) || asset.triangles <= 0) {
         return "bad asset triangles";
     }
 
@@ -72,7 +72,7 @@ std::string Kit::parseAsset(std::string_view line) {
         if (token.empty()) {
             return "expected sphere radius";
         }
-        if (!engine::parseFloat(token, asset.radius) || asset.radius <= 0.0F) {
+        if (!engine::parseNumber(token, asset.radius) || asset.radius <= 0.0F) {
             return "bad sphere radius";
         }
     } else {
@@ -127,6 +127,59 @@ std::string Kit::parseAttachment(std::string_view line) {
     return {};
 }
 
+std::string Kit::parseObstacle(std::string_view line) {
+    // obstacle <asset> <lanes> <context>
+    KitObstacle obstacle{};
+    std::string_view token = engine::nextToken(line);
+
+    if (token.empty()) {
+        return "expected obstacle asset name";
+    }
+    obstacle.asset = std::string(token);
+    const KitAsset* asset = find(obstacle.asset);
+    if (!asset) {
+        return "unknown obstacle asset";
+    }
+    if (asset->collider != ColliderKind::Box) {
+        return "obstacle asset needs a box collider";
+    }
+    if (std::ranges::find_if(obstacles_, [&](const KitObstacle& o) {
+            return o.asset == obstacle.asset;
+        }) != obstacles_.end()) {
+        return "duplicate obstacle asset";
+    }
+
+    token = engine::nextToken(line);
+    if (token.empty()) {
+        return "expected obstacle lanes";
+    }
+    if (!engine::parseNumber(token, obstacle.lanes) || obstacle.lanes == 0 || obstacle.lanes > 2) {
+        return "bad obstacle lanes";
+    }
+
+    token = engine::nextToken(line);
+    if (token.empty()) {
+        return "expected obstacle context";
+    }
+    if (token == "any") {
+        obstacle.context = ObstacleContext::Any;
+    } else if (token == "indoor") {
+        obstacle.context = ObstacleContext::Indoor;
+    } else if (token == "outdoor") {
+        obstacle.context = ObstacleContext::Outdoor;
+    } else {
+        return "bad obstacle context";
+    }
+
+    token = engine::nextToken(line);
+    if (!token.empty()) {
+        return "unexpected extra tokens";
+    }
+
+    obstacles_.push_back(std::move(obstacle));
+    return {};
+}
+
 std::string Kit::parseLine(std::string_view line) {
     std::string_view token = engine::nextToken(line);
 
@@ -139,20 +192,21 @@ std::string Kit::parseLine(std::string_view line) {
     if (token == "attach") {
         return parseAttachment(line);
     }
+    if (token == "obstacle") {
+        return parseObstacle(line);
+    }
 
     return "unknown keyword '" + std::string(token) + "'";
 }
 
 bool Kit::parseKit(std::string_view data, std::string_view name) {
-    assets_.clear();
-    attachments_.clear();
+    clear();
 
     int lineNumber{0};
     while (!data.empty()) {
         ++lineNumber;
         if (std::string reason = parseLine(engine::nextLine(data)); !reason.empty()) {
-            assets_.clear();
-            attachments_.clear();
+            clear();
             return fail(name, lineNumber, reason);
         }
     }
@@ -185,6 +239,10 @@ const KitAsset* Kit::find(std::string_view name) const noexcept {
     return nullptr;
 }
 
+std::span<const KitObstacle> Kit::obstacles() const noexcept {
+    return {obstacles_.data(), obstacles_.size()};
+}
+
 std::optional<math::Vec3> Kit::attach(std::string_view asset,
                                       std::string_view point) const noexcept {
     for (const auto& attachment : attachments_) {
@@ -197,6 +255,12 @@ std::optional<math::Vec3> Kit::attach(std::string_view asset,
 
 std::span<const KitAttachment> Kit::attachments() const noexcept {
     return {attachments_.data(), attachments_.size()};
+}
+
+void Kit::clear() noexcept {
+    assets_.clear();
+    attachments_.clear();
+    obstacles_.clear();
 }
 
 } // namespace game

@@ -10,9 +10,12 @@
 #include "game/character.hpp"
 #include "game/chunk.hpp"
 #include "game/collectibles.hpp"
+#include "game/collision.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "game/hud.hpp"
+#include "game/lanes.hpp"
+#include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
@@ -43,6 +46,8 @@ using game::Game;
 using game::GameState;
 using game::Hud;
 using game::Input;
+using game::Obstacle;
+using game::ObstacleField;
 using game::PlayerState;
 
 namespace {
@@ -304,7 +309,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         game.update(kDt, Input{.right = true, .jump = true});
         advance(game, 10);
         REQUIRE(game.player().x() > 0.1F);
-        REQUIRE(game.player().y() > 0.1F);
+        REQUIRE(game.player().y() > game.track().floorAt(game.player().z()) + 0.1F);
         REQUIRE(game.player().state() == PlayerState::Airborne);
         g.modelMatrices.clear();
         g.drawVaos.clear();
@@ -426,17 +431,19 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
     Game game = makeGame();
     advance(game, 1); // the camera is placed in update
 
-    // (0, 2.5, z + kCameraBack) looking at (0, 1.1, z - 8): behind and above, down the track, and
-    // it does not sway with the player's x. 4.5 m back keeps the feet, the cat at z + 0.3 and the
-    // outer lanes inside a 50-degree frame (M3.4).
+    // (0, floor + 2.5, z + kCameraBack) looking at (0, floor + 1.1, z - 8): behind and above, down
+    // the track, and it does not sway with the player's x. 4.5 m back keeps the feet, the cat at
+    // z + 0.3 and the outer lanes inside a 50-degree frame (M3.4). The camera rides the floor
+    // under the player, which is 0 for the first 24 m: the generator's first three picks are flat.
     const auto expectCamera = [&](float z) {
         const engine::Camera& cam = game.camera();
+        const auto floor = static_cast<double>(game.track().floorAt(z));
         CHECK_THAT(cam.position.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
-        CHECK_THAT(cam.position.y, Catch::Matchers::WithinAbs(2.5, 1e-5));
+        CHECK_THAT(cam.position.y, Catch::Matchers::WithinAbs(floor + 2.5, 1e-5));
         CHECK_THAT(cam.position.z,
                    Catch::Matchers::WithinAbs(static_cast<double>(z + Game::kCameraBack), 1e-4));
         CHECK_THAT(cam.target.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
-        CHECK_THAT(cam.target.y, Catch::Matchers::WithinAbs(1.1, 1e-5));
+        CHECK_THAT(cam.target.y, Catch::Matchers::WithinAbs(floor + 1.1, 1e-5));
         CHECK_THAT(cam.target.z, Catch::Matchers::WithinAbs(static_cast<double>(z) - 8.0, 1e-4));
         CHECK(cam.up == math::Vec3(0.0F, 1.0F, 0.0F));
         // The player stands in front of the camera (view-space -Z).
@@ -445,6 +452,7 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
     };
 
     SECTION("at the start of a run") {
+        CHECK(game.track().floorAt(game.player().position().z) == 0.0F);
         expectCamera(game.player().position().z);
     }
     SECTION("stays centred while the player is in the right lane") {
@@ -542,18 +550,28 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
             CHECK(c.prefab->hasTag("kit"));
             CHECK_FALSE(c.prefab->hasTag("cube"));
         }
-        // The first three chunks (behind, under and ahead of the player) are start chunks, which
-        // leave lane 0 free.
-        std::vector<const game::PlacedChunk*> slots;
-        for (const game::PlacedChunk& c : game.track().chunks()) {
-            slots.push_back(&c);
+        // The start phase since M3.6 is "flat", not a tag: the slot behind the start line, the
+        // one under the player and the one ahead have no ramp, so every run begins on floor 0 and
+        // stays there for 24 m; any flat kit chunk may open a run.
+        std::set<std::string> firstNames;
+        for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+            const Game other = makeGame(seed);
+            INFO("seed " << seed);
+            for (const float z : {6.0F, -1.0F, -13.0F}) {
+                const game::PlacedChunk* slot = other.track().chunkAt(z);
+                REQUIRE(slot != nullptr);
+                REQUIRE(slot->prefab != nullptr);
+                CHECK(slot->prefab->exitY == 0.0F);
+                CHECK(slot->baseY == 0.0F);
+            }
+            CHECK(other.player().y() == 0.0F);
+            CHECK(other.track().floorAt(-23.9F) == 0.0F);
+            const game::PlacedChunk* first = other.track().chunkAt(-1.0F);
+            REQUIRE(first != nullptr);
+            REQUIRE(first->prefab != nullptr);
+            firstNames.insert(first->prefab->name);
         }
-        std::ranges::sort(slots, [](const game::PlacedChunk* a, const game::PlacedChunk* b) {
-            return a->zStart > b->zStart;
-        });
-        CHECK(slots[0]->prefab->hasTag("start"));
-        CHECK(slots[1]->prefab->hasTag("start"));
-        CHECK(slots[2]->prefab->hasTag("start"));
+        CHECK(firstNames.size() > 1);
     }
     SECTION("the same seed gives the same track, a different seed a different one") {
         const auto names = [](const Game& which) {
@@ -613,37 +631,11 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
 }
 
 // ------------------------------------------------------------------ M2.6: collision in the game
-TEST_CASE("Running straight ends the run on the first obstacle in the lane", "[game][assets]") {
-    fakegl::install();
-    // Every kit chunk but the two start chunks blocks lane 0 at ground level somewhere (a chair
-    // stack, a box stack, the low bar, a barrier) and the first three picks of a run are start
-    // chunks, so a passive run ends in the first non-start chunk, or a little later when the
-    // generator happens to draw start chunks again.
-    for (const std::uint32_t seed : {1U, 7U, 1234U, 99999U}) {
-        Game game = makeGame(seed);
-        INFO("seed " << seed);
-        int frames = 0;
-        while (game.state() == GameState::Running && frames < 60 * 60) {
-            game.update(kDt, Input{});
-            ++frames;
-        }
-        CHECK(game.state() == GameState::GameOver);
-        // Past the start chunk under the player at the start (24 m) but not absurdly far.
-        CHECK(game.player().z() < -24.0F);
-        CHECK(game.player().z() > -120.0F);
-        // The run time and position freeze on game over.
-        const float z = game.player().z();
-        const float t = game.runTime();
-        advance(game, 60);
-        CHECK(game.player().z() == z);
-        CHECK(game.runTime() == t);
-    }
-}
-
 namespace {
 
-// The first seed in [1, 200) whose fourth slot (the first non-start chunk, world z in [-36, -24))
-// is `name`, so a scenario against that chunk's layout is deterministic.
+// The first seed in [1, 200) whose fourth slot (world z in [-36, -24), the first pick after the
+// flat start) is `name`, so a scenario against that chunk's layout is deterministic and its
+// floor heights are the chunk's own.
 std::optional<std::uint32_t> seedWithFourthSlot(std::string_view name) {
     for (std::uint32_t seed = 1; seed < 200; ++seed) {
         const Game probe = makeGame(seed);
@@ -661,50 +653,141 @@ std::optional<std::uint32_t> seedWithFourthSlot(std::string_view name) {
     return std::nullopt;
 }
 
+// The live obstacle nearest the start line whose lanes cover `lane`, or null.
+const Obstacle* firstObstacleInLane(const Game& game, int lane) {
+    const Obstacle* best = nullptr;
+    for (const Obstacle& o : game.obstacles().items()) {
+        const int lanes = game.obstacles().specOf(o).lanes;
+        if (!o.live || lane < o.lane || lane >= o.lane + lanes) {
+            continue;
+        }
+        if (best == nullptr || o.position.z > best->position.z) {
+            best = &o;
+        }
+    }
+    return best;
+}
+
+// Runs passively at `dt` until the run ends or `maxFrames` pass; the frames used.
+int runUntilOver(Game& game, int maxFrames, float dt = kDt) {
+    int frames = 0;
+    while (game.state() == GameState::Running && frames < maxFrames) {
+        game.update(dt, Input{});
+        ++frames;
+    }
+    return frames;
+}
+
+// The first seed in [1, 200) whose first lane-0 obstacle is already spawned at the start and is
+// a one-lane piece of `kind`, so a scenario can be scripted against it.
+std::optional<std::uint32_t> seedWithFirstLaneZero(game::CellKind kind) {
+    for (std::uint32_t seed = 1; seed < 200; ++seed) {
+        const Game probe = makeGame(seed);
+        const Obstacle* first = firstObstacleInLane(probe, 0);
+        if (first != nullptr && probe.obstacles().specOf(*first).cellKind == kind &&
+            probe.obstacles().specOf(*first).lanes == 1) {
+            return seed;
+        }
+    }
+    return std::nullopt;
+}
+
 } // namespace
 
-TEST_CASE("narrow_corridor: dodge the box stack, jump the low bar, step back for the box",
+TEST_CASE("Running straight ends the run on the first obstacle in the lane", "[game][assets]") {
+    fakegl::install();
+    // Nothing spawns inside the opening; past it, patterns come at the curve's density and two
+    // thirds of the single pieces land in lane 0, so a passive run ends well within a minute.
+    for (const std::uint32_t seed : {1U, 7U, 1234U, 99999U}) {
+        Game game = makeGame(seed);
+        INFO("seed " << seed);
+        for (const Obstacle& o : game.obstacles().items()) {
+            if (o.live) {
+                CHECK(o.position.z <= -ObstacleField::kOpeningMeters);
+            }
+        }
+        (void)runUntilOver(game, 60 * 60);
+        REQUIRE(game.state() == GameState::GameOver);
+        CHECK(game.player().z() < -ObstacleField::kOpeningMeters);
+        // What it hit is a live obstacle covering lane 0, and nothing covering lane 0 stands
+        // before it: the run ended on the first one.
+        const Obstacle* hit = game.obstacles().hit(game::playerAabb(game.player()));
+        REQUIRE(hit != nullptr);
+        CHECK(hit == firstObstacleInLane(game, 0));
+        CHECK(hit->position.z < game.player().z() + 1.0F);
+        // The run time and position freeze on game over.
+        const float z = game.player().z();
+        const float t = game.runTime();
+        advance(game, 60);
+        CHECK(game.player().z() == z);
+        CHECK(game.runTime() == t);
+    }
+}
+
+TEST_CASE("The first obstacle in the lane: jump a Jump kind, sidestep a Dodge kind",
           "[game][assets]") {
     fakegl::install();
-    const std::optional<std::uint32_t> found = seedWithFourthSlot("narrow_corridor");
-    REQUIRE(found.has_value());
-    const std::uint32_t seed = found.value_or(0);
+    const game::PlayerTuning tuning{};
 
-    // narrow_corridor in the fourth slot (entry edge z = -24): a 1.4 m box stack in lane 0 at
-    // z = -27.5 (world box [-27.96, -27.04]), a 0.6 m box in lane 2 beside it, the 0.45 m low bar
-    // across lanes -2 and 0 at z = -32 ([-32.15, -31.85]) and a 0.6 m box in lane -2 at z = -35
-    // ([-35.31, -34.69]). The start chunk before it has no outer-lane obstacle past z = -21.5.
-    SECTION("no input: the box stack ends the run") {
-        Game game = makeGame(seed);
-        advance(game, 60 * 5); // 40 m
-        CHECK(game.state() == GameState::GameOver);
-        CHECK(game.player().z() > -27.5F);
-        CHECK(game.player().z() < -26.5F);
-    }
-    SECTION("left past the stack, jump the bar, right during the jump to miss the box") {
-        Game game = makeGame(seed);
-        while (game.player().z() > -22.5F) {
-            game.update(kDt, Input{});
-        }
-        game.update(kDt, Input{.left = true});
-        while (game.player().z() > -30.5F) {
-            game.update(kDt, Input{});
-            REQUIRE(game.state() == GameState::Running); // lane -2 is clear past the stack
-        }
-        REQUIRE(game.player().lane() == -1);
-        game.update(kDt, Input{.jump = true}); // 0.6 s of air carries over the bar at z = -32
-        while (game.player().z() > -32.5F) {
+    SECTION("a jump timed so that the piece passes under the apex clears it") {
+        const std::optional<std::uint32_t> found = seedWithFirstLaneZero(game::CellKind::Jump);
+        REQUIRE(found.has_value());
+        Game game = makeGame(found.value_or(0));
+        const Obstacle target = *firstObstacleInLane(game, 0);
+        INFO("seed " << found.value_or(0) << ", " << game.obstacles().specOf(target).asset->name
+                     << " at z " << target.position.z);
+        CHECK(game.obstacles().specOf(target).asset->boundsMax.y <= tuning.maxJumpTop());
+        // Take off when the box's centre is half a jump ahead: mid-jump over the obstacle.
+        const float centre = 0.5F * (target.box.min.z + target.box.max.z);
+        while (game.player().z() - centre > 0.5F * game.speed() * tuning.jumpDuration) {
             game.update(kDt, Input{});
             REQUIRE(game.state() == GameState::Running);
         }
-        REQUIRE(game.player().state() == game::PlayerState::Airborne);
-        game.update(kDt, Input{.right = true}); // lanes change mid-air
-        while (game.player().z() > -36.5F) {
+        game.update(kDt, Input{.jump = true});
+        REQUIRE(game.player().state() == PlayerState::Airborne);
+        while (game.player().z() > target.box.min.z - 1.0F) {
             game.update(kDt, Input{});
+            INFO("z " << game.player().z() << " y " << game.player().y());
+            REQUIRE(game.state() == GameState::Running);
         }
-        CHECK(game.state() == GameState::Running); // past the lane -2 box, in the open lane 0
+        CHECK(game.state() == GameState::Running);
         CHECK(game.player().lane() == 0);
-        CHECK(game.player().state() == game::PlayerState::Grounded);
+    }
+    SECTION("a step into the open lane passes a Dodge kind, which no jump could") {
+        const std::optional<std::uint32_t> found = seedWithFirstLaneZero(game::CellKind::Dodge);
+        REQUIRE(found.has_value());
+        Game game = makeGame(found.value_or(0));
+        const Obstacle target = *firstObstacleInLane(game, 0);
+        INFO("seed " << found.value_or(0) << ", " << game.obstacles().specOf(target).asset->name
+                     << " at z " << target.position.z);
+        CHECK(game.obstacles().specOf(target).asset->boundsMax.y > tuning.maxJumpTop());
+        // The pattern leaves its anchor lane open: a lane that is Free at the piece's cell and
+        // the three before it (the other pieces of a pattern are at most three cells apart).
+        const game::PlacedChunk* slot = game.track().chunkAt(target.position.z);
+        REQUIRE(slot != nullptr);
+        const game::LaneOccupancy grid = game.obstacles().occupancyOf(*slot);
+        int open = 0;
+        for (const int lane : {-1, 1}) {
+            bool free = true;
+            for (std::size_t m = target.metre > 3 ? target.metre - 3 : 0; m <= target.metre; ++m) {
+                free = free && grid.at(lane, m) == game::CellKind::Free;
+            }
+            if (free) {
+                open = lane;
+            }
+        }
+        REQUIRE(open != 0);
+        while (game.player().z() > target.box.max.z + 4.0F) {
+            game.update(kDt, Input{});
+            REQUIRE(game.state() == GameState::Running);
+        }
+        game.update(kDt, Input{.left = open < 0, .right = open > 0});
+        while (game.player().z() > target.box.min.z - 1.0F) {
+            game.update(kDt, Input{});
+            INFO("z " << game.player().z() << " x " << game.player().x());
+            REQUIRE(game.state() == GameState::Running);
+        }
+        CHECK(game.player().lane() == open);
     }
 }
 
@@ -716,14 +799,17 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
     const std::uint32_t seed = found.value_or(0);
 
     // stairs in the fourth slot: flat until z = -28, a 1 m rise over [-30, -28], then the upper
-    // floor with a barrier across lane 0 at z = -33 ([-33.3, -32.7]) that ends a passive run.
-    SECTION("passive run: grounded y equals the floor every frame, up to the barrier") {
+    // floor to the far edge at z = -36. Chunks carry no obstacles (M3.6) but the spawner may
+    // put one past the opening at z = -30, so every section runs in ghost mode: these test the
+    // floor, not collisions.
+    SECTION("passive run: grounded y equals the floor every frame, up and over the top") {
         Game game = makeGame(seed);
+        game.setGhost(true);
         bool onFloor = true;
         bool cameraOnFloor = true;
         bool sawSlope = false;
         int frames = 0;
-        while (game.state() == GameState::Running && frames < 600) {
+        while (game.player().z() > -35.5F && frames < 600) {
             game.update(kDt, Input{});
             ++frames;
             const float floor = game.track().floorAt(game.player().z());
@@ -737,14 +823,13 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
         CHECK(onFloor);
         CHECK(cameraOnFloor);
         CHECK(sawSlope);
-        CHECK(game.state() == GameState::GameOver);
-        CHECK(game.player().y() == 1.0F);  // standing on the upper floor...
-        CHECK(game.player().z() < -32.4F); // ...stopped by the barrier that stands on it
-        CHECK(game.player().z() > -33.5F);
+        CHECK(game.state() == GameState::Running);
+        CHECK(game.player().y() == 1.0F); // standing on the upper floor near the far edge
     }
     SECTION("the cat stands on the floor under its own z, not the player's, on the ramp") {
         // Half way up the ramp the cat, 0.3 m behind, is 15 cm lower than the player.
         Game game = makeGame(seed);
+        game.setGhost(true);
         Renderer renderer = makeRenderer();
         while (game.player().z() > -29.0F) {
             game.update(kDt, Input{});
@@ -767,6 +852,7 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
     }
     SECTION("a jump before the ramp lands on the slope and the player then walks up it") {
         Game game = makeGame(seed);
+        game.setGhost(true);
         while (game.player().z() > -26.0F) {
             game.update(kDt, Input{});
         }
@@ -811,7 +897,9 @@ TEST_CASE("F1 toggles the collider overlay", "[game][assets]") {
     renderer.beginFrame(1280, 720, game.camera());
     game.render(renderer);
     const FrameStats on = renderer.endFrame();
-    CHECK(on.wireframes >= 1); // at least the player box; cubes once a non-empty chunk is near
+    // The player box and one box per live obstacle: the boxes hit() tests (M3.6).
+    CHECK(static_cast<std::size_t>(on.wireframes) == 1 + game.obstacles().liveCount());
+    CHECK(game.obstacles().liveCount() > 0);
     CHECK(on.drawCalls == on.submitted + on.wireframes + on.hudElements);
 
     game.update(kDt, Input{.toggleDebug = true});
@@ -1131,20 +1219,18 @@ TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][as
 
 TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][assets]") {
     fakegl::install();
-    const std::optional<std::uint32_t> found = seedWithFourthSlot("narrow_corridor");
-    REQUIRE(found.has_value());
-    const std::uint32_t seed = found.value_or(0);
-
-    Game game = makeGame(seed);
-    CHECK_FALSE(game.ghost()); // off by default: the normal run below ends on the box stack
+    constexpr std::uint32_t kSeed = 7; // a passive run dies within a minute (see above)
+    Game game = makeGame(kSeed);
+    CHECK_FALSE(game.ghost()); // off by default
     game.setGhost(true);
     CHECK(game.ghost());
 
-    // Straight through the box stack at z = -27.5 and everything after it: a passive run that
-    // ends in under 40 m without ghost mode survives 150 m with it.
-    advance(game, 60 * 15);
+    // Straight through everything: a passive run that ends within a minute without ghost mode
+    // survives a minute with it and keeps going; obstacles are still spawned and drawn.
+    advance(game, 60 * 60);
     CHECK(game.state() == GameState::Running);
-    CHECK(game.player().z() < -100.0F);
+    CHECK(game.player().z() < -400.0F);
+    CHECK(game.obstacles().liveCount() > 0);
 
     SECTION("F1 and the overlay still work; a game over still comes from endRun") {
         game.update(kDt, Input{.toggleDebug = true});
@@ -1152,7 +1238,9 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
         Renderer renderer = makeRenderer();
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
-        CHECK(renderer.endFrame().submitted > 0);
+        const FrameStats stats = renderer.endFrame();
+        CHECK(stats.submitted > 0);
+        CHECK(static_cast<std::size_t>(stats.wireframes) == 1 + game.obstacles().liveCount());
         game.endRun();
         CHECK(game.state() == GameState::GameOver);
     }
@@ -1160,45 +1248,36 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
         game.endRun();
         game.update(kDt, Input{.restart = true});
         CHECK(game.ghost());
-        advance(game, 60 * 15);
+        advance(game, 60 * 60);
         CHECK(game.state() == GameState::Running);
     }
     SECTION("switching it off mid-run restores collisions") {
         game.setGhost(false);
-        int frames = 0;
-        while (game.state() == GameState::Running && frames < 60 * 60) {
-            game.update(kDt, Input{});
-            ++frames;
-        }
-        CHECK(game.state() == GameState::GameOver); // every kit chunk blocks lane 0 somewhere
+        (void)runUntilOver(game, 60 * 120);
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.obstacles().hit(game::playerAabb(game.player())) != nullptr);
     }
 }
 
 TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][assets]") {
     fakegl::install();
-    // The thinnest kit obstacle is the 0.3 m low bar; with the 0.32 m player box the overlap
-    // window along z is 0.62 m, so a sub-step of kMaxStep can never leap it, while one clamped
+    // The thinnest kit obstacle is the 0.3 m low bar; with the 0.4 m player box the overlap
+    // window along z is 0.7 m, so a sub-step of kMaxStep can never leap it, while one clamped
     // frame at the speed cap moves 0.8 m and could.
-    STATIC_CHECK(Game::kMaxStep < 0.3F + 0.32F);
-    STATIC_CHECK(game::Difficulty{}.maxSpeed * engine::FrameTimer::kMaxDelta > 0.3F + 0.32F);
+    STATIC_CHECK(Game::kMaxStep < 0.3F + game::Player::kSize.z);
+    STATIC_CHECK(game::Difficulty{}.maxSpeed * engine::FrameTimer::kMaxDelta >
+                 0.3F + game::Player::kSize.z);
 
-    // narrow_corridor in the fourth slot, player in lane -2 where the bar is the first obstacle:
-    // run at the clamped dt; the run must end inside the bar's window, never past it.
-    const std::optional<std::uint32_t> found = seedWithFourthSlot("narrow_corridor");
-    REQUIRE(found.has_value());
-    Game game = makeGame(found.value_or(0));
-    while (game.player().z() > -22.5F) {
-        game.update(engine::FrameTimer::kMaxDelta, Input{});
+    // Passive runs at the clamped dt: each must end with the player box still inside the
+    // obstacle it met, never past it.
+    for (const std::uint32_t seed : {1U, 2U, 3U, 4U, 5U}) {
+        Game game = makeGame(seed);
+        INFO("seed " << seed);
+        (void)runUntilOver(game, 4000, engine::FrameTimer::kMaxDelta);
+        REQUIRE(game.state() == GameState::GameOver);
+        const Obstacle* hit = game.obstacles().hit(game::playerAabb(game.player()));
+        REQUIRE(hit != nullptr);
+        CHECK(game::playerAabb(game.player()).overlaps(hit->box));
+        CHECK(hit == firstObstacleInLane(game, 0));
     }
-    game.update(engine::FrameTimer::kMaxDelta, Input{.left = true});
-    int frames = 0;
-    while (game.state() == GameState::Running && frames < 2000) {
-        game.update(engine::FrameTimer::kMaxDelta, Input{});
-        ++frames;
-    }
-    REQUIRE(game.state() == GameState::GameOver);
-    CHECK(game.player().lane() == -1);
-    // The bar spans z in [-32.15, -31.85]; the player box reaches 0.16 m ahead of z.
-    CHECK(game.player().z() > -32.35F);
-    CHECK(game.player().z() < -31.65F);
 }

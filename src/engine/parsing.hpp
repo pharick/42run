@@ -82,38 +82,28 @@ template <typename T>
     return ec == std::errc{} && ptr == token.data() + token.size();
 }
 
-/** parseNumber for float. */
-[[nodiscard]] inline bool parseFloat(std::string_view token, float& out) {
-    return parseNumber(token, out);
-}
-
-/** parseNumber for int. */
-[[nodiscard]] inline bool parseInt(std::string_view token, int& out) {
-    return parseNumber(token, out);
-}
-
 /** Parses the next three tokens of `rest` as floats; false on failure, `rest` partly consumed. */
 [[nodiscard]] inline bool parseVec3(std::string_view& rest, math::Vec3& out) {
     std::string_view token = nextToken(rest);
-    if (!parseFloat(token, out.x)) {
+    if (!parseNumber(token, out.x)) {
         return false;
     }
     token = nextToken(rest);
-    if (!parseFloat(token, out.y)) {
+    if (!parseNumber(token, out.y)) {
         return false;
     }
     token = nextToken(rest);
-    return parseFloat(token, out.z);
+    return parseNumber(token, out.z);
 }
 
 /** Parses the next two tokens of `rest` as floats; false on failure, `rest` partly consumed. */
 [[nodiscard]] inline bool parseVec2(std::string_view& rest, math::Vec2& out) {
     std::string_view token = nextToken(rest);
-    if (!parseFloat(token, out.x)) {
+    if (!parseNumber(token, out.x)) {
         return false;
     }
     token = nextToken(rest);
-    return parseFloat(token, out.y);
+    return parseNumber(token, out.y);
 }
 
 /** The compiler-style diagnostic "<source>: <message>". */

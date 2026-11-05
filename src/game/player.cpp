@@ -4,6 +4,8 @@
 
 namespace game {
 
+/* PlayerTuning */
+
 float PlayerTuning::gravity() const noexcept {
     return (8.0F * jumpHeight) / (jumpDuration * jumpDuration);
 }
@@ -11,6 +13,12 @@ float PlayerTuning::gravity() const noexcept {
 float PlayerTuning::takeoffSpeed() const noexcept {
     return (4.0F * jumpHeight) / jumpDuration;
 }
+
+float PlayerTuning::maxJumpTop() const noexcept {
+    return jumpHeight - jumpClearance;
+}
+
+/* Player */
 
 Player::Player(const PlayerTuning& tuning) noexcept : tuning_(tuning) {}
 

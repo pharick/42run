@@ -25,7 +25,7 @@ bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 
         return false;
     }
     const std::string_view posToken = token.substr(0, firstSlash);
-    if (!engine::parseInt(posToken, out[0]) || out[0] <= 0 ||
+    if (!engine::parseNumber(posToken, out[0]) || out[0] <= 0 ||
         static_cast<std::size_t>(out[0]) > lists.positions.size()) {
         return false;
     }
@@ -34,12 +34,12 @@ bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 
         return false;
     }
     const std::string_view uvToken = token.substr(firstSlash + 1, secondSlash - firstSlash - 1);
-    if (!engine::parseInt(uvToken, out[1]) || out[1] <= 0 ||
+    if (!engine::parseNumber(uvToken, out[1]) || out[1] <= 0 ||
         static_cast<std::size_t>(out[1]) > lists.uvs.size()) {
         return false;
     }
     const std::string_view normalToken = token.substr(secondSlash + 1);
-    return engine::parseInt(normalToken, out[2]) && out[2] > 0 &&
+    return engine::parseNumber(normalToken, out[2]) && out[2] > 0 &&
            static_cast<std::size_t>(out[2]) <= lists.normals.size();
 }
 
