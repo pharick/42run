@@ -108,8 +108,9 @@ run_add_test(test_companion test_companion.cpp ASSETS LIBS game platform)
 # the pooled pickups, rows, score and pops (pure logic, no GL).
 run_add_test(test_collectibles test_collectibles.cpp ASSETS LIBS game platform)
 
-# M3.6: the lane grid - mark/at/allFree and the chunk validator of() on hand-built prefabs and the
-# cube fixtures (pure logic, no GL).
+# M3.6: the lanes - the lane constants (game/lanes.hpp) and the lane grid (game/lane_occupancy.hpp):
+# mark/at/allFree and the chunk validator of() on hand-built prefabs and the cube fixtures (pure
+# logic, no GL).
 run_add_test(test_lanes test_lanes.cpp ASSETS LIBS game platform)
 
 # M3.6: the obstacle spawner - kinds from the kit's obstacle lines (mesh ids through the fake GL

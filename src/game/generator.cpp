@@ -1,6 +1,6 @@
 #include "game/generator.hpp"
 
-#include "game/lanes.hpp"
+#include "game/lane_occupancy.hpp"
 #include "game/track.hpp"
 
 #include <algorithm>

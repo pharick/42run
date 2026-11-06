@@ -10,7 +10,7 @@
 #include "game/collectibles.hpp"
 #include "game/collision.hpp"
 #include "game/kit.hpp"
-#include "game/lanes.hpp"
+#include "game/lane_occupancy.hpp"
 #include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"

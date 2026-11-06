@@ -15,7 +15,6 @@ enum class PlayerState : std::uint8_t {
 
 /** Movement constants; the jump is derived from its height and duration. */
 struct PlayerTuning {
-    float laneWidth{2.0F};     // m between lane centres
     float laneEase{10.0F};     // 1/s; the lane change is an exponential approach with this rate
     float jumpHeight{1.25F};   // m at the apex
     float jumpDuration{0.6F};  // seconds from takeoff to landing
@@ -35,8 +34,6 @@ struct PlayerTuning {
  */
 class Player {
 public:
-    static constexpr int kMinLane{-1}; // lanes are -1, 0, +1 at x = -2, 0, +2
-    static constexpr int kMaxLane{1};
     static constexpr math::Vec3 kSize{math::Vec3(0.5F, 1.7F, 0.4F)}; // collision box, m
 
     explicit Player(const PlayerTuning& tuning = {}) noexcept;

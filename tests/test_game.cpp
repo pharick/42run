@@ -14,7 +14,7 @@
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "game/hud.hpp"
-#include "game/lanes.hpp"
+#include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "platform/fs/fs.hpp"

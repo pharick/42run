@@ -662,6 +662,12 @@ chunk prefabs are the track. No new engine features.
 > Tests: `test_lanes.cpp`, `test_obstacles.cpp` (new), `test_game.cpp` (passive run dies on the first
 > lane-0 obstacle, timed jump, sidestep, ghost mode, clamped-dt sub-stepping), `test_collectibles`,
 > `test_generator`, `test_difficulty`, `test_kit`, `test_chunk`, `test_player` updated.
+> **2026-11-06 note (lane constants):** first item of the post-M3.6 cleanup review. The lane
+> geometry was written as literals in four files while `PlayerTuning::laneWidth` was a tunable
+> nothing else honoured. `game/lanes.hpp` is now a header with no includes holding `kMinLane`,
+> `kMaxLane`, `kLaneCount`, `kLaneWidth`, `laneX()`, `isLane()` and `laneIndex()`; the grid moved
+> to `game/lane_occupancy.hpp/.cpp`; `Player::kMinLane/kMaxLane` and `PlayerTuning::laneWidth` are
+> gone. Player, obstacles, collectibles and the grid all read the same constants.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

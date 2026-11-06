@@ -1,6 +1,7 @@
 #include "game/collectibles.hpp"
 
 #include "game/collision.hpp"
+#include "game/lane_occupancy.hpp"
 #include "game/lanes.hpp"
 
 #include <algorithm>
@@ -46,9 +47,9 @@ void CollectibleField::fill(std::span<const PlacedChunk> slots,
             }
             const std::size_t anchor = static_cast<std::size_t>(segment) * kSegmentCells;
             const float zNear = occupancy.zOfCell(anchor);
-            std::array<int, 3> candidates{};
+            std::array<int, kLaneCount> candidates{};
             std::size_t count = 0;
-            for (int lane = -1; lane <= 1; ++lane) {
+            for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
                 bool free = true;
                 for (std::size_t i = 0; i < static_cast<std::size_t>(kRowLength); ++i) {
                     free = free && occupancy.at(lane, anchor + i) == CellKind::Free;
@@ -158,7 +159,7 @@ void CollectibleField::spawnRow(const PlacedChunk& slot, int lane, float zNear,
             return; // pool full: the rest of the row is dropped
         }
         const float z = zNear - (static_cast<float>(i) * kRowSpacing);
-        item->position = math::Vec3(2.0F * static_cast<float>(lane), slot.floorAt(z) + kHeight, z);
+        item->position = math::Vec3(laneX(lane), slot.floorAt(z) + kHeight, z);
         item->kind = kind;
         item->phase = static_cast<float>(i) * kPhaseStep;
         item->live = true;

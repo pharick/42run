@@ -1,4 +1,5 @@
-// M3.6: the lane grid - a slot as 3 lanes x 12 metres of CellKind. The spawners write it with
+// M3.6: the lanes - the track's lane constants (game/lanes.hpp) and the lane grid
+// (game/lane_occupancy.hpp), a slot as 3 lanes x 12 metres of CellKind. The spawners write it with
 // mark() and read it with at(); of() rasterises a chunk's own box colliders and is the validator
 // behind the kit invariant "a chunk never blocks a lane" (allFree). Pure logic: chunk files are
 // resolved against the loaded Kit by hand, no GL.
@@ -6,6 +7,7 @@
 #include "engine/math/vec.hpp"
 #include "game/chunk.hpp"
 #include "game/kit.hpp"
+#include "game/lane_occupancy.hpp"
 #include "game/lanes.hpp"
 #include "game/track.hpp"
 #include "platform/fs/fs.hpp"
@@ -111,6 +113,31 @@ std::string nonFreeCells(const LaneOccupancy& occ) {
 } // namespace
 
 // ------------------------------------------------------------------ the grid itself
+TEST_CASE("Lanes: three of them, 2 m apart, centred on x = 0", "[game][lanes]") {
+    // The assets are authored against these (assets/README.md): lanes at x = -2 / 0 / +2.
+    STATIC_CHECK(game::kMinLane == -1);
+    STATIC_CHECK(game::kMaxLane == 1);
+    STATIC_CHECK(game::kLaneCount == 3);
+    STATIC_CHECK(game::kLaneWidth == 2.0F);
+    STATIC_CHECK(game::laneX(-1) == -2.0F);
+    STATIC_CHECK(game::laneX(0) == 0.0F);
+    STATIC_CHECK(game::laneX(1) == 2.0F);
+
+    SECTION("isLane is true for exactly the lanes between kMinLane and kMaxLane") {
+        for (int lane = -5; lane <= 5; ++lane) {
+            INFO("lane " << lane);
+            CHECK(game::isLane(lane) == (lane >= game::kMinLane && lane <= game::kMaxLane));
+        }
+    }
+    SECTION("laneIndex numbers the lanes 0, 1, 2 from the left: a row of a per-lane array") {
+        STATIC_CHECK(game::laneIndex(game::kMinLane) == 0);
+        STATIC_CHECK(game::laneIndex(0) == 1);
+        STATIC_CHECK(game::laneIndex(game::kMaxLane) == 2);
+        STATIC_CHECK(game::laneIndex(game::kMaxLane) + 1 ==
+                     static_cast<std::size_t>(game::kLaneCount));
+    }
+}
+
 TEST_CASE("LaneOccupancy: geometry of the grid", "[game][lanes]") {
     STATIC_CHECK(LaneOccupancy::kMeters == 12);
     STATIC_CHECK(static_cast<float>(LaneOccupancy::kMeters) == ChunkPrefab::kLength);

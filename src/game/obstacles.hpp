@@ -5,7 +5,7 @@
 #include "game/chunk.hpp"
 #include "game/collision.hpp"
 #include "game/kit.hpp"
-#include "game/lanes.hpp"
+#include "game/lane_occupancy.hpp"
 #include "game/mesh_registry.hpp"
 #include "game/track.hpp"
 

@@ -9,7 +9,7 @@ add_library(game STATIC
     generator.cpp
     hud.cpp
     kit.cpp
-    lanes.cpp
+    lane_occupancy.cpp
     mesh_registry.cpp
     obstacles.cpp
     player.cpp

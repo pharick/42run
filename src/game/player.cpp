@@ -1,5 +1,7 @@
 #include "game/player.hpp"
 
+#include "game/lanes.hpp"
+
 #include <cmath>
 
 namespace game {
@@ -49,8 +51,7 @@ void Player::update(float deltaTime, const Input& input) noexcept {
     }
 
     // Smoothly interpolate x position towards the target lane position
-    const float targetX = static_cast<float>(lane_) * tuning_.laneWidth;
-    const float deltaX = targetX - x_;
+    const float deltaX = laneX(lane_) - x_;
     x_ += deltaX * (1.0F - std::exp(-tuning_.laneEase * deltaTime));
 }
 

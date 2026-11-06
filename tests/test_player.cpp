@@ -81,9 +81,7 @@ TEST_CASE("Player starts in the middle lane on the ground", "[game][player]") {
     CHECK(player.verticalSpeed() == 0.0F);
     CHECK(player.state() == PlayerState::Grounded);
     CHECK(player.position() == math::Vec3(0.0F, 0.0F, 0.0F));
-    CHECK(player.tuning().laneWidth == 2.0F);
-    STATIC_CHECK(Player::kMinLane == -1);
-    STATIC_CHECK(Player::kMaxLane == 1);
+    CHECK(player.tuning().laneEase == 10.0F);
 }
 
 // ------------------------------------------------------------------ lanes

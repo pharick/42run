@@ -1,6 +1,7 @@
 #include "game/obstacles.hpp"
 
 #include "engine/math/transform.hpp"
+#include "game/lanes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -168,7 +169,7 @@ void ObstacleField::fillSlot(const PlacedChunk& slot, float speed, float progres
             continue;
         }
         const PatternSpec& pattern = kPatterns[rollPattern(progress)];
-        const int anchor = static_cast<int>(rng_() % 3) - 1;
+        const int anchor = static_cast<int>(rng_() % kLaneCount) + kMinLane;
         const std::uint8_t lanes = pattern.twoLanePiece ? 2 : 1;
         bool mirrored = false;
         if (!fits(pattern.cells, anchor, m, false, lanes, plan)) {
@@ -203,7 +204,7 @@ void ObstacleField::markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noe
     const auto to = static_cast<std::size_t>(
         std::min(last, static_cast<float>(LaneOccupancy::kMeters))); // exclusive
     for (std::size_t m = from; m < to; ++m) {
-        for (int lane = -1; lane <= 1; ++lane) {
+        for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
             plan.mark(lane, m, CellKind::Dodge);
         }
     }
@@ -222,7 +223,7 @@ bool ObstacleField::fits(std::span<const PatternCell> cells, int anchorLane,
     const int laneCount = lanes;
     for (const PatternCell& cell : cells) {
         const int lane = pieceLane(anchorLane, cell, mirrored, lanes);
-        if (lane < -1 || lane + laneCount - 1 > 1) {
+        if (lane < kMinLane || lane + laneCount - 1 > kMaxLane) {
             return false; // off the track
         }
         const std::size_t metre = anchorMetre + static_cast<std::size_t>(cell.dMetre);
@@ -243,7 +244,7 @@ bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t metre, const 
     }
     const ObstacleSpec& s = specs_[spec];
     // Grid to world: a one-lane piece sits on its lane centre, a two-lane piece between the two.
-    const float x = (2.0F * static_cast<float>(lane)) + static_cast<float>(s.lanes - 1);
+    const float x = laneX(lane) + (0.5F * kLaneWidth * static_cast<float>(s.lanes - 1));
     const float z = plan.zOfCell(metre);
     const math::Vec3 position(x, slot.floorAt(z), z);
     *o = Obstacle{
