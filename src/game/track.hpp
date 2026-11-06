@@ -42,16 +42,9 @@ public:
     /** The ring laid out from z 0 backwards with no prefabs. */
     Track() noexcept;
 
-    /** Relays the geometry from z 0 and keeps the prefabs (tests). */
-    void reset() noexcept;
     /** Relays the geometry from z 0 and fills every slot from `generator`. */
     void reset(Generator& generator) noexcept;
 
-    /**
-     * Recycles slots the player at `playerZ` has passed, keeping their prefabs; returns how many
-     * (tests).
-     */
-    int update(float playerZ) noexcept;
     /**
      * Recycles slots the player at `playerZ` has passed, each taking the next prefab; returns how
      * many.
@@ -60,12 +53,6 @@ public:
 
     /** The slots in ring order, not z order. */
     [[nodiscard]] std::span<const PlacedChunk, kChunkCount> chunks() const noexcept;
-    /** zEnd of the farthest slot, m. */
-    [[nodiscard]] float frontZ() const noexcept;
-    /** zStart of the nearest slot, m. */
-    [[nodiscard]] float backZ() const noexcept;
-    /** True when some slot contains `z`. */
-    [[nodiscard]] bool covers(float z) const noexcept;
     /** The slot containing `z`, or null. */
     [[nodiscard]] const PlacedChunk* chunkAt(float z) const noexcept;
     /** World floor height under `z`: the containing slot's floorAt, else 0. */
@@ -74,9 +61,9 @@ public:
 private:
     /**
      * Recycles the head slot to the front while `playerZ` is past it; with a generator each
-     * recycled slot takes the next prefab, without one only the geometry moves. Returns the count.
+     * recycled slot takes the next prefab from the generator. Returns the count.
      */
-    int advance(float playerZ, Generator* generator) noexcept;
+    int advance(float playerZ, Generator& generator) noexcept;
     /**
      * Lays the ring out from z 0 backwards; with a generator every slot also takes the next prefab.
      */

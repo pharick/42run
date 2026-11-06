@@ -88,6 +88,15 @@ std::array<int, Hud::kMaxDigits>& scratchDigits() {
     return digits;
 }
 
+// zStart of the nearest slot: the chunk behind the player.
+float backZ(const game::Track& track) {
+    float back = -1.0e9F;
+    for (const game::PlacedChunk& c : track.chunks()) {
+        back = std::max(back, c.zStart);
+    }
+    return back;
+}
+
 void advance(Game& game, int frames, const Input& input = Input{}) {
     for (int i = 0; i < frames; ++i) {
         game.update(kDt, input);
@@ -480,8 +489,8 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
     advance(game, 120); // two seconds at 60 Hz: at least 2 * base, a little more as speed rises
     CHECK(game.player().z() <= -2.0F * curve.baseSpeed);
     CHECK(game.player().z() > -2.0F * curve.maxSpeed);
-    CHECK(game.track().covers(game.player().z()));
-    CHECK(game.track().covers(game.player().z() + Game::kCameraBack)); // the camera too
+    CHECK(game.track().chunkAt(game.player().z()) != nullptr);
+    CHECK(game.track().chunkAt(game.player().z() + Game::kCameraBack) != nullptr); // the camera too
     // The camera moved with the player.
     CHECK_THAT(game.camera().position.z,
                Catch::Matchers::WithinAbs(
@@ -496,8 +505,8 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
         game.update(kDt, Input{.restart = true});
         CHECK(game.player().z() <= 0.0F);
         CHECK(game.player().z() > -1.0F);
-        CHECK(game.track().backZ() == 0.0F);
-        CHECK(game.track().covers(0.0F));
+        CHECK(backZ(game.track()) == 0.0F);
+        CHECK(game.track().chunkAt(0.0F) != nullptr);
     }
 }
 
@@ -609,7 +618,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
         // Run k of a session uses seed + k: a pure function of the first seed, independent of
         // how far the previous run got, so a whole session replays from one number.
         CHECK(game.seed() == first + 1);
-        CHECK(game.track().backZ() == 0.0F);
+        CHECK(backZ(game.track()) == 0.0F);
         for (const game::PlacedChunk& ch : game.track().chunks()) {
             CHECK(ch.prefab != nullptr);
         }
@@ -1027,7 +1036,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     CHECK(game.player().z() >= -0.5F);
     CHECK(game.player().lane() == 0);
     CHECK(game.player().y() == 0.0F);
-    CHECK(game.track().backZ() == 0.0F);
+    CHECK(backZ(game.track()) == 0.0F);
     for (const game::PlacedChunk& c : game.track().chunks()) {
         REQUIRE(c.prefab != nullptr);
         CHECK(c.prefab->hasTag("kit"));

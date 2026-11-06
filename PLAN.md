@@ -733,6 +733,9 @@ chunk prefabs are the track. No new engine features.
 > Glyph counts are `std::size_t` end to end (`kMaxDigits`, `digitsOf`, `layout`, the loops), so
 > the file went from twelve `int`/`size_t` casts to one, where a digit value indexes the mesh
 > table; the remaining casts are float conversions.
+> **2026-11-07 note (Track test-only API):** `Track::reset()`, `update(float)`, `frontZ`, `backZ`
+> and `covers` had no caller in the game and are gone. `test_track` drives the ring with a
+> Generator over one flat prefab and reads the edges off `chunks()`; `test_game` asks `chunkAt`.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

@@ -1,7 +1,5 @@
 #include "game/track.hpp"
 
-#include <algorithm>
-
 namespace game {
 
 float PlacedChunk::zEnd() const noexcept {
@@ -20,10 +18,6 @@ float PlacedChunk::floorAt(float z) const noexcept {
 }
 
 Track::Track() noexcept {
-    reset();
-}
-
-void Track::reset() noexcept {
     refill(nullptr);
 }
 
@@ -31,28 +25,12 @@ void Track::reset(Generator& generator) noexcept {
     refill(&generator);
 }
 
-int Track::update(float playerZ) noexcept {
-    return advance(playerZ, nullptr);
-}
-
 int Track::update(float playerZ, Generator& generator) noexcept {
-    return advance(playerZ, &generator);
+    return advance(playerZ, generator);
 }
 
 std::span<const PlacedChunk, Track::kChunkCount> Track::chunks() const noexcept {
     return {chunks_};
-}
-
-float Track::frontZ() const noexcept {
-    return chunks_[(headIndex_ + kChunkCount - 1) % kChunkCount].zStart;
-}
-
-float Track::backZ() const noexcept {
-    return chunks_[headIndex_].zStart;
-}
-
-bool Track::covers(float z) const noexcept {
-    return std::ranges::any_of(chunks_, [z](const PlacedChunk& c) { return c.contains(z); });
 }
 
 const PlacedChunk* Track::chunkAt(float z) const noexcept {
@@ -71,12 +49,10 @@ float Track::floorAt(float z) const noexcept {
     return 0.0F;
 }
 
-int Track::advance(float playerZ, Generator* generator) noexcept {
+int Track::advance(float playerZ, Generator& generator) noexcept {
     int advanceCount = 0;
     while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
-        if (generator != nullptr) {
-            chunks_[headIndex_].prefab = &generator->nextChunk();
-        }
+        chunks_[headIndex_].prefab = &generator.nextChunk();
         const PlacedChunk& front = chunks_[(headIndex_ + kChunkCount - 1) % kChunkCount];
         chunks_[headIndex_].zStart = front.zStart - ChunkPrefab::kLength;
         chunks_[headIndex_].baseY = front.baseY + exitOf(front);
