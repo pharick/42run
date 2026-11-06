@@ -56,15 +56,9 @@ void CompanionRig::update(float deltaTime, float distanceDelta, float playerX) n
 
     // Advance the bob and tail clock
     phase_ += distanceDelta / kStrideLength * math::kTau;
-    phase_ = std::fmod(phase_, math::kTau);
-    if (phase_ < 0.0F) {
-        phase_ += math::kTau;
-    }
+    phase_ = math::wrapTau(phase_);
     tailPhase_ += deltaTime * kTailRate;
-    tailPhase_ = std::fmod(tailPhase_, math::kTau);
-    if (tailPhase_ < 0.0F) {
-        tailPhase_ += math::kTau;
-    }
+    tailPhase_ = math::wrapTau(tailPhase_);
 }
 
 void CompanionRig::reset(float playerX) noexcept {

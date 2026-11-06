@@ -13,6 +13,18 @@ namespace math {
     return degrees * (kPi / 180.0F);
 }
 
+/** `angle` wrapped into [0, kTau), radians. */
+[[nodiscard]] inline float wrapTau(float angle) noexcept {
+    angle = std::fmod(angle, kTau);
+    if (angle < 0.0F) {
+        angle += kTau;
+    }
+    if (angle >= kTau) {
+        angle = 0.0F; // a hair below zero rounds up to a full turn
+    }
+    return angle;
+}
+
 [[nodiscard]] constexpr Mat4 translate(Vec3 t) noexcept {
     Mat4 result = Mat4::identity();
     result.at(0, 3) = t.x;

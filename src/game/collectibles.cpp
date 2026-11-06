@@ -1,6 +1,6 @@
 #include "game/collectibles.hpp"
 
-#include "engine/math/constants.hpp"
+#include "engine/math/transform.hpp"
 #include "game/aabb.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/lanes.hpp"
@@ -68,7 +68,7 @@ void CollectibleField::fill(std::span<const PlacedChunk> slots,
 }
 
 void CollectibleField::tick(float deltaTime, float playerZ) noexcept {
-    clock_ = std::fmod(clock_ + deltaTime, math::kTau);
+    clock_ = math::wrapTau(clock_ + deltaTime);
 
     // Retire items behind the player; the animation is computed in transformOf.
     for (Collectible& item : pool_) {

@@ -393,3 +393,47 @@ TEST_CASE("lookAt builds a right-handed view looking down -Z", "[math][transform
         CHECK(math::transformPoint(view, v3(2.0F, 0.0F, -12.0F)).x > 0.0F);
     }
 }
+
+// ------------------------------------------------------------------ wrapTau
+TEST_CASE("wrapTau folds any angle into [0, kTau)", "[math][transform]") {
+    STATIC_CHECK(math::kTau == 2.0F * math::kPi);
+    const float tau = math::kTau;
+
+    SECTION("inside the range it is the identity") {
+        CHECK(math::wrapTau(0.0F) == 0.0F);
+        CHECK(math::wrapTau(1.0F) == 1.0F);
+        CHECK(math::wrapTau(math::kPi) == math::kPi);
+        CHECK(math::wrapTau(6.0F) == 6.0F);
+    }
+    SECTION("a full turn, or several, is zero; the rest is kept") {
+        CHECK(math::wrapTau(tau) == 0.0F);
+        CHECK(math::wrapTau(2.0F * tau) == 0.0F);
+        CHECK_THAT(math::wrapTau(tau + 1.0F), Catch::Matchers::WithinAbs(1.0, 1e-5));
+        CHECK_THAT(math::wrapTau((3.0F * tau) + 2.5F), Catch::Matchers::WithinAbs(2.5, 1e-5));
+    }
+    SECTION("a negative angle comes back from the top: the rigs step backwards too") {
+        CHECK_THAT(math::wrapTau(-1.0F),
+                   Catch::Matchers::WithinAbs(static_cast<double>(tau) - 1.0, 1e-5));
+        CHECK_THAT(math::wrapTau(-tau - 0.5F),
+                   Catch::Matchers::WithinAbs(static_cast<double>(tau) - 0.5, 1e-5));
+        CHECK(math::wrapTau(-tau) == 0.0F);
+    }
+    SECTION("the result is never kTau itself, even for a hair below zero") {
+        // fmod leaves a tiny negative as it is; adding a turn to it rounds to kTau in float.
+        for (const float hair : {-1e-9F, -1e-7F, -1e-5F}) {
+            INFO(hair);
+            const float wrapped = math::wrapTau(hair);
+            CHECK(wrapped >= 0.0F);
+            CHECK(wrapped < tau);
+        }
+    }
+    SECTION("a long run of small steps stays in range") {
+        float phase = 0.0F;
+        for (int i = 0; i < 100000; ++i) {
+            phase = math::wrapTau(phase + 0.37F);
+            if (phase < 0.0F || phase >= tau) {
+                FAIL("step " << i << " left the range: " << phase);
+            }
+        }
+    }
+}

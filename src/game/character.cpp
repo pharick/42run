@@ -61,10 +61,7 @@ void CharacterRig::update(float deltaTime, float distanceDelta, PlayerState stat
     // Update the walk cycle phase based on distance traveled when grounded
     if (state == PlayerState::Grounded) {
         phase_ += (distanceDelta / kStrideLength) * math::kTau;
-        phase_ = std::fmod(phase_, math::kTau); // Keep phase in [0, 2π)
-        if (phase_ < 0.0F) {
-            phase_ += math::kTau;
-        }
+        phase_ = math::wrapTau(phase_);
     }
 
     // Update jump weight based on player state
