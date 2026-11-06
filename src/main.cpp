@@ -34,7 +34,7 @@ int run(int argc, char** argv) {
         return 0;
     }
 
-    auto platform = createPlatform();
+    auto platform = platform::createPlatform();
     if (!platform->init({})) {
         return 1; // the backend printed the reason
     }
@@ -79,27 +79,27 @@ int run(int argc, char** argv) {
 
     engine::FrameTimer frameTimer(platform->now(), options.maxFrames);
     app::FrameReporter frameReporter(platform->now());
-    InputState platformInput{};
+    platform::InputState platformInput{};
 
     while (!platform->shouldClose() && !frameTimer.frameLimitReached()) {
         const float deltaTime = frameTimer.tick(platform->now());
 
         platform->pollEvents(platformInput);
-        if (platformInput.pressed[keyIndex(Key::Escape)]) {
+        if (platformInput.pressed[keyIndex(platform::Key::Escape)]) {
             break;
         }
 
         game::Input gameInput{
-            .left = platformInput.pressed[keyIndex(Key::Left)],
-            .right = platformInput.pressed[keyIndex(Key::Right)],
-            .jump = platformInput.pressed[keyIndex(Key::Space)],
-            .restart = platformInput.pressed[keyIndex(Key::R)] ||
-                       platformInput.pressed[keyIndex(Key::Enter)],
-            .toggleDebug = platformInput.pressed[keyIndex(Key::F1)],
+            .left = platformInput.pressed[keyIndex(platform::Key::Left)],
+            .right = platformInput.pressed[keyIndex(platform::Key::Right)],
+            .jump = platformInput.pressed[keyIndex(platform::Key::Space)],
+            .restart = platformInput.pressed[keyIndex(platform::Key::R)] ||
+                       platformInput.pressed[keyIndex(platform::Key::Enter)],
+            .toggleDebug = platformInput.pressed[keyIndex(platform::Key::F1)],
         };
         game->update(deltaTime, gameInput);
 
-        const Dimension framebufferSize = platform->framebufferSize();
+        const platform::Dimension framebufferSize = platform->framebufferSize();
         renderer->beginFrame(framebufferSize.width, framebufferSize.height, game->camera());
         game->render(*renderer);
 

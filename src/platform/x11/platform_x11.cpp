@@ -10,6 +10,8 @@
 #include <iostream>
 #include <optional>
 
+namespace platform {
+
 namespace {
 
 std::optional<Key> keyFromKeysym(KeySym ks) noexcept {
@@ -335,3 +337,5 @@ PlatformX11::~PlatformX11() {
 std::unique_ptr<Platform> createPlatform() {
     return std::make_unique<PlatformX11>();
 }
+
+} // namespace platform

@@ -719,6 +719,11 @@ chunk prefabs are the track. No new engine features.
 > for OBJ, BMP and chunks, `bool` for `Kit::load` and `ChunkLibrary::loadDirectory`.
 > `ChunkParseResult` is gone; the line parsers all return a `std::string` reason, empty on
 > success. `test_chunk` captures stderr and checks for exactly one line, no trailing period.
+> **2026-11-07 note (platform namespace):** `Platform`, `Key`, `InputState`, `Dimension`,
+> `WindowDesc`, `MouseState` and `createPlatform` live in `namespace platform`, next to
+> `platform::fs`. The backends nest their anonymous namespace inside it like every other file; in
+> the Cocoa backend the `@interface`/`@implementation` blocks stay at global scope and name the
+> class as `platform::PlatformCocoa`.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

@@ -6,6 +6,8 @@
 #include <memory>
 #include <string>
 
+namespace platform {
+
 /** A size in pixels. */
 struct Dimension {
     int width{0};
@@ -111,3 +113,5 @@ public:
 
 /** The backend this build was compiled with; never null. */
 std::unique_ptr<Platform> createPlatform();
+
+} // namespace platform

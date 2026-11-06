@@ -1,6 +1,8 @@
 #include "platform/fs/fs.hpp"
 #include "platform/platform.hpp"
 
+namespace platform {
+
 namespace {
 
 /** The backend for builds without a windowing system: init() fails, everything else is inert. */
@@ -55,3 +57,5 @@ std::string PlatformStub::assetRoot() const {
 std::unique_ptr<Platform> createPlatform() {
     return std::make_unique<PlatformStub>();
 }
+
+} // namespace platform

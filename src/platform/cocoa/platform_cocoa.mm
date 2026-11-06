@@ -8,19 +8,25 @@
 #include <iostream>
 #include <optional>
 
+namespace platform {
+
 namespace {
 
 class PlatformCocoa;
 
-}
+} // namespace
+
+} // namespace platform
 
 @interface RunView : NSView
-@property(nonatomic, assign) PlatformCocoa* owner;
+@property(nonatomic, assign) platform::PlatformCocoa* owner;
 @end
 
 @interface RunWindowDelegate : NSObject <NSWindowDelegate>
-@property(nonatomic, assign) PlatformCocoa* owner;
+@property(nonatomic, assign) platform::PlatformCocoa* owner;
 @end
+
+namespace platform {
 
 namespace {
 
@@ -245,6 +251,8 @@ void PlatformCocoa::onResize() {
 
 } // namespace
 
+} // namespace platform
+
 @implementation RunView
 - (BOOL)acceptsFirstResponder {
     return YES;
@@ -300,6 +308,10 @@ void PlatformCocoa::onResize() {
 }
 @end
 
+namespace platform {
+
 std::unique_ptr<Platform> createPlatform() {
     return std::make_unique<PlatformCocoa>();
 }
+
+} // namespace platform

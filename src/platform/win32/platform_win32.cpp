@@ -22,6 +22,8 @@
 #include <optional>
 #include <string>
 
+namespace platform {
+
 namespace {
 
 std::optional<Key> keyFromVirtualKey(WPARAM vk) noexcept {
@@ -446,3 +448,5 @@ void PlatformWin32::onMouseScroll(float notches) noexcept {
 std::unique_ptr<Platform> createPlatform() {
     return std::make_unique<PlatformWin32>();
 }
+
+} // namespace platform
