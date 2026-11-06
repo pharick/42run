@@ -1060,16 +1060,17 @@ TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
     advance(game, 60 * 2); // 2 s at 8 m/s = 16 m, still inside the obstacle-free start chunks
     REQUIRE(game.state() == GameState::Running);
     CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(16.0, 0.5));
-    const int scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
+    const std::size_t scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
     g.drawVaos.clear();
-    CHECK(hudGlyphs() == 3 + scoreDigits); // "16 m" plus the score
-    CHECK(g.drawVaos[g.drawVaos.size() - 1 - static_cast<std::size_t>(scoreDigits)] !=
-          g.drawVaos[g.drawVaos.size() - 2 - static_cast<std::size_t>(scoreDigits)]); // '6' != '1'
+    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits)); // "16 m" plus the score
+    CHECK(g.drawVaos[g.drawVaos.size() - 1 - scoreDigits] !=
+          g.drawVaos[g.drawVaos.size() - 2 - scoreDigits]); // '6' != '1'
 
     game.endRun();
-    CHECK(hudGlyphs() == 3 + scoreDigits); // the final distance and score stay on game over
+    // The final distance and score stay on game over.
+    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits));
     advance(game, 60);
-    CHECK(hudGlyphs() == 3 + scoreDigits);
+    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits));
 
     game.update(kDt, Input{.restart = true});
     CHECK(game.distance() < 1.0F);
@@ -1183,10 +1184,10 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
         const int hud = renderer.endFrame().hudElements;
-        const int distanceDigits =
+        const std::size_t distanceDigits =
             Hud::digitsOf(static_cast<int>(game.distance()), scratchDigits());
-        const int scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
-        CHECK(hud == distanceDigits + 1 + scoreDigits);
+        const std::size_t scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
+        CHECK(static_cast<std::size_t>(hud) == distanceDigits + 1 + scoreDigits);
     }
 }
 

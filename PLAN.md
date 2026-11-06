@@ -727,6 +727,12 @@ chunk prefabs are the track. No new engine features.
 > **2026-11-07 note (wrapTau):** `math::wrapTau(angle)` folds an angle into [0, kTau), guarding
 > the float case where a hair below zero rounds up to a full turn; it replaces the fmod-and-fix
 > idiom in both rigs and the collectible clock. `test_math` covers it.
+> **2026-11-07 note (HUD meshes):** `Hud` keeps its digit glyphs in a `std::vector<engine::Mesh>`
+> filled in the loading loop, so the `std::apply` that built an `std::array<Mesh, 10>` from a
+> `MeshData` array is gone; `kDigitCount` names the ten.
+> Glyph counts are `std::size_t` end to end (`kMaxDigits`, `digitsOf`, `layout`, the loops), so
+> the file went from twelve `int`/`size_t` casts to one, where a digit value indexes the mesh
+> table; the remaining casts are float conversions.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

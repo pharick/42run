@@ -100,14 +100,16 @@ TEST_CASE("Hud::load reads the eleven glyphs", "[game][hud][assets]") {
 // ------------------------------------------------------------------ digits + layout
 namespace {
 // What drawDistance does: whole metres, digitsOf, then layout over exactly the digits it produced.
-int layoutMeters(float canvasWidth, float meters,
-                 std::array<math::Vec2, Hud::kMaxDigits + 1>& origins) {
+std::size_t layoutMeters(float canvasWidth, float meters,
+                         std::array<math::Vec2, Hud::kMaxDigits + 1>& origins) {
     std::array<int, Hud::kMaxDigits> digits{};
     const double clamped = std::clamp(static_cast<double>(meters), 0.0, 999'999'999.0);
-    const int numDigits = Hud::digitsOf(static_cast<int>(clamped), digits);
-    return Hud::layout(canvasWidth, std::span(digits).first(static_cast<std::size_t>(numDigits)),
-                       origins);
+    const std::size_t numDigits = Hud::digitsOf(static_cast<int>(clamped), digits);
+    return Hud::layout(canvasWidth, std::span(digits).first(numDigits), origins);
 }
+
+// Hud::kMaxDigits as the int that FrameStats::hudElements counts in.
+constexpr int kMaxDigits = static_cast<int>(Hud::kMaxDigits);
 
 // A renderer over the fake GL, to count what drawDistance/drawScore submit.
 engine::Renderer makeRenderer() {
@@ -163,12 +165,12 @@ TEST_CASE("Hud::drawDistance shows whole metres: truncated, clamped, plus the 'm
         hud.drawDistance(renderer, meters);
         return renderer.endFrame().hudElements;
     };
-    CHECK(elementsFor(0.0F) == 2);                      // "0 m"
-    CHECK(elementsFor(7.9F) == 2);                      // "7 m": truncated, never rounded up to 8
-    CHECK(elementsFor(480.0F) == 4);                    // "480 m"
-    CHECK(elementsFor(-3.0F) == 2);                     // "0 m"
-    CHECK(elementsFor(1.0e12F) == Hud::kMaxDigits + 1); // all nines, no overflow
-    CHECK(elementsFor(3.0e9F) == Hud::kMaxDigits + 1);  // past INT_MAX as a float: still nines
+    CHECK(elementsFor(0.0F) == 2);                 // "0 m"
+    CHECK(elementsFor(7.9F) == 2);                 // "7 m": truncated, never rounded up to 8
+    CHECK(elementsFor(480.0F) == 4);               // "480 m"
+    CHECK(elementsFor(-3.0F) == 2);                // "0 m"
+    CHECK(elementsFor(1.0e12F) == kMaxDigits + 1); // all nines, no overflow
+    CHECK(elementsFor(3.0e9F) == kMaxDigits + 1);  // past INT_MAX as a float: still nines
 }
 
 TEST_CASE("Hud::layout right-aligns '<meters> m' in the top-right corner", "[game][hud][assets]") {
@@ -185,18 +187,16 @@ TEST_CASE("Hud::layout right-aligns '<meters> m' in the top-right corner", "[gam
         CHECK(layoutMeters(kWidth, 1.0e12F, origins) == Hud::kMaxDigits + 1); // all nines
     }
     SECTION("positions: the 'm' sits at the anchor, digits march left by the advance") {
-        const int n = layoutMeters(kWidth, 480.0F, origins);
+        const std::size_t n = layoutMeters(kWidth, 480.0F, origins);
         REQUIRE(n == 4);
         const float top = 100.0F - Hud::kMargin - Hud::kGlyphHeight;
         const float anchor = kWidth - Hud::kMargin - (0.6F * Hud::kGlyphHeight); // m's left edge
         CHECK_THAT(origins[0].x, Catch::Matchers::WithinAbs(static_cast<double>(anchor), 1e-3));
-        for (int i = 0; i < n; ++i) {
+        for (std::size_t i = 0; i < n; ++i) {
             INFO("glyph " << i);
-            CHECK_THAT(origins[static_cast<std::size_t>(i)].y,
-                       Catch::Matchers::WithinAbs(static_cast<double>(top), 1e-3));
+            CHECK_THAT(origins[i].y, Catch::Matchers::WithinAbs(static_cast<double>(top), 1e-3));
             if (i > 0) {
-                const float step = origins[static_cast<std::size_t>(i - 1)].x -
-                                   origins[static_cast<std::size_t>(i)].x;
+                const float step = origins[i - 1].x - origins[i].x;
                 CHECK_THAT(step,
                            Catch::Matchers::WithinAbs(static_cast<double>(Hud::kAdvance), 1e-3));
             }
@@ -206,30 +206,29 @@ TEST_CASE("Hud::layout right-aligns '<meters> m' in the top-right corner", "[gam
         CHECK(top + Hud::kGlyphHeight <= 100.0F + 1e-3F);
     }
     SECTION("a wider canvas only moves the anchor") {
-        const int n1 = layoutMeters(kWidth, 480.0F, origins);
+        const std::size_t n1 = layoutMeters(kWidth, 480.0F, origins);
         const float x1 = origins[0].x;
         std::array<math::Vec2, Hud::kMaxDigits + 1> wide{};
-        const int n2 = layoutMeters(2.0F * kWidth, 480.0F, wide);
+        const std::size_t n2 = layoutMeters(2.0F * kWidth, 480.0F, wide);
         CHECK(n1 == n2);
         CHECK_THAT(wide[0].x - x1, Catch::Matchers::WithinAbs(static_cast<double>(kWidth), 1e-3));
         CHECK(wide[0].y == origins[0].y);
     }
     SECTION("the longest value still fits a 4:3 canvas") {
         std::array<math::Vec2, Hud::kMaxDigits + 1> tight{};
-        const int n = layoutMeters(133.33F, 1.0e12F, tight);
-        CHECK(tight[static_cast<std::size_t>(n - 1)].x >= 0.0F);
+        const std::size_t n = layoutMeters(133.33F, 1.0e12F, tight);
+        CHECK(tight[n - 1].x >= 0.0F);
     }
     SECTION("row 1 without the unit: digits only, one row lower, units digit at the anchor") {
         const std::array<int, 3> three{5, 2, 1}; // 125
-        const int n = Hud::layout(kWidth, three, origins, 1, false);
+        const std::size_t n = Hud::layout(kWidth, three, origins, 1, false);
         CHECK(n == 3);
         const float top0 = 100.0F - Hud::kMargin - Hud::kGlyphHeight;
         const float top1 = top0 - Hud::kGlyphHeight - Hud::kRowGap;
         const float anchor = kWidth - Hud::kMargin - (0.6F * Hud::kGlyphHeight);
         CHECK_THAT(origins[0].x, Catch::Matchers::WithinAbs(static_cast<double>(anchor), 1e-3));
-        for (int i = 0; i < n; ++i) {
-            CHECK_THAT(origins[static_cast<std::size_t>(i)].y,
-                       Catch::Matchers::WithinAbs(static_cast<double>(top1), 1e-3));
+        for (std::size_t i = 0; i < n; ++i) {
+            CHECK_THAT(origins[i].y, Catch::Matchers::WithinAbs(static_cast<double>(top1), 1e-3));
         }
         CHECK_THAT(origins[2].x, Catch::Matchers::WithinAbs(
                                      static_cast<double>(anchor - (2.0F * Hud::kAdvance)), 1e-3));
@@ -258,8 +257,8 @@ TEST_CASE("Hud::drawScore draws digits only, under the distance", "[game][hud][a
         CHECK(elementsFor(0) == 1);
         CHECK(elementsFor(7) == 1);
         CHECK(elementsFor(125) == 3);
-        CHECK(elementsFor(-5) == 1);                          // clamps to "0"
-        CHECK(elementsFor(2'000'000'000) == Hud::kMaxDigits); // nines
+        CHECK(elementsFor(-5) == 1);                     // clamps to "0"
+        CHECK(elementsFor(2'000'000'000) == kMaxDigits); // nines
     }
     SECTION("both rows in one frame: the score sits one glyph height plus the gap lower") {
         g.modelMatrices.clear();

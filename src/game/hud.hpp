@@ -4,8 +4,11 @@
 #include "engine/renderer.hpp"
 
 #include <array>
+#include <cstddef>
 #include <filesystem>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace game {
 
@@ -15,7 +18,8 @@ public:
     static constexpr float kGlyphHeight{6.0F};            // canvas units (6 % of the window height)
     static constexpr float kAdvance{0.8F * kGlyphHeight}; // canvas units between glyph origins
     static constexpr float kMargin{3.0F};                 // canvas units from top and right
-    static constexpr int kMaxDigits{9};                   // longer values clamp to all nines
+    static constexpr std::size_t kMaxDigits{9};           // longer values clamp to all nines
+    static constexpr std::size_t kDigitCount{10};         // 0..9
     static constexpr int kMaxValue{999'999'999};          // kMaxDigits nines
     static constexpr float kGlyphCellWidth{0.6F};         // glyph width as a share of its height
     static constexpr float kRowGap{1.5F}; // canvas units between the distance and score rows
@@ -44,27 +48,27 @@ public:
      * `origins`. Returns the number of glyphs (digits plus the 'm' if `withUnit` is true). Never
      * allocates.
      */
-    [[nodiscard]] static int layout(float canvasWidth, std::span<const int> digits,
-                                    std::array<math::Vec2, kMaxDigits + 1>& origins, int row = 0,
-                                    bool withUnit = true) noexcept;
+    [[nodiscard]] static std::size_t layout(float canvasWidth, std::span<const int> digits,
+                                            std::array<math::Vec2, kMaxDigits + 1>& origins,
+                                            int row = 0, bool withUnit = true) noexcept;
 
     /**
-     * Writes the decimal digits of value, units first, into out; returns how many (>= 1). Negative
-     * clamps to 0, more than kMaxDigits digits clamps to all nines. Never allocates.
+     * Writes the decimal digits of `value`, units first, into `out`; returns how many (>= 1).
+     * Negative clamps to 0, more than kMaxDigits digits clamps to all nines. Never allocates.
      */
-    [[nodiscard]] static int digitsOf(int value, std::array<int, kMaxDigits>& out) noexcept;
+    [[nodiscard]] static std::size_t digitsOf(int value, std::array<int, kMaxDigits>& out) noexcept;
 
 private:
-    explicit Hud(std::array<engine::Mesh, 10> digitMeshes, engine::Mesh mMesh);
+    explicit Hud(std::vector<engine::Mesh> digitMeshes, engine::Mesh mMesh);
 
     /**
-     *Lays out and submits digits` (units first) on `row`, the 'm' first when `withUnit`. Never
+     * Lays out and submits `digits` (units first) on `row`, the 'm' first when `withUnit`. Never
      * allocates.
      */
     void drawGlyphs(engine::Renderer& renderer, std::span<const int> digits, int row,
                     bool withUnit) const noexcept;
 
-    std::array<engine::Mesh, 10> digitMeshes_;
+    std::vector<engine::Mesh> digitMeshes_;
     engine::Mesh mMesh_;
 };
 
