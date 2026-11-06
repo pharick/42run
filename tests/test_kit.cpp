@@ -4,23 +4,18 @@
 
 #include "game/kit.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/capture_stderr.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iostream>
 #include <optional>
 #include <set>
-#include <sstream>
-#include <streambuf>
 #include <string>
 #include <string_view>
-#include <system_error>
 
 namespace fs = std::filesystem;
 using game::ColliderKind;
@@ -38,49 +33,6 @@ constexpr std::string_view kFixture =
     "attach box top 0 0.605 0\n"
     "attach box side_l -0.3 0.3 0\n"
     "obstacle box 1 indoor\n";
-
-// Scratch files live in a unique per-process directory under the system temp dir.
-class TempDir {
-public:
-    TempDir() {
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        dir_ = fs::temp_directory_path() / ("42run-test_kit-" + std::to_string(stamp));
-        fs::create_directories(dir_);
-    }
-    ~TempDir() {
-        std::error_code ec;
-        fs::remove_all(dir_, ec);
-    }
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-    TempDir(TempDir&&) = delete;
-    TempDir& operator=(TempDir&&) = delete;
-
-    [[nodiscard]] fs::path write(std::string_view name, std::string_view text) const {
-        const fs::path path = dir_ / name;
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        out << text;
-        return path;
-    }
-
-private:
-    fs::path dir_;
-};
-
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
 
 // Loads `text` as a kit file named `file`; on failure returns the stderr line.
 struct LoadResult {

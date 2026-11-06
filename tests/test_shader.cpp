@@ -7,6 +7,7 @@
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/shader.hpp"
+#include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -18,7 +19,6 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
-#include <iostream>
 #include <map>
 #include <memory>
 #include <optional>
@@ -280,22 +280,6 @@ ShaderProgram loadOrFail(const ShaderFiles& files) {
     }
     return std::move(*program);
 }
-
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
 
 bool contains(const std::string& haystack, const std::string& needle) {
     return haystack.find(needle) != std::string::npos;

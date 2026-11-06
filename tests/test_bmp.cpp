@@ -5,6 +5,7 @@
 #include "engine/gl/gl.hpp"
 #include "engine/texture.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -14,7 +15,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <iostream>
 #include <map>
 #include <set>
 #include <span>
@@ -49,21 +49,6 @@ constexpr Rgb rgb(std::uint8_t r, std::uint8_t g, std::uint8_t b) {
 bool contains(const std::string& haystack, std::string_view needle) {
     return haystack.find(needle) != std::string::npos;
 }
-
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
 
 // ------------------------------------------------------------------ a BMP writer for the tests
 void putU16(std::vector<std::uint8_t>& out, std::size_t at, std::uint16_t v) {

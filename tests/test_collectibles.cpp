@@ -15,6 +15,7 @@
 #include "game/track.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -25,11 +26,8 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
-#include <iostream>
 #include <optional>
 #include <span>
-#include <sstream>
-#include <streambuf>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -41,21 +39,6 @@ using game::LaneOccupancy;
 using game::PlacedChunk;
 
 namespace {
-
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
 
 // The kit and one chunk file, with every placement's kitAsset pointed into the kit the way
 // ChunkLibrary::resolveAssets does it (without the mesh registry: occupancy needs no meshes).

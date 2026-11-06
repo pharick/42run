@@ -8,24 +8,19 @@
 #include "game/kit.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/capture_stderr.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <array>
-#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
-#include <fstream>
-#include <ios>
-#include <iostream>
 #include <optional>
-#include <sstream>
-#include <streambuf>
 #include <string>
 #include <string_view>
-#include <system_error>
 
 namespace fs = std::filesystem;
 using Catch::Matchers::WithinAbs;
@@ -69,49 +64,6 @@ void checkVec(math::Vec3 got, math::Vec3 want) {
     CHECK_THAT(got.y, within(want.y));
     CHECK_THAT(got.z, within(want.z));
 }
-
-// Scratch files live in a unique per-process directory under the system temp dir.
-class TempDir {
-public:
-    TempDir() {
-        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-        dir_ = fs::temp_directory_path() / ("42run-test_companion-" + std::to_string(stamp));
-        fs::create_directories(dir_);
-    }
-    ~TempDir() {
-        std::error_code ec;
-        fs::remove_all(dir_, ec);
-    }
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-    TempDir(TempDir&&) = delete;
-    TempDir& operator=(TempDir&&) = delete;
-
-    [[nodiscard]] fs::path write(std::string_view name, std::string_view text) const {
-        const fs::path path = dir_ / name;
-        std::ofstream out(path, std::ios::binary | std::ios::trunc);
-        out << text;
-        return path;
-    }
-
-private:
-    fs::path dir_;
-};
-
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
 
 constexpr std::string_view kBodyLine =
     "asset cat_body models/cat_body.obj 72 -0.11 0 -0.26 0.11 0.34 0.21 none\n";

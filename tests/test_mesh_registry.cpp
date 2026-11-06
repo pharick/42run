@@ -5,15 +5,14 @@
 #include "game/mesh_registry.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/fake_gl.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cstddef>
 #include <filesystem>
-#include <fstream>
 #include <optional>
 #include <set>
-#include <string>
 #include <utility>
 
 using fakegl::g;
@@ -33,21 +32,6 @@ Kit realKit() {
     REQUIRE(kit.load(assetRoot() / "kit.txt"));
     return kit;
 }
-
-// A throwaway asset root holding one kit.txt; the models directory stays empty.
-struct TempRoot {
-    fs::path dir;
-    explicit TempRoot(const std::string& kitText)
-        : dir{fs::temp_directory_path() / ("42run_registry_" + std::to_string(Catch::rngSeed()))} {
-        fs::create_directories(dir / "models");
-        std::ofstream(dir / "kit.txt") << kitText;
-    }
-    ~TempRoot() { fs::remove_all(dir); }
-    TempRoot(const TempRoot&) = delete;
-    TempRoot& operator=(const TempRoot&) = delete;
-    TempRoot(TempRoot&&) = delete;
-    TempRoot& operator=(TempRoot&&) = delete;
-};
 
 } // namespace
 
@@ -105,12 +89,14 @@ TEST_CASE("MeshRegistry::load uploads every kit asset in kit order", "[game][reg
 
 TEST_CASE("MeshRegistry::load fails when a kit asset's file is missing", "[game][registry]") {
     fakegl::install();
-    const TempRoot root("asset ghost models/ghost.obj 12 0 0 0 1 1 1 none\n");
+    // A throwaway asset root holding one kit.txt; the models directory stays empty.
+    const TempDir root;
+    fs::create_directories(root.path() / "models");
     Kit kit;
-    REQUIRE(kit.load(root.dir / "kit.txt"));
+    REQUIRE(kit.load(root.write("kit.txt", "asset ghost models/ghost.obj 12 0 0 0 1 1 1 none\n")));
     // loadObj prints "<path>: cannot read file (...)"; the registry adds nothing and returns
     // nullopt.
-    CHECK_FALSE(MeshRegistry::load(kit, root.dir).has_value());
+    CHECK_FALSE(MeshRegistry::load(kit, root.path()).has_value());
     CHECK(g.liveVaos.empty()); // nothing leaked from a failed load
 }
 

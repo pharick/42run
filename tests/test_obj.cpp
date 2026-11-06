@@ -6,6 +6,7 @@
 #include "engine/mesh.hpp"
 #include "engine/obj.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -15,7 +16,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <iostream>
 #include <map>
 #include <optional>
 #include <set>
@@ -73,21 +73,6 @@ MeshData parsed(std::string_view text, std::string_view name = "inline.obj") {
     }
     return *mesh;
 }
-
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
 
 // Two triangles forming a quad: four corners, two of them shared between the triangles.
 constexpr std::string_view kQuad = "# comment line\n"
