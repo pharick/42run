@@ -10,7 +10,6 @@
 #include "game/character.hpp"
 #include "game/chunk.hpp"
 #include "game/collectibles.hpp"
-#include "game/collision.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "game/hud.hpp"
@@ -711,7 +710,7 @@ TEST_CASE("Running straight ends the run on the first obstacle in the lane", "[g
         CHECK(game.player().z() < -ObstacleField::kOpeningMeters);
         // What it hit is a live obstacle covering lane 0, and nothing covering lane 0 stands
         // before it: the run ended on the first one.
-        const Obstacle* hit = game.obstacles().hit(game::playerAabb(game.player()));
+        const Obstacle* hit = game.obstacles().hit(game.player().box());
         REQUIRE(hit != nullptr);
         CHECK(hit == firstObstacleInLane(game, 0));
         CHECK(hit->position.z < game.player().z() + 1.0F);
@@ -1255,7 +1254,7 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
         game.setGhost(false);
         (void)runUntilOver(game, 60 * 120);
         CHECK(game.state() == GameState::GameOver);
-        CHECK(game.obstacles().hit(game::playerAabb(game.player())) != nullptr);
+        CHECK(game.obstacles().hit(game.player().box()) != nullptr);
     }
 }
 
@@ -1275,9 +1274,9 @@ TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][asset
         INFO("seed " << seed);
         (void)runUntilOver(game, 4000, engine::FrameTimer::kMaxDelta);
         REQUIRE(game.state() == GameState::GameOver);
-        const Obstacle* hit = game.obstacles().hit(game::playerAabb(game.player()));
+        const Obstacle* hit = game.obstacles().hit(game.player().box());
         REQUIRE(hit != nullptr);
-        CHECK(game::playerAabb(game.player()).overlaps(hit->box));
+        CHECK(game.player().box().overlaps(hit->box));
         CHECK(hit == firstObstacleInLane(game, 0));
     }
 }

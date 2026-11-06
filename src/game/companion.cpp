@@ -1,14 +1,19 @@
 #include "game/companion.hpp"
 
+#include "engine/math/constants.hpp"
+
 #include <cmath>
+#include <iostream>
+
+namespace game {
 
 namespace {
 
-constexpr float kTau{math::kPi * 2.0F};
+/** The kit asset drawn for each part, indexed by CompanionRig::Part. */
+constexpr std::array<std::string_view, CompanionRig::kPartCount> kPartAssets{"cat_body", "cat_head",
+                                                                             "cat_tail"};
 
 } // namespace
-
-namespace game {
 
 /* CatSkeleton */
 
@@ -16,6 +21,7 @@ std::optional<CatSkeleton> CatSkeleton::fromKit(const Kit& kit) {
     const std::optional<math::Vec3> neck = kit.attach("cat_body", "neck");
     const std::optional<math::Vec3> tail = kit.attach("cat_body", "tail");
     if (!neck || !tail) {
+        std::cerr << "game: cat_body needs neck and tail attach lines\n";
         return std::nullopt;
     }
     return CatSkeleton{
@@ -26,7 +32,21 @@ std::optional<CatSkeleton> CatSkeleton::fromKit(const Kit& kit) {
 
 /* CompanionRig */
 
-CompanionRig::CompanionRig(const CatSkeleton& skeleton) noexcept : skeleton_(skeleton) {}
+std::optional<CompanionRig> CompanionRig::create(const Kit& kit) {
+    const std::optional<CatSkeleton> skeleton = CatSkeleton::fromKit(kit);
+    if (!skeleton) {
+        return std::nullopt; // fromKit printed the reason
+    }
+    std::array<AssetId, kPartCount> meshes{};
+    if (!kit.resolve(kPartAssets, meshes, "companion")) {
+        return std::nullopt; // resolve printed the reason
+    }
+    return CompanionRig(*skeleton, meshes);
+}
+
+const std::array<AssetId, CompanionRig::kPartCount>& CompanionRig::meshes() const noexcept {
+    return meshes_;
+}
 
 void CompanionRig::update(float deltaTime, float distanceDelta, float playerX) noexcept {
     // Ease x toward the target
@@ -35,15 +55,15 @@ void CompanionRig::update(float deltaTime, float distanceDelta, float playerX) n
     x_ += (targetX - x_) * alpha;
 
     // Advance the bob and tail clock
-    phase_ += distanceDelta / kStrideLength * kTau;
-    phase_ = std::fmod(phase_, kTau);
+    phase_ += distanceDelta / kStrideLength * math::kTau;
+    phase_ = std::fmod(phase_, math::kTau);
     if (phase_ < 0.0F) {
-        phase_ += kTau;
+        phase_ += math::kTau;
     }
     tailPhase_ += deltaTime * kTailRate;
-    tailPhase_ = std::fmod(tailPhase_, kTau);
+    tailPhase_ = std::fmod(tailPhase_, math::kTau);
     if (tailPhase_ < 0.0F) {
-        tailPhase_ += kTau;
+        tailPhase_ += math::kTau;
     }
 }
 
@@ -76,5 +96,9 @@ float CompanionRig::phase() const noexcept {
 float CompanionRig::tailPhase() const noexcept {
     return tailPhase_;
 }
+
+CompanionRig::CompanionRig(const CatSkeleton& skeleton,
+                           const std::array<AssetId, kPartCount>& meshes) noexcept
+    : skeleton_(skeleton), meshes_(meshes) {}
 
 } // namespace game

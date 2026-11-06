@@ -80,6 +80,15 @@ void Player::setGround(float groundY) noexcept {
     }
 }
 
+Aabb Player::box() const noexcept {
+    const float halfWidth = kSize.x / 2.0F;
+    const float halfDepth = kSize.z / 2.0F;
+    return Aabb{
+        .min = math::Vec3(x_ - halfWidth + kSkin, y_ + kSkin, z_ - halfDepth + kSkin),
+        .max = math::Vec3(x_ + halfWidth - kSkin, y_ + kSize.y - kSkin, z_ + halfDepth - kSkin),
+    };
+}
+
 int Player::lane() const noexcept {
     return lane_;
 }

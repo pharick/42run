@@ -1,17 +1,16 @@
 #pragma once
 
 #include "engine/math/vec.hpp"
-#include "game/mesh_registry.hpp"
+#include "game/kit.hpp"
 
 #include <filesystem>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace game {
-
-struct KitAsset;
 
 /** One asset placed in a chunk, as a `place` line in the .chunk file describes it. */
 struct Placement {
@@ -20,7 +19,6 @@ struct Placement {
     float rotY{0.0F};                  // degrees about y
     float scale{1.0F};                 // uniform, > 0
     const KitAsset* kitAsset{nullptr}; // borrowed from the Kit; null until resolveAssets
-    std::optional<MeshId> meshId;      // set with kitAsset by resolveAssets
 };
 
 /**
@@ -41,6 +39,34 @@ struct ChunkPrefab {
     [[nodiscard]] bool hasTag(std::string_view tag) const;
     /** Floor height at chunk-local z: 0 before rampZ, exitY past the ramp, linear between. */
     [[nodiscard]] float floorAt(float z) const noexcept;
+};
+
+/**
+ * Owns every ChunkPrefab. Pointers from find() and withTag() stay valid until the next add(); the
+ * Generator and Track hold such pointers, so load everything first.
+ */
+class ChunkLibrary {
+public:
+    /**
+     * Loads every .chunk file in `dir` in filename order;
+     * prints the reason and returns false on failure.
+     */
+    [[nodiscard]] bool loadDirectory(const std::filesystem::path& dir);
+    void add(ChunkPrefab chunk);
+    /**
+     * Points every placement at its KitAsset;
+     * prints each unknown asset and returns the count.
+     */
+    int resolveAssets(const Kit& kit);
+
+    [[nodiscard]] std::span<const ChunkPrefab> chunks() const noexcept;
+    /** The prefab called `name`, or null. */
+    [[nodiscard]] const ChunkPrefab* find(std::string_view name) const noexcept;
+    /** Every prefab carrying `tag`, in library order. Allocates. */
+    [[nodiscard]] std::vector<const ChunkPrefab*> withTag(std::string_view tag) const;
+
+private:
+    std::vector<ChunkPrefab> chunks_;
 };
 
 /** Either the prefab or the diagnostic, never both; `error` is a complete compiler-style line. */

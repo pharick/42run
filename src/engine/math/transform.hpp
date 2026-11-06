@@ -1,15 +1,13 @@
 #pragma once
 
+#include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 
 #include <cmath>
-#include <numbers>
 #include <optional>
 
 namespace math {
-
-inline constexpr float kPi = std::numbers::pi_v<float>;
 
 [[nodiscard]] constexpr float radians(float degrees) noexcept {
     return degrees * (kPi / 180.0F);

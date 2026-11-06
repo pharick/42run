@@ -5,6 +5,8 @@
 #include <ios>
 #include <system_error>
 
+namespace engine {
+
 namespace {
 
 template <typename Container>
@@ -28,8 +30,6 @@ std::optional<Container> readInto(const std::filesystem::path& path, std::error_
 }
 
 } // namespace
-
-namespace engine {
 
 std::optional<std::vector<std::uint8_t>> readFile(const std::filesystem::path& path,
                                                   std::error_code& ec) {

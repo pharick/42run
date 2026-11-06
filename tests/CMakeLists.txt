@@ -82,9 +82,9 @@ run_add_test(test_generator test_generator.cpp ASSETS LIBS game platform)
 # M2.6: Kit, the asset table from assets/kit.txt (inline fixtures via temp files, the real file).
 run_add_test(test_kit test_kit.cpp ASSETS LIBS game platform)
 
-# M2.6: collision (strict AABB overlap, sphere test, placement boxes under rotation/scale, the
-# player box, findHit scenarios, Track::chunkAt) - pure logic on hand-built data.
-run_add_test(test_collision test_collision.cpp LIBS game)
+# M2.6: Aabb (strict box-box overlap, the box-sphere test) - pure math. The player box is in
+# test_player, placement boxes in test_lanes (through the validator), the hit test in test_obstacles.
+run_add_test(test_aabb test_aabb.cpp LIBS game)
 
 # M2.8: the distance meter: glyph meshes from tools/digits.py (assets/hud/), Hud load + layout.
 run_add_test(test_hud test_hud.cpp ASSETS LIBS game platform)
@@ -113,8 +113,8 @@ run_add_test(test_collectibles test_collectibles.cpp ASSETS LIBS game platform)
 # logic, no GL).
 run_add_test(test_lanes test_lanes.cpp ASSETS LIBS game platform)
 
-# M3.6: the obstacle spawner - kinds from the kit's obstacle lines (mesh ids through the fake GL
-# table), patterns on the grid, the pooled pieces, hit/tick/occupancy (logic after create).
+# M3.6: the obstacle spawner - kinds from the kit's obstacle lines, patterns on the grid, the
+# pooled pieces, hit/tick/occupancy (pure logic, no GL).
 run_add_test(test_obstacles test_obstacles.cpp ASSETS LIBS game platform)
 
 # M2.13: app/options - the command line parsed without printing (every flag, every failure).

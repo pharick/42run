@@ -3,7 +3,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
-#include "game/collision.hpp"
+#include "game/aabb.hpp"
 #include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/track.hpp"
@@ -62,11 +62,10 @@ public:
     static constexpr std::size_t kSegmentCells{4}; // cells per candidate segment
 
     /**
-     * meshes is indexed by CollectibleKind, resolved once by Game::create;
-     * seed starts the row RNG.
+     * Resolves kCollectibleAssets in `kit`.
+     * Prints the reason and returns nullopt when one is missing.
      */
-    explicit CollectibleField(std::array<MeshId, kCollectibleKindCount> meshes,
-                              std::uint32_t seed) noexcept;
+    [[nodiscard]] static std::optional<CollectibleField> create(const Kit& kit, std::uint32_t seed);
 
     /** Empties the pool and the pops, score 0, clock 0, frontier 0, reseeds the row RNG. */
     void reset(std::uint32_t seed) noexcept;
@@ -90,15 +89,18 @@ public:
     [[nodiscard]] int score() const noexcept;
     [[nodiscard]] std::size_t liveCount() const noexcept;
     [[nodiscard]] std::size_t popCount() const noexcept;
-    [[nodiscard]] MeshId meshOf(CollectibleKind kind) const noexcept;
+    [[nodiscard]] AssetId meshOf(CollectibleKind kind) const noexcept;
 
 private:
     /** A pickup in flight: where it was, which mesh, how old. */
     struct Pop {
         math::Vec3 position; // world, m
-        MeshId mesh{};
+        AssetId mesh{};
         float age{0.0F}; // seconds since the pickup
     };
+
+    CollectibleField(std::array<AssetId, kCollectibleKindCount> meshes,
+                     std::uint32_t seed) noexcept;
 
     /** Lays one row of `kind` in `lane` starting at world `zNear`, on the slot's floor. */
     void spawnRow(const PlacedChunk& slot, int lane, float zNear, CollectibleKind kind) noexcept;
@@ -107,7 +109,7 @@ private:
     /** The first dead pool entry, or null when the pool is full. */
     [[nodiscard]] Collectible* takeFree() noexcept;
 
-    std::array<MeshId, kCollectibleKindCount> meshes_{};
+    std::array<AssetId, kCollectibleKindCount> meshes_{};
     std::array<Collectible, kPoolSize> pool_{};
     std::array<Pop, kMaxPops> pops_{};
     std::size_t popCount_{0};

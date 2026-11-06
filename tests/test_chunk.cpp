@@ -5,7 +5,6 @@
 #include "game/chunk.hpp"
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
-#include "game/track.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -340,8 +339,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
             for (Placement& p : prefab.placements) {
                 p.kitAsset = table.find(p.assetName);
             }
-            const game::PlacedChunk slot{.zStart = -ChunkPrefab::kLength, .prefab = &prefab};
-            const game::LaneOccupancy occ = game::LaneOccupancy::of(slot);
+            const game::LaneOccupancy occ = game::LaneOccupancy::of(prefab);
             std::string blockedCells;
             for (int lane = -1; lane <= 1; ++lane) {
                 for (std::size_t m = 0; m < game::LaneOccupancy::kMeters; ++m) {

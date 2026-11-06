@@ -8,6 +8,8 @@
 #include <system_error>
 #include <utility>
 
+namespace game {
+
 namespace {
 
 bool fail(std::string_view name, int line, std::string_view message) {
@@ -16,8 +18,6 @@ bool fail(std::string_view name, int line, std::string_view message) {
 }
 
 } // namespace
-
-namespace game {
 
 std::string Kit::parseAsset(std::string_view line) {
     // asset <name> <file> <tris> <min x y z> <max x y z> <none|box|sphere [radius]>
@@ -84,6 +84,7 @@ std::string Kit::parseAsset(std::string_view line) {
         return "unexpected extra tokens";
     }
 
+    asset.index = assets_.size(); // its AssetId is its position in the kit
     assets_.push_back(std::move(asset));
     return {};
 }
@@ -255,6 +256,23 @@ std::optional<math::Vec3> Kit::attach(std::string_view asset,
 
 std::span<const KitAttachment> Kit::attachments() const noexcept {
     return {attachments_.data(), attachments_.size()};
+}
+
+bool Kit::resolve(std::span<const std::string_view> names, std::span<AssetId> out,
+                  std::string_view owner) const {
+    if (names.size() != out.size()) {
+        return false;
+    }
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        const KitAsset* asset = find(names[i]);
+        if (!asset) {
+            std::cerr << "game: kit has no asset called '" << names[i] << "' for the " << owner
+                      << "\n";
+            return false;
+        }
+        out[i] = asset->index;
+    }
+    return true;
 }
 
 void Kit::clear() noexcept {

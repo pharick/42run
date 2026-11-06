@@ -7,6 +7,8 @@
 #include <system_error>
 #include <utility>
 
+namespace engine {
+
 namespace {
 
 std::string infoLog(GLuint object, PFNGLGETSHADERIVPROC getiv,
@@ -33,8 +35,6 @@ std::string programLog(GLuint program) {
 }
 
 } // namespace
-
-namespace engine {
 
 std::optional<ShaderProgram> ShaderProgram::load(const std::filesystem::path& vert,
                                                  const std::filesystem::path& frag) {

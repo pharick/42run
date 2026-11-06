@@ -12,6 +12,9 @@
 
 namespace game {
 
+/** Position of an asset in the Kit; also the index of its mesh in the MeshRegistry. */
+using AssetId = std::size_t;
+
 /** How an asset collides: not at all, by its bounds box, or by a sphere of `radius`. */
 enum class ColliderKind : std::uint8_t {
     None,
@@ -28,6 +31,7 @@ struct KitAsset {
     math::Vec3 boundsMax; // model space, m
     ColliderKind collider{ColliderKind::None};
     float radius{0.0F}; // m, sphere collider only
+    AssetId index{0};   // position in the kit
 };
 
 /** A named socket of an asset, model space: where a child part's pivot goes. */
@@ -68,6 +72,14 @@ public:
     [[nodiscard]] std::optional<math::Vec3> attach(std::string_view asset,
                                                    std::string_view point) const noexcept;
     [[nodiscard]] std::span<const KitAttachment> attachments() const noexcept;
+
+    /**
+     * Writes the AssetId of each of `names` into `out` (same length, same order). On the first
+     * unknown name prints "game: kit has no asset called '<name>' for the <owner>" and returns
+     * false.
+     */
+    [[nodiscard]] bool resolve(std::span<const std::string_view> names, std::span<AssetId> out,
+                               std::string_view owner) const;
 
 private:
     /**

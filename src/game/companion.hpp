@@ -17,7 +17,10 @@ struct CatSkeleton {
     math::Vec3 neck;
     math::Vec3 tail;
 
-    /** Reads cat_body's neck and tail sockets; nullopt if one is missing. Never prints. */
+    /**
+     * Reads cat_body's neck and tail sockets.
+     * Prints the reason and returns nullopt if one is missing.
+     */
     [[nodiscard]] static std::optional<CatSkeleton> fromKit(const Kit& kit);
 };
 
@@ -44,7 +47,13 @@ public:
     static constexpr float kTailSwing{math::radians(35.0F)}; // radians, amplitude about z
     static constexpr float kTailRate{8.0F};                  // radians/s, wag clock
 
-    explicit CompanionRig(const CatSkeleton& skeleton) noexcept;
+    /**
+     * Reads the cat_body sockets from `kit`. Prints the reason and returns nullopt when a socket is
+     * missing.
+     */
+    [[nodiscard]] static std::optional<CompanionRig> create(const Kit& kit);
+    /** The part meshes, indexed by Part. */
+    [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
 
     /**
      * Eases x toward `playerX + kOffsetX` over `deltaTime` seconds, advances the bob by
@@ -68,10 +77,14 @@ public:
     [[nodiscard]] float tailPhase() const noexcept;
 
 private:
+    CompanionRig(const CatSkeleton& skeleton,
+                 const std::array<AssetId, kPartCount>& meshes) noexcept;
+
     CatSkeleton skeleton_;
     float x_{kOffsetX};     // m, world
     float phase_{0.0F};     // radians in [0, 2π)
     float tailPhase_{0.0F}; // radians in [0, 2π)
+    std::array<AssetId, kPartCount> meshes_{};
 };
 
 } // namespace game

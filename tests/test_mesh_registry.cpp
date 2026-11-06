@@ -1,6 +1,6 @@
-// game/mesh_registry: the whole kit uploaded once through the fake GL table. Ids follow kit order,
-// names resolve, and the kit's cached triangle column agrees with the OBJ files, so a stale
-// kit.txt fails here instead of at launch.
+// game/mesh_registry: the whole kit uploaded once through the fake GL table. The registry is in
+// kit order, so an asset's index is its mesh, and the kit's cached triangle column agrees with the
+// OBJ files, so a stale kit.txt fails here instead of at launch.
 #include "game/kit.hpp"
 #include "game/mesh_registry.hpp"
 #include "platform/fs/fs.hpp"
@@ -12,12 +12,13 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
 using fakegl::g;
+using game::AssetId;
 using game::Kit;
-using game::MeshId;
 using game::MeshRegistry;
 namespace fs = std::filesystem;
 
@@ -63,16 +64,18 @@ TEST_CASE("MeshRegistry::load uploads every kit asset in kit order", "[game][reg
     CHECK(registry.size() == kit.assets().size());
     CHECK(g.liveVaos.size() == kit.assets().size());
 
-    SECTION("ids are the kit positions and every name resolves") {
-        std::size_t i = 0;
+    SECTION("an asset's index is its mesh: every one is live, and no two share a VAO") {
+        std::set<GLuint> vaos;
         for (const game::KitAsset& asset : kit.assets()) {
             INFO(asset.name);
-            CHECK(registry.find(asset.name).value_or(~std::size_t{0}) == i);
-            CHECK(g.liveVaos.contains(registry.mesh(i).vao()));
-            ++i;
+            REQUIRE(asset.index < registry.size());
+            const GLuint vao = registry.mesh(asset.index).vao();
+            CHECK(g.liveVaos.contains(vao));
+            CHECK(vaos.insert(vao).second);
+            // The mesh at that index is this asset's file, not a neighbour's.
+            CHECK(registry.mesh(asset.index).indexCount() == 3 * asset.triangles);
         }
-        CHECK_FALSE(registry.find("no_such_asset").has_value());
-        CHECK_FALSE(registry.find("").has_value());
+        CHECK(vaos.size() == kit.assets().size());
     }
 
     SECTION("the kit's triangle column matches the OBJ files, per asset and in total") {
@@ -90,7 +93,9 @@ TEST_CASE("MeshRegistry::load uploads every kit asset in kit order", "[game][reg
     }
 
     SECTION("a moved registry keeps its meshes and ids") {
-        const MeshId box = registry.find("box").value_or(0);
+        const game::KitAsset* boxAsset = kit.find("box");
+        REQUIRE(boxAsset != nullptr);
+        const AssetId box = boxAsset != nullptr ? boxAsset->index : 0;
         const GLuint vao = registry.mesh(box).vao();
         MeshRegistry moved = std::move(*loaded);
         CHECK(moved.mesh(box).vao() == vao);
@@ -119,7 +124,6 @@ TEST_CASE("MeshRegistry::load on an empty kit is an empty registry", "[game][reg
     }
     CHECK(loaded->size() == 0);
     CHECK(loaded->triangleCount() == 0);
-    CHECK_FALSE(loaded->find("box").has_value());
 }
 
 TEST_CASE("The kit's box bounds are Game::kBoxMeshSize", "[game][registry][assets]") {

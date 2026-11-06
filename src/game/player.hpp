@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/math/vec.hpp"
+#include "game/aabb.hpp"
 #include "game/input.hpp"
 
 #include <cstdint>
@@ -35,6 +36,7 @@ struct PlayerTuning {
 class Player {
 public:
     static constexpr math::Vec3 kSize{math::Vec3(0.5F, 1.7F, 0.4F)}; // collision box, m
+    static constexpr float kSkin{0.04F}; // m shaved off each side of the player box
 
     explicit Player(const PlayerTuning& tuning = {}) noexcept;
 
@@ -52,6 +54,8 @@ public:
      */
     void setGround(float groundY) noexcept;
 
+    /** The collision box: kSize centred on x and z, standing on y, shrunk by kSkin. */
+    [[nodiscard]] Aabb box() const noexcept;
     [[nodiscard]] int lane() const noexcept;
     [[nodiscard]] float x() const noexcept;
     [[nodiscard]] float y() const noexcept;

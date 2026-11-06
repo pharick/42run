@@ -6,14 +6,9 @@
 #include <cstddef>
 #include <filesystem>
 #include <optional>
-#include <string>
-#include <string_view>
 #include <vector>
 
 namespace game {
-
-/** Index of a mesh in the MeshRegistry: the asset's position in the Kit. */
-using MeshId = std::size_t;
 
 /**
  * Every kit asset's OBJ uploaded once, in kit order. Owns the Meshes; ids stay valid for the
@@ -37,10 +32,8 @@ public:
 
     ~MeshRegistry() = default;
 
-    /** The id of the asset called `name`, or nullopt. */
-    [[nodiscard]] std::optional<MeshId> find(std::string_view name) const noexcept;
     /** The mesh for id; precondition: id < size(). */
-    [[nodiscard]] const engine::Mesh& mesh(MeshId id) const noexcept;
+    [[nodiscard]] const engine::Mesh& mesh(AssetId id) const noexcept;
     [[nodiscard]] std::size_t size() const noexcept;
     /** Sum over all meshes. */
     [[nodiscard]] std::size_t triangleCount() const noexcept;
@@ -49,7 +42,6 @@ private:
     MeshRegistry() = default;
 
     std::vector<engine::Mesh> meshes_;
-    std::vector<std::string> names_;
     std::size_t triangleCount_{0};
 };
 

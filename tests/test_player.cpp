@@ -1,6 +1,9 @@
 // M2.2: game::Player, pure logic. Lane stepping and clamping, frame-rate independent easing,
-// the jump derived from (height, duration), landing exactly on the ground.
+// the jump derived from (height, duration), landing exactly on the ground, and the collision box
+// every hit test is given.
 
+#include "engine/math/vec.hpp"
+#include "game/aabb.hpp"
 #include "game/input.hpp"
 #include "game/player.hpp"
 
@@ -373,4 +376,55 @@ TEST_CASE(
     }
     CHECK(onSlope); // the ramp was sampled mid-way at least once
     CHECK(player.y() == 1.0F);
+}
+
+// ------------------------------------------------------------------ the collision box
+TEST_CASE("Player::box is kSize around the player, shrunk by the skin", "[game][player]") {
+    STATIC_CHECK(Player::kSkin > 0.0F);
+    STATIC_CHECK(Player::kSkin < 0.1F);
+
+    // kSize centred on (x, z), standing on y, kSkin shaved off every side.
+    const auto expectBoxAt = [](const Player& player) {
+        const game::Aabb box = player.box();
+        const float halfWidth = (Player::kSize.x * 0.5F) - Player::kSkin;
+        const float halfDepth = (Player::kSize.z * 0.5F) - Player::kSkin;
+        const auto matches = [](float a, float b) { return std::fabs(a - b) <= 1e-4F; };
+        CHECK(matches(box.min.x, player.x() - halfWidth));
+        CHECK(matches(box.max.x, player.x() + halfWidth));
+        CHECK(matches(box.min.y, player.y() + Player::kSkin));
+        CHECK(matches(box.max.y, player.y() + Player::kSize.y - Player::kSkin));
+        CHECK(matches(box.min.z, player.z() - halfDepth));
+        CHECK(matches(box.max.z, player.z() + halfDepth));
+    };
+
+    Player player;
+    SECTION("at the start: around the origin, never below the floor") {
+        expectBoxAt(player);
+        // Standing on the floor never overlaps the floor's top face (y = 0), skin or not.
+        CHECK(player.box().min.y >= 0.0F);
+    }
+    SECTION("it follows the player: right lane, mid-jump, some way down the track") {
+        player.update(k60Hz, Input{.right = true, .jump = true});
+        advance(player, 10, k60Hz);
+        player.moveForward(37.5F);
+        REQUIRE(player.x() > 0.0F);
+        REQUIRE(player.y() > 0.0F);
+        REQUIRE(player.z() == -37.5F);
+        expectBoxAt(player);
+    }
+    SECTION("it follows the floor: a raised ground lifts the box with the feet") {
+        player.setGround(2.0F);
+        REQUIRE(player.y() == 2.0F);
+        expectBoxAt(player);
+    }
+    SECTION("mid lane change the box is between the lanes: 0.42 m wide wherever x is") {
+        player.update(k60Hz, Input{.right = true});
+        advance(player, 3, k60Hz);
+        REQUIRE(player.x() > 0.0F);
+        REQUIRE(player.x() < 2.0F);
+        expectBoxAt(player);
+        const game::Aabb box = player.box();
+        CHECK(std::fabs((box.max.x - box.min.x) - (Player::kSize.x - (2.0F * Player::kSkin))) <=
+              1e-4F);
+    }
 }

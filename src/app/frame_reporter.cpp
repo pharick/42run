@@ -2,13 +2,13 @@
 
 #include <sstream>
 
+namespace app {
+
 namespace {
 
 constexpr double kMillisecondsPerSecond{1000.0};
 
 } // namespace
-
-namespace app {
 
 FrameReporter::FrameReporter(double nowSeconds) noexcept : lastReportTime_(nowSeconds) {}
 

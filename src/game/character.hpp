@@ -14,7 +14,7 @@
 namespace game {
 
 /** The torso's five sockets, model space, m; read from kit.txt attach lines. */
-struct Skeleton {
+struct CharacterSkeleton {
     math::Vec3 neck;
     math::Vec3 shoulderLeft;
     math::Vec3 shoulderRight;
@@ -22,10 +22,10 @@ struct Skeleton {
     math::Vec3 hipRight;
 
     /**
-     * Reads char_torso's neck, shoulder_l/r and hip_l/r sockets; nullopt if one is missing. Never
-     * prints.
+     * Reads char_torso's neck, shoulder_l/r and hip_l/r sockets. Prints the reason and returns
+     * nullopt if one is missing.
      */
-    [[nodiscard]] static std::optional<Skeleton> fromKit(const Kit& kit);
+    [[nodiscard]] static std::optional<CharacterSkeleton> fromKit(const Kit& kit);
 };
 
 /** The six-part runner: a distance-driven walk cycle and a jump pose, posed around a feet point. */
@@ -49,7 +49,13 @@ public:
     static constexpr float kBob{0.03F};                     // m, upward only
     static constexpr float kPoseBlend{15.0F};               // 1/s, run <-> jump pose
 
-    explicit CharacterRig(const Skeleton& skeleton) noexcept;
+    /**
+     * Reads the torso sockets and the six part assets from `kit`. Prints the reason and returns
+     * nullopt when a socket or an asset is missing.
+     */
+    [[nodiscard]] static std::optional<CharacterRig> create(const Kit& kit);
+    /** The part meshes, indexed by Part. */
+    [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
 
     /**
      * Advances the cycle by `distanceDelta` m when grounded and blends toward the jump pose when
@@ -70,9 +76,13 @@ public:
     [[nodiscard]] float jumpWeight() const noexcept;
 
 private:
-    Skeleton skeleton_;
+    CharacterRig(const CharacterSkeleton& skeleton,
+                 const std::array<AssetId, kPartCount>& meshes) noexcept;
+
+    CharacterSkeleton skeleton_;
     float phase_{0.0F};      // radians in [0, 2π)
     float jumpWeight_{0.0F}; // 0 run, 1 jump pose
+    std::array<AssetId, kPartCount> meshes_{};
 };
 
 } // namespace game

@@ -15,7 +15,6 @@
 #include "game/player.hpp"
 #include "game/track.hpp"
 
-#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <optional>
@@ -100,15 +99,9 @@ public:
 
 private:
     explicit Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary,
-                  Kit kit, Hud hud, CharacterRig characterRig,
-                  std::array<MeshId, CharacterRig::kPartCount> characterMeshIds,
-                  CompanionRig companionRig,
-                  std::array<MeshId, CompanionRig::kPartCount> companionMeshIds,
+                  Kit kit, Hud hud, CharacterRig characterRig, CompanionRig companionRig,
                   CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
                   PlayerTuning tuning);
-
-    /** The chunk under the player and the one ahead; either may be null. */
-    [[nodiscard]] std::array<const PlacedChunk*, 2> nearbyChunks() const noexcept;
 
     MeshRegistry meshes_;
     engine::Mesh unitCubeMesh_;
@@ -117,10 +110,7 @@ private:
     Hud hud_;
 
     CharacterRig characterRig_;
-    std::array<MeshId, CharacterRig::kPartCount> characterMeshIds_;
-
     CompanionRig companionRig_;
-    std::array<MeshId, CompanionRig::kPartCount> companionMeshIds_;
 
     CollectibleField collectibles_;
     ObstacleField obstacles_;

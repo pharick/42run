@@ -9,8 +9,8 @@
 
 namespace game {
 
-std::optional<ObstacleField> ObstacleField::create(const Kit& kit, const MeshRegistry& meshes,
-                                                   float maxJumpTop, std::uint32_t seed) {
+std::optional<ObstacleField> ObstacleField::create(const Kit& kit, float maxJumpTop,
+                                                   std::uint32_t seed) {
     std::array<ObstacleSpec, kMaxSpecs> specs{};
     std::size_t jumpableCount = 0;
     std::size_t dodgeableCount = 0;
@@ -25,11 +25,6 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, const MeshReg
             std::cerr << "game: obstacle spec references missing asset `" << ko.asset << "`\n";
             return std::nullopt;
         }
-        const std::optional<MeshId> mesh = meshes.find(asset->name);
-        if (!mesh) {
-            std::cerr << "game: obstacle spec references missing mesh `" << asset->name << "`\n";
-            return std::nullopt;
-        }
         const CellKind kind = asset->boundsMax.y <= maxJumpTop ? CellKind::Jump : CellKind::Dodge;
         if (kind == CellKind::Jump) {
             ++jumpableCount;
@@ -38,7 +33,6 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, const MeshReg
         }
         specs[specCount++] = ObstacleSpec{
             .asset = asset,
-            .mesh = *mesh,
             .lanes = ko.lanes,
             .context = ko.context,
             .cellKind = kind,

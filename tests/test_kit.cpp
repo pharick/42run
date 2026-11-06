@@ -7,6 +7,7 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <filesystem>
@@ -137,6 +138,14 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
         CHECK(kit.assets()[0].name == "box");
         CHECK(kit.assets()[2].name == "floor_tile_a");
     }
+    SECTION("every asset carries its own position as index, the id of its mesh") {
+        for (std::size_t i = 0; i < kit.assets().size(); ++i) {
+            INFO(kit.assets()[i].name);
+            CHECK(kit.assets()[i].index == i);
+        }
+        REQUIRE(kit.find("coin") != nullptr);
+        CHECK(kit.find("coin")->index == 1);
+    }
     SECTION("attach resolves a socket by asset and point, in model space") {
         REQUIRE(kit.attachments().size() == 2);
         CHECK(kit.attachments()[0].asset == "box");
@@ -170,6 +179,45 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
 }
 
 // ------------------------------------------------------------------ errors: name:line
+TEST_CASE("Kit::resolve turns a table of names into asset ids, or says which one is missing",
+          "[game][kit]") {
+    const TempDir tmp;
+    Kit kit;
+    REQUIRE(loadText(tmp, "three.txt",
+                     "asset box models/box.obj 36 -0.3 0 -0.3 0.3 0.6 0.3 box\n"
+                     "asset coin models/coin.obj 24 -0.3 0 -0.05 0.3 0.6 0.05 sphere 0.3\n"
+                     "asset tile models/tile.obj 12 -1 -0.1 -1 1 0 1 none\n",
+                     kit)
+                .ok);
+    CaptureStderr capture;
+
+    SECTION("in the order asked, repeats allowed") {
+        constexpr std::array<std::string_view, 4> names{"tile", "box", "tile", "coin"};
+        std::array<game::AssetId, 4> ids{99, 99, 99, 99};
+        CHECK(kit.resolve(names, ids, "test"));
+        CHECK(ids == std::array<game::AssetId, 4>{2, 0, 2, 1});
+        CHECK(capture.str().empty());
+    }
+    SECTION("an unknown name: false, one line naming it and the owner") {
+        constexpr std::array<std::string_view, 3> names{"box", "ghost", "also_missing"};
+        std::array<game::AssetId, 3> ids{99, 99, 99};
+        CHECK_FALSE(kit.resolve(names, ids, "rig"));
+        CHECK(capture.str() == "game: kit has no asset called 'ghost' for the rig\n");
+        CHECK(ids[0] == 0); // filled up to the failure; the caller must not use the rest
+    }
+    SECTION("nothing to resolve is fine") {
+        CHECK(kit.resolve({}, {}, "test"));
+        CHECK(capture.str().empty());
+    }
+    SECTION("an empty kit resolves nothing") {
+        const Kit empty;
+        constexpr std::array<std::string_view, 1> names{"box"};
+        std::array<game::AssetId, 1> ids{};
+        CHECK_FALSE(empty.resolve(names, ids, "test"));
+        CHECK(capture.str().find("'box'") != std::string::npos);
+    }
+}
+
 TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
     const TempDir tmp;
     Kit kit;
@@ -292,6 +340,7 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     int triangles = 0;
     for (const KitAsset& a : kit.assets()) {
         INFO(a.name);
+        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 46
         names.insert(a.name);
         triangles += a.triangles;
         CHECK(a.triangles > 0);

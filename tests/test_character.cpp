@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -30,9 +31,9 @@
 namespace fs = std::filesystem;
 using Catch::Matchers::WithinAbs;
 using game::CharacterRig;
+using game::CharacterSkeleton;
 using game::Kit;
 using game::PlayerState;
-using game::Skeleton;
 using Part = game::CharacterRig::Part;
 
 namespace {
@@ -49,7 +50,7 @@ Catch::Matchers::WithinAbsMatcher within(float want, double eps = kEps) {
 }
 
 // The char_torso sockets as assets/kit.txt declares them (tools/json2kit.py from kit.json).
-constexpr Skeleton kSkeleton{
+constexpr CharacterSkeleton kSkeleton{
     .neck = math::Vec3(0.0F, 0.64F, 0.0F),
     .shoulderLeft = math::Vec3(-0.31F, 0.52F, 0.0F),
     .shoulderRight = math::Vec3(0.31F, 0.52F, 0.0F),
@@ -125,23 +126,124 @@ private:
 constexpr std::string_view kTorsoLine =
     "asset char_torso models/char_torso.obj 180 -0.25 0 -0.24 0.25 0.64 0.18 none\n";
 
+// The one line fromKit prints when a torso socket is missing.
+constexpr std::string_view kSocketsMessage =
+    "game: char_torso needs neck, shoulder_l/r and hip_l/r attach lines\n";
+
+// kSkeleton as attach lines, to follow kTorsoLine.
+constexpr std::string_view kSocketLines = "attach char_torso neck 0 0.64 0\n"
+                                          "attach char_torso shoulder_l -0.31 0.52 0\n"
+                                          "attach char_torso shoulder_r 0.31 0.52 0\n"
+                                          "attach char_torso hip_l -0.13 0 0\n"
+                                          "attach char_torso hip_r 0.13 0 0\n";
+// The other three part assets. A filler first, so that no part sits at kit position 0 by luck.
+constexpr std::string_view kFillerLine = "asset crate models/crate.obj 12 0 0 0 1 1 1 none\n";
+constexpr std::string_view kHeadLine = "asset char_head models/char_head.obj 84 0 0 0 1 1 1 none\n";
+constexpr std::string_view kArmLine = "asset char_arm models/char_arm.obj 36 0 0 0 1 1 1 none\n";
+constexpr std::string_view kLegLine = "asset char_leg models/char_leg.obj 60 0 0 0 1 1 1 none\n";
+
+// The smallest kit a rig can be built from: positions crate 0, torso 1, head 2, arm 3, leg 4.
+std::string rigKitText() {
+    std::string text;
+    for (const std::string_view line :
+         {kFillerLine, kTorsoLine, kSocketLines, kHeadLine, kArmLine, kLegLine}) {
+        text += line;
+    }
+    return text;
+}
+
+// A rig over kSkeleton, built the only way there is: CharacterRig::create on a kit. No model file
+// is opened, so the models need not exist.
+CharacterRig makeRig() {
+    const TempDir tmp;
+    Kit kit;
+    if (!kit.load(tmp.write("rig.txt", rigKitText()))) {
+        std::abort();
+    }
+    const std::optional<CharacterRig> rig = CharacterRig::create(kit);
+    if (!rig) {
+        std::abort();
+    }
+    return *rig;
+}
+
 } // namespace
 
-// ------------------------------------------------------------------ Skeleton
-TEST_CASE("Skeleton::fromKit reads the five torso sockets", "[game][character][assets]") {
+// ------------------------------------------------------------------ CharacterRig::create
+TEST_CASE("CharacterRig::create resolves the sockets and the six part meshes from the kit",
+          "[game][character]") {
+    const TempDir tmp;
+    Kit kit;
+    CaptureStderr capture;
+
+    SECTION("the part meshes are the kit positions, indexed by Part; arms and legs share one") {
+        REQUIRE(kit.load(tmp.write("rig.txt", rigKitText())));
+        const std::optional<CharacterRig> rig = CharacterRig::create(kit);
+        CHECK(capture.str().empty());
+        REQUIRE(rig.has_value());
+        if (rig) {
+            const std::array<game::AssetId, CharacterRig::kPartCount>& meshes = rig->meshes();
+            CHECK(meshes.at(static_cast<std::size_t>(Part::Torso)) == 1);
+            CHECK(meshes.at(static_cast<std::size_t>(Part::Head)) == 2);
+            CHECK(meshes.at(static_cast<std::size_t>(Part::ArmLeft)) == 3);
+            CHECK(meshes.at(static_cast<std::size_t>(Part::ArmRight)) == 3);
+            CHECK(meshes.at(static_cast<std::size_t>(Part::LegLeft)) == 4);
+            CHECK(meshes.at(static_cast<std::size_t>(Part::LegRight)) == 4);
+            // The sockets came through: the head sits on the neck.
+            checkVec(pivot(rig->pose(math::Vec3(0.0F, 0.0F, 0.0F)), Part::Head),
+                     math::Vec3(0.0F, CharacterRig::kRootHeight + kSkeleton.neck.y, 0.0F));
+        }
+    }
+    SECTION("a missing socket: nullopt and a reason on stderr") {
+        std::string text{kFillerLine};
+        text += kTorsoLine; // no attach lines
+        text += kHeadLine;
+        text += kArmLine;
+        text += kLegLine;
+        REQUIRE(kit.load(tmp.write("bare.txt", text)));
+        CHECK_FALSE(CharacterRig::create(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage); // fromKit's line, and nothing added to it
+    }
+    SECTION("a missing part asset: nullopt and the reason names it") {
+        std::string text{kTorsoLine};
+        text += kSocketLines;
+        text += kHeadLine;
+        text += kArmLine; // no char_leg
+        REQUIRE(kit.load(tmp.write("legless.txt", text)));
+        CHECK_FALSE(CharacterRig::create(kit).has_value());
+        // Kit::resolve's line, and nothing added to it.
+        CHECK(capture.str() == "game: kit has no asset called 'char_leg' for the character\n");
+    }
+    SECTION("the real kit builds a rig") {
+        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        const std::optional<CharacterRig> rig = CharacterRig::create(kit);
+        CHECK(capture.str().empty());
+        REQUIRE(rig.has_value());
+        if (rig) {
+            const game::KitAsset* torso = kit.find("char_torso");
+            REQUIRE(torso != nullptr);
+            CHECK(rig->meshes().at(static_cast<std::size_t>(Part::Torso)) ==
+                  (torso != nullptr ? torso->index : 0));
+        }
+    }
+}
+
+// ------------------------------------------------------------------ CharacterSkeleton
+TEST_CASE("CharacterSkeleton::fromKit reads the five torso sockets", "[game][character][assets]") {
     Kit kit;
     CaptureStderr capture;
     REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
 
-    const std::optional<Skeleton> loaded = Skeleton::fromKit(kit);
+    const std::optional<CharacterSkeleton> loaded = CharacterSkeleton::fromKit(kit);
     REQUIRE(loaded.has_value());
-    const Skeleton skeleton = loaded.value_or(Skeleton{}); // value_or: tidy cannot see REQUIRE
+    const CharacterSkeleton skeleton =
+        loaded.value_or(CharacterSkeleton{}); // value_or: tidy cannot see REQUIRE
     CHECK(skeleton.neck == kSkeleton.neck);
     CHECK(skeleton.shoulderLeft == kSkeleton.shoulderLeft);
     CHECK(skeleton.shoulderRight == kSkeleton.shoulderRight);
     CHECK(skeleton.hipLeft == kSkeleton.hipLeft);
     CHECK(skeleton.hipRight == kSkeleton.hipRight);
-    CHECK(capture.str().empty()); // never prints
+    CHECK(capture.str().empty()); // silent on success
 
     // Left is -x in model space; the mirror pairs are exact.
     CHECK(skeleton.shoulderLeft.x == -skeleton.shoulderRight.x);
@@ -149,17 +251,20 @@ TEST_CASE("Skeleton::fromKit reads the five torso sockets", "[game][character][a
     CHECK(skeleton.shoulderLeft.x < 0.0F);
 }
 
-TEST_CASE("Skeleton::fromKit is nullopt when a socket is missing", "[game][character]") {
+TEST_CASE("CharacterSkeleton::fromKit says what the torso needs when a socket is missing",
+          "[game][character]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
 
     SECTION("a kit that was never loaded") {
-        CHECK_FALSE(Skeleton::fromKit(kit).has_value());
+        CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage);
     }
     SECTION("the torso without any attach lines") {
         REQUIRE(kit.load(tmp.write("plain.txt", kTorsoLine)));
-        CHECK_FALSE(Skeleton::fromKit(kit).has_value());
+        CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage);
     }
     SECTION("four of the five sockets") {
         const std::string text = std::string(kTorsoLine) + "attach char_torso neck 0 0.64 0\n" +
@@ -167,7 +272,8 @@ TEST_CASE("Skeleton::fromKit is nullopt when a socket is missing", "[game][chara
                                  "attach char_torso shoulder_r 0.31 0.52 0\n" +
                                  "attach char_torso hip_l -0.13 0 0\n";
         REQUIRE(kit.load(tmp.write("four.txt", text)));
-        CHECK_FALSE(Skeleton::fromKit(kit).has_value());
+        CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage); // one line, whichever socket it is
     }
     SECTION("all five, on the torso") {
         const std::string text = std::string(kTorsoLine) + "attach char_torso neck 0 0.64 0\n" +
@@ -176,16 +282,16 @@ TEST_CASE("Skeleton::fromKit is nullopt when a socket is missing", "[game][chara
                                  "attach char_torso hip_l -0.13 0 0\n" +
                                  "attach char_torso hip_r 0.13 0 0\n";
         REQUIRE(kit.load(tmp.write("five.txt", text)));
-        const std::optional<Skeleton> s = Skeleton::fromKit(kit);
+        const std::optional<CharacterSkeleton> s = CharacterSkeleton::fromKit(kit);
         REQUIRE(s.has_value());
-        CHECK(s.value_or(Skeleton{}).hipRight == math::Vec3(0.13F, 0.0F, 0.0F));
+        CHECK(s.value_or(CharacterSkeleton{}).hipRight == math::Vec3(0.13F, 0.0F, 0.0F));
+        CHECK(capture.str().empty()); // silent on success
     }
-    CHECK(capture.str().empty());
 }
 
 // ------------------------------------------------------------------ the standing pose
 TEST_CASE("CharacterRig::pose hangs every part from its socket", "[game][character]") {
-    const CharacterRig rig(kSkeleton);
+    const CharacterRig rig = makeRig();
     REQUIRE(rig.phase() == 0.0F);
     REQUIRE(rig.jumpWeight() == 0.0F);
 
@@ -236,7 +342,7 @@ TEST_CASE("CharacterRig::pose hangs every part from its socket", "[game][charact
 
 // ------------------------------------------------------------------ the walk cycle
 TEST_CASE("CharacterRig::update drives the phase by distance, not time", "[game][character]") {
-    CharacterRig rig(kSkeleton);
+    CharacterRig rig = makeRig();
     constexpr float kDt = 1.0F / 60.0F;
 
     SECTION("one stride is one full cycle") {
@@ -286,7 +392,7 @@ TEST_CASE("CharacterRig::update drives the phase by distance, not time", "[game]
 
 TEST_CASE("The limbs swing with the phase: legs opposite each other, arms opposite the legs",
           "[game][character]") {
-    CharacterRig rig(kSkeleton);
+    CharacterRig rig = makeRig();
     const math::Vec3 feet(0.0F, 0.0F, 0.0F);
     const math::Vec3 hips(0.0F, CharacterRig::kRootHeight, 0.0F);
 
@@ -320,7 +426,7 @@ TEST_CASE("The limbs swing with the phase: legs opposite each other, arms opposi
     SECTION("the bob is upward only and vanishes when the legs pass") {
         float lowest = 10.0F;
         float highest = 0.0F;
-        CharacterRig sweep(kSkeleton);
+        CharacterRig sweep = makeRig();
         for (int i = 0; i < 200; ++i) {
             sweep.update(0.0F, CharacterRig::kStrideLength / 100.0F, PlayerState::Grounded);
             const float y = pivot(sweep.pose(feet), Part::Torso).y;
@@ -338,7 +444,7 @@ TEST_CASE("The limbs swing with the phase: legs opposite each other, arms opposi
 // ------------------------------------------------------------------ the jump pose
 TEST_CASE("CharacterRig blends into the jump pose in the air and back on the ground",
           "[game][character]") {
-    CharacterRig rig(kSkeleton);
+    CharacterRig rig = makeRig();
     const math::Vec3 feet(0.0F, 0.0F, 0.0F);
     rig.update(0.0F, CharacterRig::kStrideLength / 4.0F, PlayerState::Grounded); // legs apart
     REQUIRE(rig.jumpWeight() == 0.0F);
@@ -389,7 +495,7 @@ TEST_CASE("CharacterRig blends into the jump pose in the air and back on the gro
 }
 
 TEST_CASE("CharacterRig::reset returns to phase 0 and the run pose", "[game][character]") {
-    CharacterRig rig(kSkeleton);
+    CharacterRig rig = makeRig();
     rig.update(0.1F, 0.7F, PlayerState::Grounded);
     rig.update(1.0F, 0.0F, PlayerState::Airborne);
     REQUIRE(rig.phase() > 0.0F);
@@ -398,13 +504,12 @@ TEST_CASE("CharacterRig::reset returns to phase 0 and the run pose", "[game][cha
     rig.reset();
     CHECK(rig.phase() == 0.0F);
     CHECK(rig.jumpWeight() == 0.0F);
-    CHECK(rig.pose(math::Vec3(0.0F, 0.0F, 0.0F)) ==
-          CharacterRig(kSkeleton).pose(math::Vec3(0.0F, 0.0F, 0.0F)));
+    CHECK(rig.pose(math::Vec3(0.0F, 0.0F, 0.0F)) == makeRig().pose(math::Vec3(0.0F, 0.0F, 0.0F)));
 }
 
 // ------------------------------------------------------------------ per frame cost
 TEST_CASE("CharacterRig::update and pose never allocate", "[game][character]") {
-    CharacterRig rig(kSkeleton);
+    CharacterRig rig = makeRig();
     const math::Vec3 feet(-2.0F, 0.0F, -12.0F);
 
     const std::size_t before = g_allocations;

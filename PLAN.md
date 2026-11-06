@@ -668,6 +668,45 @@ chunk prefabs are the track. No new engine features.
 > `kMaxLane`, `kLaneCount`, `kLaneWidth`, `laneX()`, `isLane()` and `laneIndex()`; the grid moved
 > to `game/lane_occupancy.hpp/.cpp`; `Player::kMinLane/kMaxLane` and `PlayerTuning::laneWidth` are
 > gone. Player, obstacles, collectibles and the grid all read the same constants.
+> **2026-11-06 note (collision files dissolved):** second item of the cleanup review. Since M3.6
+> the chunks are scenery, so `findHit` over the two nearby chunks never fired; it is removed with
+> `Hit`. What `game/collision.*` held is now with its owner: `Aabb` (with `overlaps` and
+> `overlapsSphere`, which replaces the `Sphere` struct and the free `intersects`) in
+> `game/aabb.hpp/.cpp` with no game includes, the player box as `Player::box()` with
+> `Player::kSkin`, and the placement box inside the validator in `lane_occupancy.cpp`. The hit
+> tests are `ObstacleField::hit` and `CollectibleField::collect`. With the chunk hit test gone the
+> validator is the only reader of a scenery collider, so it was widened to the whole track: the
+> three lane bands are a full lane wide (x from -3 to 3, no gap between lanes) and any height
+> above the floor counts. A `box` collider on a chunk asset now means "solid, keep it off the
+> track"; anything over the lanes (M3.7 ceiling, lanterns) must be `none` in the kit. The nearest
+> collider in the nine kit chunks is a sign at x = 3.03. Tests follow: `test_aabb.cpp`
+> replaces `test_collision.cpp`, the box case moved to `test_player`, `chunkAt` to `test_track`,
+> and the placement box (pivot scale, quarter turns, enclosing box at 45 degrees) is covered
+> through `LaneOccupancy::of` in `test_lanes`.
+> **2026-11-06 note (anonymous namespaces):** file-local helpers now sit in an anonymous namespace
+> nested inside the file's own namespace (`namespace game { namespace { ... } }`), in every
+> `.cpp` under `app/`, `engine/` and `game/`, so they no longer qualify their own layer's names.
+> `main.cpp` and the platform backends keep theirs at file scope: their types are global.
+> **2026-11-07 note (more cleanup items):** `ChunkLibrary` moved from `generator.hpp` to
+> `chunk.hpp/.cpp`, next to the prefabs it owns; `generator.*` is the Generator and its rules
+> only. `kPi` and `kTau` live in `engine/math/constants.hpp` (three private `kTau` copies gone).
+> `Skeleton` is `CharacterSkeleton`, matching `CatSkeleton`.
+> `LaneOccupancy::of` takes a `ChunkPrefab` and works in chunk-local space, so the validator no
+> longer builds a fake slot and `chunk.cpp` and `lane_occupancy.hpp` no longer include `track.hpp`.
+> **2026-11-07 note (one asset handle, data out of the parsers):** a `KitAsset` now carries its
+> `index`, an `AssetId` (its position in the kit, which is also its mesh in the `MeshRegistry`).
+> `Placement::meshId`, `ObstacleSpec::mesh`, `MeshRegistry::find` and the registry's name list are
+> gone, and with them two "unknown mesh" errors that could never fire. `resolveAssets` and
+> `ObstacleField::create` take the kit only, so `chunk.hpp` and `obstacles.hpp` no longer reach GL
+> and `test_obstacles` and `test_collectibles` run without the fake GL table. In the engine,
+> `Vertex` and `MeshData` live in `mesh_data.hpp/.cpp` and `Image` in `image.hpp/.cpp`; `obj.hpp`
+> and `bmp.hpp` are included only by the three files that read a file (`mesh_registry.cpp`,
+> `hud.cpp`, `renderer.cpp`).
+> **2026-11-07 note (each subsystem resolves its own assets):** `CharacterRig`, `CompanionRig` and
+> `CollectibleField` have a `create(kit)` like `ObstacleField`, each with its own table of asset
+> names and its own mesh ids; the shared lookup is `Kit::resolve`. `Game::create` lost its three
+> loops and `Game` its two id arrays: one line per subsystem, eleven constructor arguments instead
+> of thirteen. The constructors are private, so the tests build rigs from a five-line kit text.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
@@ -751,7 +790,7 @@ Mandatory elements:
 - [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
 - [ ] A set inspired by the architectural elements of the campus — **M3**: the 42 Bangkok kit (46 meshes, 8 prefabs) is in `assets/` and loads; M2 plays on `box` + floor tiles only
 - [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); the rig replaces the box in M3.3
-- [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB collision against the two nearby chunks, `endRun()` on a hit, R/Enter restarts (M2.6, M2.7)
+- [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB test of the player box against the spawned obstacles (`ObstacleField::hit`), `endRun()` on a hit, R/Enter restarts (M2.6, M2.7, M3.6)
 - [x] A distance meter — `Hud::drawDistance`, seven-segment glyphs in an orthographic pass (M2.8)
 
 Technical constraints:

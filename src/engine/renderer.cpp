@@ -1,5 +1,6 @@
 #include "engine/renderer.hpp"
 
+#include "engine/bmp.hpp"
 #include "engine/gl/gl.hpp"
 
 #include <algorithm>

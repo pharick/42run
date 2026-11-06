@@ -2,11 +2,10 @@
 
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
+#include "game/aabb.hpp"
 #include "game/chunk.hpp"
-#include "game/collision.hpp"
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
-#include "game/mesh_registry.hpp"
 #include "game/track.hpp"
 
 #include <array>
@@ -21,8 +20,7 @@ namespace game {
 /** One spawnable obstacle, resolved from a KitObstacle by ObstacleField::create. */
 struct ObstacleSpec {
     const KitAsset* asset{nullptr}; // borrowed from the Kit
-    MeshId mesh{};
-    std::uint8_t lanes{1}; // lanes covered from the lower lane toward +x
+    std::uint8_t lanes{1};          // lanes covered from the lower lane toward +x
     ObstacleContext context{ObstacleContext::Any};
     CellKind cellKind{CellKind::Dodge}; // Jump when the box top is within maxJumpTop
 };
@@ -105,8 +103,8 @@ public:
      * more than kMaxSpecs, or when no Jump kind or no Dodge kind exists (patterns could not be
      * filled).
      */
-    [[nodiscard]] static std::optional<ObstacleField>
-    create(const Kit& kit, const MeshRegistry& meshes, float maxJumpTop, std::uint32_t seed);
+    [[nodiscard]] static std::optional<ObstacleField> create(const Kit& kit, float maxJumpTop,
+                                                             std::uint32_t seed);
 
     /** Empties the pool, frontier 0, reseeds from `seed` ^ kSeedSalt. */
     void reset(std::uint32_t seed) noexcept;

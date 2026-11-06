@@ -2,7 +2,6 @@
 
 #include "engine/math/transform.hpp"
 #include "engine/primitives.hpp"
-#include "game/collision.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -10,21 +9,22 @@
 #include <string_view>
 #include <utility>
 
+namespace game {
+
 namespace {
 
 /** Submits each part's mesh with its matrix; `meshIds` and `pose` are indexed alike. */
 template <std::size_t N>
-void submitParts(engine::Renderer& renderer, const game::MeshRegistry& meshes,
-                 const std::array<game::MeshId, N>& meshIds,
-                 const std::array<math::Mat4, N>& pose) {
+void submitParts(engine::Renderer& renderer, const MeshRegistry& meshes,
+                 const std::array<AssetId, N>& meshIds, const std::array<math::Mat4, N>& pose) {
     for (std::size_t i = 0; i < N; ++i) {
         renderer.submitMesh(meshes.mesh(meshIds[i]), pose[i]);
     }
 }
 
-void submitItems(engine::Renderer& renderer, const game::MeshRegistry& meshes,
-                 const game::CollectibleField& collectibles) {
-    for (const game::Collectible& item : collectibles.items()) {
+void submitItems(engine::Renderer& renderer, const MeshRegistry& meshes,
+                 const CollectibleField& collectibles) {
+    for (const Collectible& item : collectibles.items()) {
         if (!item.live) {
             continue;
         }
@@ -33,20 +33,18 @@ void submitItems(engine::Renderer& renderer, const game::MeshRegistry& meshes,
     }
 }
 
-void submitObstacles(engine::Renderer& renderer, const game::MeshRegistry& meshes,
-                     const game::ObstacleField& obstacles) {
-    for (const game::Obstacle& obstacle : obstacles.items()) {
+void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
+                     const ObstacleField& obstacles) {
+    for (const Obstacle& obstacle : obstacles.items()) {
         if (!obstacle.live) {
             continue;
         }
-        const math::Mat4 transform = game::ObstacleField::transformOf(obstacle);
-        renderer.submitMesh(meshes.mesh(obstacles.specOf(obstacle).mesh), transform);
+        const math::Mat4 transform = ObstacleField::transformOf(obstacle);
+        renderer.submitMesh(meshes.mesh(obstacles.specOf(obstacle).asset->index), transform);
     }
 }
 
 } // namespace
-
-namespace game {
 
 std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed) {
     // Initialize the chunk library
@@ -70,7 +68,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // MeshRegistry::load printed the reason
     }
 
-    const int unresolvedAssets = chunkLibrary.resolveAssets(kit, *meshRegistry);
+    const int unresolvedAssets = chunkLibrary.resolveAssets(kit);
     if (unresolvedAssets > 0) {
         return std::nullopt;
     }
@@ -80,63 +78,24 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // Hud::load printed the reason
     }
 
-    std::optional<Skeleton> characterSkeleton = Skeleton::fromKit(kit);
-    if (!characterSkeleton) {
-        std::cerr << (assetRoot / "kit.txt").string()
-                  << ": char_torso needs neck, shoulder_l/r and hip_l/r attach lines\n";
-        return std::nullopt;
+    const std::optional<CharacterRig> characterRig = CharacterRig::create(kit);
+    if (!characterRig) {
+        return std::nullopt; // CharacterRig::create printed the reason
     }
 
-    constexpr std::array<std::string_view, CharacterRig::kPartCount> kCharacterPartAssets{
-        "char_torso", "char_head", "char_arm", "char_arm", "char_leg", "char_leg"};
-    std::array<MeshId, CharacterRig::kPartCount> characterMeshIds{};
-    for (std::size_t i = 0; i < kCharacterPartAssets.size(); ++i) {
-        const std::optional<MeshId> id = meshRegistry->find(kCharacterPartAssets[i]);
-        if (!id) {
-            std::cerr << "game: kit has no asset called '" << kCharacterPartAssets[i]
-                      << "' for the character\n";
-            return std::nullopt;
-        }
-        characterMeshIds[i] = *id;
+    const std::optional<CompanionRig> companionRig = CompanionRig::create(kit);
+    if (!companionRig) {
+        return std::nullopt; // CompanionRig::create printed the reason
     }
 
-    std::optional<CatSkeleton> catSkeleton = CatSkeleton::fromKit(kit);
-    if (!catSkeleton) {
-        std::cerr << (assetRoot / "kit.txt").string()
-                  << ": cat_body needs neck and tail attach lines\n";
-        return std::nullopt;
+    std::optional<CollectibleField> collectibles = CollectibleField::create(kit, seed);
+    if (!collectibles) {
+        return std::nullopt; // CollectibleField::create printed the reason
     }
-
-    constexpr std::array<std::string_view, CompanionRig::kPartCount> kCompanionPartAssets{
-        "cat_body", "cat_head", "cat_tail"};
-    std::array<MeshId, CompanionRig::kPartCount> companionMeshIds{};
-    for (std::size_t i = 0; i < kCompanionPartAssets.size(); ++i) {
-        const std::optional<MeshId> id = meshRegistry->find(kCompanionPartAssets[i]);
-        if (!id) {
-            std::cerr << "game: kit has no asset called '" << kCompanionPartAssets[i]
-                      << "' for the companion\n";
-            return std::nullopt;
-        }
-        companionMeshIds[i] = *id;
-    }
-
-    std::array<MeshId, kCollectibleKindCount> collectibleMeshIds{};
-    for (std::size_t i = 0; i < kCollectibleKindCount; ++i) {
-        const std::optional<MeshId> id = meshRegistry->find(kCollectibleAssets[i]);
-        if (!id) {
-            std::cerr << "game: kit has no asset called '" << kCollectibleAssets[i]
-                      << "' for the collectibles\n";
-            return std::nullopt;
-        }
-        collectibleMeshIds[i] = *id;
-    }
-
-    CollectibleField collectibles{collectibleMeshIds, seed};
 
     const PlayerTuning tuning{};
 
-    std::optional<ObstacleField> obstacles =
-        ObstacleField::create(kit, *meshRegistry, tuning.maxJumpTop(), seed);
+    std::optional<ObstacleField> obstacles = ObstacleField::create(kit, tuning.maxJumpTop(), seed);
     if (!obstacles) {
         return std::nullopt; // ObstacleField::create printed the reason
     }
@@ -146,11 +105,9 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
                 std::move(chunkLibrary),
                 std::move(kit),
                 std::move(*hud),
-                CharacterRig{*characterSkeleton},
-                characterMeshIds,
-                CompanionRig{*catSkeleton},
-                companionMeshIds,
-                collectibles,
+                *characterRig,
+                *companionRig,
+                *collectibles,
                 *obstacles,
                 seed,
                 tuning};
@@ -171,10 +128,10 @@ void Game::update(float deltaTime, const Input& input) {
                             difficulty_.densityAt(distance()));
             collectibles_.fill(track_.chunks(), obstacles_);
             player_.setGround(track_.floorAt(player_.z()));
-            collectibles_.collect(playerAabb(player_));
-            std::optional<Hit> hit = findHit(playerAabb(player_), nearbyChunks());
-            const Obstacle* obstacle = obstacles_.hit(playerAabb(player_));
-            if (!ghost_ && (hit.has_value() || obstacle != nullptr)) {
+            const Aabb playerBox = player_.box();
+            collectibles_.collect(playerBox);
+            const Obstacle* obstacle = obstacles_.hit(playerBox);
+            if (!ghost_ && obstacle != nullptr) {
                 endRun();
             }
         }
@@ -212,10 +169,10 @@ void Game::render(engine::Renderer& renderer) const {
             continue;
         }
         for (const Placement& p : chunk.prefab->placements) {
-            if (!p.meshId) {
+            if (p.kitAsset == nullptr) {
                 continue;
             }
-            const engine::Mesh& mesh = meshes_.mesh(*p.meshId);
+            const engine::Mesh& mesh = meshes_.mesh(p.kitAsset->index);
             const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
                                  chunk.zEnd() + p.position.z);
             renderer.submitMesh(mesh, math::translate(pos) * math::rotateY(math::radians(p.rotY)) *
@@ -226,13 +183,13 @@ void Game::render(engine::Renderer& renderer) const {
     // Render player
     const math::Vec3 feet = player_.position();
     const std::array<math::Mat4, CharacterRig::kPartCount> pose = characterRig_.pose(feet);
-    submitParts(renderer, meshes_, characterMeshIds_, pose);
+    submitParts(renderer, meshes_, characterRig_.meshes(), pose);
 
     // Render companion
     const float companionZ = feet.z + CompanionRig::kOffsetZ;
     const std::array<math::Mat4, CompanionRig::kPartCount> companionPose =
         companionRig_.pose(track_.floorAt(companionZ), companionZ);
-    submitParts(renderer, meshes_, companionMeshIds_, companionPose);
+    submitParts(renderer, meshes_, companionRig_.meshes(), companionPose);
 
     // Render obstacles
     submitObstacles(renderer, meshes_, obstacles_);
@@ -250,7 +207,7 @@ void Game::render(engine::Renderer& renderer) const {
             renderer.submitWireframe(unitCubeMesh_,
                                      math::translate(box.min) * math::scale(box.max - box.min));
         };
-        wire(playerAabb(player_));
+        wire(player_.box());
 
         for (const Obstacle& obstacle : obstacles_.items()) {
             if (!obstacle.live) {
@@ -348,24 +305,15 @@ void Game::restart() {
 }
 
 Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, Kit kit,
-           Hud hud, CharacterRig characterRig,
-           std::array<MeshId, CharacterRig::kPartCount> characterMeshIds, CompanionRig companionRig,
-           std::array<MeshId, CompanionRig::kPartCount> companionMeshIds,
+           Hud hud, CharacterRig characterRig, CompanionRig companionRig,
            CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
            PlayerTuning tuning)
     : meshes_(std::move(meshes)), unitCubeMesh_(std::move(unitCubeMesh)),
       chunkLibrary_(std::move(chunkLibrary)), kit_(std::move(kit)), hud_(std::move(hud)),
-      characterRig_(characterRig), characterMeshIds_(characterMeshIds), companionRig_(companionRig),
-      companionMeshIds_(companionMeshIds), collectibles_(collectibles), obstacles_(obstacles),
-      chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed), player_(tuning) {
+      characterRig_(characterRig), companionRig_(companionRig), collectibles_(collectibles),
+      obstacles_(obstacles), chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed),
+      player_(tuning) {
     startRun(seed);
-}
-
-std::array<const PlacedChunk*, 2> Game::nearbyChunks() const noexcept {
-    return {
-        track_.chunkAt(player_.z()),
-        track_.chunkAt(player_.z() - ChunkPrefab::kLength),
-    };
 }
 
 } // namespace game

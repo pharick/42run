@@ -1,6 +1,7 @@
 #include "game/hud.hpp"
 
 #include "engine/math/transform.hpp"
+#include "engine/obj.hpp"
 
 #include <algorithm>
 #include <cstddef>

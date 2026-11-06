@@ -1,22 +1,19 @@
 // M3.6: game::ObstacleField - the obstacle kinds resolved from the kit's `obstacle` lines, the
 // pattern spawner on the lane grid (opening, gap, ramp margin, context, mirroring), the pooled
 // obstacles with their cached boxes, hit(), tick() and the occupancy the coin spawner reads.
-// ObstacleField::create needs the mesh registry only to resolve mesh ids, so the fake GL table
-// stands in for a context; everything after create is pure logic.
+// The field is built from the kit alone: pure logic, no GL. A spec's mesh is its asset's index.
 
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
+#include "game/aabb.hpp"
 #include "game/chunk.hpp"
-#include "game/collision.hpp"
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
-#include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
-#include "support/fake_gl.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -99,29 +96,18 @@ private:
 
 const float kJumpTop = game::PlayerTuning{}.maxJumpTop(); // 1.05 m with the stock tuning
 
-// The real kit and its mesh registry over the fake GL table: what Game::create hands the field.
+// The real kit: what Game::create hands the field.
 struct Assets {
     Kit kit;
-    std::optional<game::MeshRegistry> meshes;
 
     Assets() {
-        fakegl::install();
-        const fs::path root = platform::fs::assetRoot();
         CaptureStderr capture;
-        REQUIRE(kit.load(root / "kit.txt"));
-        meshes = game::MeshRegistry::load(kit, root);
-        REQUIRE(meshes.has_value());
+        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
     }
 
-    [[nodiscard]] const game::MeshRegistry& registry() const {
-        if (!meshes) {
-            std::abort();
-        }
-        return *meshes;
-    }
     // A field over the real kit; aborts instead of leaving an unchecked optional.
     [[nodiscard]] ObstacleField field(std::uint32_t seed, float maxJumpTop = kJumpTop) const {
-        std::optional<ObstacleField> out = ObstacleField::create(kit, registry(), maxJumpTop, seed);
+        std::optional<ObstacleField> out = ObstacleField::create(kit, maxJumpTop, seed);
         if (!out) {
             std::abort();
         }
@@ -229,7 +215,8 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
             CHECK(s.asset->collider == game::ColliderKind::Box);
             CHECK(s.lanes == ko.lanes);
             CHECK(s.context == ko.context);
-            CHECK(assets.registry().find(ko.asset) == std::optional<game::MeshId>(s.mesh));
+            // The mesh to draw is the asset's own: its position in the kit.
+            CHECK(&assets.kit.assets()[s.asset->index] == s.asset);
         }
     }
     SECTION("the class comes from the box top against maxJumpTop") {
@@ -285,33 +272,44 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
     CaptureStderr capture;
 
     SECTION("a jump so high that nothing needs dodging") {
-        CHECK_FALSE(ObstacleField::create(assets.kit, assets.registry(), 10.0F, 1).has_value());
+        CHECK_FALSE(ObstacleField::create(assets.kit, 10.0F, 1).has_value());
         CHECK(capture.str().find("dodge") != std::string::npos);
         CHECK(capture.str().starts_with("game: "));
     }
     SECTION("a jump so low that nothing can be jumped") {
-        CHECK_FALSE(ObstacleField::create(assets.kit, assets.registry(), 0.0F, 1).has_value());
+        CHECK_FALSE(ObstacleField::create(assets.kit, 0.0F, 1).has_value());
         CHECK(capture.str().find("jump") != std::string::npos);
     }
-    SECTION("a kit without obstacle lines, or with one whose mesh is not in the registry") {
+    SECTION("a kit without obstacle lines") {
         const TempDir tmp;
         Kit bare;
         REQUIRE(bare.load(tmp.write("bare.txt", "asset crate models/crate.obj 156 -0.51 0 -0.51 "
                                                 "0.51 1 0.51 box\n")));
-        CHECK_FALSE(ObstacleField::create(bare, assets.registry(), kJumpTop, 1).has_value());
+        CHECK_FALSE(ObstacleField::create(bare, kJumpTop, 1).has_value());
         CHECK(capture.str().find("jump") != std::string::npos);
-
-        Kit ghost;
-        REQUIRE(ghost.load(tmp.write(
-            "ghost.txt", "asset crate models/crate.obj 156 -0.51 0 -0.51 0.51 1 0.51 box\n"
-                         "obstacle crate 1 any\n"
-                         "asset tower models/tower.obj 12 -0.5 0 -0.5 0.5 2 0.5 box\n"
-                         "obstacle tower 1 any\n")));
-        CHECK_FALSE(ObstacleField::create(ghost, assets.registry(), kJumpTop, 1).has_value());
-        CHECK(capture.str().find("tower") != std::string::npos);
+    }
+    SECTION("one kind of each class is enough, and no model file is ever opened") {
+        // Neither OBJ exists: the field reads the kit's bounds, never the meshes.
+        const TempDir tmp;
+        Kit twoKinds;
+        REQUIRE(twoKinds.load(tmp.write(
+            "two_kinds.txt", "asset crate models/crate.obj 156 -0.51 0 -0.51 0.51 1 0.51 box\n"
+                             "obstacle crate 1 any\n"
+                             "asset tower models/tower.obj 12 -0.5 0 -0.5 0.5 2 0.5 box\n"
+                             "obstacle tower 1 any\n")));
+        const std::optional<ObstacleField> field = ObstacleField::create(twoKinds, kJumpTop, 1);
+        CHECK(capture.str().empty());
+        REQUIRE(field.has_value());
+        if (field) {
+            REQUIRE(field->specs().size() == 2);
+            CHECK(field->specs()[0].cellKind == game::CellKind::Jump);  // 1 m: under the jump top
+            CHECK(field->specs()[1].cellKind == game::CellKind::Dodge); // 2 m: over it
+            CHECK(field->specs()[0].asset->index == 0);
+            CHECK(field->specs()[1].asset->index == 1);
+        }
     }
     SECTION("the diagnostics are one line each, lower case, no trailing period") {
-        (void)ObstacleField::create(assets.kit, assets.registry(), 10.0F, 1);
+        (void)ObstacleField::create(assets.kit, 10.0F, 1);
         const std::string line = capture.str();
         REQUIRE_FALSE(line.empty());
         CHECK(std::ranges::count(line, '\n') == 1);
@@ -704,7 +702,7 @@ TEST_CASE("ObstacleField::hit and tick: the cached box is what kills, the margin
         game::Player player;
         player.moveForward(-(firstBox.max.z + (0.5F * game::Player::kSize.z) - 0.05F));
         // The player is in lane 0; move the test box to the obstacle's lane instead.
-        game::Aabb box = game::playerAabb(player);
+        game::Aabb box = player.box();
         const float dx = first.position.x - (0.5F * (box.min.x + box.max.x));
         box.min.x += dx;
         box.max.x += dx;

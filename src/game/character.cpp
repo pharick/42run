@@ -1,19 +1,24 @@
 #include "game/character.hpp"
 
+#include "engine/math/constants.hpp"
+
 #include <algorithm>
 #include <cmath>
-
-namespace {
-
-constexpr float kTau{2.0F * math::kPi};
-
-} // namespace
+#include <iostream>
 
 namespace game {
 
-/* Skeleton */
+namespace {
 
-std::optional<Skeleton> Skeleton::fromKit(const Kit& kit) {
+/** The kit asset drawn for each part, indexed by CharacterRig::Part. */
+constexpr std::array<std::string_view, CharacterRig::kPartCount> kPartAssets{
+    "char_torso", "char_head", "char_arm", "char_arm", "char_leg", "char_leg"};
+
+} // namespace
+
+/* CharacterSkeleton */
+
+std::optional<CharacterSkeleton> CharacterSkeleton::fromKit(const Kit& kit) {
     const std::optional<math::Vec3> neck = kit.attach("char_torso", "neck");
     const std::optional<math::Vec3> shoulderLeft = kit.attach("char_torso", "shoulder_l");
     const std::optional<math::Vec3> shoulderRight = kit.attach("char_torso", "shoulder_r");
@@ -21,10 +26,11 @@ std::optional<Skeleton> Skeleton::fromKit(const Kit& kit) {
     const std::optional<math::Vec3> hipRight = kit.attach("char_torso", "hip_r");
 
     if (!neck || !shoulderLeft || !shoulderRight || !hipLeft || !hipRight) {
+        std::cerr << "game: char_torso needs neck, shoulder_l/r and hip_l/r attach lines\n";
         return std::nullopt;
     }
 
-    return Skeleton{
+    return CharacterSkeleton{
         .neck = *neck,
         .shoulderLeft = *shoulderLeft,
         .shoulderRight = *shoulderRight,
@@ -35,15 +41,29 @@ std::optional<Skeleton> Skeleton::fromKit(const Kit& kit) {
 
 /* CharacterRig */
 
-CharacterRig::CharacterRig(const Skeleton& skeleton) noexcept : skeleton_(skeleton) {}
+std::optional<CharacterRig> CharacterRig::create(const Kit& kit) {
+    const std::optional<CharacterSkeleton> skeleton = CharacterSkeleton::fromKit(kit);
+    if (!skeleton) {
+        return std::nullopt; // fromKit printed the reason
+    }
+    std::array<AssetId, kPartCount> meshes{};
+    if (!kit.resolve(kPartAssets, meshes, "character")) {
+        return std::nullopt; // resolve printed the reason
+    }
+    return CharacterRig(*skeleton, meshes);
+}
+
+const std::array<AssetId, CharacterRig::kPartCount>& CharacterRig::meshes() const noexcept {
+    return meshes_;
+}
 
 void CharacterRig::update(float deltaTime, float distanceDelta, PlayerState state) noexcept {
     // Update the walk cycle phase based on distance traveled when grounded
     if (state == PlayerState::Grounded) {
-        phase_ += (distanceDelta / kStrideLength) * kTau;
-        phase_ = std::fmod(phase_, kTau); // Keep phase in [0, 2π)
+        phase_ += (distanceDelta / kStrideLength) * math::kTau;
+        phase_ = std::fmod(phase_, math::kTau); // Keep phase in [0, 2π)
         if (phase_ < 0.0F) {
-            phase_ += kTau;
+            phase_ += math::kTau;
         }
     }
 
@@ -102,5 +122,9 @@ float CharacterRig::phase() const noexcept {
 float CharacterRig::jumpWeight() const noexcept {
     return jumpWeight_;
 }
+
+CharacterRig::CharacterRig(const CharacterSkeleton& skeleton,
+                           const std::array<AssetId, kPartCount>& meshes) noexcept
+    : skeleton_(skeleton), meshes_(meshes) {}
 
 } // namespace game

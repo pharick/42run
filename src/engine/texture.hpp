@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/bmp.hpp"
+#include "engine/image.hpp"
 
 #include <GL/glcorearb.h>
 

@@ -4,7 +4,9 @@ add_library(engine STATIC
     camera.cpp
     frame_timer.cpp
     gl/gl.cpp
+    image.cpp
     io.cpp
+    mesh_data.cpp
     mesh.cpp
     obj.cpp
     primitives.cpp

@@ -1,10 +1,8 @@
 #pragma once
 
 #include "game/chunk.hpp"
-#include "game/kit.hpp"
 
 #include <cstdint>
-#include <filesystem>
 #include <random>
 #include <span>
 #include <string_view>
@@ -12,45 +10,11 @@
 
 namespace game {
 
-/* ChunkLibrary */
-
-/**
- * Owns every ChunkPrefab. Pointers from find() and withTag() stay valid until the next add(); the
- * Generator and Track hold such pointers, so load everything first.
- */
-class ChunkLibrary {
-public:
-    /**
-     * Loads every .chunk file in `dir` in filename order;
-     * prints the reason and returns false on failure.
-     */
-    [[nodiscard]] bool loadDirectory(const std::filesystem::path& dir);
-    void add(ChunkPrefab chunk);
-    /**
-     * Points every placement at its KitAsset and MeshId;
-     * prints each unknown asset and returns the count.
-     */
-    int resolveAssets(const Kit& kit, const MeshRegistry& meshRegistry);
-
-    [[nodiscard]] std::span<const ChunkPrefab> chunks() const noexcept;
-    /** The prefab called `name`, or null. */
-    [[nodiscard]] const ChunkPrefab* find(std::string_view name) const noexcept;
-    /** Every prefab carrying `tag`, in library order. Allocates. */
-    [[nodiscard]] std::vector<const ChunkPrefab*> withTag(std::string_view tag) const;
-
-private:
-    std::vector<ChunkPrefab> chunks_;
-};
-
-/* GeneratorRules */
-
 /** What the Generator may pick when. */
 struct GeneratorRules {
     int flatStart{3};                       // first picks have exitY == 0
     std::string_view featureTag{"feature"}; // never two in a row
 };
-
-/* Generator */
 
 /**
  * Picks the next chunk from a pool with a seeded std::mt19937, so a seed replays a run. The first

@@ -27,6 +27,7 @@ Run:  uv run tools/json2chunk.py            # assets/chunks.json -> assets/chunk
 from __future__ import annotations
 
 import json
+import math
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -195,8 +196,7 @@ def cube_chunks() -> list[Chunk]:
 
 
 # ---------------------------------------------------------------- validation
-LANE_HALF_BAND = 0.45  # m, LaneOccupancy::kBandHalfWidth: the player's half-width plus a margin
-PLAYER_HEIGHT = 1.7  # m, Player::kSize.y
+LANE_HALF_BAND = 1.0  # m, LaneOccupancy::kBandHalfWidth: half a lane, so the bands tile the track
 
 
 def obstacle_asset_names() -> set[str]:
@@ -223,19 +223,21 @@ def lane_intrusion(
     scale: float,
     boxes: dict[str, tuple[list[float], list[float]]],
 ) -> int | None:
-    """The lane (-1, 0, 1) whose band a placed box collider enters, or None. Ramps are ignored:
-    LaneOccupancy::of in the game is the authority, this is the authoring-time guard."""
+    """The lane (-1, 0, 1) whose band a placed box collider enters, or None. Any height above the
+    floor counts. Ramps are ignored: LaneOccupancy::of in the game is the authority, this is the
+    authoring-time guard."""
     if asset not in boxes:
         return None
     lo, hi = boxes[asset]
-    turned = int(rot_y) % 180 == 90
-    half = scale * (max(abs(lo[2]), abs(hi[2])) if turned else max(abs(lo[0]), abs(hi[0])))
-    top, bottom = y + scale * hi[1], y + scale * lo[1]
-    if top <= 0.05 or bottom >= PLAYER_HEIGHT:
-        return None
+    if y + scale * hi[1] <= 0.05:
+        return None  # level with the floor: a slab, not an obstacle
+    # The four xz corners turned about y and enclosed, as the game does: x' = x c + z s.
+    c, s = math.cos(math.radians(rot_y)), math.sin(math.radians(rot_y))
+    turned = [scale * (cx * c + cz * s) for cx in (lo[0], hi[0]) for cz in (lo[2], hi[2])]
+    x_min, x_max = x + min(turned), x + max(turned)
     for lane in (-1, 0, 1):
         lane_x = 2.0 * lane
-        if x - half < lane_x + LANE_HALF_BAND and x + half > lane_x - LANE_HALF_BAND:
+        if x_min < lane_x + LANE_HALF_BAND and x_max > lane_x - LANE_HALF_BAND:
             return lane
     return None
 

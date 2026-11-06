@@ -1,23 +1,20 @@
 // M3.5: collectibles - the pooled pickups, the rows, the score and the pops. Pure logic: the real
 // chunk files are resolved against the loaded Kit by hand. The lane grid itself is covered in
-// test_lanes; the obstacle spawner the rows avoid (M3.6) is built over the fake GL table because
-// its mesh registry needs a context, and is covered in test_obstacles.
+// test_lanes; the obstacle spawner the rows avoid (M3.6) is built from the kit alone and is covered
+// in test_obstacles. No GL.
 
-#include "engine/gl/gl.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
+#include "game/aabb.hpp"
 #include "game/chunk.hpp"
 #include "game/collectibles.hpp"
-#include "game/collision.hpp"
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
-#include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
-#include "support/fake_gl.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -89,22 +86,14 @@ PlacedChunk slotEndingAt(const ChunkPrefab& prefab, float zEnd, float baseY = 0.
     return PlacedChunk{.zStart = zEnd - ChunkPrefab::kLength, .baseY = baseY, .prefab = &prefab};
 }
 
-// The obstacle spawner the rows read lane occupancy from. ObstacleField::create needs the mesh
-// registry only to resolve mesh ids, so the fake GL table stands in for a context. The kit must
-// outlive the field: the specs point into it.
+// The obstacle spawner the rows read lane occupancy from, over the real kit. The kit must outlive
+// the field: the specs point into it.
 class Spawner {
 public:
     Spawner() {
-        fakegl::install();
-        const fs::path root = platform::fs::assetRoot();
         CaptureStderr capture;
-        REQUIRE(kit_.load(root / "kit.txt"));
-        const std::optional<game::MeshRegistry> meshes = game::MeshRegistry::load(kit_, root);
-        REQUIRE(meshes.has_value());
-        if (meshes) {
-            field_ =
-                game::ObstacleField::create(kit_, *meshes, game::PlayerTuning{}.maxJumpTop(), 0);
-        }
+        REQUIRE(kit_.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        field_ = game::ObstacleField::create(kit_, game::PlayerTuning{}.maxJumpTop(), 0);
         REQUIRE(field_.has_value());
         if (field_) {
             field_->reset(0);
@@ -142,9 +131,20 @@ using game::CollectibleKind;
 using game::kCollectibleKindCount;
 using game::kCollectibleValues;
 
-// Mesh ids are opaque to the field; any four distinct values do.
-constexpr std::array<game::MeshId, kCollectibleKindCount> kMeshes{
-    game::MeshId{10}, game::MeshId{11}, game::MeshId{12}, game::MeshId{13}};
+// A field over the real kit, built the only way there is: CollectibleField::create. The field
+// keeps asset ids only, so the kit need not outlive it.
+CollectibleField makeField(std::uint32_t seed) {
+    Kit kit;
+    CaptureStderr capture;
+    if (!kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt")) {
+        std::abort();
+    }
+    const std::optional<CollectibleField> field = CollectibleField::create(kit, seed);
+    if (!field) {
+        std::abort();
+    }
+    return *field;
+}
 
 // Three real prefabs, kept alive for the slots that point at them, and the obstacle spawner.
 struct Library {
@@ -188,14 +188,42 @@ game::Aabb boxAround(math::Vec3 at) {
 } // namespace
 
 TEST_CASE("CollectibleField::reset leaves an empty field with score 0", "[game][collectibles]") {
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(7);
     CHECK(field.score() == 0);
     CHECK(field.liveCount() == 0);
     CHECK(field.popCount() == 0);
     CHECK(field.items().size() == CollectibleField::kPoolSize);
-    CHECK(field.meshOf(CollectibleKind::Coin) == kMeshes[0]);
-    CHECK(field.meshOf(CollectibleKind::Emblem) == kMeshes[3]);
+}
+
+TEST_CASE("CollectibleField::create resolves one mesh per kind from the kit",
+          "[game][collectibles]") {
+    Kit kit;
+    CaptureStderr capture;
+
+    SECTION("the real kit: meshOf is the kit position of each kind's asset") {
+        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        const std::optional<CollectibleField> field = CollectibleField::create(kit, 3);
+        CHECK(capture.str().empty());
+        REQUIRE(field.has_value());
+        if (field) {
+            for (std::size_t i = 0; i < kCollectibleKindCount; ++i) {
+                const game::KitAsset* asset = kit.find(game::kCollectibleAssets.at(i));
+                INFO(game::kCollectibleAssets.at(i));
+                REQUIRE(asset != nullptr);
+                CHECK(field->meshOf(static_cast<CollectibleKind>(i)) ==
+                      (asset != nullptr ? asset->index : 0));
+            }
+            CHECK(field->liveCount() == 0);
+            CHECK(field->score() == 0);
+        }
+    }
+    SECTION("a kit without the pickups: nullopt and the reason names the first one missing") {
+        // An empty kit: `coin`, the first kind, is the one reported.
+        CHECK_FALSE(CollectibleField::create(kit, 3).has_value());
+        // Kit::resolve's line, and nothing added to it.
+        CHECK(capture.str() == "game: kit has no asset called 'coin' for the collectibles\n");
+    }
 }
 
 TEST_CASE("CollectibleField::fill lays rows only in cells the obstacles leave free, on the floor",
@@ -210,7 +238,7 @@ TEST_CASE("CollectibleField::fill lays rows only in cells the obstacles leave fr
         anyBlocked = anyBlocked || !obstacles.occupancyOf(slot).allFree();
     }
     REQUIRE(anyBlocked);
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(1);
     field.fill(slots, obstacles);
 
@@ -276,7 +304,7 @@ TEST_CASE("CollectibleField::fill is idempotent and only ever fills beyond the f
           "[game][collectibles][assets]") {
     const Library lib;
     std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(3);
     field.fill(slots, lib.spawner.empty());
     const std::size_t once = field.liveCount();
@@ -319,7 +347,7 @@ TEST_CASE("CollectibleField: a seed replays the same rows, another seed differs"
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
 
     const auto snapshot = [&](std::uint32_t seed) {
-        CollectibleField field(kMeshes, 0);
+        CollectibleField field = makeField(0);
         field.reset(seed);
         field.fill(slots, lib.spawner.empty());
         std::vector<Collectible> out;
@@ -358,7 +386,7 @@ TEST_CASE("CollectibleField: kinds follow the weights, coins by far the most com
           "[game][collectibles][assets]") {
     // Fill many fresh slots and count kinds per row (each row is kRowLength items of one kind).
     const Library lib;
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(11);
     std::array<int, kCollectibleKindCount> counts{};
     float zEnd = -12.0F;
@@ -385,7 +413,7 @@ TEST_CASE("CollectibleField::collect takes an item once and scores its kind",
           "[game][collectibles][assets]") {
     const Library lib;
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(1);
     field.fill(slots, lib.spawner.empty());
     const std::vector<const Collectible*> live = liveItems(field);
@@ -432,7 +460,7 @@ TEST_CASE("CollectibleField::tick retires items behind the player and ages the p
           "[game][collectibles][assets]") {
     const Library lib;
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(1);
     field.fill(slots, lib.spawner.empty());
     const std::size_t all = field.liveCount();
@@ -488,7 +516,7 @@ TEST_CASE("CollectibleField: more than kMaxPops pickups at once keeps the newest
           "[game][collectibles][assets]") {
     const Library lib;
     const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(1);
     field.fill(slots, lib.spawner.empty());
     REQUIRE(field.liveCount() > CollectibleField::kMaxPops);
@@ -510,7 +538,7 @@ TEST_CASE("CollectibleField: more than kMaxPops pickups at once keeps the newest
 
 TEST_CASE("CollectibleField::transformOf spins about y and hovers around the rest position",
           "[game][collectibles]") {
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(1);
     const game::KitAsset crate{.name = "crate",
                                .file = "x",
@@ -521,8 +549,7 @@ TEST_CASE("CollectibleField::transformOf spins about y and hovers around the res
     ChunkPrefab prefab{.name = "flat", .tags = {"kit"}, .placements = {}};
     prefab.placements.push_back({.assetName = "crate",
                                  .position = math::Vec3(20.0F, 0.0F, -6.0F), // far off the lanes
-                                 .kitAsset = &crate,
-                                 .meshId = std::nullopt});
+                                 .kitAsset = &crate});
     std::array<PlacedChunk, 1> one{slotEndingAt(prefab, -12.0F)};
     const Spawner spawner;
     field.fill(one, spawner.empty());
@@ -594,7 +621,7 @@ TEST_CASE("CollectibleField: a long walk never overflows the pool and keeps spaw
         slots[i] = PlacedChunk{.zStart = -static_cast<float>(i + 1) * ChunkPrefab::kLength,
                                .prefab = prefabs[i % 3]};
     }
-    CollectibleField field(kMeshes, 0);
+    CollectibleField field = makeField(0);
     field.reset(5);
     field.fill(slots, lib.spawner.empty());
 

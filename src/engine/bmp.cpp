@@ -7,29 +7,18 @@
 #include <iostream>
 #include <system_error>
 
+namespace engine {
+
 namespace {
 
 constexpr std::size_t kHeaderSize = 54; // 14 bytes file header + 40 bytes BITMAPINFOHEADER
 
-std::optional<engine::Image> fail(std::string_view name, std::string_view reason) {
-    std::cerr << engine::parseError(name, reason) << "\n";
+std::optional<Image> fail(std::string_view name, std::string_view reason) {
+    std::cerr << parseError(name, reason) << "\n";
     return std::nullopt;
 }
 
 } // namespace
-
-namespace engine {
-
-std::array<std::uint8_t, 3> Image::pixel(int x, int yFromBottom) const {
-    if (x < 0 || x >= width || yFromBottom < 0 || yFromBottom >= height) {
-        return {0, 0, 0};
-    }
-    const std::size_t index =
-        (static_cast<std::size_t>(yFromBottom) * static_cast<std::size_t>(width)) +
-        static_cast<std::size_t>(x);
-    const std::size_t rgbIndex = index * 3;
-    return {rgb[rgbIndex], rgb[rgbIndex + 1], rgb[rgbIndex + 2]};
-}
 
 std::optional<Image> parseBmp(std::span<const std::uint8_t> bytes, std::string_view name) {
     if (bytes.size() < kHeaderSize) {
@@ -100,9 +89,9 @@ std::optional<Image> parseBmp(std::span<const std::uint8_t> bytes, std::string_v
 
 std::optional<Image> loadBmp(const std::filesystem::path& path) {
     std::error_code ec;
-    const std::optional<std::vector<std::uint8_t>> bytes = engine::readFile(path, ec);
+    const std::optional<std::vector<std::uint8_t>> bytes = readFile(path, ec);
     if (!bytes) {
-        std::cerr << engine::readFileError(path, ec) << "\n";
+        std::cerr << readFileError(path, ec) << "\n";
         return std::nullopt;
     }
     return parseBmp(*bytes, path.string());

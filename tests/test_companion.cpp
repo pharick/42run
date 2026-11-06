@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <ios>
@@ -115,7 +116,93 @@ private:
 constexpr std::string_view kBodyLine =
     "asset cat_body models/cat_body.obj 72 -0.11 0 -0.26 0.11 0.34 0.21 none\n";
 
+// The one line fromKit prints when a body socket is missing.
+constexpr std::string_view kSocketsMessage = "game: cat_body needs neck and tail attach lines\n";
+
+// kSkeleton as attach lines, to follow kBodyLine.
+constexpr std::string_view kSocketLines = "attach cat_body neck 0 0.32 0.2\n"
+                                          "attach cat_body tail 0 0.3 -0.26\n";
+// The other two part assets. A filler first, so that no part sits at kit position 0 by luck.
+constexpr std::string_view kFillerLine = "asset crate models/crate.obj 12 0 0 0 1 1 1 none\n";
+constexpr std::string_view kHeadLine = "asset cat_head models/cat_head.obj 60 0 0 0 1 1 1 none\n";
+constexpr std::string_view kTailLine = "asset cat_tail models/cat_tail.obj 12 0 0 0 1 1 1 none\n";
+
+// The smallest kit a cat can be built from: positions crate 0, body 1, head 2, tail 3.
+std::string rigKitText() {
+    std::string text;
+    for (const std::string_view line :
+         {kFillerLine, kBodyLine, kSocketLines, kHeadLine, kTailLine}) {
+        text += line;
+    }
+    return text;
+}
+
+// A rig over kSkeleton, built the only way there is: CompanionRig::create on a kit. No model file
+// is opened, so the models need not exist.
+CompanionRig makeRig() {
+    const TempDir tmp;
+    Kit kit;
+    if (!kit.load(tmp.write("rig.txt", rigKitText()))) {
+        std::abort();
+    }
+    const std::optional<CompanionRig> rig = CompanionRig::create(kit);
+    if (!rig) {
+        std::abort();
+    }
+    return *rig;
+}
+
 } // namespace
+
+// ------------------------------------------------------------------ CompanionRig::create
+TEST_CASE("CompanionRig::create resolves the sockets and the three part meshes from the kit",
+          "[game][companion]") {
+    const TempDir tmp;
+    Kit kit;
+    CaptureStderr capture;
+
+    SECTION("the part meshes are the kit positions, indexed by Part") {
+        REQUIRE(kit.load(tmp.write("rig.txt", rigKitText())));
+        const std::optional<CompanionRig> rig = CompanionRig::create(kit);
+        CHECK(capture.str().empty());
+        REQUIRE(rig.has_value());
+        if (rig) {
+            const std::array<game::AssetId, CompanionRig::kPartCount>& meshes = rig->meshes();
+            CHECK(meshes.at(static_cast<std::size_t>(Part::Body)) == 1);
+            CHECK(meshes.at(static_cast<std::size_t>(Part::Head)) == 2);
+            CHECK(meshes.at(static_cast<std::size_t>(Part::Tail)) == 3);
+        }
+    }
+    SECTION("a missing socket: nullopt and a reason on stderr") {
+        std::string text{kBodyLine}; // no attach lines
+        text += kHeadLine;
+        text += kTailLine;
+        REQUIRE(kit.load(tmp.write("bare.txt", text)));
+        CHECK_FALSE(CompanionRig::create(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage); // fromKit's line, and nothing added to it
+    }
+    SECTION("a missing part asset: nullopt and the reason names it") {
+        std::string text{kBodyLine};
+        text += kSocketLines;
+        text += kHeadLine; // no cat_tail
+        REQUIRE(kit.load(tmp.write("tailless.txt", text)));
+        CHECK_FALSE(CompanionRig::create(kit).has_value());
+        // Kit::resolve's line, and nothing added to it.
+        CHECK(capture.str() == "game: kit has no asset called 'cat_tail' for the companion\n");
+    }
+    SECTION("the real kit builds a rig") {
+        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        const std::optional<CompanionRig> rig = CompanionRig::create(kit);
+        CHECK(capture.str().empty());
+        REQUIRE(rig.has_value());
+        if (rig) {
+            const game::KitAsset* body = kit.find("cat_body");
+            REQUIRE(body != nullptr);
+            CHECK(rig->meshes().at(static_cast<std::size_t>(Part::Body)) ==
+                  (body != nullptr ? body->index : 0));
+        }
+    }
+}
 
 // ------------------------------------------------------------------ CatSkeleton
 TEST_CASE("CatSkeleton::fromKit reads the neck and tail sockets", "[game][companion][assets]") {
@@ -129,7 +216,7 @@ TEST_CASE("CatSkeleton::fromKit reads the neck and tail sockets", "[game][compan
         loaded.value_or(CatSkeleton{}); // value_or: tidy cannot see REQUIRE
     CHECK(skeleton.neck == kSkeleton.neck);
     CHECK(skeleton.tail == kSkeleton.tail);
-    CHECK(capture.str().empty()); // never prints
+    CHECK(capture.str().empty()); // silent on success
 
     // Head forward (+z in model space), tail at the back, both on the spine.
     CHECK(skeleton.neck.z > 0.0F);
@@ -138,22 +225,26 @@ TEST_CASE("CatSkeleton::fromKit reads the neck and tail sockets", "[game][compan
     CHECK(skeleton.tail.x == 0.0F);
 }
 
-TEST_CASE("CatSkeleton::fromKit is nullopt when a socket is missing", "[game][companion]") {
+TEST_CASE("CatSkeleton::fromKit says what the body needs when a socket is missing",
+          "[game][companion]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
 
     SECTION("a kit that was never loaded") {
         CHECK_FALSE(CatSkeleton::fromKit(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage);
     }
     SECTION("the body without attach lines") {
         REQUIRE(kit.load(tmp.write("plain.txt", kBodyLine)));
         CHECK_FALSE(CatSkeleton::fromKit(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage);
     }
     SECTION("neck only") {
         REQUIRE(kit.load(
             tmp.write("neck.txt", std::string(kBodyLine) + "attach cat_body neck 0 0.32 0.2\n")));
         CHECK_FALSE(CatSkeleton::fromKit(kit).has_value());
+        CHECK(capture.str() == kSocketsMessage); // one line, whichever socket it is
     }
     SECTION("both") {
         const std::string text = std::string(kBodyLine) + "attach cat_body neck 0 0.32 0.2\n" +
@@ -162,13 +253,13 @@ TEST_CASE("CatSkeleton::fromKit is nullopt when a socket is missing", "[game][co
         const std::optional<CatSkeleton> s = CatSkeleton::fromKit(kit);
         REQUIRE(s.has_value());
         CHECK(s.value_or(CatSkeleton{}).tail == math::Vec3(0.0F, 0.3F, -0.26F));
+        CHECK(capture.str().empty()); // silent on success
     }
-    CHECK(capture.str().empty());
 }
 
 // ------------------------------------------------------------------ the standing pose
 TEST_CASE("CompanionRig::pose stands the cat at x() on the floor, facing -z", "[game][companion]") {
-    CompanionRig rig(kSkeleton);
+    CompanionRig rig = makeRig();
     rig.reset(2.0F); // player in the right lane
     REQUIRE(rig.phase() == 0.0F);
     REQUIRE(rig.tailPhase() == 0.0F);
@@ -220,7 +311,7 @@ TEST_CASE("CompanionRig::pose stands the cat at x() on the floor, facing -z", "[
 // ------------------------------------------------------------------ the lane follow
 TEST_CASE("CompanionRig::update chases the player's x with a kLaneLag time constant",
           "[game][companion]") {
-    CompanionRig rig(kSkeleton);
+    CompanionRig rig = makeRig();
     rig.reset(0.0F);
     REQUIRE_THAT(rig.x(), within(CompanionRig::kOffsetX));
 
@@ -229,7 +320,7 @@ TEST_CASE("CompanionRig::update chases the player's x with a kLaneLag time const
         const float oneStep = rig.x();
         CHECK_THAT(oneStep, within(CompanionRig::kOffsetX + (2.0F * (1.0F - std::exp(-1.0F)))));
 
-        CompanionRig fine(kSkeleton);
+        CompanionRig fine = makeRig();
         fine.reset(0.0F);
         for (int i = 0; i < 80; ++i) { // the same 80 ms in 1 ms steps
             fine.update(0.001F, 0.0F, 2.0F);
@@ -262,7 +353,7 @@ TEST_CASE("CompanionRig::update chases the player's x with a kLaneLag time const
 
 // ------------------------------------------------------------------ bob and wag
 TEST_CASE("CompanionRig bobs with the distance run and wags on the clock", "[game][companion]") {
-    CompanionRig rig(kSkeleton);
+    CompanionRig rig = makeRig();
     rig.reset(0.0F);
     const float floorY = 0.0F;
     const float z = 0.0F;
@@ -293,7 +384,7 @@ TEST_CASE("CompanionRig bobs with the distance run and wags on the clock", "[gam
         CHECK_THAT(pivot(rig.pose(floorY, z), Part::Body).y, within(CompanionRig::kBob));
         float lowest = 1.0F;
         float highest = -1.0F;
-        CompanionRig sweep(kSkeleton);
+        CompanionRig sweep = makeRig();
         sweep.reset(0.0F);
         for (int i = 0; i < 200; ++i) {
             sweep.update(0.0F, CompanionRig::kStrideLength / 100.0F, 0.0F);
@@ -338,13 +429,13 @@ TEST_CASE("CompanionRig bobs with the distance run and wags on the clock", "[gam
         rig.reset(0.0F);
         CHECK(rig.phase() == 0.0F);
         CHECK(rig.tailPhase() == 0.0F);
-        CHECK(rig.pose(floorY, z) == CompanionRig(kSkeleton).pose(floorY, z));
+        CHECK(rig.pose(floorY, z) == makeRig().pose(floorY, z));
     }
 }
 
 // ------------------------------------------------------------------ per frame cost
 TEST_CASE("CompanionRig::update and pose never allocate", "[game][companion]") {
-    CompanionRig rig(kSkeleton);
+    CompanionRig rig = makeRig();
     rig.reset(0.0F);
 
     const std::size_t before = g_allocations;

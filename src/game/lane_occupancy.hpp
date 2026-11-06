@@ -2,7 +2,6 @@
 
 #include "game/chunk.hpp"
 #include "game/lanes.hpp"
-#include "game/track.hpp"
 
 #include <array>
 #include <cstddef>
@@ -35,11 +34,11 @@ public:
     explicit LaneOccupancy(float zEnd) noexcept;
 
     /**
-     * Rasterises `slot`'s box colliders into the grid as Dodge: a box counts in a lane when it
-     * overlaps the player-wide band around the lane centre and stands between the floor and the
-     * player's head there. A slot without a prefab is empty. Never allocates.
+     * Rasterises `prefab`'s box colliders into a grid at the origin as Dodge: a box counts in a
+     * lane when it overlaps the lane's full width and rises above the floor there, at any height.
+     * Never allocates.
      */
-    [[nodiscard]] static LaneOccupancy of(const PlacedChunk& slot) noexcept;
+    [[nodiscard]] static LaneOccupancy of(const ChunkPrefab& prefab) noexcept;
 
     /**
      * Sets the cell at (`lane`, `metre`) to `kind` unless the cell already holds something
@@ -57,7 +56,7 @@ public:
     [[nodiscard]] float zEnd() const noexcept;
 
 private:
-    static constexpr float kBandHalfWidth{0.45F}; // m, player half-width plus a margin (of only)
+    static constexpr float kBandHalfWidth{0.5F * kLaneWidth}; // m: the three bands tile the track
 
     /** Indexed [laneIndex(lane)][metre from the entry]. */
     std::array<std::array<CellKind, kMeters>, kLaneCount> cells_{};

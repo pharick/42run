@@ -1,5 +1,7 @@
 #include "game/mesh_registry.hpp"
 
+#include "engine/obj.hpp"
+
 #include <chrono>
 #include <iostream>
 
@@ -9,7 +11,6 @@ std::optional<MeshRegistry> MeshRegistry::load(const Kit& kit,
                                                const std::filesystem::path& assetRoot) {
     MeshRegistry registry;
     registry.meshes_.reserve(kit.assets().size());
-    registry.names_.reserve(kit.assets().size());
 
     const auto start = std::chrono::steady_clock::now();
 
@@ -20,7 +21,6 @@ std::optional<MeshRegistry> MeshRegistry::load(const Kit& kit,
         }
         registry.triangleCount_ += meshData->triangleCount();
         registry.meshes_.emplace_back(*meshData);
-        registry.names_.push_back(asset.name);
     }
 
     const auto end = std::chrono::steady_clock::now();
@@ -31,16 +31,7 @@ std::optional<MeshRegistry> MeshRegistry::load(const Kit& kit,
     return registry;
 }
 
-std::optional<MeshId> MeshRegistry::find(std::string_view name) const noexcept {
-    for (std::size_t i = 0; i < names_.size(); ++i) {
-        if (names_[i] == name) {
-            return i;
-        }
-    }
-    return std::nullopt;
-}
-
-const engine::Mesh& MeshRegistry::mesh(MeshId id) const noexcept {
+const engine::Mesh& MeshRegistry::mesh(AssetId id) const noexcept {
     return meshes_[id];
 }
 

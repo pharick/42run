@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/obj.hpp"
+#include "engine/mesh_data.hpp"
 
 namespace engine {
 

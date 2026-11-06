@@ -5,6 +5,27 @@
 
 namespace gl {
 
+namespace {
+
+const char* errorName(GLenum err) noexcept {
+    switch (err) {
+    case GL_INVALID_ENUM:
+        return "GL_INVALID_ENUM";
+    case GL_INVALID_VALUE:
+        return "GL_INVALID_VALUE";
+    case GL_INVALID_OPERATION:
+        return "GL_INVALID_OPERATION";
+    case GL_INVALID_FRAMEBUFFER_OPERATION:
+        return "GL_INVALID_FRAMEBUFFER_OPERATION";
+    case GL_OUT_OF_MEMORY:
+        return "GL_OUT_OF_MEMORY";
+    default:
+        return "GL_<unknown>";
+    }
+}
+
+} // namespace
+
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables): defined here, set once by load()
 #define GL_DEFINE(name, type) type name = nullptr;
 GL_FUNCTIONS(GL_DEFINE)
@@ -24,25 +45,6 @@ std::vector<const char*> load(const GetProcFn& getProc) {
 
     return missing;
 }
-
-namespace {
-const char* errorName(GLenum err) noexcept {
-    switch (err) {
-    case GL_INVALID_ENUM:
-        return "GL_INVALID_ENUM";
-    case GL_INVALID_VALUE:
-        return "GL_INVALID_VALUE";
-    case GL_INVALID_OPERATION:
-        return "GL_INVALID_OPERATION";
-    case GL_INVALID_FRAMEBUFFER_OPERATION:
-        return "GL_INVALID_FRAMEBUFFER_OPERATION";
-    case GL_OUT_OF_MEMORY:
-        return "GL_OUT_OF_MEMORY";
-    default:
-        return "GL_<unknown>";
-    }
-}
-} // namespace
 
 int checkError(const char* expr, const char* file, int line) noexcept {
     if (GetError == nullptr) { // loader not run (or failed): nothing to ask

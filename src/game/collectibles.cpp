@@ -1,6 +1,7 @@
 #include "game/collectibles.hpp"
 
-#include "game/collision.hpp"
+#include "engine/math/constants.hpp"
+#include "game/aabb.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/lanes.hpp"
 
@@ -8,19 +9,17 @@
 #include <cmath>
 #include <numeric>
 
-namespace {
-
-constexpr float kTau{2.0F * math::kPi};
-
-} // namespace
-
 namespace game {
 
 /* CollectibleField */
 
-CollectibleField::CollectibleField(std::array<MeshId, kCollectibleKindCount> meshes,
-                                   std::uint32_t seed) noexcept
-    : meshes_(meshes), rng_(seed) {}
+std::optional<CollectibleField> CollectibleField::create(const Kit& kit, std::uint32_t seed) {
+    std::array<AssetId, kCollectibleKindCount> meshes{};
+    if (!kit.resolve(kCollectibleAssets, meshes, "collectibles")) {
+        return std::nullopt; // resolve printed the reason
+    }
+    return {CollectibleField(meshes, seed)};
+}
 
 void CollectibleField::reset(std::uint32_t seed) noexcept {
     std::ranges::fill(pool_, Collectible{});
@@ -69,7 +68,7 @@ void CollectibleField::fill(std::span<const PlacedChunk> slots,
 }
 
 void CollectibleField::tick(float deltaTime, float playerZ) noexcept {
-    clock_ = std::fmod(clock_ + deltaTime, kTau);
+    clock_ = std::fmod(clock_ + deltaTime, math::kTau);
 
     // Retire items behind the player; the animation is computed in transformOf.
     for (Collectible& item : pool_) {
@@ -95,8 +94,7 @@ int CollectibleField::collect(const Aabb& playerBox) noexcept {
         if (!item.live) {
             continue;
         }
-        const auto sphere = Sphere{.center = item.position, .radius = kRadius};
-        if (!intersects(playerBox, sphere)) {
+        if (!playerBox.overlapsSphere(item.position, kRadius)) {
             continue;
         }
         item.live = false;
@@ -147,7 +145,7 @@ int CollectibleField::score() const noexcept {
     return popCount_;
 }
 
-[[nodiscard]] MeshId CollectibleField::meshOf(CollectibleKind kind) const noexcept {
+[[nodiscard]] AssetId CollectibleField::meshOf(CollectibleKind kind) const noexcept {
     return meshes_[static_cast<std::size_t>(kind)];
 }
 
@@ -188,5 +186,9 @@ Collectible* CollectibleField::takeFree() noexcept {
     }
     return nullptr;
 }
+
+CollectibleField::CollectibleField(std::array<AssetId, kCollectibleKindCount> meshes,
+                                   std::uint32_t seed) noexcept
+    : meshes_(meshes), rng_(seed) {}
 
 } // namespace game

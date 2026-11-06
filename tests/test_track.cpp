@@ -189,12 +189,8 @@ ChunkPrefab named(std::string name, std::vector<std::string> tags) {
     ChunkPrefab c;
     c.name = std::move(name);
     c.tags = std::move(tags);
-    c.placements.push_back(game::Placement{.assetName = "box",
-                                           .position = {},
-                                           .rotY = 0.0F,
-                                           .scale = 1.0F,
-                                           .kitAsset = nullptr,
-                                           .meshId = std::nullopt});
+    c.placements.push_back(game::Placement{
+        .assetName = "box", .position = {}, .rotY = 0.0F, .scale = 1.0F, .kitAsset = nullptr});
     return c;
 }
 
@@ -483,4 +479,26 @@ TEST_CASE("Track::floorAt is continuous across chunk edges with ramps up and dow
     CHECK(continuous);
     CHECK_THAT(worstSlope, Catch::Matchers::WithinAbs(0.5, 0.01));
     CHECK(maxFloor - minFloor > 1.0F); // the walk did go up and down
+}
+
+// ------------------------------------------------------------------ Track::chunkAt
+TEST_CASE("Track::chunkAt returns the slot containing z, or null", "[game][track]") {
+    const Track track; // slots at 0, -12, ..., -96 covering [-96, 12)
+    REQUIRE(track.chunkAt(0.0F) != nullptr);
+    CHECK(track.chunkAt(0.0F)->zStart == 0.0F);
+    CHECK(track.chunkAt(11.99F)->zStart == 0.0F);
+    CHECK(track.chunkAt(-0.01F)->zStart == -12.0F);
+    CHECK(track.chunkAt(-12.0F)->zStart == -12.0F);
+    CHECK(track.chunkAt(-12.0F - kL)->zStart == -24.0F);
+    CHECK(track.chunkAt(track.frontZ())->zStart == track.frontZ());
+    CHECK(track.chunkAt(12.0F) == nullptr);
+    CHECK(track.chunkAt(track.frontZ() - 0.01F) == nullptr);
+
+    // Neighbours: the slot one chunk length ahead of z is the next one toward -z.
+    const float z = -5.0F;
+    const PlacedChunk* current = track.chunkAt(z);
+    const PlacedChunk* next = track.chunkAt(z - kL);
+    REQUIRE(current != nullptr);
+    REQUIRE(next != nullptr);
+    CHECK(next->zStart == current->zStart - kL);
 }
