@@ -2,6 +2,7 @@
 // right-handed, Y up, camera looks down -Z, column-major storage, column vectors (A * B applies
 // B first), kit rotations RX/RY/RZ from tools/kitgen.py, composition T @ RY @ RX.
 
+#include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"

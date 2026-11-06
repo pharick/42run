@@ -1,8 +1,8 @@
 // M3.3: the character rig - sockets from kit.txt, a distance-driven walk cycle, the jump pose
 // blend and the six part matrices. Pure math, no GL.
 
+#include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
-#include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "game/character.hpp"
 #include "game/kit.hpp"
@@ -14,6 +14,7 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>

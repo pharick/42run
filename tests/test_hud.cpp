@@ -3,8 +3,8 @@
 // support/fake_gl.hpp; the submit path through the renderer is covered in test_game.
 
 #include "engine/camera.hpp"
-#include "engine/gl/gl.hpp"
 #include "engine/math/vec.hpp"
+#include "engine/mesh_data.hpp"
 #include "engine/obj.hpp"
 #include "engine/renderer.hpp"
 #include "game/hud.hpp"
@@ -15,9 +15,7 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <map>

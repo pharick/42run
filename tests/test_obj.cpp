@@ -4,12 +4,14 @@
 #include "engine/gl/gl.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
+#include "engine/mesh_data.hpp"
 #include "engine/obj.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>

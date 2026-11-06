@@ -3,6 +3,7 @@
 
 #include "engine/bmp.hpp"
 #include "engine/gl/gl.hpp"
+#include "engine/image.hpp"
 #include "engine/texture.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/capture_stderr.hpp"

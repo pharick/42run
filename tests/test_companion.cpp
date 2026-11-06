@@ -1,8 +1,8 @@
 // M3.4: the cat companion - sockets from kit.txt, the lagging lane follow, the distance-driven
 // bob, the tail clock and the three part matrices. Pure math, no GL.
 
+#include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
-#include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "game/companion.hpp"
 #include "game/kit.hpp"
@@ -13,6 +13,7 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>

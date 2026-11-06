@@ -1,6 +1,7 @@
 // game/mesh_registry: the whole kit uploaded once through the fake GL table. The registry is in
 // kit order, so an asset's index is its mesh, and the kit's cached triangle column agrees with the
 // OBJ files, so a stale kit.txt fails here instead of at launch.
+#include "engine/math/vec.hpp"
 #include "game/kit.hpp"
 #include "game/mesh_registry.hpp"
 #include "platform/fs/fs.hpp"

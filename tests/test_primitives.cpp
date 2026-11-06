@@ -3,6 +3,7 @@
 // winding or move a corner unnoticed.
 #include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
+#include "engine/mesh_data.hpp"
 #include "engine/primitives.hpp"
 #include "support/fake_gl.hpp"
 

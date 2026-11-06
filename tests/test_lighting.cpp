@@ -8,6 +8,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
+#include "engine/mesh_data.hpp"
 #include "engine/obj.hpp"
 #include "platform/fs/fs.hpp"
 
@@ -16,7 +17,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <set>

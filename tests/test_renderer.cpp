@@ -9,7 +9,7 @@
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
-#include "engine/obj.hpp"
+#include "engine/mesh_data.hpp"
 #include "engine/renderer.hpp"
 #include "platform/fs/fs.hpp"
 
@@ -19,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>

@@ -3,19 +3,21 @@
 
 #include "engine/camera.hpp"
 #include "engine/frame_timer.hpp"
-#include "engine/gl/gl.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
 #include "game/character.hpp"
 #include "game/chunk.hpp"
 #include "game/collectibles.hpp"
+#include "game/companion.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "game/hud.hpp"
+#include "game/input.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
+#include "game/track.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/fake_gl.hpp"
@@ -23,11 +25,12 @@
 #include <catch2/catch_amalgamated.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
-#include <new>
 #include <optional>
 #include <set>
 #include <string>
