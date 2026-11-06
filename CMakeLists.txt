@@ -10,8 +10,8 @@ option(RUN_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(RUN_BUILD_TESTS "Build the ctest suite in tests/" ON)
 option(RUN_CLANG_TIDY "Run clang-tidy on every compiled source (cmake/tidy.cmake)" OFF)
 set(RUN_PLATFORM "auto" CACHE STRING
-    "Platform backend: auto (pick from host OS), cocoa, win32, x11, wayland, stub")
-set_property(CACHE RUN_PLATFORM PROPERTY STRINGS auto cocoa win32 x11 wayland stub)
+    "Platform backend: auto (pick from host OS), cocoa, win32, x11, stub")
+set_property(CACHE RUN_PLATFORM PROPERTY STRINGS auto cocoa win32 x11 stub)
 
 # ---------------------------------------------------------------- global settings
 set(CMAKE_CXX_STANDARD 20)
