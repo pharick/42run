@@ -7,17 +7,16 @@
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/capture_stderr.hpp"
+#include "support/fixtures.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
-#include <iostream>
 #include <optional>
 #include <set>
-#include <sstream>
-#include <streambuf>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -38,21 +37,6 @@ constexpr std::string_view kFixture = "# a hand-written fixture\n"
                                       "place floor_tile_a -5 0 -1 0 1\n"
                                       "place desk 0 0 -6.5 90 1\n"
                                       "place coin 2 1.2 -11 0 0.8\n";
-
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
 
 // Parses and requires success, silently.
 ChunkPrefab parsed(std::string_view text, std::string_view name = "fixture.chunk") {
@@ -291,12 +275,12 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         placements += c.placements.size();
     }
 
-    // The eight prefabs from chunks.json, stairs_down derived from stairs, and the three M2 cube
-    // chunks.
-    CHECK(names == std::set<std::string>{"cube_empty", "cube_slalom", "cube_wall", "desk_area",
-                                         "entrance", "narrow_corridor", "open_space", "sky_walk",
-                                         "stairs", "stairs_down", "straight", "thai_area"});
-    CHECK(placements == 948); // tools/json2chunk.py prints this total (M3.6: obstacles are spawned)
+    // The eight prefabs from chunks.json and stairs_down derived from stairs. The cube fixtures
+    // live under tests/, where the game never looks.
+    CHECK(names == std::set<std::string>{"desk_area", "entrance", "narrow_corridor", "open_space",
+                                         "sky_walk", "stairs", "stairs_down", "straight",
+                                         "thai_area"});
+    CHECK(placements == 832); // tools/json2chunk.py prints this total (M3.6: obstacles are spawned)
 
     SECTION("a few known facts from chunks.json survive the conversion") {
         const ChunkPrefab stairs = loaded(dir / "stairs.chunk");
@@ -385,11 +369,11 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         }
         CHECK(kitChunks == 9);
     }
-    SECTION("every chunk from chunks.json is tagged kit; the cube fixtures are not") {
+    SECTION("every chunk under assets/ is tagged kit") {
         for (const std::string& name : names) {
             const ChunkPrefab c = loaded(dir / (name + ".chunk"));
             INFO(name);
-            CHECK(c.hasTag("kit") == !startsWith(name, "cube_"));
+            CHECK(c.hasTag("kit"));
             // A ramp, when declared, lies inside the chunk and ends before or at the far edge.
             if (c.rampLength > 0.0F) {
                 CHECK(c.rampZ <= 0.0F);
@@ -398,22 +382,33 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
             }
         }
     }
-    SECTION("the cube chunks: a 6 x 6 floor plus cubes") {
-        const ChunkPrefab empty = loaded(dir / "cube_empty.chunk");
-        CHECK(empty.hasTag("start"));
-        CHECK(empty.placements.size() == 36);
-        for (const Placement& p : empty.placements) {
-            CHECK(startsWith(p.assetName, "floor_tile_"));
-        }
+}
 
-        const ChunkPrefab wall = loaded(dir / "cube_wall.chunk");
-        CHECK(wall.hasTag("feature"));
-        int cubes = 0;
-        for (const Placement& p : wall.placements) {
-            cubes += p.assetName == "box" ? 1 : 0;
-        }
-        CHECK(cubes == 4);
+TEST_CASE("The cube fixtures under tests/: a 6 x 6 floor plus cubes, never tagged kit",
+          "[game][chunk][assets]") {
+    // Written by tools/json2chunk.py like the real chunks, read by the same loader; they may
+    // block lanes, which is why they are not under assets/.
+    const ChunkPrefab empty = loaded(fixtures::chunk("cube_empty"));
+    CHECK(empty.hasTag("cube"));
+    CHECK(empty.hasTag("start"));
+    CHECK_FALSE(empty.hasTag("kit"));
+    CHECK(empty.placements.size() == 36);
+    for (const Placement& p : empty.placements) {
+        CHECK(startsWith(p.assetName, "floor_tile_"));
     }
+
+    const ChunkPrefab wall = loaded(fixtures::chunk("cube_wall"));
+    CHECK(wall.hasTag("feature"));
+    CHECK_FALSE(wall.hasTag("kit"));
+    int cubes = 0;
+    for (const Placement& p : wall.placements) {
+        cubes += p.assetName == "box" ? 1 : 0;
+    }
+    CHECK(cubes == 4);
+
+    const ChunkPrefab slalom = loaded(fixtures::chunk("cube_slalom"));
+    CHECK(slalom.placements.size() == 40);
+    CHECK_FALSE(slalom.hasTag("kit"));
 }
 
 TEST_CASE("loadChunk reports a missing file by path, on one line", "[game][chunk][assets]") {

@@ -12,12 +12,16 @@ Conventions (match them in your engine):
     whose pivot sits at the joint so you can rotate them in code.
   * Triangulated faces, flat normals, "v/vt/vn" indices, one object per file.
 
-Run:  python3 kitgen.py            -> writes assets/models/*.obj (+ palette.mtl), assets/palette.png, assets/kit.json
+Run:  uv run tools/kitgen.py       -> writes assets/models/*.obj (+ palette.mtl), assets/palette.png, assets/kit.json
+
+kit.json is generated, never edited by hand: an asset's spawn data (`lanes`, `context`, M3.6)
+lives on its register(...) call. tools/json2kit.py turns kit.json into the kit.txt the game reads.
 """
 
 import json
 import math
 import os
+import re
 from typing import Any
 
 import numpy as np
@@ -263,10 +267,28 @@ def wedge(x0, y0, z0, x1, y1, z1, color):
 
 
 # --------------------------------------------------------------------------- the kit
-KIT = {}  # name -> dict(category, mesh, size, collider, notes, attach)
+KIT = {}  # name -> dict(category, mesh, size, collider, notes, attach, lanes, context)
+
+# Where a spawnable obstacle may appear (M3.6): any chunk, or only indoor / outdoor ones.
+CONTEXTS = ("any", "indoor", "outdoor")
 
 
-def register(name, category, mesh, collider=None, notes="", attach=None, instanced=True):
+def register(
+    name,
+    category,
+    mesh,
+    collider=None,
+    notes="",
+    attach=None,
+    instanced=True,
+    lanes=None,
+    context=None,
+):
+    """Adds an asset to KIT. `lanes` (1 or 2) and `context` make it a spawnable obstacle."""
+    if (lanes is None) != (context is None):
+        raise ValueError(f"{name}: lanes and context go together")
+    if lanes is not None and (lanes not in (1, 2) or context not in CONTEXTS):
+        raise ValueError(f"{name}: bad lanes/context {lanes!r} {context!r}")
     lo, hi = mesh.bounds()
     KIT[name] = dict(
         category=category,
@@ -277,6 +299,8 @@ def register(name, category, mesh, collider=None, notes="", attach=None, instanc
         notes=notes,
         attach=attach or {},
         instanced=instanced,
+        lanes=lanes,
+        context=context,
     )
 
 
@@ -508,7 +532,15 @@ def build_kit():
             m.add(box(-o, y, z, o, y + b, z + b, "wood_dark"))  # 4 edges along X
         for x in (-o, o - b):
             m.add(box(x, y, -o, x + b, y + b, o, "wood_dark"))  # 4 edges along Z
-    register("crate", "obstacles", m, collider="box 1x1x1", notes="Jump over. One lane.")
+    register(
+        "crate",
+        "obstacles",
+        m,
+        collider="box 1x1x1",
+        notes="Jump over. One lane.",
+        lanes=1,
+        context="any",
+    )
 
     m = Mesh()  # barrier: 1.8 wide, 1.0 high, striped
     m.add(box(-0.85, 0, -0.2, -0.75, 1.0, 0.2, "charcoal"))
@@ -524,6 +556,8 @@ def build_kit():
         m,
         collider="box 1.8x1x0.6",
         notes="Jump over OR change lane. One lane wide.",
+        lanes=1,
+        context="any",
     )
 
     m = Mesh()  # chair stack (tall: must change lane)
@@ -536,6 +570,8 @@ def build_kit():
         m,
         collider="box 0.6x1.7x0.6",
         notes="Too tall to jump; forces a lane change.",
+        lanes=1,
+        context="indoor",
     )
 
     m = Mesh()  # low bar (cable tray) spanning 2 lanes
@@ -543,7 +579,13 @@ def build_kit():
     m.add(box(1.8, 0, -0.1, 1.9, 0.45, 0.1, "charcoal"))
     m.add(box(-1.9, 0.35, -0.15, 1.9, 0.45, 0.15, "saffron"))
     register(
-        "low_bar", "obstacles", m, collider="box 3.8x0.45x0.3", notes="Spans two lanes; jump it."
+        "low_bar",
+        "obstacles",
+        m,
+        collider="box 3.8x0.45x0.3",
+        notes="Spans two lanes; jump it.",
+        lanes=2,
+        context="any",
     )
 
     # ---------------- CHARACTER (rigid parts, pivot at joint) ----------------
@@ -658,7 +700,7 @@ def export():
     for name, a in KIT.items():
         nv, nf = a["mesh"].write_obj(os.path.join(OUT, "models", name + ".obj"), name)
         size = [round(b - a_, 3) for a_, b in zip(a["bounds_min"], a["bounds_max"], strict=True)]
-        manifest["assets"][name] = dict(
+        entry = dict(
             file="models/" + name + ".obj",
             category=a["category"],
             verts=nv,
@@ -667,14 +709,24 @@ def export():
             bounds_min=a["bounds_min"],
             bounds_max=a["bounds_max"],
             collider=a["collider"],
-            attach=a["attach"],
-            instanced=a["instanced"],
-            notes=a["notes"],
         )
+        if a["lanes"] is not None:  # a spawnable obstacle (M3.6); json2kit.py reads these
+            entry["lanes"] = a["lanes"]
+            entry["context"] = a["context"]
+        entry.update(attach=a["attach"], instanced=a["instanced"], notes=a["notes"])
+        manifest["assets"][name] = entry
         print(f"{name:14s} {a['category']:13s} {nv:4d} v {nf:4d} tris  size {size}")
     with open(os.path.join(OUT, "kit.json"), "w") as f:
-        json.dump(manifest, f, indent=2)
+        f.write(dump_json(manifest) + "\n")
     return manifest
+
+
+def dump_json(data: Any) -> str:
+    """json.dumps with indent 2, but a list of scalars stays on one line: `[-2.0, 0.0, 2.0]`."""
+    text = json.dumps(data, indent=2)
+    scalar = r"-?[0-9.eE+-]+|true|false|null|\"[^\"\n]*\""
+    flat = re.compile(r"\[\n\s+((?:(?:" + scalar + r"),\n\s+)*(?:" + scalar + r"))\n\s+\]")
+    return flat.sub(lambda m: "[" + re.sub(r",\n\s+", ", ", m.group(1)) + "]", text)
 
 
 if __name__ == "__main__":

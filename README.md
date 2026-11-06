@@ -89,5 +89,6 @@ OS header; `cmake/backend.cmake` picks the backend from the host OS.
 - Editor: clangd (VS Code) with `.clangd`, `.clang-format`, `.clang-tidy` at the root. Point clangd
   at your build directory through its user config (`CompileFlags: CompilationDatabase: <repo>/build/<preset>`),
   since the tree may be shared between machines.
-- Python tooling: `uv sync` then `uv run tools/kitgen.py`, `uv run ruff check tools`,
-  `uv run pyright` (see [tools/README.md](tools/README.md)).
+- Python tooling: `uv sync` then `uv run tools/json2kit.py --check`,
+  `uv run tools/json2chunk.py --check`, `uv run ruff check tools`, `uv run pyright` (see
+  [tools/README.md](tools/README.md) for the generators).

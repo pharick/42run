@@ -12,15 +12,16 @@ nextLine / nextToken / from_chars helpers as the OBJ loader.
     ceilingY 4                     # optional, default 3
     place <asset> <x> <y> <z> <rotY_deg> <scale>
 
-Every chunk from chunks.json also carries the tag `kit` (the Game's pool, M3.2); the three
-hand-written cube chunks do not, so they stay test fixtures. `stairs_down` is derived from `stairs`
-by mirroring it front to back (see stairs_down()).
+Every chunk from chunks.json also carries the tag `kit` (the Game's pool, M3.2). The three
+hand-written cube chunks do not: they are test fixtures and live under tests/fixtures/chunks/,
+where the game never looks. `stairs_down` is derived from `stairs` by mirroring it front to back
+(see stairs_down()).
 
 Coordinates are chunk-local: x across the lanes (-2/0/+2), y up, z in [-12, 0] with 0 at the
 entry edge and the chunk running toward -Z (see assets/README.md).
 
 Run:  uv run tools/json2chunk.py            # assets/chunks.json -> assets/chunks/<name>.chunk
-                                            # + the three hand-written cube chunks for M2
+                                            # + the cube chunks -> tests/fixtures/chunks/
       uv run tools/json2chunk.py --check    # only re-read every .chunk and validate it
 """
 
@@ -35,6 +36,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ASSETS = HERE.parent / "assets"
 CHUNK_DIR = ASSETS / "chunks"
+FIXTURE_DIR = HERE.parent / "tests" / "fixtures" / "chunks"  # the cube chunks: tests only
 KIT_JSON = ASSETS / "kit.json"
 KIT_TXT = ASSETS / "kit.txt"
 CHUNK_LENGTH = 12.0
@@ -119,7 +121,7 @@ def from_json(path: Path) -> list[Chunk]:
                 ceiling_y=float(c.get("ceiling_y") or DEFAULT_CEILING_Y),
                 ramp_z=float(ramp["z"]) if ramp else None,
                 ramp_length=float(ramp["length"]) if ramp else 0.0,
-                comment="from assets/chunks.json (tools/chunks.py)",
+                comment="from assets/chunks.json",
             )
         )
     return chunks
@@ -153,7 +155,7 @@ def stairs_down(stairs: Chunk) -> Chunk:
 
 # ---------------------------------------------------------------- the M2 cube chunks
 def floor(tile_a: str = "floor_tile_a", tile_b: str = "floor_tile_b") -> list[Placement]:
-    """6 x 6 checkered 2 m tiles, same layout as tools/chunks.py and Game::render."""
+    """6 x 6 checkered 2 m tiles, the layout every kit chunk floors with."""
     out: list[Placement] = []
     for zi in range(6):
         for xi in range(-3, 3):
@@ -313,21 +315,33 @@ def kit_asset_names() -> set[str]:
     return {p.stem for p in (ASSETS / "models").glob("*.obj")}
 
 
+def check_dir(directory: Path, kit: set[str]) -> tuple[int, int]:
+    """Validate every .chunk in `directory`; return (chunks, placements)."""
+    files = sorted(directory.glob("*.chunk"))
+    total = 0
+    for path in files:
+        n = check(path, kit)
+        total += n
+        print(f"{path.relative_to(HERE.parent)}: {n} placements")
+    return len(files), total
+
+
 def main(argv: list[str]) -> int:
     check_only = "--check" in argv
     if not check_only:
         CHUNK_DIR.mkdir(parents=True, exist_ok=True)
+        FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
         chunks = from_json(ASSETS / "chunks.json")
         chunks.append(stairs_down(next(c for c in chunks if c.name == "stairs")))
-        for chunk in chunks + cube_chunks():
+        for chunk in chunks:
             (CHUNK_DIR / f"{chunk.name}.chunk").write_text(chunk.text())
+        for chunk in cube_chunks():
+            (FIXTURE_DIR / f"{chunk.name}.chunk").write_text(chunk.text())
     kit = kit_asset_names()
-    total = 0
-    for path in sorted(CHUNK_DIR.glob("*.chunk")):
-        n = check(path, kit)
-        total += n
-        print(f"{path.relative_to(ASSETS.parent)}: {n} placements")
-    print(f"{total} placements in {len(list(CHUNK_DIR.glob('*.chunk')))} chunks, all valid")
+    chunk_files, chunk_total = check_dir(CHUNK_DIR, kit)
+    fixture_files, fixture_total = check_dir(FIXTURE_DIR, kit)
+    print(f"{chunk_total} placements in {chunk_files} chunks, all valid")
+    print(f"{fixture_total} placements in {fixture_files} test fixtures, all valid")
     return 0
 
 

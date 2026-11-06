@@ -74,7 +74,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 ├─ CMakeLists.txt CMakePresets.json CLAUDE.md PLAN.md README.md
 ├─ cmake/            warnings.cmake, backend.cmake, package.cmake
 ├─ assets/           models/*.obj, images/palette.bmp, chunks/*.chunk, shaders/*.glsl
-├─ tools/            kitgen.py, chunks.py, json2chunk.py, png2bmp.py
+├─ tools/            kitgen.py, json2kit.py, json2chunk.py, png2bmp.py
 ├─ third_party/      KHR/ GL/ — Khronos spec headers only
 ├─ src/
 │  ├─ platform/      platform.hpp, cocoa/platform_cocoa.mm, win32/platform_win32.cpp,
@@ -736,6 +736,23 @@ chunk prefabs are the track. No new engine features.
 > **2026-11-07 note (Track test-only API):** `Track::reset()`, `update(float)`, `frontZ`, `backZ`
 > and `covers` had no caller in the game and are gone. `test_track` drives the ring with a
 > Generator over one flat prefab and reads the edges off `chunks()`; `test_game` asks `chunkAt`.
+> **2026-11-07 note (cube fixtures out of assets/):** the three `cube_*.chunk` files the game
+> loaded and never picked live in `tests/fixtures/chunks/`. `tools/json2chunk.py` writes and
+> checks both directories; `run_add_test` hands every test the absolute path as
+> `RUN_FIXTURE_DIR`, read through `tests/support/fixtures.hpp`. `assets/chunks/` holds the nine
+> kit chunks only (832 placements). A build directory from before keeps stale copies of the
+> three files next to its binaries until `run_assets` is re-run after deleting them.
+> **2026-11-07 note (asset generators):** `kitgen.py` reproduces the checked-in `kit.json`
+> byte for byte again: an obstacle's `lanes` and `context` are arguments of its `register(...)`
+> call, so running it no longer strips the spawn data. `chunks.py` is retired: the layouts in
+> `assets/chunks.json` were tuned by hand after it last ran (railings, pillars, the stairs ramp,
+> no authored obstacles or pickups), so the JSON is the source and `json2chunk.py` its converter.
+> The README commands say so.
+> **2026-11-07 note (backend.cmake, test helpers):** `cmake/backend.cmake` lists the four
+> backends that exist and nothing else: the "not written yet, use the stub" fallback, the
+> `EXISTS` guards and the Wayland branch are gone (the `linux-wayland` preset with them; M5.6
+> brings both back with the file). `CaptureStderr` and `TempDir`, pasted into ten and five test
+> files, live in `tests/support/capture_stderr.hpp` and `tests/support/temp_dir.hpp`.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in

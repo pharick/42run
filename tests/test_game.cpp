@@ -551,12 +551,11 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
 TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[game][assets]") {
     fakegl::install();
 
-    SECTION("every slot carries a chunk tagged kit; the cube fixtures never appear") {
+    SECTION("every slot carries a chunk tagged kit") {
         const Game game = makeGame();
         for (const game::PlacedChunk& c : game.track().chunks()) {
             REQUIRE(c.prefab != nullptr);
             CHECK(c.prefab->hasTag("kit"));
-            CHECK_FALSE(c.prefab->hasTag("cube"));
         }
         // The start phase since M3.6 is "flat", not a tag: the slot behind the start line, the
         // one under the player and the one ahead have no ramp, so every run begins on floor 0 and

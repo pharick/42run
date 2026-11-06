@@ -152,6 +152,8 @@ def build_concept_kit():
         m,
         collider="box 1.8x1x1",
         notes="Entrance gate. Jump over (1.0 m) or change lane. Line three across for an 'entrance' chunk with one left open.",
+        lanes=1,
+        context="outdoor",
     )
 
     # ======================================================== OBSTACLES from the board
@@ -159,7 +161,15 @@ def build_concept_kit():
     m.add(box(-0.3, 0, -0.3, 0.3, 0.6, 0.3, "cardboard"))
     m.add(box(-0.04, 0.6, -0.31, 0.04, 0.605, 0.31, "cardboard_dk"))  # tape
     m.add(box(-0.04, -0.001, 0.3, 0.04, 0.6, 0.305, "cardboard_dk"))
-    register("box", "obstacles", m, collider="box 0.6x0.6x0.6", notes="Small box, jump.")
+    register(
+        "box",
+        "obstacles",
+        m,
+        collider="box 0.6x0.6x0.6",
+        notes="Small box, jump.",
+        lanes=1,
+        context="any",
+    )
 
     m = Mesh()  # box stack (too tall - dodge)
     m.add(box(-0.45, 0, -0.45, 0.45, 0.8, 0.45, "cardboard"))
@@ -168,7 +178,13 @@ def build_concept_kit():
     m.add(box(0.1, 1.4, -0.36, 0.2, 1.405, 0.36, "cardboard_dk"))
     m.add(box(-0.5, 0.8, -0.1, -0.2, 1.1, 0.4, "cardboard"))
     register(
-        "box_stack", "obstacles", m, collider="box 1x1.4x0.9", notes="1.4 m - forces a lane change."
+        "box_stack",
+        "obstacles",
+        m,
+        collider="box 1x1.4x0.9",
+        notes="1.4 m - forces a lane change.",
+        lanes=1,
+        context="indoor",
     )
 
     m = Mesh()  # fallen monitor (low, jump)
@@ -177,7 +193,13 @@ def build_concept_kit():
     m.add(box(-0.55, 0, -0.35, -0.1, 0.03, -0.2, "silver"))  # keyboard
     m.add(box(0.3, 0, 0.2, 0.42, 0.03, 0.3, "silver"))  # mouse
     register(
-        "fallen_monitor", "obstacles", m, collider="box 1x0.6x0.8", notes="Low obstacle, jump."
+        "fallen_monitor",
+        "obstacles",
+        m,
+        collider="box 1x0.6x0.8",
+        notes="Low obstacle, jump.",
+        lanes=1,
+        context="indoor",
     )
 
     # ======================================================== COLLECTIBLES (bonus ideas on the board)
@@ -310,7 +332,7 @@ def build_concept_kit():
         m,
         instanced=False,
         attach=dict(neck=[0, 0.32, 0.2], tail=[0, 0.3, -0.26]),
-        notes="Companion root. Runs beside the player in the same lane (offset x +0.6).",
+        notes="Companion root. Runs beside the player, 0.65 m to the left (x -0.65), 0.3 m behind.",
     )
 
     m = Mesh()  # head, pivot = neck (back-bottom of head)

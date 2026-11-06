@@ -12,15 +12,14 @@
 #include "game/lanes.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/capture_stderr.hpp"
+#include "support/fixtures.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cstddef>
 #include <filesystem>
-#include <iostream>
 #include <optional>
-#include <sstream>
-#include <streambuf>
 #include <string>
 #include <string_view>
 
@@ -32,35 +31,20 @@ using game::LaneOccupancy;
 
 namespace {
 
-class CaptureStderr {
-public:
-    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
-    ~CaptureStderr() { std::cerr.rdbuf(old_); }
-    CaptureStderr(const CaptureStderr&) = delete;
-    CaptureStderr& operator=(const CaptureStderr&) = delete;
-    CaptureStderr(CaptureStderr&&) = delete;
-    CaptureStderr& operator=(CaptureStderr&&) = delete;
-    [[nodiscard]] std::string str() const { return buffer_.str(); }
-
-private:
-    std::ostringstream buffer_;
-    std::streambuf* old_;
-};
-
-// The kit and one chunk file, with every placement's kitAsset pointed into the kit the way
-// ChunkLibrary::resolveAssets does it (without the mesh registry: the grid needs no meshes).
+// The kit and one cube fixture from tests/fixtures/chunks/, with every placement's kitAsset
+// pointed into the kit the way ChunkLibrary::resolveAssets does it (no meshes: the grid needs
+// none).
 struct LoadedChunk {
     Kit kit;
     ChunkPrefab prefab;
 };
 
-LoadedChunk loadResolved(std::string_view chunkName) {
+LoadedChunk loadFixture(std::string_view chunkName) {
     LoadedChunk out;
     const fs::path root = platform::fs::assetRoot();
     CaptureStderr capture;
     REQUIRE(out.kit.load(root / "kit.txt"));
-    std::optional<ChunkPrefab> parsed =
-        game::loadChunk(root / "chunks" / (std::string(chunkName) + ".chunk"));
+    std::optional<ChunkPrefab> parsed = game::loadChunk(fixtures::chunk(chunkName));
     INFO(capture.str());
     REQUIRE(parsed.has_value());
     out.prefab = std::move(parsed).value_or(ChunkPrefab{});
@@ -400,11 +384,11 @@ TEST_CASE("LaneOccupancy::of: boxes past the chunk's edges are clamped to it", "
     CHECK(occ.at(-1, 10) == CellKind::Free);
 }
 
-TEST_CASE("LaneOccupancy::of: the cube fixtures block lanes, as test chunks may",
+TEST_CASE("LaneOccupancy::of: the cube fixtures block lanes, as no kit chunk may",
           "[game][lanes][assets]") {
     // cube_slalom: four 1 m boxes (scale 1.67 of the 0.6 m box, pivot at the bottom) in lanes
     // -1, 0, +1, -1 at local z -2, -5, -8, -11: each straddles a metre line, so two cells each.
-    const LoadedChunk slalom = loadResolved("cube_slalom");
+    const LoadedChunk slalom = loadFixture("cube_slalom");
     const LaneOccupancy s = LaneOccupancy::of(slalom.prefab);
     INFO(nonFreeCells(s));
     CHECK_FALSE(s.allFree());
@@ -423,7 +407,7 @@ TEST_CASE("LaneOccupancy::of: the cube fixtures block lanes, as test chunks may"
 
     // cube_wall: two small boxes (0.36 m tall, still above the 5 cm floor threshold) in lanes -1
     // and 0 at z -3, two 1 m boxes in lanes 0 and +1 at z -9.
-    const LoadedChunk wall = loadResolved("cube_wall");
+    const LoadedChunk wall = loadFixture("cube_wall");
     const LaneOccupancy w = LaneOccupancy::of(wall.prefab);
     INFO(nonFreeCells(w));
     CHECK(w.at(-1, 2) == CellKind::Dodge);
@@ -434,12 +418,12 @@ TEST_CASE("LaneOccupancy::of: the cube fixtures block lanes, as test chunks may"
     CHECK(w.at(-1, 8) == CellKind::Free);
 
     // cube_empty is a floor only.
-    const LoadedChunk empty = loadResolved("cube_empty");
+    const LoadedChunk empty = loadFixture("cube_empty");
     CHECK(LaneOccupancy::of(empty.prefab).allFree());
 }
 
 TEST_CASE("LaneOccupancy::of never allocates", "[game][lanes][assets]") {
-    const LoadedChunk slalom = loadResolved("cube_slalom");
+    const LoadedChunk slalom = loadFixture("cube_slalom");
     const std::size_t before = g_allocations;
     for (int i = 0; i < 100; ++i) {
         const LaneOccupancy occ = LaneOccupancy::of(slalom.prefab);

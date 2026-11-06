@@ -8,6 +8,7 @@
 #include "game/generator.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/fixtures.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -84,7 +85,7 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
     const fs::path dir = fs::path(platform::fs::assetRoot()) / "chunks";
     ChunkLibrary lib;
     REQUIRE(lib.loadDirectory(dir));
-    CHECK(lib.chunks().size() == 12);
+    CHECK(lib.chunks().size() == 9);
 
     // Sorted by file name, so a seed means the same sequence on every machine.
     std::vector<std::string> names;
@@ -93,10 +94,10 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
     }
     CHECK(std::ranges::is_sorted(names));
 
-    CHECK(lib.withTag("cube").size() == 3);
-    CHECK(lib.withTag("kit").size() == 9);       // everything but the cube fixtures
-    CHECK(lib.withTag("start").size() == 3);     // cube_empty, entrance and straight
-    CHECK(lib.withTag("feature").size() == 2);   // cube_wall and thai_area
+    CHECK(lib.withTag("cube").empty());          // the fixtures live under tests/
+    CHECK(lib.withTag("kit").size() == 9);       // every chunk the game ships
+    CHECK(lib.withTag("start").size() == 2);     // entrance and straight
+    CHECK(lib.withTag("feature").size() == 1);   // thai_area
     CHECK(lib.withTag("elevation").size() == 2); // stairs and stairs_down
     REQUIRE(lib.find("stairs") != nullptr);
     CHECK(lib.find("stairs")->exitY == 1.0F);
@@ -111,6 +112,15 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
     SECTION("a directory without chunks fails") {
         ChunkLibrary empty;
         CHECK_FALSE(empty.loadDirectory(fs::path(platform::fs::assetRoot()) / "shaders"));
+    }
+    SECTION("the fixtures directory loads the same way: three cube chunks, none tagged kit") {
+        ChunkLibrary cubes;
+        REQUIRE(cubes.loadDirectory(fixtures::root() / "chunks"));
+        CHECK(cubes.chunks().size() == 3);
+        CHECK(cubes.withTag("cube").size() == 3);
+        CHECK(cubes.withTag("kit").empty());
+        CHECK(cubes.withTag("start").size() == 1);   // cube_empty
+        CHECK(cubes.withTag("feature").size() == 1); // cube_wall
     }
 }
 

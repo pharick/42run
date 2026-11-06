@@ -9,13 +9,16 @@ set_target_properties(catch2 PROPERTIES CXX_CLANG_TIDY "")   # never lint vendor
 
 # run_add_test(<name> <sources...> [ASSETS] [LIBS <extra targets>]): one executable, one ctest
 # entry. Every test links engine and sees tests/ for the shared helpers in tests/support/
-# (fake_gl.hpp, alloc_counter.hpp). LIBS go first so a library that itself depends on engine
-# (game) does not make the linker see engine twice. ASSETS: the test reads the assets/ copy that
-# the run_assets target puts next to the binaries (assetRoot() is exe-relative).
+# (fake_gl.hpp, alloc_counter.hpp, capture_stderr.hpp, temp_dir.hpp, fixtures.hpp). LIBS go first
+# so a library that itself depends on engine (game) does not make the linker see engine twice.
+# ASSETS: the test reads the assets/ copy that the run_assets target puts next to the binaries
+# (assetRoot() is exe-relative). Test-only data under tests/fixtures/ is read in place: its
+# absolute path is RUN_FIXTURE_DIR.
 function(run_add_test name)
     cmake_parse_arguments(ARG "ASSETS" "" "LIBS" ${ARGN})
     add_executable(${name} ${ARG_UNPARSED_ARGUMENTS})
     target_include_directories(${name} PRIVATE ${CMAKE_SOURCE_DIR}/tests)
+    target_compile_definitions(${name} PRIVATE RUN_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures")
     target_link_libraries(${name} PRIVATE ${ARG_LIBS} engine catch2 project_warnings)
     add_test(NAME ${name} COMMAND ${name})
     if(ARG_ASSETS)
