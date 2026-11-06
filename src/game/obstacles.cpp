@@ -51,7 +51,7 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, float maxJump
 
 ObstacleField::ObstacleField(std::array<ObstacleSpec, kMaxSpecs> specs, std::size_t specCount,
                              std::uint32_t seed) noexcept
-    : specs_(specs), specCount_(specCount), rng_(seed ^ kSeedSalt) {}
+    : specs_{specs}, specCount_{specCount}, rng_{seed ^ kSeedSalt} {}
 
 void ObstacleField::reset(std::uint32_t seed) noexcept {
     pool_.fill(Obstacle{});

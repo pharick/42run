@@ -22,6 +22,13 @@
 
 namespace game {
 
+/** Every number that shapes a run. The defaults are the shipped game. */
+struct GameTuning {
+    PlayerTuning player;
+    Difficulty difficulty;
+    GeneratorRules generator;
+};
+
 /** Running until a collision; GameOver until a restart. */
 enum class GameState : std::uint8_t {
     Running,
@@ -47,10 +54,12 @@ public:
 
     /**
      * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD) and starts the first run with
-     * `seed`. Prints the reason and returns nullopt on failure. Needs a current GL context.
+     * `seed` and `tuning`. Prints the reason and returns nullopt on failure. Needs a current GL
+     * context.
      */
     [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
-                                                    std::uint32_t seed = kDefaultSeed);
+                                                    std::uint32_t seed = kDefaultSeed,
+                                                    const GameTuning& tuning = {});
 
     Game(const Game&) = delete;
     Game(Game&&) noexcept = default;
@@ -101,7 +110,7 @@ private:
     explicit Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary,
                   Kit kit, Hud hud, CharacterRig characterRig, CompanionRig companionRig,
                   CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
-                  PlayerTuning tuning);
+                  GameTuning tuning);
 
     MeshRegistry meshes_;
     engine::Mesh unitCubeMesh_;
@@ -121,7 +130,7 @@ private:
     Player player_;
     engine::Camera camera_;
     GameState state_{GameState::Running};
-    Difficulty difficulty_{};
+    Difficulty difficulty_;
     float speed_{difficulty_.baseSpeed};
     float runTime_{0.0F};
     bool debugDraw_{false};

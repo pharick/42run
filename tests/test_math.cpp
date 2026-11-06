@@ -73,7 +73,7 @@ bool approxEq(const Mat4& a, const Mat4& b, float tol) {
 template <typename T>
 class ApproxMatcher final : public Catch::Matchers::MatcherGenericBase {
 public:
-    explicit ApproxMatcher(T expected, float tol) : expected_(expected), tol_(tol) {}
+    explicit ApproxMatcher(T expected, float tol) : expected_{expected}, tol_{tol} {}
 
     [[nodiscard]] bool match(const T& actual) const { return approxEq(actual, expected_, tol_); }
 

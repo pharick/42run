@@ -189,6 +189,6 @@ Collectible* CollectibleField::takeFree() noexcept {
 
 CollectibleField::CollectibleField(std::array<AssetId, kCollectibleKindCount> meshes,
                                    std::uint32_t seed) noexcept
-    : meshes_(meshes), rng_(seed) {}
+    : meshes_{meshes}, rng_{seed} {}
 
 } // namespace game

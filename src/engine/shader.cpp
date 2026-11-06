@@ -54,9 +54,9 @@ std::optional<ShaderProgram> ShaderProgram::load(const std::filesystem::path& ve
 }
 
 ShaderProgram::ShaderProgram(ShaderProgram&& other) noexcept
-    : program_(std::exchange(other.program_, 0)), vertPath_(std::move(other.vertPath_)),
-      fragPath_(std::move(other.fragPath_)), vertTime_(other.vertTime_), fragTime_(other.fragTime_),
-      locations_(std::move(other.locations_)) {}
+    : program_{std::exchange(other.program_, 0)}, vertPath_{std::move(other.vertPath_)},
+      fragPath_{std::move(other.fragPath_)}, vertTime_{other.vertTime_}, fragTime_{other.fragTime_},
+      locations_{std::move(other.locations_)} {}
 
 ShaderProgram::~ShaderProgram() {
     release();

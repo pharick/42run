@@ -6,7 +6,7 @@
 namespace engine {
 
 FrameTimer::FrameTimer(double nowSeconds, int frameLimit) noexcept
-    : startTimeSeconds_(nowSeconds), lastTimeSeconds_(nowSeconds), frameLimit_(frameLimit) {}
+    : startTimeSeconds_{nowSeconds}, lastTimeSeconds_{nowSeconds}, frameLimit_{frameLimit} {}
 
 float FrameTimer::tick(double nowSeconds) noexcept {
     const double delta = nowSeconds - lastTimeSeconds_;

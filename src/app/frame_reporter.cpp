@@ -10,7 +10,7 @@ constexpr double kMillisecondsPerSecond{1000.0};
 
 } // namespace
 
-FrameReporter::FrameReporter(double nowSeconds) noexcept : lastReportTime_(nowSeconds) {}
+FrameReporter::FrameReporter(double nowSeconds) noexcept : lastReportTime_{nowSeconds} {}
 
 std::optional<std::string> FrameReporter::tick(double nowSeconds, const engine::FrameStats& stats) {
     ++framesSinceReport_;

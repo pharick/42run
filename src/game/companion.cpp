@@ -99,6 +99,6 @@ float CompanionRig::tailPhase() const noexcept {
 
 CompanionRig::CompanionRig(const CatSkeleton& skeleton,
                            const std::array<AssetId, kPartCount>& meshes) noexcept
-    : skeleton_(skeleton), meshes_(meshes) {}
+    : skeleton_{skeleton}, meshes_{meshes} {}
 
 } // namespace game

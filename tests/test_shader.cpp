@@ -283,7 +283,7 @@ ShaderProgram loadOrFail(const ShaderFiles& files) {
 
 class CaptureStderr {
 public:
-    CaptureStderr() : old_(std::cerr.rdbuf(buffer_.rdbuf())) {}
+    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
     ~CaptureStderr() { std::cerr.rdbuf(old_); }
     CaptureStderr(const CaptureStderr&) = delete;
     CaptureStderr& operator=(const CaptureStderr&) = delete;

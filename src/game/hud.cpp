@@ -85,7 +85,7 @@ int Hud::digitsOf(int value, std::array<int, kMaxDigits>& out) noexcept {
 }
 
 Hud::Hud(std::array<engine::Mesh, 10> digitMeshes, engine::Mesh mMesh)
-    : digitMeshes_(std::move(digitMeshes)), mMesh_(std::move(mMesh)) {}
+    : digitMeshes_{std::move(digitMeshes)}, mMesh_{std::move(mMesh)} {}
 
 void Hud::drawGlyphs(engine::Renderer& renderer, std::span<const int> digits, int row,
                      bool withUnit) const noexcept {

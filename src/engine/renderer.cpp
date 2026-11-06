@@ -112,7 +112,7 @@ void Renderer::setLight(const DirectionalLight& light) noexcept {
 }
 
 Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture)
-    : shaderProgram_(std::move(shaderProgram)), paletteTexture_(std::move(paletteTexture)) {
+    : shaderProgram_{std::move(shaderProgram)}, paletteTexture_{std::move(paletteTexture)} {
     drawList_.reserve(kDefaultDrawListCapacity);
     wireframeList_.reserve(kDefaultDrawListCapacity);
     hudList_.reserve(kDefaultDrawListCapacity);

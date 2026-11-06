@@ -6,7 +6,7 @@
 
 namespace engine {
 
-Texture::Texture(const Image& image) : width_(image.width), height_(image.height) {
+Texture::Texture(const Image& image) : width_{image.width}, height_{image.height} {
     GL_CHECK(gl::GenTextures(1, &id_));
     GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, id_));
     GL_CHECK(gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1));
@@ -23,8 +23,8 @@ Texture::~Texture() {
 }
 
 Texture::Texture(Texture&& other) noexcept
-    : id_(std::exchange(other.id_, 0)), width_(std::exchange(other.width_, 0)),
-      height_(std::exchange(other.height_, 0)) {}
+    : id_{std::exchange(other.id_, 0)}, width_{std::exchange(other.width_, 0)},
+      height_{std::exchange(other.height_, 0)} {}
 
 Texture& Texture::operator=(Texture&& other) noexcept {
     if (this != &other) {

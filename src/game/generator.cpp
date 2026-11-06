@@ -8,7 +8,7 @@ namespace game {
 
 Generator::Generator(std::span<const ChunkPrefab* const> pool, std::uint32_t seed,
                      GeneratorRules rules)
-    : pool_(pool.begin(), pool.end()), rules_(rules), rng_(seed), seed_(seed) {
+    : pool_(pool.begin(), pool.end()), rules_{rules}, rng_{seed}, seed_{seed} {
     candidates_.reserve(pool_.size());
     reset(seed);
 }

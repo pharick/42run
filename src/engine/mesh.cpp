@@ -47,8 +47,8 @@ Mesh::~Mesh() {
 }
 
 Mesh::Mesh(Mesh&& other) noexcept
-    : vao_(std::exchange(other.vao_, 0)), vbo_(std::exchange(other.vbo_, 0)),
-      ebo_(std::exchange(other.ebo_, 0)), indexCount_(std::exchange(other.indexCount_, 0)) {}
+    : vao_{std::exchange(other.vao_, 0)}, vbo_{std::exchange(other.vbo_, 0)},
+      ebo_{std::exchange(other.ebo_, 0)}, indexCount_{std::exchange(other.indexCount_, 0)} {}
 
 Mesh& Mesh::operator=(Mesh&& other) noexcept {
     if (this != &other) {

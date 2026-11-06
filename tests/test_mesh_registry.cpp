@@ -38,7 +38,7 @@ Kit realKit() {
 struct TempRoot {
     fs::path dir;
     explicit TempRoot(const std::string& kitText)
-        : dir(fs::temp_directory_path() / ("42run_registry_" + std::to_string(Catch::rngSeed()))) {
+        : dir{fs::temp_directory_path() / ("42run_registry_" + std::to_string(Catch::rngSeed()))} {
         fs::create_directories(dir / "models");
         std::ofstream(dir / "kit.txt") << kitText;
     }

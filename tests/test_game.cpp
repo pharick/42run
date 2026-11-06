@@ -1280,3 +1280,96 @@ TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][asset
         CHECK(hit == firstObstacleInLane(game, 0));
     }
 }
+
+// ------------------------------------------------------------------ cleanup: GameTuning
+TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped game",
+          "[game][assets]") {
+    fakegl::install();
+    const auto make = [](std::uint32_t seed, const game::GameTuning& tuning) {
+        std::optional<Game> game = Game::create(platform::fs::assetRoot(), seed, tuning);
+        if (!game) {
+            std::abort();
+        }
+        return std::move(*game);
+    };
+    // A tuning whose run can never end: nothing to hit.
+    game::GameTuning clear;
+    clear.difficulty.obstacleDensityStart = 0.0F;
+    clear.difficulty.obstacleDensityEnd = 0.0F;
+
+    SECTION("a default tuning is the same run as no tuning at all") {
+        Game plain = makeGame(5);
+        Game tuned = make(5, game::GameTuning{});
+        CHECK(tuned.obstacles().liveCount() == plain.obstacles().liveCount());
+        advance(plain, 120);
+        advance(tuned, 120);
+        CHECK(tuned.distance() == plain.distance());
+        CHECK(tuned.speed() == plain.speed());
+        CHECK(tuned.state() == plain.state());
+        CHECK(tuned.score() == plain.score());
+        CHECK(tuned.obstacles().liveCount() == plain.obstacles().liveCount());
+    }
+    SECTION("density 0: no obstacle ever, and a passive run outlives a minute") {
+        Game game = make(7, clear);
+        CHECK(game.obstacles().liveCount() == 0);
+        CHECK(runUntilOver(game, 60 * 60) == 60 * 60);
+        CHECK(game.state() == GameState::Running);
+        CHECK(game.obstacles().liveCount() == 0);
+        CHECK(game.distance() > 400.0F);
+    }
+    SECTION("density 1: more obstacles than the shipped curve lays, and a passive run ends") {
+        game::GameTuning dense;
+        dense.difficulty.obstacleDensityStart = 1.0F;
+        dense.difficulty.obstacleDensityEnd = 1.0F;
+        Game game = make(7, dense);
+        const Game stock = makeGame(7);
+        CHECK(game.obstacles().liveCount() > stock.obstacles().liveCount());
+        (void)runUntilOver(game, 60 * 60);
+        CHECK(game.state() == GameState::GameOver);
+    }
+    SECTION("the speed curve is the tuning's") {
+        game::GameTuning slow = clear;
+        slow.difficulty.baseSpeed = 3.0F;
+        slow.difficulty.maxSpeed = 3.0F;
+        Game game = make(1, slow);
+        CHECK(game.speed() == 3.0F);
+        advance(game, 60); // one second
+        CHECK(game.speed() == 3.0F);
+        CHECK(std::fabs(game.distance() - 3.0F) < 1e-2F);
+    }
+    SECTION("the jump is the tuning's") {
+        game::GameTuning high = clear;
+        high.player.jumpHeight = 1.5F; // jump top 1.3 m: the stacks still need dodging
+        Game game = make(1, high);
+        CHECK(game.player().tuning().jumpHeight == 1.5F);
+        const float floor = game.player().y();
+        game.update(kDt, Input{.jump = true});
+        float apex = 0.0F;
+        for (int i = 0; i < 60 && game.player().state() == PlayerState::Airborne; ++i) {
+            apex = std::max(apex, game.player().y() - floor);
+            game.update(kDt, Input{});
+        }
+        CHECK(apex > 1.4F);
+        CHECK(apex < 1.55F);
+    }
+    SECTION("the jump also decides what is jumpable: one that clears every obstacle is refused") {
+        // At 2.5 m no kit obstacle needs dodging, so the patterns cannot be filled. create
+        // prints the reason and fails instead of starting an unlosable run.
+        game::GameTuning tall;
+        tall.player.jumpHeight = 2.5F;
+        CHECK_FALSE(Game::create(platform::fs::assetRoot(), 1, tall).has_value());
+    }
+    SECTION("the generator rules are the tuning's: a long flat start keeps every slot level") {
+        game::GameTuning flat = clear;
+        flat.generator.flatStart = static_cast<int>(game::Track::kChunkCount);
+        for (const std::uint32_t seed : {1U, 2U, 3U, 4U, 5U, 6U}) {
+            const Game game = make(seed, flat);
+            INFO("seed " << seed);
+            for (const game::PlacedChunk& c : game.track().chunks()) {
+                REQUIRE(c.prefab != nullptr);
+                CHECK(c.prefab->exitY == 0.0F);
+                CHECK(c.baseY == 0.0F);
+            }
+        }
+    }
+}

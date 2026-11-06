@@ -22,7 +22,7 @@ float PlayerTuning::maxJumpTop() const noexcept {
 
 /* Player */
 
-Player::Player(const PlayerTuning& tuning) noexcept : tuning_(tuning) {}
+Player::Player(const PlayerTuning& tuning) noexcept : tuning_{tuning} {}
 
 void Player::update(float deltaTime, const Input& input) noexcept {
     // Handle lane switching

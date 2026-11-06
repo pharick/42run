@@ -46,7 +46,8 @@ void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
 
 } // namespace
 
-std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed) {
+std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed,
+                                 const GameTuning& tuning) {
     // Initialize the chunk library
     ChunkLibrary chunkLibrary;
     if (!chunkLibrary.loadDirectory(assetRoot / "chunks")) {
@@ -93,9 +94,8 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // CollectibleField::create printed the reason
     }
 
-    const PlayerTuning tuning{};
-
-    std::optional<ObstacleField> obstacles = ObstacleField::create(kit, tuning.maxJumpTop(), seed);
+    std::optional<ObstacleField> obstacles =
+        ObstacleField::create(kit, tuning.player.maxJumpTop(), seed);
     if (!obstacles) {
         return std::nullopt; // ObstacleField::create printed the reason
     }
@@ -307,12 +307,13 @@ void Game::restart() {
 Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, Kit kit,
            Hud hud, CharacterRig characterRig, CompanionRig companionRig,
            CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
-           PlayerTuning tuning)
-    : meshes_(std::move(meshes)), unitCubeMesh_(std::move(unitCubeMesh)),
-      chunkLibrary_(std::move(chunkLibrary)), kit_(std::move(kit)), hud_(std::move(hud)),
-      characterRig_(characterRig), companionRig_(companionRig), collectibles_(collectibles),
-      obstacles_(obstacles), chunkPool_(chunkLibrary_.withTag("kit")), generator_(chunkPool_, seed),
-      player_(tuning) {
+           GameTuning tuning)
+    : meshes_{std::move(meshes)}, unitCubeMesh_{std::move(unitCubeMesh)},
+      chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)}, hud_{std::move(hud)},
+      characterRig_{characterRig}, companionRig_{companionRig}, collectibles_{collectibles},
+      obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
+      generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
+      difficulty_{tuning.difficulty} {
     startRun(seed);
 }
 

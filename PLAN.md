@@ -707,6 +707,13 @@ chunk prefabs are the track. No new engine features.
 > names and its own mesh ids; the shared lookup is `Kit::resolve`. `Game::create` lost its three
 > loops and `Game` its two id arrays: one line per subsystem, eleven constructor arguments instead
 > of thirteen. The constructors are private, so the tests build rigs from a five-line kit text.
+> **2026-11-07 note (tuning, braces):** `GameTuning { PlayerTuning player; Difficulty difficulty;
+> GeneratorRules generator; }` is the third argument of `Game::create`; each part goes to its
+> owner and the bundle is not kept. The defaults are the shipped game, so `main.cpp` is unchanged,
+> and `test_game` can now ask for a run with no obstacles, with an obstacle at every candidate, at
+> a fixed speed, with another jump or with a long flat start. Constructor member initializers use
+> braces everywhere, except a `vector` built from an iterator pair (`Generator::pool_`), where
+> braces would read as a list of two elements.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
