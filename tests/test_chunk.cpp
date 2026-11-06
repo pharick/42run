@@ -1,4 +1,5 @@
-// M2.4: the .chunk text format (tools/json2chunk.py writes it, game::parseChunk reads it).
+// M2.4: the .chunk text format (tools/json2chunk.py writes it, game::parseChunk reads it). A
+// rejected chunk prints one compiler-style line and returns nullopt, like the other parsers.
 // Inline fixtures for the grammar and the error paths; the real files under assets/chunks/
 // for the integration side (needs the assets/ copy next to the binaries).
 
@@ -9,15 +10,19 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <filesystem>
+#include <iostream>
+#include <optional>
 #include <set>
+#include <sstream>
+#include <streambuf>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace fs = std::filesystem;
-using game::ChunkParseResult;
 using game::ChunkPrefab;
 using game::Placement;
 
@@ -34,20 +39,54 @@ constexpr std::string_view kFixture = "# a hand-written fixture\n"
                                       "place desk 0 0 -6.5 90 1\n"
                                       "place coin 2 1.2 -11 0 0.8\n";
 
-// Parses and requires success; `where` names the call site in the failure message.
+class CaptureStderr {
+public:
+    CaptureStderr() : old_{std::cerr.rdbuf(buffer_.rdbuf())} {}
+    ~CaptureStderr() { std::cerr.rdbuf(old_); }
+    CaptureStderr(const CaptureStderr&) = delete;
+    CaptureStderr& operator=(const CaptureStderr&) = delete;
+    CaptureStderr(CaptureStderr&&) = delete;
+    CaptureStderr& operator=(CaptureStderr&&) = delete;
+    [[nodiscard]] std::string str() const { return buffer_.str(); }
+
+private:
+    std::ostringstream buffer_;
+    std::streambuf* old_;
+};
+
+// Parses and requires success, silently.
 ChunkPrefab parsed(std::string_view text, std::string_view name = "fixture.chunk") {
-    const ChunkParseResult r = game::parseChunk(text, name);
-    INFO(r.error);
-    REQUIRE(r.prefab.has_value());
-    return r.prefab.value_or(ChunkPrefab{});
+    const CaptureStderr capture;
+    const std::optional<ChunkPrefab> r = game::parseChunk(text, name);
+    INFO(capture.str());
+    REQUIRE(r.has_value());
+    CHECK(capture.str().empty());
+    return r.value_or(ChunkPrefab{});
 }
 
-// Parses and requires failure; returns the error text.
+// Parses and requires failure; returns the one printed line without its newline.
 std::string rejected(std::string_view text, std::string_view name = "bad.chunk") {
-    const ChunkParseResult r = game::parseChunk(text, name);
-    CHECK_FALSE(r.prefab.has_value());
-    CHECK_FALSE(r.error.empty());
-    return r.error;
+    const CaptureStderr capture;
+    const std::optional<ChunkPrefab> r = game::parseChunk(text, name);
+    CHECK_FALSE(r.has_value());
+    std::string err = capture.str();
+    CHECK_FALSE(err.empty());
+    CHECK(std::ranges::count(err, '\n') == 1); // one line, and nothing printed twice
+    if (!err.empty() && err.back() == '\n') {
+        err.pop_back();
+    }
+    CHECK_FALSE(err.ends_with('.')); // no trailing period
+    return err;
+}
+
+// Loads and requires success, silently.
+ChunkPrefab loaded(const fs::path& path) {
+    const CaptureStderr capture;
+    const std::optional<ChunkPrefab> r = game::loadChunk(path);
+    INFO(path.filename().string() << ": " << capture.str());
+    REQUIRE(r.has_value());
+    CHECK(capture.str().empty());
+    return r.value_or(ChunkPrefab{});
 }
 
 bool startsWith(std::string_view s, std::string_view prefix) {
@@ -238,10 +277,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         if (e.path().extension() != ".chunk") {
             continue;
         }
-        const ChunkParseResult r = game::loadChunk(e.path());
-        INFO(e.path().filename().string() << ": " << r.error);
-        REQUIRE(r.prefab.has_value());
-        const ChunkPrefab c = r.prefab.value_or(ChunkPrefab{});
+        const ChunkPrefab c = loaded(e.path());
         names.insert(e.path().stem().string());
         CHECK_FALSE(c.tags.empty());
         CHECK_FALSE(c.placements.empty());
@@ -263,8 +299,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
     CHECK(placements == 948); // tools/json2chunk.py prints this total (M3.6: obstacles are spawned)
 
     SECTION("a few known facts from chunks.json survive the conversion") {
-        const ChunkPrefab stairs =
-            game::loadChunk(dir / "stairs.chunk").prefab.value_or(ChunkPrefab{});
+        const ChunkPrefab stairs = loaded(dir / "stairs.chunk");
         CHECK(stairs.hasTag("kit"));
         CHECK(stairs.hasTag("elevation"));
         CHECK(stairs.exitY == 1.0F);
@@ -285,8 +320,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
 
         // stairs_down is stairs mirrored front to back: same tags and placement count, the
         // mirrored ramp, the floor one metre lower on exit and the ceiling back at the default.
-        const ChunkPrefab down =
-            game::loadChunk(dir / "stairs_down.chunk").prefab.value_or(ChunkPrefab{});
+        const ChunkPrefab down = loaded(dir / "stairs_down.chunk");
         CHECK(down.hasTag("kit"));
         CHECK(down.hasTag("elevation"));
         CHECK(down.exitY == -1.0F);
@@ -309,14 +343,12 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
                        Catch::Matchers::WithinAbs(1.0, 1e-6));
         }
 
-        const ChunkPrefab sky =
-            game::loadChunk(dir / "sky_walk.chunk").prefab.value_or(ChunkPrefab{});
+        const ChunkPrefab sky = loaded(dir / "sky_walk.chunk");
         CHECK(sky.hasTag("bridge"));
         CHECK(sky.hasTag("outdoor"));
         CHECK(sky.exitY == 0.0F);
 
-        const ChunkPrefab straight =
-            game::loadChunk(dir / "straight.chunk").prefab.value_or(ChunkPrefab{});
+        const ChunkPrefab straight = loaded(dir / "straight.chunk");
         CHECK(straight.placements.size() == 116);
         CHECK(straight.hasTag("start")); // the kit pool's second start chunk
     }
@@ -331,7 +363,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
             if (e.path().extension() != ".chunk") {
                 continue;
             }
-            ChunkPrefab prefab = game::loadChunk(e.path()).prefab.value_or(ChunkPrefab{});
+            ChunkPrefab prefab = loaded(e.path());
             if (!prefab.hasTag("kit")) {
                 continue;
             }
@@ -355,8 +387,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
     }
     SECTION("every chunk from chunks.json is tagged kit; the cube fixtures are not") {
         for (const std::string& name : names) {
-            const ChunkPrefab c =
-                game::loadChunk(dir / (name + ".chunk")).prefab.value_or(ChunkPrefab{});
+            const ChunkPrefab c = loaded(dir / (name + ".chunk"));
             INFO(name);
             CHECK(c.hasTag("kit") == !startsWith(name, "cube_"));
             // A ramp, when declared, lies inside the chunk and ends before or at the far edge.
@@ -368,16 +399,14 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         }
     }
     SECTION("the cube chunks: a 6 x 6 floor plus cubes") {
-        const ChunkPrefab empty =
-            game::loadChunk(dir / "cube_empty.chunk").prefab.value_or(ChunkPrefab{});
+        const ChunkPrefab empty = loaded(dir / "cube_empty.chunk");
         CHECK(empty.hasTag("start"));
         CHECK(empty.placements.size() == 36);
         for (const Placement& p : empty.placements) {
             CHECK(startsWith(p.assetName, "floor_tile_"));
         }
 
-        const ChunkPrefab wall =
-            game::loadChunk(dir / "cube_wall.chunk").prefab.value_or(ChunkPrefab{});
+        const ChunkPrefab wall = loaded(dir / "cube_wall.chunk");
         CHECK(wall.hasTag("feature"));
         int cubes = 0;
         for (const Placement& p : wall.placements) {
@@ -387,9 +416,13 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
     }
 }
 
-TEST_CASE("loadChunk reports a missing file by path", "[game][chunk][assets]") {
+TEST_CASE("loadChunk reports a missing file by path, on one line", "[game][chunk][assets]") {
     const fs::path missing = fs::path(platform::fs::assetRoot()) / "chunks" / "nope.chunk";
-    const ChunkParseResult r = game::loadChunk(missing);
-    CHECK_FALSE(r.prefab.has_value());
-    CHECK(r.error.find("nope.chunk") != std::string::npos);
+    const CaptureStderr capture;
+    CHECK_FALSE(game::loadChunk(missing).has_value());
+    const std::string err = capture.str();
+    INFO(err);
+    CHECK(startsWith(err, missing.string() + ": "));
+    CHECK(err.find("cannot read file") != std::string::npos);
+    CHECK(std::ranges::count(err, '\n') == 1);
 }

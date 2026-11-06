@@ -69,19 +69,16 @@ private:
     std::vector<ChunkPrefab> chunks_;
 };
 
-/** Either the prefab or the diagnostic, never both; `error` is a complete compiler-style line. */
-struct ChunkParseResult {
-    std::optional<ChunkPrefab> prefab;
-    std::string error;
-};
-
 /**
  * Parses .chunk text: `tag <word>`, `exitY <n>`, `ceilingY <n>`, `place <asset> <x> <y> <z> <rotY>
  * <scale>`, `#` comments. Needs at least one tag and one placement. `name` labels the diagnostic
- * and becomes the prefab name. Never prints.
+ * and becomes the prefab name. Prints the reason and returns nullopt on error.
  */
-[[nodiscard]] ChunkParseResult parseChunk(std::string_view data, std::string_view name);
-/** readTextFile + parseChunk; the prefab is named after the file stem. Never prints. */
-[[nodiscard]] ChunkParseResult loadChunk(const std::filesystem::path& path);
+[[nodiscard]] std::optional<ChunkPrefab> parseChunk(std::string_view data, std::string_view name);
+/**
+ * readTextFile + parseChunk; the prefab is named after the file stem.
+ * Prints the reason and returns nullopt on error.
+ */
+[[nodiscard]] std::optional<ChunkPrefab> loadChunk(const std::filesystem::path& path);
 
 } // namespace game

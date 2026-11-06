@@ -59,11 +59,11 @@ LoadedChunk loadResolved(std::string_view chunkName) {
     const fs::path root = platform::fs::assetRoot();
     CaptureStderr capture;
     REQUIRE(out.kit.load(root / "kit.txt"));
-    game::ChunkParseResult parsed =
+    std::optional<ChunkPrefab> parsed =
         game::loadChunk(root / "chunks" / (std::string(chunkName) + ".chunk"));
-    INFO(parsed.error);
-    REQUIRE(parsed.prefab.has_value());
-    out.prefab = std::move(parsed.prefab).value_or(ChunkPrefab{});
+    INFO(capture.str());
+    REQUIRE(parsed.has_value());
+    out.prefab = std::move(parsed).value_or(ChunkPrefab{});
     for (game::Placement& p : out.prefab.placements) {
         p.kitAsset = out.kit.find(p.assetName);
         REQUIRE(p.kitAsset != nullptr);

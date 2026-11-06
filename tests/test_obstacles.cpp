@@ -118,11 +118,12 @@ struct Assets {
 // A chunk file resolved against the kit by hand, like ChunkLibrary::resolveAssets does it.
 ChunkPrefab loadResolved(const Kit& kit, std::string_view chunkName) {
     const fs::path root = platform::fs::assetRoot();
-    game::ChunkParseResult parsed =
+    const CaptureStderr capture;
+    std::optional<ChunkPrefab> parsed =
         game::loadChunk(root / "chunks" / (std::string(chunkName) + ".chunk"));
-    INFO(parsed.error);
-    REQUIRE(parsed.prefab.has_value());
-    ChunkPrefab prefab = std::move(parsed.prefab).value_or(ChunkPrefab{});
+    INFO(capture.str());
+    REQUIRE(parsed.has_value());
+    ChunkPrefab prefab = std::move(parsed).value_or(ChunkPrefab{});
     for (game::Placement& p : prefab.placements) {
         p.kitAsset = kit.find(p.assetName);
         REQUIRE(p.kitAsset != nullptr);

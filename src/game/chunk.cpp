@@ -14,12 +14,10 @@ namespace game {
 
 namespace {
 
-/** The failed result; `error` is compiler style, "<name>:<line>: <message>", printable as is. */
-ChunkParseResult fail(std::string_view name, int line, std::string_view message) {
-    return ChunkParseResult{
-        .prefab = std::nullopt,
-        .error = engine::parseError(name, line, message),
-    };
+/** Prints the compiler-style line and returns nullopt. */
+std::optional<ChunkPrefab> fail(std::string_view name, int line, std::string_view message) {
+    std::cerr << engine::parseError(name, line, message) << "\n";
+    return std::nullopt;
 }
 
 bool atLineEnd(std::string_view line) {
@@ -129,12 +127,11 @@ bool ChunkLibrary::loadDirectory(const std::filesystem::path& dir) {
         if (path.extension() != ".chunk") {
             continue;
         }
-        auto result = loadChunk(path);
-        if (!result.prefab) {
-            std::cerr << result.error << "\n";
+        auto prefab = loadChunk(path);
+        if (!prefab) {
             return false;
         }
-        add(std::move(*result.prefab));
+        add(std::move(*prefab));
         ++chunksLoaded;
     }
 
@@ -196,7 +193,7 @@ std::vector<const ChunkPrefab*> ChunkLibrary::withTag(std::string_view tag) cons
     return result;
 }
 
-ChunkParseResult parseChunk(std::string_view data, std::string_view name) {
+std::optional<ChunkPrefab> parseChunk(std::string_view data, std::string_view name) {
     ChunkPrefab chunk{};
     chunk.name = name;
 
@@ -217,25 +214,20 @@ ChunkParseResult parseChunk(std::string_view data, std::string_view name) {
         return fail(name, lineNumber, "no 'place' line");
     }
 
-    return ChunkParseResult{
-        .prefab = std::move(chunk),
-        .error = {},
-    };
+    return chunk;
 }
 
-ChunkParseResult loadChunk(const std::filesystem::path& path) {
+std::optional<ChunkPrefab> loadChunk(const std::filesystem::path& path) {
     std::error_code ec;
     const std::optional<std::string> result = engine::readTextFile(path, ec);
     if (!result) {
-        return ChunkParseResult{
-            .prefab = std::nullopt,
-            .error = engine::readFileError(path, ec),
-        };
+        std::cerr << engine::readFileError(path, ec) << "\n";
+        return std::nullopt;
     }
-    ChunkParseResult chunk = parseChunk(*result, path.string());
+    std::optional<ChunkPrefab> chunk = parseChunk(*result, path.string());
 
-    if (chunk.prefab) {
-        chunk.prefab->name = path.stem().string();
+    if (chunk) {
+        chunk->name = path.stem().string();
     }
     return chunk;
 }

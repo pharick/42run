@@ -211,9 +211,11 @@ bool Kit::parseKit(std::string_view data, std::string_view name) {
             return fail(name, lineNumber, reason);
         }
     }
+
     if (assets_.empty()) {
         return fail(name, 0, "no assets");
     }
+
     return true;
 }
 

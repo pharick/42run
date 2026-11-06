@@ -88,10 +88,10 @@ std::optional<MeshData> fail(std::string_view name, int line, std::string_view m
 /**
  * Applies one line to the lists and the mesh. Returns null on success, else the reason for fail().
  */
-const char* parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
+std::string parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
     const std::string_view token = nextToken(line);
     if (token.empty() || token[0] == '#') {
-        return nullptr;
+        return {};
     }
     if (token == "v") {
         math::Vec3 position{};
@@ -116,7 +116,7 @@ const char* parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
             return "bad face";
         }
     }
-    return nullptr; // o, g, s, usemtl, mtllib: ignored
+    return {}; // o, g, s, usemtl, mtllib: ignored
 }
 
 } // namespace
@@ -135,7 +135,7 @@ std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
     int lineNumber{0};
     while (!data.empty()) {
         ++lineNumber;
-        if (const char* reason = parseLine(nextLine(data), lists, mesh); reason != nullptr) {
+        if (std::string reason = parseLine(nextLine(data), lists, mesh); !reason.empty()) {
             return fail(name, lineNumber, reason);
         }
     }

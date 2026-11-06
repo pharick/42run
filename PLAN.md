@@ -714,6 +714,11 @@ chunk prefabs are the track. No new engine features.
 > a fixed speed, with another jump or with a long flat start. Constructor member initializers use
 > braces everywhere, except a `vector` built from an iterator pair (`Generator::pool_`), where
 > braces would read as a list of two elements.
+> **2026-11-07 note (one parser convention):** every parser prints its compiler-style line
+> through `engine::parseError` or `engine::readFileError` and returns empty on failure: `optional`
+> for OBJ, BMP and chunks, `bool` for `Kit::load` and `ChunkLibrary::loadDirectory`.
+> `ChunkParseResult` is gone; the line parsers all return a `std::string` reason, empty on
+> success. `test_chunk` captures stderr and checks for exactly one line, no trailing period.
 - [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
