@@ -195,7 +195,8 @@ class Mesh:
         for u in uvs:
             lines.append(f"vt {u[0]:.5f} {u[1]:.5f}")
         for n in norms:
-            lines.append(f"vn {n[0]:.4f} {n[1]:.4f} {n[2]:.4f}")
+            # + 0.0 turns a negative zero into 0.0000, so the files do not depend on numpy's sign
+            lines.append(f"vn {n[0] + 0.0:.4f} {n[1] + 0.0:.4f} {n[2] + 0.0:.4f}")
         for a, b, c, t, n in faces:
             lines.append(f"f {a}/{t}/{n} {b}/{t}/{n} {c}/{t}/{n}")
         with open(path, "w") as f:
