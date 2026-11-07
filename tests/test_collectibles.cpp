@@ -529,7 +529,8 @@ TEST_CASE("CollectibleField::transformOf spins about y and hovers around the res
                                .triangles = 1,
                                .boundsMin = math::Vec3(-0.5F, 0.0F, -0.5F),
                                .boundsMax = math::Vec3(0.5F, 1.0F, 0.5F),
-                               .collider = game::ColliderKind::Box};
+                               .collider = game::ColliderKind::Box,
+                               .light = std::nullopt};
     ChunkPrefab prefab{.name = "flat", .tags = {"kit"}, .placements = {}};
     prefab.placements.push_back({.assetName = "crate",
                                  .position = math::Vec3(20.0F, 0.0F, -6.0F), // far off the lanes

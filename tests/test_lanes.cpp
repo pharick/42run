@@ -63,7 +63,8 @@ const game::KitAsset& crateAsset() {
                                       .triangles = 1,
                                       .boundsMin = math::Vec3(-0.5F, 0.0F, -0.5F),
                                       .boundsMax = math::Vec3(0.5F, 1.0F, 0.5F),
-                                      .collider = game::ColliderKind::Box};
+                                      .collider = game::ColliderKind::Box,
+                                      .light = std::nullopt};
     return crate;
 }
 
@@ -75,7 +76,8 @@ const game::KitAsset& cornerAsset() {
                                        .triangles = 1,
                                        .boundsMin = math::Vec3(0.0F, 0.0F, 0.0F),
                                        .boundsMax = math::Vec3(2.0F, 1.0F, 1.0F),
-                                       .collider = game::ColliderKind::Box};
+                                       .collider = game::ColliderKind::Box,
+                                       .light = std::nullopt};
     return corner;
 }
 
@@ -277,13 +279,15 @@ TEST_CASE("LaneOccupancy::of: any height counts, a floor slab and an unresolved 
                                 .triangles = 1,
                                 .boundsMin = math::Vec3(-3.0F, 0.0F, -0.2F),
                                 .boundsMax = math::Vec3(3.0F, 0.5F, 0.2F),
-                                .collider = game::ColliderKind::Box};
+                                .collider = game::ColliderKind::Box,
+                                .light = std::nullopt};
     const game::KitAsset slab{.name = "slab",
                               .file = "x",
                               .triangles = 1,
                               .boundsMin = math::Vec3(-3.0F, 0.0F, -0.5F),
                               .boundsMax = math::Vec3(3.0F, 0.04F, 0.5F),
-                              .collider = game::ColliderKind::Box};
+                              .collider = game::ColliderKind::Box,
+                              .light = std::nullopt};
     ChunkPrefab prefab{.name = "filters", .tags = {"kit"}, .placements = {}};
     prefab.placements.push_back(place(lintel, math::Vec3(0.0F, 4.0F, -2.0F)));
     prefab.placements.push_back(place(slab, math::Vec3(0.0F, 0.0F, -5.0F)));
