@@ -8,6 +8,8 @@
 #include "engine/shader.hpp"
 #include "engine/texture.hpp"
 
+#include <array>
+#include <cstddef>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -24,6 +26,13 @@ struct FrameStats {
     int hudElements{}; // submitHud calls
 };
 
+/** A stretch of the world along z with one brightness; its edges blend over kBrightnessBlend. */
+struct BrightnessZone {
+    float zStart{0.0F}; // m, far edge (-z side)
+    float zEnd{0.0F};   // m, near edge
+    float value{1.0F};  // 1 full sun; scales the lit term, not emissive swatches
+};
+
 /**
  * Draws one frame from three submit lists: lit meshes (sorted by VAO), debug wireframes and HUD
  * glyphs on a virtual canvas kHudHeight units high. Per frame: beginFrame, submit*, endFrame.
@@ -34,10 +43,12 @@ class Renderer {
 public:
     static constexpr int kDefaultDrawListCapacity{2048}; // reserved per list; frames never allocate
     static constexpr float kHudHeight{100.0F}; // HUD canvas height; width is kHudHeight * aspect
+    static constexpr std::size_t kMaxBrightnessZones{16}; // the shader's array size
+    static constexpr float kBrightnessBlend{4.0F};        // m, total width of the zone edge
 
     /**
-     * Loads the mesh shaders, palette and emissive light mask from `assetRoot`; prints the reason
-     * and returns nullopt on failure.
+     * Loads the mesh shaders, palette and emissive light mask from `assetRoot`; prints the
+     * reason and returns nullopt on failure.
      */
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
@@ -50,8 +61,8 @@ public:
     ~Renderer() = default;
 
     /**
-     * Starts a frame: hot-reloads the shaders if changed, sets the viewport, clears with the clear
-     * colour, takes the view-projection from `camera` and empties the three lists.
+     * Starts a frame: hot-reloads the shaders if changed, sets the viewport, clears with the
+     * clear colour, takes the view-projection from `camera` and empties the three lists.
      */
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
     /** Queues a lit mesh for endFrame; `mesh` must stay alive until then. */
@@ -63,6 +74,11 @@ public:
      * bottom-left.
      */
     void submitHud(const Mesh& mesh, const math::Mat4& modelMatrix);
+    /**
+     * The zones the next endFrame lights its meshes with; copied, the first kMaxBrightnessZones
+     * if there are more. Outside every zone brightness is 1. Never allocates.
+     */
+    void setBrightnessZones(std::span<const BrightnessZone> zones) noexcept;
     /** Draws the three lists in order and returns this frame's counters. */
     FrameStats endFrame();
 
@@ -96,6 +112,8 @@ private:
     FrameStats lastFrameStats_{};
     math::Vec3 clearColor_{};
     DirectionalLight light_{kDefaultLight};
+    std::array<BrightnessZone, kMaxBrightnessZones> brightnessZones_{};
+    std::size_t brightnessZoneCount_{0};
     float aspectRatio_{1.0F};
 };
 

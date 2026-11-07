@@ -2,6 +2,7 @@
 
 #include "game/chunk.hpp"
 
+#include <array>
 #include <cstdint>
 #include <random>
 #include <span>
@@ -12,8 +13,16 @@ namespace game {
 
 /** What the Generator may pick when. */
 struct GeneratorRules {
-    int flatStart{3};                       // first picks have exitY == 0
+    int flatStart{3};                       // first picks have exitY == 0 and full light
     std::string_view featureTag{"feature"}; // never two in a row
+    std::string_view outdoorTag{"outdoor"}; // always full light
+    std::array<float, 3> lightLevels{1.0F, 0.55F, 0.25F}; // indoor picks
+};
+
+/** One slot's worth of generator output. */
+struct ChunkPick {
+    const ChunkPrefab* prefab{nullptr}; // into the pool; lives as long as the library
+    float lightLevel{1.0F};             // 1 full sun; scales the lit term
 };
 
 /**
@@ -31,12 +40,15 @@ public:
 
     /** Reseeds and forgets the pick history, as if freshly constructed. */
     void reset(std::uint32_t seed);
-    /** The next pick; the reference is into the pool and lives as long as the library. */
-    [[nodiscard]] const ChunkPrefab& nextChunk();
+    /** The next pick; its prefab is in the pool and lives as long as the library. */
+    [[nodiscard]] ChunkPick nextChunk();
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] int producedChunks() const noexcept;
 
 private:
+    /** The level for `prefab` under the rules; always consumes one RNG draw. */
+    float nextLightLevel(const ChunkPrefab& prefab);
+
     std::vector<const ChunkPrefab*> pool_;
     std::vector<const ChunkPrefab*> candidates_;
     GeneratorRules rules_;

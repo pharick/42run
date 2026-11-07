@@ -93,6 +93,7 @@ vec3 base = texture(uPalette, vUV).rgb;
 float d   = max(dot(normalize(vN), uLightDir), 0.0);
 d = d < 0.25 ? 0.35 : (d < 0.65 ? 0.7 : 1.0);           // 3-step toon ramp
 vec3 col  = base * (0.38 + 0.62 * d);
+col *= vBrightness;    // per-vertex room brightness from the track's zones (M3.7b)
 col = mix(col, base, texture(uEmissiveLightMask, vUV).r); // unlit swatches keep their colour
 float fog = clamp((vViewDepth - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
 fragColor = vec4(mix(col, uFogColor, fog), 1.0);

@@ -18,6 +18,7 @@ namespace game {
 struct PlacedChunk {
     float zStart{0.0F};                 // far edge (-z side), m
     float baseY{0.0F};                  // floor height at the entry edge, m
+    float lightLevel{1.0F};             // 1 full sun; set with the prefab
     const ChunkPrefab* prefab{nullptr}; // borrowed from the library; null until reset(Generator&)
 
     /** The entry edge, zStart + ChunkPrefab::kLength; chunk-local z is `z - zEnd()`. */

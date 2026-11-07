@@ -35,6 +35,7 @@
 #include <vector>
 
 namespace fs = std::filesystem;
+using engine::BrightnessZone;
 using engine::Camera;
 using engine::FrameStats;
 using engine::Mesh;
@@ -70,6 +71,8 @@ constexpr GLint kLocLightDirection = 2;
 constexpr GLint kLocModel = 3;
 constexpr GLint kLocNormal = 4;
 constexpr GLint kLocEmissiveLightMask = 5;
+constexpr GLint kLocBrightnessZones = 6;
+constexpr GLint kLocBrightnessZoneCount = 7;
 
 struct DrawCall {
     GLuint vao;
@@ -101,6 +104,7 @@ struct FakeGl {
     std::vector<std::pair<GLint, std::array<float, 16>>> mat4s;
     std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;
     std::vector<std::pair<GLint, int>> ints;
+    std::vector<std::pair<GLint, std::vector<std::array<float, 3>>>> vec3Arrays;
     // Everything above that endFrame touches, as one ordered trace for sequencing checks.
     std::vector<std::string> trace;
 };
@@ -113,7 +117,7 @@ FakeGl g;
 // NOLINTEND(bugprone-throwing-static-initialization)
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
-// --- shader stand-ins: every compile and link succeeds, six known uniform names.
+// --- shader stand-ins: every compile and link succeeds, eight known uniform names.
 GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
     return g.nextId++;
 }
@@ -163,6 +167,8 @@ GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
         {"uLightDirection", kLocLightDirection},
         {"uModelMatrix", kLocModel},
         {"uNormalMatrix", kLocNormal},
+        {"uBrightnessZones", kLocBrightnessZones},
+        {"uBrightnessZoneCount", kLocBrightnessZoneCount},
     };
     const auto it = kLocations.find(name);
     return it == kLocations.end() ? -1 : it->second;
@@ -175,6 +181,16 @@ void APIENTRY fakeUniform1f(GLint /*location*/, GLfloat /*v0*/) {}
 void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
     g.vec3s.emplace_back(location, std::array<float, 3>{v0, v1, v2});
     g.trace.emplace_back("Uniform3f " + std::to_string(location));
+}
+void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value) {
+    const auto n = static_cast<std::size_t>(count);
+    std::vector<std::array<float, 3>> values;
+    values.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        values.push_back({value[3 * i], value[(3 * i) + 1], value[(3 * i) + 2]});
+    }
+    g.vec3Arrays.emplace_back(location, std::move(values));
+    g.trace.emplace_back("Uniform3fv " + std::to_string(location));
 }
 void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei count, GLboolean /*transpose*/,
                                    const GLfloat* value) {
@@ -289,6 +305,7 @@ void installFakeGl() {
     gl::Uniform1i = &fakeUniform1i;
     gl::Uniform1f = &fakeUniform1f;
     gl::Uniform3f = &fakeUniform3f;
+    gl::Uniform3fv = &fakeUniform3fv;
     gl::UniformMatrix4fv = &fakeUniformMatrix4fv;
     gl::GenTextures = &fakeGenTextures;
     gl::DeleteTextures = &fakeDeleteTextures;
@@ -399,6 +416,7 @@ Scene makeScene() {
     g.mat4s.clear();
     g.vec3s.clear();
     g.ints.clear();
+    g.vec3Arrays.clear();
     g.textureBinds.clear();
     return s;
 }
@@ -572,7 +590,8 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
                                                         engine::kDefaultLight.direction.z});
         // The palette on unit 0 and the emissive light mask on unit 1: each sampler uniform
         // names its unit and each unit holds a different texture.
-        REQUIRE(g.ints.size() == 2);
+        // The two samplers once each; the zone count twice (the solids, then 0 for the overlays).
+        REQUIRE(g.ints.size() == 4);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocPalette, 0}) == 1);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocEmissiveLightMask, 1}) == 1);
         REQUIRE(g.textureBinds.size() == 2);
@@ -774,5 +793,103 @@ TEST_CASE("submitHud draws last, in canvas space, with depth testing off",
     SECTION("a zero-height framebuffer gives a square canvas, not a NaN") {
         s.renderer.beginFrame(0, 0, s.camera);
         CHECK_THAT(s.renderer.hudWidth(), Catch::Matchers::WithinAbs(100.0, 1e-3));
+    }
+}
+
+// ------------------------------------------------------------------ M3.7b: brightness zones
+namespace {
+
+std::vector<int> intsAt(GLint location) {
+    std::vector<int> out;
+    for (const auto& [loc, v] : g.ints) {
+        if (loc == location) {
+            out.push_back(v);
+        }
+    }
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("setBrightnessZones feeds the vertex shader's zone array for the solids only",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    STATIC_CHECK(Renderer::kMaxBrightnessZones == 16);
+    STATIC_CHECK(Renderer::kBrightnessBlend == 4.0F);
+
+    SECTION("no zones: an empty array and a count of 0 for every pass") {
+        s.renderer.beginFrame(800, 600, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+        REQUIRE(g.vec3Arrays.size() == 1);
+        CHECK(g.vec3Arrays[0].first == kLocBrightnessZones);
+        CHECK(g.vec3Arrays[0].second.empty());
+        CHECK(intsAt(kLocBrightnessZoneCount) == std::vector<int>{0, 0});
+    }
+    SECTION("zones are packed (zStart, zEnd, value), counted before the solids, zeroed after") {
+        const std::array<BrightnessZone, 2> zones{{
+            {.zStart = -12.0F, .zEnd = 0.0F, .value = 1.0F},
+            {.zStart = -24.0F, .zEnd = -12.0F, .value = 0.25F},
+        }};
+        s.renderer.setBrightnessZones(zones);
+        s.renderer.beginFrame(800, 600, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitWireframe(s.b, Mat4::identity());
+        s.renderer.submitHud(s.b, Mat4::identity());
+        (void)s.renderer.endFrame();
+
+        REQUIRE(g.vec3Arrays.size() == 1);
+        CHECK(g.vec3Arrays[0].second ==
+              std::vector<std::array<float, 3>>{{-12.0F, 0.0F, 1.0F}, {-24.0F, -12.0F, 0.25F}});
+        CHECK(intsAt(kLocBrightnessZoneCount) == std::vector<int>{2, 0});
+
+        // The 2 goes up after use() and before the solid draw; the 0 between the solid draw and
+        // the wireframe draw, so the overlay and the HUD see no zones.
+        const std::string countUpload = "Uniform1i " + std::to_string(kLocBrightnessZoneCount);
+        const auto first = std::ranges::find(g.trace, countUpload);
+        REQUIRE(first != g.trace.end());
+        const auto second = std::find(first + 1, g.trace.end(), countUpload);
+        REQUIRE(second != g.trace.end());
+        const auto useAt = std::ranges::find(g.trace, "UseProgram");
+        const auto solidDraw =
+            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.a.vao()));
+        const auto wireDraw =
+            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.b.vao()));
+        CHECK(useAt < first);
+        CHECK(first < solidDraw);
+        CHECK(solidDraw < second);
+        CHECK(second < wireDraw);
+    }
+    SECTION("the zones persist until set again") {
+        const std::array<BrightnessZone, 1> zones{
+            {{.zStart = -12.0F, .zEnd = 0.0F, .value = 0.55F}}};
+        s.renderer.setBrightnessZones(zones);
+        for (int frame = 0; frame < 2; ++frame) {
+            s.renderer.beginFrame(800, 600, s.camera);
+            (void)s.renderer.endFrame();
+        }
+        REQUIRE(g.vec3Arrays.size() == 2);
+        CHECK(g.vec3Arrays[1].second == std::vector<std::array<float, 3>>{{-12.0F, 0.0F, 0.55F}});
+        s.renderer.setBrightnessZones({});
+        s.renderer.beginFrame(800, 600, s.camera);
+        (void)s.renderer.endFrame();
+        REQUIRE(g.vec3Arrays.size() == 3);
+        CHECK(g.vec3Arrays[2].second.empty());
+    }
+    SECTION("more than kMaxBrightnessZones: the first sixteen are kept") {
+        std::array<BrightnessZone, Renderer::kMaxBrightnessZones + 1> zones{};
+        for (std::size_t i = 0; i < zones.size(); ++i) {
+            const float zEnd = -12.0F * static_cast<float>(i);
+            zones[i] = {.zStart = zEnd - 12.0F, .zEnd = zEnd, .value = 1.0F};
+        }
+        s.renderer.setBrightnessZones(zones);
+        s.renderer.beginFrame(800, 600, s.camera);
+        (void)s.renderer.endFrame();
+        REQUIRE(g.vec3Arrays.size() == 1);
+        REQUIRE(g.vec3Arrays[0].second.size() == Renderer::kMaxBrightnessZones);
+        CHECK(g.vec3Arrays[0].second.front() == std::array<float, 3>{-12.0F, 0.0F, 1.0F});
+        CHECK(g.vec3Arrays[0].second.back() == std::array<float, 3>{-192.0F, -180.0F, 1.0F});
+        CHECK(intsAt(kLocBrightnessZoneCount) == std::vector<int>{16, 0});
     }
 }

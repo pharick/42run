@@ -70,12 +70,25 @@ void Renderer::submitHud(const Mesh& mesh, const math::Mat4& modelMatrix) {
     ++lastFrameStats_.hudElements;
 }
 
+void Renderer::setBrightnessZones(std::span<const BrightnessZone> zones) noexcept {
+    brightnessZoneCount_ = std::min(zones.size(), brightnessZones_.size());
+    std::copy_n(zones.begin(), brightnessZoneCount_, brightnessZones_.begin());
+}
+
 FrameStats Renderer::endFrame() {
     shaderProgram_.use();
     shaderProgram_.setInt("uPalette", 0);
     shaderProgram_.setInt("uEmissiveLightMask", 1);
     shaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
     shaderProgram_.setVec3("uLightDirection", light_.direction);
+
+    std::array<math::Vec3, kMaxBrightnessZones> brightnessArray{};
+    for (std::size_t i = 0; i < brightnessZoneCount_; ++i) {
+        brightnessArray[i] = math::Vec3(brightnessZones_[i].zStart, brightnessZones_[i].zEnd,
+                                        brightnessZones_[i].value);
+    }
+    shaderProgram_.setVec3Array("uBrightnessZones", {brightnessArray.data(), brightnessZoneCount_});
+    shaderProgram_.setInt("uBrightnessZoneCount", static_cast<int>(brightnessZoneCount_));
 
     paletteTexture_.bind(0);
     emissiveLightMask_.bind(1);
@@ -85,6 +98,9 @@ FrameStats Renderer::endFrame() {
     GLuint boundVao{0};
     drawList(drawList_, boundVao);
 
+    // Wireframe meshes are drawn with no depth test, no culling and no brightness zones,
+    // so they are always visible on top of the scene.
+    shaderProgram_.setInt("uBrightnessZoneCount", 0);
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
     GL_CHECK(gl::Disable(GL_CULL_FACE));
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));

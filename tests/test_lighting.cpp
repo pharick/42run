@@ -10,6 +10,7 @@
 #include "engine/math/vec.hpp"
 #include "engine/mesh_data.hpp"
 #include "engine/obj.hpp"
+#include "engine/renderer.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -285,6 +286,21 @@ TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") 
     }
     SECTION("the interpolated normal is re-normalised before the dot product") {
         CHECK(frag.find("normalize(vNormal)") != std::string::npos);
+    }
+    SECTION("brightness zones: the vertex shader declares what Renderer uploads (M3.7b)") {
+        STATIC_CHECK(engine::Renderer::kMaxBrightnessZones == 16);
+        STATIC_CHECK(engine::Renderer::kBrightnessBlend == 4.0F);
+        CHECK(vert.find("uniform vec3 uBrightnessZones[16];") != std::string::npos);
+        CHECK(vert.find("uniform int uBrightnessZoneCount;") != std::string::npos);
+        CHECK(vert.find("const float kBrightnessBlend = 4.0;") != std::string::npos);
+        CHECK(vert.find("out float vBrightness;") != std::string::npos);
+        // From world z, not model z: a placed chunk's vertices must land on the track's zones.
+        CHECK(vert.find("vBrightness = brightnessAt(worldPos.z);") != std::string::npos);
+    }
+    SECTION("brightness scales the lit colour and leaves the emissive swatches alone") {
+        CHECK(frag.find("in float vBrightness;") != std::string::npos);
+        CHECK(frag.find("lighting(normalize(vNormal)) * vBrightness") != std::string::npos);
+        CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
     }
     SECTION("the ramp constants in mesh.frag are the constants in lighting.hpp") {
         // A weak but cheap drift check: if a threshold or plateau changes in one place only,

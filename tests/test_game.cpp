@@ -521,6 +521,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     const auto frame = [&] {
         g.modelMatrices.clear();
         g.drawVaos.clear(); // the fixture's own recording must not grow either
+        g.brightnessZoneCounts.clear();
         game.update(kDt, Input{});
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -532,6 +533,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     // meshes they draw, so a later frame may record more than the first one did.
     g.modelMatrices.reserve(fakegl::kRecordingCapacity);
     g.drawVaos.reserve(fakegl::kRecordingCapacity);
+    g.brightnessZoneCounts.reserve(fakegl::kRecordingCapacity);
     frame();
     frame();
 
@@ -541,6 +543,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
         const Input input{.left = i % 97 == 0, .right = i % 61 == 0, .jump = i % 45 == 0};
         g.modelMatrices.clear();
         g.drawVaos.clear();
+        g.brightnessZoneCounts.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -1001,6 +1004,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     const auto frame = [&](const Input& input) {
         g.modelMatrices.clear();
         g.drawVaos.clear();
+        g.brightnessZoneCounts.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -1010,6 +1014,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     // fixture's per-draw recording is sized up front since later runs may draw more meshes.
     g.modelMatrices.reserve(fakegl::kRecordingCapacity);
     g.drawVaos.reserve(fakegl::kRecordingCapacity);
+    g.brightnessZoneCounts.reserve(fakegl::kRecordingCapacity);
     while (game.state() == GameState::Running) {
         frame(Input{});
     }
@@ -1383,5 +1388,60 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
                 CHECK(c.baseY == 0.0F);
             }
         }
+    }
+}
+
+// ------------------------------------------------------------------ M3.7b: brightness zones
+TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(31);
+
+    // (zStart, zEnd, lightLevel) per slot, in z order, from the ring and from the fake driver.
+    const auto expected = [&] {
+        std::vector<math::Vec3> out;
+        for (const game::PlacedChunk& c : game.track().chunks()) {
+            out.push_back(math::Vec3(c.zStart, c.zEnd(), c.lightLevel));
+        }
+        std::ranges::sort(out, {}, &math::Vec3::x);
+        return out;
+    };
+    const auto uploaded = [] {
+        std::vector<math::Vec3> out(g.brightnessZones.data(),
+                                    g.brightnessZones.data() + g.brightnessZoneUpload);
+        std::ranges::sort(out, {}, &math::Vec3::x);
+        return out;
+    };
+    const auto frame = [&] {
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+    };
+
+    frame();
+    CHECK(g.brightnessZoneUpload == game::Track::kChunkCount);
+    CHECK(uploaded() == expected());
+    // The count goes up for the solids and back to 0 for the overlay and HUD passes.
+    REQUIRE(g.brightnessZoneCounts.size() == 2);
+    CHECK(g.brightnessZoneCounts[0] == static_cast<int>(game::Track::kChunkCount));
+    CHECK(g.brightnessZoneCounts[1] == 0);
+
+    SECTION("the opening slots and the outdoor chunks are at full brightness") {
+        for (const game::PlacedChunk& c : game.track().chunks()) {
+            REQUIRE(c.prefab != nullptr);
+            if (c.zStart >= -2.0F * game::ChunkPrefab::kLength || c.prefab->hasTag("outdoor")) {
+                CHECK(c.lightLevel == 1.0F);
+            }
+        }
+    }
+    SECTION("the zones follow the ring through a run and a restart") {
+        advance(game, 240); // 4 s: about 30 m, recycles whatever the run did
+        frame();
+        CHECK(uploaded() == expected());
+        game.restart();
+        frame();
+        CHECK(g.brightnessZoneUpload == game::Track::kChunkCount);
+        CHECK(uploaded() == expected());
+        CHECK(g.brightnessZoneCounts.size() == 6);
     }
 }

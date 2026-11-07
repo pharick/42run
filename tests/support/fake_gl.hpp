@@ -32,6 +32,8 @@ inline constexpr GLint kLocLightDirection = 2;
 inline constexpr GLint kLocModel = 3;
 inline constexpr GLint kLocNormal = 4;
 inline constexpr GLint kLocEmissiveLightMask = 5;
+inline constexpr GLint kLocBrightnessZones = 6;
+inline constexpr GLint kLocBrightnessZoneCount = 7;
 
 struct State {
     GLuint nextId{1};
@@ -43,10 +45,13 @@ struct State {
     std::set<GLuint> liveShaders;
     std::set<GLuint> livePrograms;
     int drawCalls{0};
-    int vaoBinds{0};                       // non-zero BindVertexArray calls
-    std::vector<GLuint> drawVaos;          // the VAO bound at each DrawElements
-    std::vector<math::Mat4> modelMatrices; // every uModelMatrix upload, in draw order
-    math::Vec3 lastClearColor;             // what the last ClearColor set
+    int vaoBinds{0};                              // non-zero BindVertexArray calls
+    std::vector<GLuint> drawVaos;                 // the VAO bound at each DrawElements
+    std::vector<math::Mat4> modelMatrices;        // every uModelMatrix upload, in draw order
+    math::Vec3 lastClearColor;                    // what the last ClearColor set
+    std::array<math::Vec3, 16> brightnessZones{}; // the last uBrightnessZones upload
+    std::size_t brightnessZoneUpload{0};          // entries that upload carried
+    std::vector<int> brightnessZoneCounts;        // every uBrightnessZoneCount upload
 };
 
 // Test fixture, reset by install(). Two suppressions, one per line, so clang-format cannot wrap
@@ -73,7 +78,7 @@ inline void deleteIds(GLsizei n, const GLuint* ids, std::set<GLuint>& live) {
     }
 }
 
-// --- shader stand-ins: every compile and link succeeds, six known uniform names.
+// --- shader stand-ins: every compile and link succeeds, eight known uniform names.
 inline GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
     const GLuint id = g.nextId++;
     g.liveShaders.insert(id);
@@ -111,13 +116,15 @@ inline void APIENTRY fakeDeleteProgram(GLuint program) {
     g.livePrograms.erase(program);
 }
 inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 6> kUniforms{{
+    constexpr std::array<std::pair<const char*, GLint>, 8> kUniforms{{
         {"uPalette", kLocPalette},
         {"uEmissiveLightMask", kLocEmissiveLightMask},
         {"uViewProjectionMatrix", kLocViewProjection},
         {"uLightDirection", kLocLightDirection},
         {"uModelMatrix", kLocModel},
         {"uNormalMatrix", kLocNormal},
+        {"uBrightnessZones", kLocBrightnessZones},
+        {"uBrightnessZoneCount", kLocBrightnessZoneCount},
     }};
     for (const auto& [uniform, location] : kUniforms) {
         if (std::strcmp(uniform, name) == 0) {
@@ -126,12 +133,23 @@ inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* n
     }
     return -1;
 }
-inline void APIENTRY fakeUniform1i(GLint /*location*/, GLint /*v0*/) {}
+inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
+    if (location == kLocBrightnessZoneCount) {
+        g.brightnessZoneCounts.push_back(v0);
+    }
+}
 inline void APIENTRY fakeUniform1f(GLint /*location*/, GLfloat /*v0*/) {}
 inline void APIENTRY fakeUniform3f(GLint /*location*/, GLfloat /*v0*/, GLfloat /*v1*/,
                                    GLfloat /*v2*/) {}
-inline void APIENTRY fakeUniform3fv(GLint /*location*/, GLsizei /*count*/,
-                                    const GLfloat* /*value*/) {}
+inline void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value) {
+    if (location == kLocBrightnessZones) {
+        g.brightnessZoneUpload =
+            std::min(static_cast<std::size_t>(count), g.brightnessZones.size());
+        for (std::size_t i = 0; i < g.brightnessZoneUpload; ++i) {
+            g.brightnessZones[i] = math::Vec3(value[3 * i], value[(3 * i) + 1], value[(3 * i) + 2]);
+        }
+    }
+}
 inline void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei /*count*/,
                                           GLboolean /*transpose*/, const GLfloat* value) {
     if (location == kLocModel) {

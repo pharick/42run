@@ -4,7 +4,9 @@
 #include "engine/primitives.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
 #include <iostream>
 #include <string_view>
 #include <utility>
@@ -163,11 +165,15 @@ void Game::update(float deltaTime, const Input& input) {
 void Game::render(engine::Renderer& renderer) const {
     renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
 
+    std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
+    std::size_t brightnessZoneCount{0};
+
     // Render chunk placements
     for (const PlacedChunk& chunk : track_.chunks()) {
         if (chunk.prefab == nullptr) {
             continue;
         }
+
         for (const Placement& p : chunk.prefab->placements) {
             if (p.kitAsset == nullptr) {
                 continue;
@@ -178,7 +184,12 @@ void Game::render(engine::Renderer& renderer) const {
             renderer.submitMesh(mesh, math::translate(pos) * math::rotateY(math::radians(p.rotY)) *
                                           math::scale(math::Vec3(p.scale, p.scale, p.scale)));
         }
+
+        brightnessZones[brightnessZoneCount++] = {
+            .zStart = chunk.zStart, .zEnd = chunk.zEnd(), .value = chunk.lightLevel};
     }
+
+    renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
 
     // Render player
     const math::Vec3 feet = player_.position();

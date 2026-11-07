@@ -769,6 +769,26 @@ chunk prefabs are the track. No new engine features.
 > and the palette, both samplers and units set per frame), `test_bmp` (the mask on disk). Found on
 > the way: numpy versions disagree on `-0.0000` in `vn` lines; kitgen now adds `0.0` before
 > formatting, a one-time sign-only rewrite of 44 OBJ files.
+- [x] **M3.7b Room brightness**: the generator picks a light level per slot (1, 0.55 or 0.25;
+      outdoor chunks and the flat-start picks stay 1), the vertex shader blends between slots over
+      4 m. Done when: one chunk shows up lit and dark on the same seed, no step at a chunk edge,
+      the HUD unaffected.
+> **2026-11-07 note (M3.7b):** nothing in the chunk data: `Generator::nextChunk` returns a
+> `ChunkPick` (prefab + `lightLevel`), drawn from the same seeded stream on every pick so a seed
+> still replays the run; `PlacedChunk::lightLevel` travels with the prefab. The gradient is
+> per vertex, not per draw (a per-object value would step every 2 m floor tile): `Game::render`
+> hands `Renderer::setBrightnessZones` one `(zStart, zEnd, value)` per slot, `endFrame` uploads
+> them as `uBrightnessZones[16]` + `uBrightnessZoneCount` and sets the count to 0 for the
+> wireframe and HUD passes; `mesh.vert` sums soft-box weights per zone (`1 - smoothstep` over
+> `kBrightnessBlend` 4 m at each edge, adjacent zones share an edge so the weights sum to 1) and
+> adds the uncovered remainder as full brightness, `mesh.frag` scales the lit colour before the
+> emissive mix. New `ShaderProgram::setVec3Array`. Tests: `test_generator` (levels, outdoor and
+> flat-start rules, replay, one draw per pick), `test_track` (level copied on reset and recycle),
+> `test_shader` (the array setter), `test_renderer` (packing, count order around the passes,
+> persistence, the sixteen cap), `test_lighting` (shader declarations mirror the constants),
+> `test_game` (zones match the ring every frame, restart, zero allocations). Point lights from
+> the lamps are deferred to M4 (after fog): sixty lights in view need a UBO and per-draw light
+> sets, a real engine step.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge

@@ -100,6 +100,14 @@ void ShaderProgram::setVec3(std::string_view name, math::Vec3 value) {
     }
 }
 
+void ShaderProgram::setVec3Array(std::string_view name, std::span<const math::Vec3> values) {
+    const GLint loc = location(name);
+    if (loc != -1) {
+        GL_CHECK(gl::Uniform3fv(loc, static_cast<GLsizei>(values.size()),
+                                reinterpret_cast<const GLfloat*>(values.data())));
+    }
+}
+
 void ShaderProgram::setFloat(std::string_view name, float value) {
     const GLint loc = location(name);
     if (loc != -1) {

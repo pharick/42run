@@ -6,6 +6,7 @@ uniform vec3 uLightDirection;         // unit, world space, toward the light
 
 in vec3 vNormal;
 in vec2 vUv;
+in float vBrightness;
 
 out vec4 fragColor;
 
@@ -40,6 +41,6 @@ void main()
 {
     vec3 baseColor = texture(uPalette, vUv).rgb;
     float emissive = texture(uEmissiveLightMask, vUv).r;
-    vec3 litColor = baseColor * lighting(normalize(vNormal));
+    vec3 litColor = baseColor * lighting(normalize(vNormal)) * vBrightness;
     fragColor = vec4(mix(litColor, baseColor, emissive), 1.0);
 }

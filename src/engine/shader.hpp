@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -41,11 +42,12 @@ public:
     [[nodiscard]] GLuint id() const noexcept;
 
     /**
-     * The four setters write a uniform of this program, which must be current (call `use()` first).
+     * The setters write a uniform of this program, which must be current (call `use()` first).
      * Names GLSL does not know, or optimised away, are cached as -1 and ignored.
      */
     void setMat4(std::string_view name, const math::Mat4& value);
     void setVec3(std::string_view name, math::Vec3 value);
+    void setVec3Array(std::string_view name, std::span<const math::Vec3> values);
     void setFloat(std::string_view name, float value);
     void setInt(std::string_view name, int value);
 
