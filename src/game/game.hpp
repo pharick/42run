@@ -107,6 +107,9 @@ public:
     void restart();
 
 private:
+    /** The gather cap: lights past it are dropped. */
+    static constexpr std::size_t kMaxSceneLights{Track::kChunkCount * 24};
+
     explicit Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary,
                   Kit kit, Hud hud, CharacterRig characterRig, CompanionRig companionRig,
                   CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,

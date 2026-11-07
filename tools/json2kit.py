@@ -9,12 +9,15 @@ collision (M2.6: bounds, collider kind):
     asset <name> <file> <tris> <minx> <miny> <minz> <maxx> <maxy> <maxz> box
     asset <name> <file> <tris> <minx> <miny> <minz> <maxx> <maxy> <maxz> sphere <radius>
     attach <asset> <point> <x> <y> <z>
+    light <asset> <x> <y> <z> <r> <g> <b> <radius>
     obstacle <asset> <lanes> <any|indoor|outdoor>
 
 `file` is relative to assets/ (e.g. models/desk.obj). An `attach` line is one entry of the
 asset's kit.json `attach` map (M3.3: the character rig's sockets, model space) and directly
 follows its asset's line. An `obstacle` line marks an asset of the "obstacles" category as
-spawnable (M3.6): how many lanes it covers (1, or 2 for the low bar) and where it fits.
+spawnable (M3.6): how many lanes it covers (1, or 2 for the low bar) and where it fits. A `light`
+line (M3.7c) is the asset's kit.json `light` map: a point light at a model-space offset, its
+colour with the intensity folded in, and its reach in metres; it follows the asset's line.
 
 Bounds are the mesh's own (model space, pivot as modelled). kit.json's `collider` string is
 reduced to its kind: "None" -> none, "box ..." -> box (the AABB comes from the bounds, not from
@@ -38,6 +41,7 @@ KIT_TXT = ASSETS / "kit.txt"
 FIELDS_WITHOUT_RADIUS = 11  # asset name file tris 6 numbers kind
 ATTACH_FIELDS = 6  # attach asset point x y z
 OBSTACLE_FIELDS = 4  # obstacle asset lanes context
+LIGHT_FIELDS = 9  # light asset x y z r g b radius
 CONTEXTS = ("any", "indoor", "outdoor")
 SPHERE_RE = re.compile(r"sphere\s+r\s*=\s*([0-9.]+)")
 
@@ -69,6 +73,7 @@ def convert() -> int:
         "# asset <name> <file> <tris> <min x y z> <max x y z> <none|box|sphere [radius]>",
         "# attach <asset> <point> <x y z>   (model-space socket, after its asset line)",
         "# obstacle <asset> <lanes> <any|indoor|outdoor>   (spawnable; after its asset line)",
+        "# light <asset> <x y z> <r g b> <radius>   (point light, model space; after its asset line)",
     ]
     assets = data["assets"]
     for name in sorted(assets):
@@ -79,6 +84,10 @@ def convert() -> int:
         lines.append(f"asset {name} {a['file']} {int(a['tris'])} {numbers} {kind}{suffix}")
         for point, offset in (a.get("attach") or {}).items():
             lines.append(f"attach {name} {point} {' '.join(_num(v) for v in offset)}")
+        if (light := a.get("light")) is not None:
+            offset = " ".join(_num(v) for v in light["offset"])
+            color = " ".join(_num(v) for v in light["color"])
+            lines.append(f"light {name} {offset} {color} {_num(light['radius'])}")
         if a.get("category") == "obstacles":
             lanes, context = int(a.get("lanes", 1)), a.get("context", "any")
             if lanes not in (1, 2) or context not in CONTEXTS:
@@ -88,12 +97,14 @@ def convert() -> int:
     return len(assets)
 
 
-def check() -> tuple[int, int, int]:
-    """Re-read kit.txt the way the C++ parser will; return (assets, attach points)."""
+def check() -> tuple[int, int, int, int]:
+    """Re-read kit.txt the way the C++ parser will; return (assets, sockets, obstacles, lights)."""
     models = {p.stem for p in (ASSETS / "models").glob("*.obj")}
     seen: set[str] = set()
     sockets: set[tuple[str, str]] = set()
     obstacles: set[str] = set()
+    lights: set[str] = set()
+    last_asset = ""
     colliders: dict[str, str] = {}
     for lineno, raw in enumerate(KIT_TXT.read_text().splitlines(), start=1):
         parts = raw.split()
@@ -115,6 +126,21 @@ def check() -> tuple[int, int, int]:
             if colliders.get(name) != "box":
                 raise SystemExit(f"{where}: obstacle '{name}' needs a box collider")
             obstacles.add(name)
+            continue
+        if parts[0] == "light":
+            if len(parts) != LIGHT_FIELDS:
+                raise SystemExit(f"{where}: expected 9 fields, got {len(parts)}")
+            name = parts[1]
+            if name != last_asset:
+                raise SystemExit(f"{where}: light must follow its asset line, '{name}' is not last")
+            if name in lights:
+                raise SystemExit(f"{where}: duplicate light for '{name}'")
+            [float(v) for v in parts[2:5]]
+            if any(float(v) < 0 for v in parts[5:8]):
+                raise SystemExit(f"{where}: light colour must not be negative")
+            if float(parts[8]) <= 0:
+                raise SystemExit(f"{where}: light radius must be positive")
+            lights.add(name)
             continue
         if parts[0] == "attach":
             if len(parts) != ATTACH_FIELDS:
@@ -155,19 +181,20 @@ def check() -> tuple[int, int, int]:
             raise SystemExit(f"{where}: unknown collider kind '{kind}'")
         seen.add(name)
         colliders[name] = kind
+        last_asset = name
     missing = models - seen
     if missing:
         raise SystemExit(f"{KIT_TXT.name}: models without an asset line: {sorted(missing)}")
-    return len(seen), len(sockets), len(obstacles)
+    return len(seen), len(sockets), len(obstacles), len(lights)
 
 
 def main(argv: list[str]) -> int:
     if "--check" not in argv:
         convert()
-    assets, sockets, obstacles = check()
+    assets, sockets, obstacles, lights = check()
     print(
         f"{KIT_TXT.relative_to(ASSETS.parent)}: {assets} assets, {sockets} attach points, "
-        f"{obstacles} obstacles, all valid"
+        f"{obstacles} obstacles, {lights} lights, all valid"
     )
     return 0
 

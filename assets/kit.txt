@@ -2,6 +2,7 @@
 # asset <name> <file> <tris> <min x y z> <max x y z> <none|box|sphere [radius]>
 # attach <asset> <point> <x y z>   (model-space socket, after its asset line)
 # obstacle <asset> <lanes> <any|indoor|outdoor>   (spawnable; after its asset line)
+# light <asset> <x y z> <r g b> <radius>   (point light, model space; after its asset line)
 asset barrier models/barrier.obj 120 -0.9 0 -0.3 0.9 1 0.3 box
 obstacle barrier 1 any
 asset bench models/bench.obj 60 -0.8 0 -0.22 0.8 0.47 0.32 box
@@ -16,6 +17,7 @@ asset cat_head models/cat_head.obj 60 -0.115 -0.04 0 0.115 0.244 0.205 none
 asset cat_tail models/cat_tail.obj 12 -0.025 -0.014 -0.193 0.025 0.26 0.02 none
 asset ceiling_beam models/ceiling_beam.obj 12 -1 0 -0.1 1 0.2 0.1 none
 asset ceiling_light models/ceiling_light.obj 24 -0.6 -0.1 -0.15 0.6 0 0.15 none
+light ceiling_light 0 -0.1 0 0.84 0.8 0.71 5
 asset ceiling_tile models/ceiling_tile.obj 12 -1 0 -1 1 0.1 1 none
 asset chair models/chair.obj 80 -0.28 0 -0.242 0.28 0.95 0.242 box
 asset chair_stack models/chair_stack.obj 240 -0.338 0 -0.338 0.338 1.65 0.338 box
@@ -40,7 +42,9 @@ asset floor_outdoor models/floor_outdoor.obj 36 -1 -0.1 -1 1 0.001 1 none
 asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none
 asset floor_tile_b models/floor_tile_b.obj 12 -1 -0.1 -1 1 0 1 none
 asset imac models/imac.obj 60 -0.3 0 -0.084 0.3 0.537 0.08 none
+light imac 0 0.35 0.05 0.2 0.35 0.36 1.5
 asset lantern models/lantern.obj 108 -0.22 -1.15 -0.22 0.22 0 0.22 none
+light lantern 0 -0.9 0 0.7 0.31 0.11 4
 asset locker models/locker.obj 60 -0.2 0 -0.25 0.2 1.8 0.29 box
 asset low_bar models/low_bar.obj 36 -1.9 0 -0.15 1.9 0.45 0.15 box
 obstacle low_bar 2 any
@@ -50,6 +54,7 @@ asset plant models/plant.obj 80 -0.216 0 -0.345 0.381 1.05 0.345 box
 asset planter_bench models/planter_bench.obj 132 -1.3 0 -1.3 1.3 0.55 1.3 box
 asset railing models/railing.obj 48 -1 0 -0.04 1 1.12 0.04 box
 asset ring_light models/ring_light.obj 132 -1 -0.11 -1 1 0 1 none
+light ring_light 0 -0.1 0 0.98 0.98 0.98 6
 asset royal_emblem models/royal_emblem.obj 124 -0.26 -0.3 -0.26 0.26 0.42 0.26 sphere 0.35
 asset sign models/sign.obj 72 -0.45 0 -0.08 0.45 2 0.08 box
 asset spirit_house models/spirit_house.obj 76 -0.26 0 -0.26 0.26 1.95 0.26 box

@@ -16,7 +16,7 @@ Run:  uv run tools/kitgen.py       -> writes assets/models/*.obj (+ palette.mtl)
                                       assets/emissive_light_mask.png, assets/kit.json
 
 kit.json is generated, never edited by hand: an asset's spawn data (`lanes`, `context`, M3.6)
-lives on its register(...) call. tools/json2kit.py turns kit.json into the kit.txt the game reads.
+and its point light (`light`, M3.7c) live on its register(...) call. tools/json2kit.py turns kit.json into the kit.txt the game reads.
 """
 
 import json
@@ -301,12 +301,22 @@ def register(
     instanced=True,
     lanes=None,
     context=None,
+    light=None,
 ):
-    """Adds an asset to KIT. `lanes` (1 or 2) and `context` make it a spawnable obstacle."""
+    """Adds an asset to KIT. `lanes` (1 or 2) and `context` make it a spawnable obstacle;
+    `light` is dict(offset=(x, y, z), color=(r, g, b), radius=m) for a lamp or a screen."""
     if (lanes is None) != (context is None):
         raise ValueError(f"{name}: lanes and context go together")
     if lanes is not None and (lanes not in (1, 2) or context not in CONTEXTS):
         raise ValueError(f"{name}: bad lanes/context {lanes!r} {context!r}")
+    if light is not None and (
+        set(light) != {"offset", "color", "radius"}
+        or len(light["offset"]) != 3
+        or len(light["color"]) != 3
+        or any(c < 0 for c in light["color"])
+        or light["radius"] <= 0
+    ):
+        raise ValueError(f"{name}: bad light {light!r}")
     lo, hi = mesh.bounds()
     KIT[name] = dict(
         category=category,
@@ -319,6 +329,7 @@ def register(
         instanced=instanced,
         lanes=lanes,
         context=context,
+        light=light,
     )
 
 
@@ -426,6 +437,7 @@ def build_kit():
         "architecture",
         m,
         notes="Hangs from the ceiling: pivot at the ceiling contact point, place at y=3.0. Make 'white' emissive in your shader.",
+        light=dict(offset=(0, -0.1, 0), color=(0.84, 0.8, 0.71), radius=5),
     )
 
     m = Mesh()  # Thai gable trim (lamyong-style)
@@ -471,6 +483,7 @@ def build_kit():
         m,
         collider="none (sits on desk)",
         notes="Screen faces +Z. Place at y=0.75 on a desk.",
+        light=dict(offset=(0, 0.35, 0.05), color=(0.2, 0.35, 0.36), radius=1.5),
     )
 
     m = Mesh()  # office chair
@@ -721,7 +734,7 @@ def export():
     for name, a in KIT.items():
         nv, nf = a["mesh"].write_obj(os.path.join(OUT, "models", name + ".obj"), name)
         size = [round(b - a_, 3) for a_, b in zip(a["bounds_min"], a["bounds_max"], strict=True)]
-        entry = dict(
+        entry: dict[str, Any] = dict(
             file="models/" + name + ".obj",
             category=a["category"],
             verts=nv,
@@ -734,6 +747,12 @@ def export():
         if a["lanes"] is not None:  # a spawnable obstacle (M3.6); json2kit.py reads these
             entry["lanes"] = a["lanes"]
             entry["context"] = a["context"]
+        if a["light"] is not None:  # a point light (M3.7c); json2kit.py reads it too
+            entry["light"] = dict(
+                offset=[float(v) for v in a["light"]["offset"]],
+                color=[float(v) for v in a["light"]["color"]],
+                radius=float(a["light"]["radius"]),
+            )
         entry.update(attach=a["attach"], instanced=a["instanced"], notes=a["notes"])
         manifest["assets"][name] = entry
         print(f"{name:14s} {a['category']:13s} {nv:4d} v {nf:4d} tris  size {size}")

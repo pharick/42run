@@ -123,6 +123,7 @@ def build_concept_kit():
         "architecture",
         m,
         notes="Pivot at ceiling contact; place at y=3.0 (emissive 'white').",
+        light=dict(offset=(0, -0.1, 0), color=(0.98, 0.98, 0.98), radius=6),
     )
 
     m = Mesh()  # Thai lantern (hangs from ceiling)
@@ -137,6 +138,7 @@ def build_concept_kit():
         m,
         notes="Pivot at the ceiling hook; place at y=3.0 (Thai area).",
         instanced=True,
+        light=dict(offset=(0, -0.9, 0), color=(0.7, 0.31, 0.11), radius=4),
     )
 
     m = Mesh()  # turnstile / flap gate (obstacle, 1 lane)

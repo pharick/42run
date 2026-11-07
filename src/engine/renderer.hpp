@@ -33,6 +33,13 @@ struct BrightnessZone {
     float value{1.0F};  // 1 full sun; scales the lit term, not emissive swatches
 };
 
+/** A point light for the next endFrame, world space. */
+struct PointLight {
+    math::Vec3 position; // m
+    math::Vec3 color;    // linear rgb, intensity folded in
+    float radius{0.0F};  // m, reach
+};
+
 /**
  * Draws one frame from three submit lists: lit meshes (sorted by VAO), debug wireframes and HUD
  * glyphs on a virtual canvas kHudHeight units high. Per frame: beginFrame, submit*, endFrame.
@@ -45,6 +52,7 @@ public:
     static constexpr float kHudHeight{100.0F}; // HUD canvas height; width is kHudHeight * aspect
     static constexpr std::size_t kMaxBrightnessZones{16}; // the shader's array size
     static constexpr float kBrightnessBlend{4.0F};        // m, total width of the zone edge
+    static constexpr std::size_t kMaxPointLights{64};     // the shader's array size
 
     /**
      * Loads the mesh shaders, palette and emissive light mask from `assetRoot`; prints the
@@ -79,6 +87,11 @@ public:
      * if there are more. Outside every zone brightness is 1. Never allocates.
      */
     void setBrightnessZones(std::span<const BrightnessZone> zones) noexcept;
+    /**
+     * The point lights the next endFrame lights its meshes with; copied, the first
+     * kMaxPointLights if there are more. Never allocates.
+     */
+    void setPointLights(std::span<const PointLight> lights) noexcept;
     /** Draws the three lists in order and returns this frame's counters. */
     FrameStats endFrame();
 
@@ -114,6 +127,8 @@ private:
     DirectionalLight light_{kDefaultLight};
     std::array<BrightnessZone, kMaxBrightnessZones> brightnessZones_{};
     std::size_t brightnessZoneCount_{0};
+    std::array<PointLight, kMaxPointLights> pointLights_{};
+    std::size_t pointLightCount_{0};
     float aspectRatio_{1.0F};
 };
 

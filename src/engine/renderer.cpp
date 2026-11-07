@@ -75,6 +75,11 @@ void Renderer::setBrightnessZones(std::span<const BrightnessZone> zones) noexcep
     std::copy_n(zones.begin(), brightnessZoneCount_, brightnessZones_.begin());
 }
 
+void Renderer::setPointLights(std::span<const PointLight> lights) noexcept {
+    pointLightCount_ = std::min(lights.size(), pointLights_.size());
+    std::copy_n(lights.begin(), pointLightCount_, pointLights_.begin());
+}
+
 FrameStats Renderer::endFrame() {
     shaderProgram_.use();
     shaderProgram_.setInt("uPalette", 0);
@@ -82,13 +87,26 @@ FrameStats Renderer::endFrame() {
     shaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
     shaderProgram_.setVec3("uLightDirection", light_.direction);
 
-    std::array<math::Vec3, kMaxBrightnessZones> brightnessArray{};
+    std::array<math::Vec3, kMaxBrightnessZones> brightnessZones{};
     for (std::size_t i = 0; i < brightnessZoneCount_; ++i) {
-        brightnessArray[i] = math::Vec3(brightnessZones_[i].zStart, brightnessZones_[i].zEnd,
+        brightnessZones[i] = math::Vec3(brightnessZones_[i].zStart, brightnessZones_[i].zEnd,
                                         brightnessZones_[i].value);
     }
-    shaderProgram_.setVec3Array("uBrightnessZones", {brightnessArray.data(), brightnessZoneCount_});
+    shaderProgram_.setVec3Array("uBrightnessZones", {brightnessZones.data(), brightnessZoneCount_});
     shaderProgram_.setInt("uBrightnessZoneCount", static_cast<int>(brightnessZoneCount_));
+
+    std::array<math::Vec4, kMaxPointLights> pointLightPositions{};
+    std::array<math::Vec3, kMaxPointLights> pointLightColors{};
+    for (std::size_t i = 0; i < pointLightCount_; ++i) {
+        const PointLight& light = pointLights_[i];
+        pointLightPositions[i] =
+            math::Vec4(light.position.x, light.position.y, light.position.z, light.radius);
+        pointLightColors[i] = light.color;
+    }
+    shaderProgram_.setVec4Array("uPointLightPositions",
+                                {pointLightPositions.data(), pointLightCount_});
+    shaderProgram_.setVec3Array("uPointLightColors", {pointLightColors.data(), pointLightCount_});
+    shaderProgram_.setInt("uPointLightCount", static_cast<int>(pointLightCount_));
 
     paletteTexture_.bind(0);
     emissiveLightMask_.bind(1);
@@ -101,6 +119,7 @@ FrameStats Renderer::endFrame() {
     // Wireframe meshes are drawn with no depth test, no culling and no brightness zones,
     // so they are always visible on top of the scene.
     shaderProgram_.setInt("uBrightnessZoneCount", 0);
+    shaderProgram_.setInt("uPointLightCount", 0);
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
     GL_CHECK(gl::Disable(GL_CULL_FACE));
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));

@@ -22,6 +22,13 @@ enum class ColliderKind : std::uint8_t {
     Sphere,
 };
 
+/** A point light an asset carries, model space; one `light` line of kit.txt. */
+struct KitLight {
+    math::Vec3 offset;  // model space, m
+    math::Vec3 color;   // linear rgb, intensity folded in
+    float radius{0.0F}; // m, reach; no contribution beyond; > 0
+};
+
 /** One line of assets/kit.txt: an asset's model file, its triangle count, bounds and collider. */
 struct KitAsset {
     std::string name;
@@ -30,8 +37,9 @@ struct KitAsset {
     math::Vec3 boundsMin; // model space, m
     math::Vec3 boundsMax; // model space, m
     ColliderKind collider{ColliderKind::None};
-    float radius{0.0F}; // m, sphere collider only
-    AssetId index{0};   // position in the kit
+    float radius{0.0F};            // m, sphere collider only
+    AssetId index{0};              // position in the kit
+    std::optional<KitLight> light; // set by a `light` line following the asset line
 };
 
 /** A named socket of an asset, model space: where a child part's pivot goes. */
@@ -83,10 +91,10 @@ public:
 
 private:
     /**
-     * Parses `asset <name> <file> <triangles> <min xyz> <max xyz> <none|box|sphere [radius]>`
-     * lines, and `attach <asset> <point> <offset xyz>` lines, ignoring blank lines and `#`
-     * comments; names must be unique. Prints "<name>:<line>: <reason>" and returns false on error.
-     * An attach line must follow its asset's line.
+     * Parses `asset <name> <file> <triangles> <min xyz> <max xyz> <none|box|sphere [radius]>`,
+     * `light <asset> <offset xyz> <color rgb> <radius>` and `attach <asset> <point> <offset xyz>`
+     * lines, ignoring blank lines and `#` comments; names must be unique. Prints "<name>:<line>:
+     * <reason>" and returns false on error. An attach or light line must follow its asset's line.
      */
     [[nodiscard]] bool parseKit(std::string_view data, std::string_view name);
     /** Parses one line; returns the error reason, empty on success or for blanks and comments. */
@@ -97,6 +105,8 @@ private:
     [[nodiscard]] std::string parseAttachment(std::string_view line);
     /** Parses rest of an 'obstacle' line into obstacles_; returns error reason or empty string. */
     [[nodiscard]] std::string parseObstacle(std::string_view line);
+    /** Parses rest of a 'light' line onto the last asset; returns error reason or empty string. */
+    [[nodiscard]] std::string parseLight(std::string_view line);
     /** Forgets every table, as before a load. */
     void clear() noexcept;
 

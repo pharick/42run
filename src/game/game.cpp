@@ -168,6 +168,9 @@ void Game::render(engine::Renderer& renderer) const {
     std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
     std::size_t brightnessZoneCount{0};
 
+    std::array<engine::PointLight, kMaxSceneLights> pointLights{};
+    std::size_t pointLightCount{0};
+
     // Render chunk placements
     for (const PlacedChunk& chunk : track_.chunks()) {
         if (chunk.prefab == nullptr) {
@@ -181,8 +184,17 @@ void Game::render(engine::Renderer& renderer) const {
             const engine::Mesh& mesh = meshes_.mesh(p.kitAsset->index);
             const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
                                  chunk.zEnd() + p.position.z);
-            renderer.submitMesh(mesh, math::translate(pos) * math::rotateY(math::radians(p.rotY)) *
-                                          math::scale(math::Vec3(p.scale, p.scale, p.scale)));
+            const math::Mat4 modelMatrix = math::translate(pos) *
+                                           math::rotateY(math::radians(p.rotY)) *
+                                           math::scale(math::Vec3(p.scale, p.scale, p.scale));
+            renderer.submitMesh(mesh, modelMatrix);
+
+            if (const std::optional<KitLight>& light = p.kitAsset->light;
+                light && pointLightCount < pointLights.size()) {
+                const math::Vec3 worldPos = math::transformPoint(modelMatrix, light->offset);
+                pointLights[pointLightCount++] = {
+                    .position = worldPos, .color = light->color, .radius = light->radius};
+            }
         }
 
         brightnessZones[brightnessZoneCount++] = {
@@ -190,6 +202,18 @@ void Game::render(engine::Renderer& renderer) const {
     }
 
     renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
+
+    const float playerZ = player_.z();
+    const std::size_t kept = std::min(pointLightCount, engine::Renderer::kMaxPointLights);
+    if (kept < pointLightCount) {
+        std::nth_element(
+            pointLights.begin(), pointLights.begin() + static_cast<std::ptrdiff_t>(kept),
+            pointLights.begin() + static_cast<std::ptrdiff_t>(pointLightCount),
+            [playerZ](const engine::PointLight& a, const engine::PointLight& b) {
+                return std::fabs(a.position.z - playerZ) < std::fabs(b.position.z - playerZ);
+            });
+    }
+    renderer.setPointLights({pointLights.data(), kept});
 
     // Render player
     const math::Vec3 feet = player_.position();

@@ -7,10 +7,10 @@ Renders go to `../docs/kit/`.
 
 | Script                           | Output                                                   | Needs                     |
 | -------------------------------- | -------------------------------------------------------- | ------------------------- |
-| `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (white at the `EMISSIVE` swatches), `kit.json`; an obstacle's `lanes`/`context` live on its `register(...)` | numpy, pillow             |
+| `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (white at the `EMISSIVE` swatches), `kit.json`; an obstacle's `lanes`/`context` and a lamp's `light` live on its `register(...)` | numpy, pillow             |
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; `--check` validates both | — |
-| `json2kit.py`                    | `assets/kit.txt` (bounds + collider kind per asset) from `kit.json`; `--check` validates | — |
+| `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, obstacle and light lines per asset) from `kit.json`; `--check` validates | — |
 | `digits.py`                      | `assets/hud/digit_{0-9,m}.obj`, seven-segment HUD glyphs (M2.8) | — |
 | `preview.py`                     | `docs/kit/preview_*.png` (quick software raster)         | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |

@@ -48,6 +48,7 @@ public:
     void setMat4(std::string_view name, const math::Mat4& value);
     void setVec3(std::string_view name, math::Vec3 value);
     void setVec3Array(std::string_view name, std::span<const math::Vec3> values);
+    void setVec4Array(std::string_view name, std::span<const math::Vec4> values);
     void setFloat(std::string_view name, float value);
     void setInt(std::string_view name, int value);
 

@@ -32,7 +32,8 @@ constexpr std::string_view kFixture =
     "asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none\n"
     "attach box top 0 0.605 0\n"
     "attach box side_l -0.3 0.3 0\n"
-    "obstacle box 1 indoor\n";
+    "obstacle box 1 indoor\n"
+    "light floor_tile_a 0 0.5 0 1 0.9 0.8 3\n";
 
 // Loads `text` as a kit file named `file`; on failure returns the stderr line.
 struct LoadResult {
@@ -336,6 +337,31 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(stairs->collider == ColliderKind::None); // a ramp, never a hit (exit_y in M3)
     }
 
+    SECTION("the lamps and screens M3.7c lights the rooms with") {
+        // Four lit assets: the strip light, the ring light and the lantern hang from the ceiling
+        // (offset below the pivot), the iMac glows at its screen. Everything else is dark.
+        std::set<std::string> lit;
+        for (const KitAsset& a : kit.assets()) {
+            if (a.light) {
+                lit.insert(a.name);
+                CHECK(a.light->radius > 0.0F);
+            }
+        }
+        CHECK(lit == std::set<std::string>{"ceiling_light", "imac", "lantern", "ring_light"});
+        const KitAsset* strip = kit.find("ceiling_light");
+        REQUIRE(strip != nullptr);
+        REQUIRE(strip->light.has_value());
+        const game::KitLight stripLight = strip->light.value_or(game::KitLight{});
+        CHECK(stripLight.offset == math::Vec3(0.0F, -0.1F, 0.0F));
+        CHECK(stripLight.color == math::Vec3(0.84F, 0.8F, 0.71F));
+        CHECK(stripLight.radius == 5.0F);
+        const KitAsset* lantern = kit.find("lantern");
+        REQUIRE(lantern != nullptr);
+        REQUIRE(lantern->light.has_value());
+        // The glow sits at the body, below the hook.
+        CHECK(lantern->light.value_or(game::KitLight{}).offset.y < 0.0F);
+    }
+
     SECTION("the sockets the M3.3 character rig hangs parts from") {
         CHECK(kit.attachments().size() == 7);
     }
@@ -410,5 +436,80 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(kit.attach("cat_body", "neck") == math::Vec3(0.0F, 0.32F, 0.2F));
         CHECK(kit.attach("cat_body", "tail") == math::Vec3(0.0F, 0.3F, -0.26F));
         CHECK_FALSE(kit.attach("char_head", "neck").has_value()); // the child has no sockets
+    }
+}
+
+// ------------------------------------------------------------------ M3.7c: light lines
+TEST_CASE("Kit::load reads a light line onto the asset it follows", "[game][kit]") {
+    const TempDir tmp;
+    Kit kit;
+    const LoadResult r = loadText(tmp, "fixture.txt", kFixture, kit);
+    REQUIRE(r.ok);
+
+    const KitAsset* tile = kit.find("floor_tile_a");
+    REQUIRE(tile != nullptr);
+    REQUIRE(tile->light.has_value());
+    const game::KitLight light = tile->light.value_or(game::KitLight{});
+    CHECK(light.offset == math::Vec3(0.0F, 0.5F, 0.0F));
+    CHECK(light.color == math::Vec3(1.0F, 0.9F, 0.8F));
+    CHECK(light.radius == 3.0F);
+    // Only the asset the line names.
+    REQUIRE(kit.find("box") != nullptr);
+    CHECK_FALSE(kit.find("box")->light.has_value());
+    REQUIRE(kit.find("coin") != nullptr);
+    CHECK_FALSE(kit.find("coin")->light.has_value());
+
+    SECTION("loading again forgets the light with the rest") {
+        const LoadResult again =
+            loadText(tmp, "plain.txt", "asset box models/box.obj 36 0 0 0 1 1 1 box\n", kit);
+        REQUIRE(again.ok);
+        REQUIRE(kit.find("box") != nullptr);
+        CHECK_FALSE(kit.find("box")->light.has_value());
+    }
+}
+
+TEST_CASE("Kit::load rejects a bad light line with name:line", "[game][kit]") {
+    const TempDir tmp;
+    Kit kit;
+    const auto rejects = [&](std::string_view text, std::string_view expectLine) {
+        const LoadResult r = loadText(tmp, "bad.txt", text, kit);
+        INFO(r.err);
+        CHECK_FALSE(r.ok);
+        CHECK(mentions(r.err, std::string("bad.txt:") + std::string(expectLine) + ":"));
+        CHECK(kit.assets().empty());
+    };
+    const std::string box = "asset box models/box.obj 36 0 0 0 1 1 1 box\n";
+    const std::string crate = "asset crate models/crate.obj 156 0 0 0 1 1 1 box\n";
+    const std::string light = "light box 0 1 0 1 1 1 2\n";
+
+    SECTION("before any asset") {
+        rejects(light + box, "1");
+    }
+    SECTION("for an asset that is not the last one, or an unknown one") {
+        rejects(box + crate + light, "3");
+        rejects(box + "light crate 0 1 0 1 1 1 2\n", "2");
+        const LoadResult r = loadText(tmp, "bad.txt", box + crate + light, kit);
+        CHECK(mentions(r.err, "asset"));
+    }
+    SECTION("twice for one asset") {
+        rejects(box + light + light, "3");
+    }
+    SECTION("the radius must be positive") {
+        rejects(box + "light box 0 1 0 1 1 1 0\n", "2");
+        rejects(box + "light box 0 1 0 1 1 1 -2\n", "2");
+    }
+    SECTION("exactly an offset, a colour and a radius") {
+        rejects(box + "light\n", "2");
+        rejects(box + "light box\n", "2");
+        rejects(box + "light box 0 1 0\n", "2");
+        rejects(box + "light box 0 1 0 1 1 1\n", "2");
+        rejects(box + "light box 0 one 0 1 1 1 2\n", "2");
+        rejects(box + "light box 0 1 0 1 1 1 2 extra\n", "2");
+    }
+    SECTION("attach lines may sit between the asset and its light") {
+        const LoadResult r = loadText(tmp, "ok.txt", box + "attach box top 0 1 0\n" + light, kit);
+        REQUIRE(r.ok);
+        REQUIRE(kit.find("box") != nullptr);
+        CHECK(kit.find("box")->light.has_value());
     }
 }

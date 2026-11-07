@@ -430,6 +430,11 @@
       "bounds_min": [-0.6, -0.1, -0.15],
       "bounds_max": [0.6, 0.0, 0.15],
       "collider": null,
+      "light": {
+        "offset": [0.0, -0.1, 0.0],
+        "color": [0.84, 0.8, 0.71],
+        "radius": 5.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "Hangs from the ceiling: pivot at the ceiling contact point, place at y=3.0. Make 'white' emissive in your shader."
@@ -469,6 +474,11 @@
       "bounds_min": [-0.3, 0.0, -0.084],
       "bounds_max": [0.3, 0.537, 0.08],
       "collider": "none (sits on desk)",
+      "light": {
+        "offset": [0.0, 0.35, 0.05],
+        "color": [0.2, 0.35, 0.36],
+        "radius": 1.5
+      },
       "attach": {},
       "instanced": true,
       "notes": "Screen faces +Z. Place at y=0.75 on a desk."
@@ -711,6 +721,11 @@
       "bounds_min": [-1.0, -0.11, -1.0],
       "bounds_max": [1.0, 0.0, 1.0],
       "collider": null,
+      "light": {
+        "offset": [0.0, -0.1, 0.0],
+        "color": [0.98, 0.98, 0.98],
+        "radius": 6.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "Pivot at ceiling contact; place at y=3.0 (emissive 'white')."
@@ -724,6 +739,11 @@
       "bounds_min": [-0.22, -1.15, -0.22],
       "bounds_max": [0.22, 0.0, 0.22],
       "collider": null,
+      "light": {
+        "offset": [0.0, -0.9, 0.0],
+        "color": [0.7, 0.31, 0.11],
+        "radius": 4.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "Pivot at the ceiling hook; place at y=3.0 (Thai area)."

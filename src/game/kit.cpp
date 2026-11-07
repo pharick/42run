@@ -181,6 +181,52 @@ std::string Kit::parseObstacle(std::string_view line) {
     return {};
 }
 
+std::string Kit::parseLight(std::string_view line) {
+    // light <asset> <x> <y> <z> <r> <g> <b> <radius>
+    if (assets_.empty()) {
+        return "light line must follow an asset line";
+    }
+    KitLight light{};
+    std::string_view token = engine::nextToken(line);
+
+    if (token.empty()) {
+        return "expected light asset name";
+    }
+    const std::string assetName(token);
+    const KitAsset* asset = find(assetName);
+    if (!asset) {
+        return "unknown light asset";
+    }
+    if (asset != &assets_.back()) {
+        return "light line must follow its asset line";
+    }
+    if (asset->light) {
+        return "duplicate light for asset";
+    }
+
+    if (!engine::parseVec3(line, light.offset)) {
+        return "bad light offset";
+    }
+    if (!engine::parseVec3(line, light.color)) {
+        return "bad light color";
+    }
+    token = engine::nextToken(line);
+    if (token.empty()) {
+        return "expected light radius";
+    }
+    if (!engine::parseNumber(token, light.radius) || light.radius <= 0.0F) {
+        return "bad light radius";
+    }
+
+    token = engine::nextToken(line);
+    if (!token.empty()) {
+        return "unexpected extra tokens";
+    }
+
+    assets_.back().light = light;
+    return {};
+}
+
 std::string Kit::parseLine(std::string_view line) {
     std::string_view token = engine::nextToken(line);
 
@@ -195,6 +241,9 @@ std::string Kit::parseLine(std::string_view line) {
     }
     if (token == "obstacle") {
         return parseObstacle(line);
+    }
+    if (token == "light") {
+        return parseLight(line);
     }
 
     return "unknown keyword '" + std::string(token) + "'";

@@ -789,6 +789,24 @@ chunk prefabs are the track. No new engine features.
 > `test_game` (zones match the ring every frame, restart, zero allocations). Point lights from
 > the lamps are deferred to M4 (after fog): sixty lights in view need a UBO and per-draw light
 > sets, a real engine step.
+- [x] **M3.7c Point lights**: lamps and screens are light sources; a `light` line per kit asset
+      (offset, colour, reach), gathered per frame from the ring, nearest sixty-four uploaded as
+      uniform arrays, summed per fragment with a hard reach. Done when: pools of light on the
+      floor under the strip lights, a warm glow under each lantern, a teal wash on each desk;
+      lit rooms do not blow out; zero allocations.
+> **2026-11-08 note (M3.7c, replaces the M4 deferral in the M3.7b note):** uniform arrays, not a
+> UBO: 64 lights as `vec4` position + radius and `vec3` colour are 448 components, under the 1024
+> GL 4.1 guarantees a fragment shader, and it is the brightness-zone pattern again (two array
+> uploads and a count per frame, zero per draw, count 0 for the wireframe and HUD passes). The
+> kit carries the lights (`KitAsset::light`, a `light` line that follows its asset line like
+> `attach`; `kitgen.py` `register(light=...)`, `json2kit.py` emits and checks it); `Game::render`
+> transforms each lit placement's offset through the placement's own model matrix and, past the
+> cap, keeps the nearest by `|z - player z|` with `std::nth_element`. The point term is not toon
+> ramped: soft pools under a cel-shaded sun; room brightness scales the sun only, so lamps are
+> what stays bright in a dark room. Attenuation `(1 - d / r)^2` reaches 0 at the reach, so nothing
+> pops at the edge. New `ShaderProgram::setVec4Array`, `Uniform4fv` in the loader. The lamp
+> colours in `kitgen.py` carry a 1.4 factor over the first draft, because the squared falloff is
+> 0.52 under a strip light where the linear one was 0.72.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge

@@ -49,6 +49,7 @@
     X(Uniform1i, PFNGLUNIFORM1IPROC)                                                               \
     X(Uniform3f, PFNGLUNIFORM3FPROC)                                                               \
     X(Uniform3fv, PFNGLUNIFORM3FVPROC)                                                             \
+    X(Uniform4fv, PFNGLUNIFORM4FVPROC)                                                             \
     X(UniformMatrix4fv, PFNGLUNIFORMMATRIX4FVPROC)                                                 \
     X(UseProgram, PFNGLUSEPROGRAMPROC)                                                             \
     X(VertexAttribPointer, PFNGLVERTEXATTRIBPOINTERPROC)                                           \

@@ -297,9 +297,18 @@ TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") 
         // From world z, not model z: a placed chunk's vertices must land on the track's zones.
         CHECK(vert.find("vBrightness = brightnessAt(worldPos.z);") != std::string::npos);
     }
-    SECTION("brightness scales the lit colour and leaves the emissive swatches alone") {
+    SECTION("point lights: the fragment shader declares what Renderer uploads (M3.7c)") {
+        STATIC_CHECK(engine::Renderer::kMaxPointLights == 64);
+        CHECK(vert.find("out vec3 vWorldPos;") != std::string::npos);
+        CHECK(frag.find("in vec3 vWorldPos;") != std::string::npos);
+        CHECK(frag.find("uniform vec4 uPointLightPositions[64];") != std::string::npos);
+        CHECK(frag.find("uniform vec3 uPointLightColors[64];") != std::string::npos);
+        CHECK(frag.find("uniform int uPointLightCount;") != std::string::npos);
+    }
+    SECTION("brightness scales the sun only, lamps add to it, emissive swatches ignore both") {
         CHECK(frag.find("in float vBrightness;") != std::string::npos);
-        CHECK(frag.find("lighting(normalize(vNormal)) * vBrightness") != std::string::npos);
+        CHECK(frag.find("lighting(normal) * vBrightness + pointLighting(vWorldPos, normal)") !=
+              std::string::npos);
         CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
     }
     SECTION("the ramp constants in mesh.frag are the constants in lighting.hpp") {

@@ -4,6 +4,7 @@
 #include "engine/camera.hpp"
 #include "engine/frame_timer.hpp"
 #include "engine/math/mat4.hpp"
+#include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
 #include "game/character.hpp"
@@ -14,6 +15,7 @@
 #include "game/game.hpp"
 #include "game/hud.hpp"
 #include "game/input.hpp"
+#include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
@@ -522,6 +524,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
         g.modelMatrices.clear();
         g.drawVaos.clear(); // the fixture's own recording must not grow either
         g.brightnessZoneCounts.clear();
+        g.pointLightCounts.clear();
         game.update(kDt, Input{});
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -534,6 +537,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     g.modelMatrices.reserve(fakegl::kRecordingCapacity);
     g.drawVaos.reserve(fakegl::kRecordingCapacity);
     g.brightnessZoneCounts.reserve(fakegl::kRecordingCapacity);
+    g.pointLightCounts.reserve(fakegl::kRecordingCapacity);
     frame();
     frame();
 
@@ -544,6 +548,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
         g.modelMatrices.clear();
         g.drawVaos.clear();
         g.brightnessZoneCounts.clear();
+        g.pointLightCounts.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -1005,6 +1010,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
         g.modelMatrices.clear();
         g.drawVaos.clear();
         g.brightnessZoneCounts.clear();
+        g.pointLightCounts.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -1015,6 +1021,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     g.modelMatrices.reserve(fakegl::kRecordingCapacity);
     g.drawVaos.reserve(fakegl::kRecordingCapacity);
     g.brightnessZoneCounts.reserve(fakegl::kRecordingCapacity);
+    g.pointLightCounts.reserve(fakegl::kRecordingCapacity);
     while (game.state() == GameState::Running) {
         frame(Input{});
     }
@@ -1423,7 +1430,7 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
     CHECK(uploaded() == expected());
     // The count goes up for the solids and back to 0 for the overlay and HUD passes.
     REQUIRE(g.brightnessZoneCounts.size() == 2);
-    CHECK(g.brightnessZoneCounts[0] == static_cast<int>(game::Track::kChunkCount));
+    CHECK(std::cmp_equal(g.brightnessZoneCounts[0], game::Track::kChunkCount));
     CHECK(g.brightnessZoneCounts[1] == 0);
 
     SECTION("the opening slots and the outdoor chunks are at full brightness") {
@@ -1443,5 +1450,100 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
         CHECK(g.brightnessZoneUpload == game::Track::kChunkCount);
         CHECK(uploaded() == expected());
         CHECK(g.brightnessZoneCounts.size() == 6);
+    }
+}
+
+// ------------------------------------------------------------------ M3.7c: point lights
+namespace {
+
+// A lamp or screen placed in the ring: where it is in the world and how far down the track it
+// sits from the player.
+struct Lamp {
+    math::Vec3 position;
+    math::Vec3 color;
+    float radius{0.0F};
+    float dz{0.0F};
+};
+
+bool sameSpot(math::Vec3 a, math::Vec3 b) {
+    return std::fabs(a.x - b.x) < 1e-3F && std::fabs(a.y - b.y) < 1e-3F &&
+           std::fabs(a.z - b.z) < 1e-3F;
+}
+
+// Every placement of a lit asset in the ring, through the placement's own transform, nearest to
+// the player first.
+std::vector<Lamp> lampsInRing(const Game& game) {
+    std::vector<Lamp> out;
+    const float playerZ = game.player().position().z;
+    for (const game::PlacedChunk& c : game.track().chunks()) {
+        if (c.prefab == nullptr) {
+            continue;
+        }
+        for (const game::Placement& p : c.prefab->placements) {
+            if (p.kitAsset == nullptr || !p.kitAsset->light) {
+                continue;
+            }
+            const math::Vec3 pos(p.position.x, c.baseY + p.position.y, c.zEnd() + p.position.z);
+            const math::Mat4 model = math::translate(pos) * math::rotateY(math::radians(p.rotY)) *
+                                     math::scale(math::Vec3(p.scale, p.scale, p.scale));
+            const game::KitLight light = p.kitAsset->light.value_or(game::KitLight{});
+            const math::Vec3 world = math::transformPoint(model, light.offset);
+            out.push_back({.position = world,
+                           .color = light.color,
+                           .radius = light.radius,
+                           .dz = std::fabs(world.z - playerZ)});
+        }
+    }
+    std::ranges::sort(out, {}, &Lamp::dz);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Game::render hands the renderer the lamps and screens in the ring, nearest first",
+          "[game][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(31);
+
+    const auto frame = [&] {
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+    };
+    const auto uploadedLampsMatch = [&] {
+        const std::vector<Lamp> lamps = lampsInRing(game);
+        const std::size_t kept = std::min(lamps.size(), Renderer::kMaxPointLights);
+        REQUIRE(g.pointLightUpload == kept);
+        for (std::size_t i = 0; i < kept; ++i) {
+            const math::Vec4 p = g.pointLightPositions[i];
+            const auto lamp = std::ranges::find_if(lamps, [&](const Lamp& l) {
+                return sameSpot(l.position, math::Vec3(p.x, p.y, p.z));
+            });
+            REQUIRE(lamp != lamps.end());
+            CHECK(lamp->radius == p.w);
+            CHECK(lamp->color == g.pointLightColors[i]);
+            if (kept < lamps.size()) {
+                // Nothing kept sits farther from the player than the nearest one dropped.
+                CHECK(lamp->dz <= lamps[kept].dz + 1e-3F);
+            }
+        }
+    };
+
+    frame();
+    CHECK(g.pointLightUpload > 0); // the opening chunks have strip lights
+    uploadedLampsMatch();
+    // The count goes up for the solids and back to 0 for the overlay and HUD passes.
+    REQUIRE(g.pointLightCounts.size() == 2);
+    CHECK(std::cmp_equal(g.pointLightCounts[0], g.pointLightUpload));
+    CHECK(g.pointLightCounts[1] == 0);
+
+    SECTION("the list follows the ring through a run and a restart") {
+        advance(game, 240);
+        frame();
+        uploadedLampsMatch();
+        game.restart();
+        frame();
+        uploadedLampsMatch();
     }
 }

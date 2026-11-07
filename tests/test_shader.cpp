@@ -60,6 +60,7 @@ struct FakeGl {
     std::vector<GLboolean> mat4Transpose;
     std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;
     std::vector<std::pair<GLint, std::vector<std::array<float, 3>>>> vec3Arrays;
+    std::vector<std::pair<GLint, std::vector<std::array<float, 4>>>> vec4Arrays;
     std::vector<std::pair<GLint, float>> floats;
     std::vector<std::pair<GLint, int>> ints;
 };
@@ -195,6 +196,17 @@ void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value
     g.vec3Arrays.emplace_back(location, std::move(values));
 }
 
+void APIENTRY fakeUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
+    const auto n = static_cast<std::size_t>(count);
+    std::vector<std::array<float, 4>> values;
+    values.reserve(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        values.push_back(
+            {value[4 * i], value[(4 * i) + 1], value[(4 * i) + 2], value[(4 * i) + 3]});
+    }
+    g.vec4Arrays.emplace_back(location, std::move(values));
+}
+
 void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei count, GLboolean transpose,
                                    const GLfloat* value) {
     REQUIRE(count == 1);
@@ -230,6 +242,7 @@ void installFakeGl() {
     gl::Uniform1f = &fakeUniform1f;
     gl::Uniform3f = &fakeUniform3f;
     gl::Uniform3fv = &fakeUniform3fv;
+    gl::Uniform4fv = &fakeUniform4fv;
     gl::UniformMatrix4fv = &fakeUniformMatrix4fv;
     gl::GetError = &fakeGetError;
 }
@@ -369,7 +382,8 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
           "[engine][shader]") {
     installFakeGl();
     const ShaderFiles files;
-    g.uniforms = {{"uModel", 3}, {"uColor", 7}, {"uTime", 1}, {"uTex", 0}, {"uZones", 9}};
+    g.uniforms = {{"uModel", 3}, {"uColor", 7}, {"uTime", 1},
+                  {"uTex", 0},   {"uZones", 9}, {"uLights", 11}};
 
     ShaderProgram program = loadOrFail(files);
     program.use();
@@ -388,9 +402,14 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
     program.setVec3Array("uZones", zones);
     program.setVec3Array("uZones", {});
     program.setVec3Array("uMissingArray", zones);
+    const std::array<math::Vec4, 2> lights{math::Vec4(1.0F, 2.0F, 3.0F, 4.0F),
+                                           math::Vec4(5.0F, 6.0F, 7.0F, 8.0F)};
+    program.setVec4Array("uLights", lights);
+    program.setVec4Array("uLights", {});
+    program.setVec4Array("uMissingLights", lights);
 
-    // 7 distinct names, 11 set calls: the cache answers the repeats, including the -1.
-    CHECK(g.getUniformLocationCalls == 7);
+    // 9 distinct names, 14 set calls: the cache answers the repeats, including the -1.
+    CHECK(g.getUniformLocationCalls == 9);
 
     REQUIRE(g.mat4s.size() == 2);
     CHECK(g.mat4s[0].first == 3);
@@ -411,6 +430,11 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
           std::vector<std::array<float, 3>>{{1.0F, 2.0F, 3.0F}, {4.0F, 5.0F, 6.0F}});
     CHECK(g.vec3Arrays[1].first == 9);
     CHECK(g.vec3Arrays[1].second.empty());
+    REQUIRE(g.vec4Arrays.size() == 2);
+    CHECK(g.vec4Arrays[0].first == 11);
+    CHECK(g.vec4Arrays[0].second ==
+          std::vector<std::array<float, 4>>{{1.0F, 2.0F, 3.0F, 4.0F}, {5.0F, 6.0F, 7.0F, 8.0F}});
+    CHECK(g.vec4Arrays[1].second.empty());
 }
 
 TEST_CASE("reloadIfChanged swaps on success and keeps the old program on failure",

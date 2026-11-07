@@ -13,6 +13,7 @@ uniform int uBrightnessZoneCount;  // zones in use; 0 means brightness 1 everywh
 out vec3 vNormal;
 out vec2 vUv;
 out float vBrightness;
+out vec3 vWorldPos;
 
 const float kBrightnessBlend = 4.0; // m, total width of a zone edge (Renderer::kBrightnessBlend)
 
@@ -48,4 +49,5 @@ void main()
     vNormal = mat3(uNormalMatrix) * aNormal;
     vUv = aUv;
     vBrightness = brightnessAt(worldPos.z);
+    vWorldPos = worldPos.xyz;
 }
