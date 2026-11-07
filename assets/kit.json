@@ -8,6 +8,8 @@
   "wall_height": 3.0,
   "palette": {
     "file": "palette.png",
+    "emissive_light_mask": "emissive_light_mask.png",
+    "emissive": ["screen_glow", "white"],
     "cols": 8,
     "rows": 6,
     "swatches": {

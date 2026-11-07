@@ -7,8 +7,8 @@ Renders go to `../docs/kit/`.
 
 | Script                           | Output                                                   | Needs                     |
 | -------------------------------- | -------------------------------------------------------- | ------------------------- |
-| `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `kit.json`; an obstacle's `lanes`/`context` live on its `register(...)` | numpy, pillow             |
-| `png2bmp.py`                     | `assets/images/palette.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
+| `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (white at the `EMISSIVE` swatches), `kit.json`; an obstacle's `lanes`/`context` live on its `register(...)` | numpy, pillow             |
+| `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; `--check` validates both | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds + collider kind per asset) from `kit.json`; `--check` validates | — |
 | `digits.py`                      | `assets/hud/digit_{0-9,m}.obj`, seven-segment HUD glyphs (M2.8) | — |
@@ -23,7 +23,8 @@ interpreter itself and creates `.venv/` (gitignored).
 ```sh
 uv sync                                   # numpy, pillow, matplotlib, ruff
 uv sync --group blender                   # + bpy 5.2 (Blender as a module, ~400 MB)
-uv run tools/kitgen.py && uv run tools/json2kit.py      # meshes, palette, kit.json, then kit.txt
+uv run tools/kitgen.py && uv run tools/json2kit.py      # meshes, palette, mask, kit.json, then kit.txt
+uv run tools/png2bmp.py                                  # palette.png, emissive_light_mask.png -> images/*.bmp
 uv run tools/json2chunk.py                               # chunks.json -> assets/chunks/*.chunk
 uv run tools/blender_check.py             # mesh validation in real Blender
 uv run tools/blender_render.py all        # reference renders -> docs/kit/
@@ -38,6 +39,7 @@ it types for `bpy`, `bmesh` and `mathutils` without the 400 MB `bpy` install.
 `bmesh` and `mathutils` come with `bpy` and become importable only after `import bpy`. Ruff's
 isort config gives `bpy` its own section so it is always imported first.
 
-Regenerating with a different numpy version may flip `0.0000` to `-0.0000` in some `vn` lines,
-so the OBJ loader must accept negative zero. Meshes and palette pixels come out identical.
+Different numpy versions used to flip `0.0000` to `-0.0000` in some `vn` lines; since 2026-11-07
+`kitgen.py` adds `0.0` before formatting, so the OBJ files are byte-stable (the OBJ loader still
+accepts negative zero). `palette.png` can still differ in encoder bytes, never in pixels.
 

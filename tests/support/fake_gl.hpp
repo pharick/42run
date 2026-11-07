@@ -31,6 +31,7 @@ inline constexpr GLint kLocViewProjection = 1;
 inline constexpr GLint kLocLightDirection = 2;
 inline constexpr GLint kLocModel = 3;
 inline constexpr GLint kLocNormal = 4;
+inline constexpr GLint kLocEmissiveLightMask = 5;
 
 struct State {
     GLuint nextId{1};
@@ -72,7 +73,7 @@ inline void deleteIds(GLsizei n, const GLuint* ids, std::set<GLuint>& live) {
     }
 }
 
-// --- shader stand-ins: every compile and link succeeds, five known uniform names.
+// --- shader stand-ins: every compile and link succeeds, six known uniform names.
 inline GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
     const GLuint id = g.nextId++;
     g.liveShaders.insert(id);
@@ -110,8 +111,9 @@ inline void APIENTRY fakeDeleteProgram(GLuint program) {
     g.livePrograms.erase(program);
 }
 inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 5> kUniforms{{
+    constexpr std::array<std::pair<const char*, GLint>, 6> kUniforms{{
         {"uPalette", kLocPalette},
+        {"uEmissiveLightMask", kLocEmissiveLightMask},
         {"uViewProjectionMatrix", kLocViewProjection},
         {"uLightDirection", kLocLightDirection},
         {"uModelMatrix", kLocModel},

@@ -12,7 +12,8 @@ Conventions (match them in your engine):
     whose pivot sits at the joint so you can rotate them in code.
   * Triangulated faces, flat normals, "v/vt/vn" indices, one object per file.
 
-Run:  uv run tools/kitgen.py       -> writes assets/models/*.obj (+ palette.mtl), assets/palette.png, assets/kit.json
+Run:  uv run tools/kitgen.py       -> writes assets/models/*.obj (+ palette.mtl), assets/palette.png,
+                                      assets/emissive_light_mask.png, assets/kit.json
 
 kit.json is generated, never edited by hand: an asset's spawn data (`lanes`, `context`, M3.6)
 lives on its register(...) call. tools/json2kit.py turns kit.json into the kit.txt the game reads.
@@ -91,17 +92,33 @@ PALETTE = {
 }
 
 
+# Swatches the shader draws unlit (M3.7): monitors and light fixtures. Written to
+# emissive_light_mask.png in the palette's layout, red 1 where the swatch is emissive.
+EMISSIVE = frozenset({"white", "screen_glow"})
+assert PALETTE.keys() >= EMISSIVE
+
+
 def swatch_uv(name):
     c, r, _ = PALETTE[name]
     return ((c + 0.5) / PALETTE_COLS, 1.0 - (r + 0.5) / PALETTE_ROWS)
 
 
-def write_palette(path, scale=16):
-    img = Image.new("RGB", (PALETTE_COLS, PALETTE_ROWS), (255, 0, 255))
-    for _, (c, r, rgb) in PALETTE.items():
-        img.putpixel((c, r), rgb)
+def write_swatch_grid(path, color_of, background, scale=16):
+    """One pixel per swatch, scaled up with nearest sampling; unused cells get `background`."""
+    img = Image.new("RGB", (PALETTE_COLS, PALETTE_ROWS), background)
+    for name, (c, r, _) in PALETTE.items():
+        img.putpixel((c, r), color_of(name))
     img = img.resize((PALETTE_COLS * scale, PALETTE_ROWS * scale), Image.Resampling.NEAREST)
     img.save(path)
+
+
+def write_palette(path, scale=16):
+    write_swatch_grid(path, lambda name: PALETTE[name][2], (255, 0, 255), scale)
+
+
+def write_emissive_light_mask(path, scale=16):
+    on, off = (255, 255, 255), (0, 0, 0)
+    write_swatch_grid(path, lambda name: on if name in EMISSIVE else off, off, scale)
 
 
 # --------------------------------------------------------------------------- mesh
@@ -675,6 +692,7 @@ def export():
     os.makedirs(os.path.join(OUT, "models"), exist_ok=True)
     build_kit()
     write_palette(os.path.join(OUT, "palette.png"))
+    write_emissive_light_mask(os.path.join(OUT, "emissive_light_mask.png"))
     # The .mtl sits next to the meshes (OBJ resolves mtllib relative to itself); the PNG stays
     # at the asset root for the game, hence the ../ in map_Kd.
     with open(os.path.join(OUT, "models", "palette.mtl"), "w") as f:
@@ -689,6 +707,8 @@ def export():
         wall_height=3.0,
         palette=dict(
             file="palette.png",
+            emissive_light_mask="emissive_light_mask.png",
+            emissive=sorted(EMISSIVE),
             cols=PALETTE_COLS,
             rows=PALETTE_ROWS,
             swatches={

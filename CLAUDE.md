@@ -1,6 +1,8 @@
 # 42run — rules for Claude Code
 
 - Educational project: never write game/engine/platform code bodies unless explicitly asked.
+  Shaders (`assets/shaders/*.vert`, `*.frag`) are the user's code too: propose uniforms and
+  describe the maths, never write the GLSL.
 - Allowed to write: CMake, CI, Python tooling, docs, and **all tests**: Catch2 v3 (vendored in
   third_party/catch2), one `tests/test_<topic>.cpp` per step, wired with `run_add_test`, run via ctest.
 - C++20, no exceptions in hot paths, no raw new/delete, warnings are errors.

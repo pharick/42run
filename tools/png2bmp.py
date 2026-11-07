@@ -4,7 +4,7 @@ Why BMP: PNG needs inflate; the subject forbids image libraries in the game, and
 is a 54-byte header followed by bottom-up rows of BGR bytes, each row padded to 4 bytes.
 Pillow writes exactly that layout (BITMAPINFOHEADER, BI_RGB) for an RGB image.
 
-Run:  uv run tools/png2bmp.py                       # assets/palette.png -> assets/images/palette.bmp
+Run:  uv run tools/png2bmp.py                       # palette.png and emissive_light_mask.png -> assets/images/
       uv run tools/png2bmp.py in.png out.bmp        # any file
 """
 
@@ -50,7 +50,10 @@ def check(path: Path) -> None:
 
 def main(argv: list[str]) -> int:
     if len(argv) == 1:
-        pairs = [(ASSETS / "palette.png", ASSETS / "images" / "palette.bmp")]
+        pairs = [
+            (ASSETS / "palette.png", ASSETS / "images" / "palette.bmp"),
+            (ASSETS / "emissive_light_mask.png", ASSETS / "images" / "emissive_light_mask.bmp"),
+        ]
     elif len(argv) == 3:
         pairs = [(Path(argv[1]), Path(argv[2]))]
     else:

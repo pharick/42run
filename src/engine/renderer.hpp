@@ -36,8 +36,8 @@ public:
     static constexpr float kHudHeight{100.0F}; // HUD canvas height; width is kHudHeight * aspect
 
     /**
-     * Loads the mesh shaders and the palette from `assetRoot`; prints the reason and returns
-     * nullopt on failure.
+     * Loads the mesh shaders, palette and emissive light mask from `assetRoot`; prints the reason
+     * and returns nullopt on failure.
      */
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
@@ -81,13 +81,14 @@ private:
         math::Mat4 modelMatrix;
     };
 
-    Renderer(ShaderProgram shaderProgram, Texture paletteTexture);
+    Renderer(ShaderProgram shaderProgram, Texture paletteTexture, Texture emissiveLightMask);
 
     /** Draws `items` with the current program, rebinding the VAO only when it changes. */
     void drawList(std::span<const DrawItem> items, GLuint& boundVao);
 
     ShaderProgram shaderProgram_;
     Texture paletteTexture_;
+    Texture emissiveLightMask_; // palette layout; red 1 where the swatch is unlit
     math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
     std::vector<DrawItem> drawList_;
     std::vector<DrawItem> wireframeList_;

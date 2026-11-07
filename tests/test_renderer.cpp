@@ -12,6 +12,8 @@
 #include "engine/mesh_data.hpp"
 #include "engine/renderer.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/capture_stderr.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -67,6 +69,7 @@ constexpr GLint kLocViewProjection = 1;
 constexpr GLint kLocLightDirection = 2;
 constexpr GLint kLocModel = 3;
 constexpr GLint kLocNormal = 4;
+constexpr GLint kLocEmissiveLightMask = 5;
 
 struct DrawCall {
     GLuint vao;
@@ -110,7 +113,7 @@ FakeGl g;
 // NOLINTEND(bugprone-throwing-static-initialization)
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
-// --- shader stand-ins: every compile and link succeeds, five known uniform names.
+// --- shader stand-ins: every compile and link succeeds, six known uniform names.
 GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
     return g.nextId++;
 }
@@ -155,6 +158,7 @@ void APIENTRY fakeDeleteProgram(GLuint program) {
 GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
     static const std::map<std::string, GLint> kLocations{
         {"uPalette", kLocPalette},
+        {"uEmissiveLightMask", kLocEmissiveLightMask},
         {"uViewProjectionMatrix", kLocViewProjection},
         {"uLightDirection", kLocLightDirection},
         {"uModelMatrix", kLocModel},
@@ -408,7 +412,8 @@ static_assert(std::is_nothrow_move_constructible_v<Renderer>);
 static_assert(std::is_nothrow_move_assignable_v<Renderer>);
 
 // ------------------------------------------------------------------ create
-TEST_CASE("Renderer::create loads the mesh shaders and the palette", "[engine][renderer][assets]") {
+TEST_CASE("Renderer::create loads the mesh shaders, the palette and the emissive mask",
+          "[engine][renderer][assets]") {
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
 
@@ -416,11 +421,28 @@ TEST_CASE("Renderer::create loads the mesh shaders and the palette", "[engine][r
         const std::optional<Renderer> renderer = Renderer::create(root);
         CHECK(renderer.has_value());
         CHECK(g.livePrograms.size() == 1);
-        CHECK(g.liveTextures.size() == 1);
+        CHECK(g.liveTextures.size() == 2); // palette + emissive light mask
     }
     SECTION("fails cleanly when the assets are missing") {
         const std::optional<Renderer> renderer = Renderer::create(root / "does_not_exist");
         CHECK_FALSE(renderer.has_value());
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("fails cleanly when only the emissive mask is missing, naming it") {
+        // A root with the shaders and the palette, but no images/emissive_light_mask.bmp: the
+        // program and the palette texture made before the failure must be released again.
+        const TempDir dir;
+        fs::create_directories(dir.path() / "shaders");
+        fs::create_directories(dir.path() / "images");
+        for (const char* file : {"shaders/mesh.vert", "shaders/mesh.frag", "images/palette.bmp"}) {
+            fs::copy_file(root / file, dir.path() / file);
+        }
+
+        const CaptureStderr err;
+        const std::optional<Renderer> renderer = Renderer::create(dir.path());
+        CHECK_FALSE(renderer.has_value());
+        CHECK(err.str().find("emissive_light_mask.bmp") != std::string::npos);
         CHECK(g.livePrograms.empty());
         CHECK(g.liveTextures.empty());
     }
@@ -540,7 +562,7 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
             std::ranges::find(g.trace, "UniformMatrix4fv " + std::to_string(kLocModel));
         CHECK(firstModel < firstDraw);
     }
-    SECTION("per-frame uniforms and the palette are set once, after use()") {
+    SECTION("per-frame uniforms and both textures are set once, after use()") {
         CHECK(countTrace("UseProgram") == 1);
         CHECK(uploadsAt(kLocViewProjection).size() == 2); // world camera + HUD canvas
         REQUIRE(g.vec3s.size() == 1);
@@ -548,11 +570,23 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         CHECK(g.vec3s[0].second == std::array<float, 3>{engine::kDefaultLight.direction.x,
                                                         engine::kDefaultLight.direction.y,
                                                         engine::kDefaultLight.direction.z});
-        REQUIRE(g.ints.size() == 1);
-        CHECK(g.ints[0] == std::pair<GLint, int>{kLocPalette, 0});
-        REQUIRE(g.textureBinds.size() == 1);
-        CHECK(g.textureBinds[0].first == GL_TEXTURE0);
-        CHECK(g.textureBinds[0].second == g.boundTexture);
+        // The palette on unit 0 and the emissive light mask on unit 1: each sampler uniform
+        // names its unit and each unit holds a different texture.
+        REQUIRE(g.ints.size() == 2);
+        CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocPalette, 0}) == 1);
+        CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocEmissiveLightMask, 1}) == 1);
+        REQUIRE(g.textureBinds.size() == 2);
+        const auto onUnit = [](GLenum unit) {
+            return std::ranges::find_if(g.textureBinds,
+                                        [unit](const auto& bind) { return bind.first == unit; });
+        };
+        const auto palette = onUnit(GL_TEXTURE0);
+        const auto mask = onUnit(GL_TEXTURE1);
+        REQUIRE(palette != g.textureBinds.end());
+        REQUIRE(mask != g.textureBinds.end());
+        CHECK(palette->second != mask->second);
+        CHECK(g.liveTextures.contains(palette->second));
+        CHECK(g.liveTextures.contains(mask->second));
         // use() precedes every uniform upload and the texture bind (beginFrame's setup calls
         // come first in the trace, which is fine).
         const auto useAt = std::ranges::find(g.trace, "UseProgram");

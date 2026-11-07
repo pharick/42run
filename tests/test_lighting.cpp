@@ -278,6 +278,7 @@ TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") 
         CHECK(vert.find("uniform mat4 uNormalMatrix") != std::string::npos);
         CHECK(frag.find("uniform vec3 uLightDirection") != std::string::npos);
         CHECK(frag.find("uniform sampler2D uPalette") != std::string::npos);
+        CHECK(frag.find("uniform sampler2D uEmissiveLightMask") != std::string::npos);
     }
     SECTION("the normal goes through mat3 of the normal matrix, not through the MVP") {
         CHECK(vert.find("mat3(uNormalMatrix) * aNormal") != std::string::npos);
@@ -285,17 +286,24 @@ TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") 
     SECTION("the interpolated normal is re-normalised before the dot product") {
         CHECK(frag.find("normalize(vNormal)") != std::string::npos);
     }
-    SECTION("the ramp literals in mesh.frag are the constants in lighting.hpp") {
+    SECTION("the ramp constants in mesh.frag are the constants in lighting.hpp") {
         // A weak but cheap drift check: if a threshold or plateau changes in one place only,
-        // its literal disappears from the shader text.
-        for (const std::string_view literal : {"0.25", "0.65", "0.35", "0.7", "1.0"}) {
-            INFO(literal);
-            CHECK(frag.find(literal) != std::string::npos);
+        // its declaration disappears from the shader text.
+        for (const std::string_view declaration :
+             {"const float kRampShadowBelow = 0.25;", "const float kRampLitAbove = 0.65;",
+              "const float kRampShadow = 0.35;", "const float kRampMid = 0.7;",
+              "const float kRampLit = 1.0;", "const float kAmbient = 0.38;"}) {
+            INFO(declaration);
+            CHECK(frag.find(declaration) != std::string::npos);
         }
         STATIC_CHECK(engine::kRampShadowBelow == 0.25F);
         STATIC_CHECK(engine::kRampLitAbove == 0.65F);
         STATIC_CHECK(engine::kRampShadow == 0.35F);
         STATIC_CHECK(engine::kRampMid == 0.7F);
         STATIC_CHECK(engine::kRampLit == 1.0F);
+    }
+    SECTION("an emissive swatch skips the ramp: the mask at vUv mixes toward the base colour") {
+        CHECK(frag.find("texture(uEmissiveLightMask, vUv).r") != std::string::npos);
+        CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
     }
 }

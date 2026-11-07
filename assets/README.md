@@ -11,7 +11,7 @@ camera (Workbench, flat + outline) and Cycles beauty shots. Those PNGs are the g
 the kit looks — my own `preview.py` rasteriser is only a quick sanity check.
 
 ```
-uv run tools/kitgen.py            # -> models/*.obj, palette.png, palette.mtl, kit.json
+uv run tools/kitgen.py            # -> models/*.obj, palette.png, emissive_light_mask.png, palette.mtl, kit.json
 uv run tools/json2kit.py          # -> kit.txt           (what the game reads)
 uv run tools/json2chunk.py        # chunks.json -> chunks/*.chunk (and the test fixtures)
 uv run tools/blender_check.py     # mesh validation in real Blender
@@ -79,7 +79,10 @@ That is a hierarchy of matrices you compute yourself — exactly what the subjec
 
 8 × 4 swatches. Row 0 architecture, row 1 lab props, row 2 Thai accents (gold / red / jade / saffron),
 row 3 character + hazards. To recolour anything, edit `PALETTE` in `kitgen.py` or just repaint the PNG.
-Treat `white` and `screen_glow` as emissive in the shader (skip the lighting term) for monitors and lights.
+`white` and `screen_glow` are emissive (monitors and lights): `emissive_light_mask.png` has the palette's
+layout and is white at those swatches, black elsewhere. The shader samples it at the same UV and skips the
+lighting term where it reads 1. The set is `EMISSIVE` in `kitgen.py`; repainting one PNG by hand leaves
+the other stale.
 
 ## Shader sketch (GLSL 410)
 
@@ -90,6 +93,7 @@ vec3 base = texture(uPalette, vUV).rgb;
 float d   = max(dot(normalize(vN), uLightDir), 0.0);
 d = d < 0.25 ? 0.35 : (d < 0.65 ? 0.7 : 1.0);           // 3-step toon ramp
 vec3 col  = base * (0.38 + 0.62 * d);
+col = mix(col, base, texture(uEmissiveLightMask, vUV).r); // unlit swatches keep their colour
 float fog = clamp((vViewDepth - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
 fragColor = vec4(mix(col, uFogColor, fog), 1.0);
 ```

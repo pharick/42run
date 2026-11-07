@@ -753,8 +753,22 @@ chunk prefabs are the track. No new engine features.
 > `EXISTS` guards and the Wayland branch are gone (the `linux-wayland` preset with them; M5.6
 > brings both back with the file). `CaptureStderr` and `TempDir`, pasted into ten and five test
 > files, live in `tests/support/capture_stderr.hpp` and `tests/support/temp_dir.hpp`.
-- [ ] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
+- [x] **M3.7 Scene dressing**: ceiling, lights, lanterns; `white` and `screen_glow` swatches
       emissive via `uEmissiveMask`. Done when: monitors glow in the dark corridor, one shader.
+> **2026-11-07 note (M3.7):** the ceilings, strip lights, ring lights and lanterns were already in
+> the M3.2 chunks, so this step is the emissive path only. The mask is a second texture in the
+> palette's layout, `assets/images/emissive_light_mask.bmp` (from `emissive_light_mask.png`, written
+> by `kitgen.py` from its `EMISSIVE` set, white at `white` and `screen_glow`, black elsewhere), bound
+> on unit 1 as `uEmissiveLightMask`; `mesh.frag` samples it at the same uv and mixes the lit colour
+> toward the base colour, so one shader serves everything and the HUD glyphs (white swatch) are no
+> longer shaded (closes the M2.8 note). The alternative, a bitmask uniform of swatch indices, would
+> have put the 8x6 grid in the shader and swatch positions in C++. `mesh.frag` refactored:
+> `toonRamp` and `lighting` functions, named constants matching `lighting.hpp` plus `kAmbient`
+> (0.38; the old 0.62 was `1 - kAmbient`). Tests: `test_lighting` (constants by declaration, the
+> mask uniform and the mix), `test_renderer` (two textures, mask-only failure releases the program
+> and the palette, both samplers and units set per frame), `test_bmp` (the mask on disk). Found on
+> the way: numpy versions disagree on `-0.0000` in `vn` lines; kitgen now adds `0.0` before
+> formatting, a one-time sign-only rewrite of 44 OBJ files.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge

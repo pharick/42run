@@ -21,7 +21,15 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
     }
     Texture paletteTexture(*paletteImage);
 
-    return Renderer{std::move(*shaderProgram), std::move(paletteTexture)};
+    const std::optional<Image> emissiveLightMaskImage =
+        loadBmp(assetRoot / "images/emissive_light_mask.bmp");
+    if (!emissiveLightMaskImage) {
+        return std::nullopt; // loadBmp printed the reason
+    }
+    Texture emissiveLightMask(*emissiveLightMaskImage);
+
+    return Renderer{std::move(*shaderProgram), std::move(paletteTexture),
+                    std::move(emissiveLightMask)};
 }
 
 void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera) {
@@ -65,10 +73,12 @@ void Renderer::submitHud(const Mesh& mesh, const math::Mat4& modelMatrix) {
 FrameStats Renderer::endFrame() {
     shaderProgram_.use();
     shaderProgram_.setInt("uPalette", 0);
+    shaderProgram_.setInt("uEmissiveLightMask", 1);
     shaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
     shaderProgram_.setVec3("uLightDirection", light_.direction);
 
     paletteTexture_.bind(0);
+    emissiveLightMask_.bind(1);
 
     std::ranges::sort(drawList_, {}, [](const DrawItem& item) { return item.mesh->vao(); });
 
@@ -111,8 +121,9 @@ void Renderer::setLight(const DirectionalLight& light) noexcept {
     light_ = light;
 }
 
-Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture)
-    : shaderProgram_{std::move(shaderProgram)}, paletteTexture_{std::move(paletteTexture)} {
+Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture, Texture emissiveLightMask)
+    : shaderProgram_{std::move(shaderProgram)}, paletteTexture_{std::move(paletteTexture)},
+      emissiveLightMask_{std::move(emissiveLightMask)} {
     drawList_.reserve(kDefaultDrawListCapacity);
     wireframeList_.reserve(kDefaultDrawListCapacity);
     hudList_.reserve(kDefaultDrawListCapacity);
