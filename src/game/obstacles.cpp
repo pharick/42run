@@ -9,8 +9,8 @@
 
 namespace game {
 
-std::optional<ObstacleField> ObstacleField::create(const Kit& kit, float maxJumpTop,
-                                                   std::uint32_t seed) {
+std::optional<ObstacleField> ObstacleField::create(const Kit& kit, SpawnTuning tuning,
+                                                   float maxJumpTop, std::uint32_t seed) {
     std::array<ObstacleSpec, kMaxSpecs> specs{};
     std::size_t jumpableCount = 0;
     std::size_t dodgeableCount = 0;
@@ -25,7 +25,7 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, float maxJump
             std::cerr << "game: obstacle spec references missing asset `" << ko.asset << "`\n";
             return std::nullopt;
         }
-        const CellKind kind = asset->boundsMax.y <= maxJumpTop ? CellKind::Jump : CellKind::Dodge;
+        const CellKind kind = kindFor(*asset, maxJumpTop);
         if (kind == CellKind::Jump) {
             ++jumpableCount;
         } else {
@@ -46,17 +46,29 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, float maxJump
         std::cerr << "game: no dodgeable obstacles in kit\n";
         return std::nullopt;
     }
-    return ObstacleField{specs, specCount, seed};
+    return ObstacleField{specs, specCount, tuning, seed};
+}
+
+void ObstacleField::setTuning(const SpawnTuning& tuning) noexcept {
+    tuning_ = tuning;
+}
+
+void ObstacleField::setMaxJumpTop(float maxJumpTop) noexcept {
+    for (std::size_t i = 0; i < specCount_; ++i) {
+        const KitAsset* asset = specs_[i].asset;
+        specs_[i].cellKind = kindFor(*asset, maxJumpTop);
+    }
 }
 
 ObstacleField::ObstacleField(std::array<ObstacleSpec, kMaxSpecs> specs, std::size_t specCount,
-                             std::uint32_t seed) noexcept
-    : specs_{specs}, specCount_{specCount}, rng_{seed ^ kSeedSalt} {}
+                             SpawnTuning tuning, std::uint32_t seed) noexcept
+    : tuning_{tuning}, specs_{specs}, specCount_{specCount}, rng_{seed ^ kSeedSalt},
+      clearBeforeZ_{-tuning.openingMeters} {}
 
 void ObstacleField::reset(std::uint32_t seed) noexcept {
     pool_.fill(Obstacle{});
     frontier_ = 0.0F;
-    clearBeforeZ_ = -kOpeningMeters;
+    clearBeforeZ_ = -tuning_.openingMeters;
     rng_.seed(seed ^ kSeedSalt);
 }
 
@@ -135,9 +147,9 @@ std::size_t ObstacleField::liveCount() const noexcept {
         std::ranges::count_if(pool_, [](const Obstacle& o) { return o.live; }));
 }
 
-std::size_t ObstacleField::gapCells(float speed) noexcept {
-    const float cells = std::ceil(std::max(speed, 0.0F) * kMinGapSeconds);
-    return std::max(kMinGapCells, static_cast<std::size_t>(cells));
+std::size_t ObstacleField::gapCells(float speed) const noexcept {
+    const float cells = std::ceil(std::max(speed, 0.0F) * tuning_.minGapSeconds);
+    return std::max(tuning_.minGapCells, static_cast<std::size_t>(cells));
 }
 
 ObstacleContext ObstacleField::contextOf(const ChunkPrefab& prefab) noexcept {
@@ -228,6 +240,10 @@ bool ObstacleField::fits(std::span<const PatternCell> cells, int anchorLane,
         }
     }
     return true;
+}
+
+CellKind ObstacleField::kindFor(const KitAsset& asset, float maxJumpTop) noexcept {
+    return asset.boundsMax.y <= maxJumpTop ? CellKind::Jump : CellKind::Dodge;
 }
 
 bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t metre, const PlacedChunk& slot,

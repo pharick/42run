@@ -11,7 +11,9 @@ OptionsParseResult parseArgs(std::span<const char* const> args) {
 
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string_view arg = args[i];
-        if (arg == "--frames") {
+        if (arg == "--help") {
+            options.help = true;
+        } else if (arg == "--frames") {
             if (i + 1 >= args.size()) {
                 return {
                     .options = std::nullopt,
@@ -41,10 +43,17 @@ OptionsParseResult parseArgs(std::span<const char* const> args) {
             }
             options.seed = seed;
             ++i;
+        } else if (arg == "--tuning") {
+            if (i + 1 >= args.size()) {
+                return {
+                    .options = std::nullopt,
+                    .error = "main: missing argument for --tuning",
+                };
+            }
+            options.tuningFile = std::filesystem::path(args[i + 1]);
+            ++i;
         } else if (arg == "--ghost") {
             options.ghostMode = true;
-        } else if (arg == "--help") {
-            options.help = true;
         } else {
             return {
                 .options = std::nullopt,

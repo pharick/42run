@@ -5,7 +5,7 @@
 namespace game {
 
 /** The difficulty curve: speed and the obstacle-free pick share, linear ramps over distance. */
-struct Difficulty {
+struct DifficultyTuning {
     float baseSpeed{8.0F};             // m/s at the start
     float maxSpeed{16.0F};             // m/s cap
     float rampDistance{600.0F};        // meters from baseSpeed to maxSpeed

@@ -23,7 +23,9 @@ coloured cubes on a checkered track. Next: M3, the art integration (the 42 Bangk
 Speed ramps from 8 to 16 m/s over the first 600 m. Obstacles are spawned at run time in patterns
 that always leave a lane open, none in the first 30 m and more of them as you go;
 the meter in the top-right counts metres. Every run prints `game: seed N`; `42run --seed N` replays
-it exactly, `--frames N` exits after N frames (used by the CI smoke test), `--help` lists the flags.
+it exactly, `--frames N` exits after N frames (used by the CI smoke test), `--tuning FILE` loads the
+run's numbers from a file and reloads it on every save (`assets/tuning.txt` holds the defaults with a
+comment per key), `--help` lists the flags.
 
 ## Build
 

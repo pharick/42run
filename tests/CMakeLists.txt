@@ -64,6 +64,9 @@ run_add_test(test_renderer test_renderer.cpp ASSETS LIBS platform)
 # M2.1: FrameTimer (pure arithmetic over clock readings).
 run_add_test(test_frame_timer test_frame_timer.cpp)
 
+# M3.7d: the write-time poll behind the tuning file's hot reload.
+run_add_test(test_file_watch test_file_watch.cpp)
+
 # M2.1: Game (state machine, run time, scene submission, no per-frame allocation) through
 # support/fake_gl.hpp and the assets/ copy.
 run_add_test(test_game test_game.cpp ASSETS LIBS game platform)
@@ -92,7 +95,7 @@ run_add_test(test_aabb test_aabb.cpp LIBS game)
 # M2.8: the distance meter: glyph meshes from tools/digits.py (assets/hud/), Hud load + layout.
 run_add_test(test_hud test_hud.cpp ASSETS LIBS game platform)
 
-# M2.9: Difficulty (speed and easy-share curves over distance) - header-only, constexpr.
+# M2.9: DifficultyTuning (speed and easy-share curves over distance) - header-only, constexpr.
 run_add_test(test_difficulty test_difficulty.cpp LIBS game)
 
 # M3.1: MeshRegistry - every kit asset uploaded through the fake GL table, ids in kit order, the
@@ -119,6 +122,9 @@ run_add_test(test_lanes test_lanes.cpp ASSETS LIBS game platform)
 # M3.6: the obstacle spawner - kinds from the kit's obstacle lines, patterns on the grid, the
 # pooled pieces, hit/tick/occupancy (pure logic, no GL).
 run_add_test(test_obstacles test_obstacles.cpp ASSETS LIBS game platform)
+
+# M3.7d: the tuning file grammar and the shipped assets/tuning.txt.
+run_add_test(test_tuning test_tuning.cpp ASSETS LIBS game platform)
 
 # M2.13: app/options - the command line parsed without printing (every flag, every failure).
 run_add_test(test_options test_options.cpp LIBS app)

@@ -38,25 +38,20 @@ std::string programLog(GLuint program) {
 
 std::optional<ShaderProgram> ShaderProgram::load(const std::filesystem::path& vert,
                                                  const std::filesystem::path& frag) {
-    ShaderProgram p;
+    ShaderProgram p(vert, frag);
     p.program_ = buildProgram(vert, frag);
     if (p.program_ == 0) {
         return std::nullopt;
     }
-    p.vertPath_ = vert;
-    p.fragPath_ = frag;
-
-    std::error_code ec;
-    p.vertTime_ = std::filesystem::last_write_time(vert, ec);
-    p.fragTime_ = std::filesystem::last_write_time(frag, ec);
-
     return p;
 }
 
+ShaderProgram::ShaderProgram(const std::filesystem::path& vert, const std::filesystem::path& frag)
+    : vertWatch_(vert), fragWatch_(frag) {}
+
 ShaderProgram::ShaderProgram(ShaderProgram&& other) noexcept
-    : program_{std::exchange(other.program_, 0)}, vertPath_{std::move(other.vertPath_)},
-      fragPath_{std::move(other.fragPath_)}, vertTime_{other.vertTime_}, fragTime_{other.fragTime_},
-      locations_{std::move(other.locations_)} {}
+    : program_{std::exchange(other.program_, 0)}, vertWatch_{std::move(other.vertWatch_)},
+      fragWatch_{std::move(other.fragWatch_)}, locations_{std::move(other.locations_)} {}
 
 ShaderProgram::~ShaderProgram() {
     release();
@@ -67,10 +62,8 @@ ShaderProgram& ShaderProgram::operator=(ShaderProgram&& other) noexcept {
         release();
 
         program_ = std::exchange(other.program_, 0);
-        vertPath_ = std::move(other.vertPath_);
-        fragPath_ = std::move(other.fragPath_);
-        vertTime_ = other.vertTime_;
-        fragTime_ = other.fragTime_;
+        vertWatch_ = std::move(other.vertWatch_);
+        fragWatch_ = std::move(other.fragWatch_);
         locations_ = std::move(other.locations_);
 
         other.program_ = 0;
@@ -131,28 +124,16 @@ void ShaderProgram::setInt(std::string_view name, int value) {
 }
 
 bool ShaderProgram::reloadIfChanged() {
-    std::error_code ec;
+    const bool vertChanged = vertWatch_.changed();
+    const bool fragChanged = fragWatch_.changed();
 
-    const auto newVertTime = std::filesystem::last_write_time(vertPath_, ec);
-    if (ec) {
+    if (!vertChanged && !fragChanged) {
         return false;
     }
 
-    const auto newFragTime = std::filesystem::last_write_time(fragPath_, ec);
-    if (ec) {
-        return false;
-    }
-
-    if (newVertTime == vertTime_ && newFragTime == fragTime_) {
-        return false;
-    }
-
-    vertTime_ = newVertTime;
-    fragTime_ = newFragTime;
-
-    const GLuint newProgram = buildProgram(vertPath_, fragPath_);
+    const GLuint newProgram = buildProgram(vertWatch_.path(), fragWatch_.path());
     if (newProgram == 0) {
-        std::cerr << vertPath_.string() << " + " << fragPath_.string()
+        std::cerr << vertWatch_.path().string() << " + " << fragWatch_.path().string()
                   << ": keeping old program due to compile/link failure\n";
         return false;
     }
@@ -160,8 +141,8 @@ bool ShaderProgram::reloadIfChanged() {
     release();
     program_ = newProgram;
 
-    std::cout << "reloaded " << vertPath_.filename().string() << " + "
-              << fragPath_.filename().string() << "\n";
+    std::cout << "reloaded " << vertWatch_.path().filename().string() << " + "
+              << fragWatch_.path().filename().string() << "\n";
 
     return true;
 }

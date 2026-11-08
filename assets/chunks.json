@@ -3946,12 +3946,6 @@
         },
         {
           "asset": "lantern",
-          "pos": [0, 3.0, -2],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "lantern",
           "pos": [3, 3.0, -2],
           "rot_y": 0,
           "scale": 1.0
@@ -3964,12 +3958,6 @@
         },
         {
           "asset": "lantern",
-          "pos": [0, 3.0, -6],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "lantern",
           "pos": [3, 3.0, -6],
           "rot_y": 0,
           "scale": 1.0
@@ -3977,12 +3965,6 @@
         {
           "asset": "lantern",
           "pos": [-3, 3.0, -10],
-          "rot_y": 0,
-          "scale": 1.0
-        },
-        {
-          "asset": "lantern",
-          "pos": [0, 3.0, -10],
           "rot_y": 0,
           "scale": 1.0
         },

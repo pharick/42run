@@ -12,10 +12,8 @@
 namespace game {
 
 /** What the Generator may pick when. */
-struct GeneratorRules {
-    int flatStart{3};                       // first picks have exitY == 0 and full light
-    std::string_view featureTag{"feature"}; // never two in a row
-    std::string_view outdoorTag{"outdoor"}; // always full light
+struct GeneratorTuning {
+    int flatStart{3}; // first picks have exitY == 0 and full light
     std::array<float, 3> lightLevels{1.0F, 0.55F, 0.25F}; // indoor picks
 };
 
@@ -32,11 +30,17 @@ struct ChunkPick {
  */
 class Generator {
 public:
+    static constexpr std::string_view kFeatureTag{"feature"}; // never two in a row
+    static constexpr std::string_view kOutdoorTag{"outdoor"}; // always full light
+
     /**
      * `pool` must be non-empty and its prefabs must outlive the generator; the pointers are copied.
      */
     Generator(std::span<const ChunkPrefab* const> pool, std::uint32_t seed,
-              GeneratorRules rules = {});
+              GeneratorTuning tuning = {});
+
+    /** Tuning for every pick from now on; the pick history is kept. */
+    void setTuning(const GeneratorTuning& tuning) noexcept;
 
     /** Reseeds and forgets the pick history, as if freshly constructed. */
     void reset(std::uint32_t seed);
@@ -51,7 +55,7 @@ private:
 
     std::vector<const ChunkPrefab*> pool_;
     std::vector<const ChunkPrefab*> candidates_;
-    GeneratorRules rules_;
+    GeneratorTuning tuning_;
     std::mt19937 rng_;
     std::uint32_t seed_{0};
     const ChunkPrefab* lastChunk_{nullptr};

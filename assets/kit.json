@@ -735,18 +735,18 @@
       "category": "props",
       "verts": 64,
       "tris": 108,
-      "size": [0.44, 1.15, 0.44],
-      "bounds_min": [-0.22, -1.15, -0.22],
+      "size": [0.44, 0.72, 0.44],
+      "bounds_min": [-0.22, -0.72, -0.22],
       "bounds_max": [0.22, 0.0, 0.22],
       "collider": null,
       "light": {
-        "offset": [0.0, -0.9, 0.0],
+        "offset": [0.0, -0.36, 0.0],
         "color": [0.7, 0.31, 0.11],
         "radius": 4.0
       },
       "attach": {},
       "instanced": true,
-      "notes": "Pivot at the ceiling hook; place at y=3.0 (Thai area)."
+      "notes": "Pivot at the ceiling hook; place at y=3.0 (Thai area). Hangs 0.72 m: the bottom clears the runner camera's line of sight."
     },
     "turnstile": {
       "file": "models/turnstile.obj",

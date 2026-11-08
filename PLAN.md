@@ -807,6 +807,26 @@ chunk prefabs are the track. No new engine features.
 > pops at the edge. New `ShaderProgram::setVec4Array`, `Uniform4fv` in the loader. The lamp
 > colours in `kitgen.py` carry a 1.4 factor over the first draft, because the squared falloff is
 > 0.52 under a strip light where the linear one was 0.72.
+- [x] **M3.7d Tuning file**: every number that shapes a run (`player.*`, `difficulty.*`,
+      `generator.*`, `spawn.*`) in `assets/tuning.txt`, loaded with `--tuning FILE` and reloaded
+      when the file changes; the lanterns no longer block the view. Done when: a saved edit
+      shows in the running game within a frame, a bad save keeps the old values and prints one
+      line, the shipped file equals the defaults, zero allocations on reload.
+> **2026-11-09 note (M3.7d):** a text file over ImGui: no new third-party code, works on all
+> three CI targets without a window, and the tuning sessions are diffs of one file. Grammar
+> `<section>.<key> <value>`, comments on their own lines; `parseTuning` reuses `engine::nextLine`
+> and prints `<file>:<line>: <message>` like the chunk and kit parsers. `engine::FileWatch` polls
+> `last_write_time` once per frame (the constructor stats the file, so the first `changed()` is
+> false). `Game::applyTuning` forwards to `Player::setTuning`, `Generator::setTuning`,
+> `ObstacleField::setTuning` and `setMaxJumpTop`: player, curve and spawn rhythm apply from the
+> next frame, the generator rules and the opening from the next restart, so a run in progress is
+> never rebuilt under the player. The spawn rhythm (`openingMeters`, `minGapSeconds`,
+> `minGapCells`) moved from `ObstacleField` constants to `SpawnTuning`. One naming rule, the file's
+> section plus `Tuning`: `Difficulty` became `DifficultyTuning`, `GeneratorRules` became
+> `GeneratorTuning`, and every holder has a `setTuning`. `ShaderProgram` polls its two files through
+> `FileWatch` as well. Lanterns: hang shortened
+> to 0.72 m in `kit_concept.py` and the centre-column lanterns dropped from `thai_area`, because
+> the line of sight from eye y 2.5 to y 1.1 eight metres ahead clipped the old 1.1 m tassels.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge

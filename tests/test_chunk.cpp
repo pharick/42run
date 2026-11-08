@@ -280,7 +280,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
     CHECK(names == std::set<std::string>{"desk_area", "entrance", "narrow_corridor", "open_space",
                                          "sky_walk", "stairs", "stairs_down", "straight",
                                          "thai_area"});
-    CHECK(placements == 832); // tools/json2chunk.py prints this total (M3.6: obstacles are spawned)
+    CHECK(placements == 829); // tools/json2chunk.py prints this total (M3.7d: lanterns moved)
 
     SECTION("a few known facts from chunks.json survive the conversion") {
         const ChunkPrefab stairs = loaded(dir / "stairs.chunk");

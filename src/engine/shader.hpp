@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/file_watch.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 
@@ -60,7 +61,7 @@ public:
     bool reloadIfChanged();
 
 private:
-    ShaderProgram() = default;
+    ShaderProgram(const std::filesystem::path& vert, const std::filesystem::path& frag);
 
     /** Deletes the program, zeroes the handle and clears the uniform cache. */
     void release() noexcept;
@@ -78,10 +79,8 @@ private:
                                              const std::filesystem::path& frag);
 
     GLuint program_{0};
-    std::filesystem::path vertPath_;
-    std::filesystem::path fragPath_;
-    std::filesystem::file_time_type vertTime_;
-    std::filesystem::file_time_type fragTime_;
+    FileWatch vertWatch_;
+    FileWatch fragWatch_;
 
     struct TransparentStringHash {
         using is_transparent = void;

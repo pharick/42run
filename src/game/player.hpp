@@ -40,6 +40,9 @@ public:
 
     explicit Player(const PlayerTuning& tuning = {}) noexcept;
 
+    /** New tuning from the next update on; the current state is kept. */
+    void setTuning(const PlayerTuning& tuning) noexcept;
+
     /**
      * Applies one frame of input (`deltaTime` in seconds): lane change, jump, gravity, lane easing.
      */

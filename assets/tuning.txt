@@ -1,0 +1,37 @@
+# 42run tuning: every number that shapes a run, at the shipped value. Run with
+#     42run --tuning assets/tuning.txt
+# and edit while it runs: a save reloads the file. A key left out keeps its default.
+# Grammar: <section>.<key> <value>, one per line; a line starting with # is a comment.
+
+# --- player: applies from the next frame
+# 1/s; the lane change is an exponential approach with this rate
+player.laneEase 10
+# m at the apex
+player.jumpHeight 1.25
+# seconds from takeoff to landing
+player.jumpDuration 0.6
+# m an obstacle top must stay under the apex to count as jumpable
+player.jumpClearance 0.2
+
+# --- difficulty: applies from the next frame
+# m/s at the start, and the cap
+difficulty.baseSpeed 8
+difficulty.maxSpeed 16
+# m from baseSpeed to maxSpeed
+difficulty.rampDistance 600
+# chance per candidate cell that a pattern starts, 0..1, at distance 0 and at rampDistance
+difficulty.obstacleDensityStart 0.12
+difficulty.obstacleDensityEnd 0.3
+
+# --- generator: applies from the next restart (R)
+# first picks are flat chunks at full light
+generator.flatStart 3
+# indoor room brightness levels, 1 is full sun
+generator.lightLevels 1 0.55 0.25
+
+# --- spawn: the gap applies from the next frame, the opening from the next restart
+# m; nothing spawns nearer the start line than this
+spawn.openingMeters 30
+# between patterns: seconds times the run speed, with a floor in cells (1 m each)
+spawn.minGapSeconds 1
+spawn.minGapCells 6

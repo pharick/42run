@@ -1,17 +1,17 @@
-// M2.9: game::Difficulty, the speed and obstacle-density curve as a function of distance run.
+// M2.9: game::DifficultyTuning, the speed and obstacle-density curve as a function of distance run.
 // Pure constexpr arithmetic; the defaults are the shipped tuning.
 
 #include "game/difficulty.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
-using game::Difficulty;
+using game::DifficultyTuning;
 
 namespace {
-constexpr Difficulty kDefault{};
+constexpr DifficultyTuning kDefault{};
 } // namespace
 
-TEST_CASE("Difficulty defaults: 8 to 16 m/s over 600 m, obstacle density 0.12 to 0.30",
+TEST_CASE("DifficultyTuning defaults: 8 to 16 m/s over 600 m, obstacle density 0.12 to 0.30",
           "[game][difficulty]") {
     STATIC_CHECK(kDefault.baseSpeed == 8.0F);
     STATIC_CHECK(kDefault.maxSpeed == 16.0F);
@@ -97,11 +97,11 @@ TEST_CASE("densityAt rises from start to end along the ramp and stays a probabil
 }
 
 TEST_CASE("Custom tuning goes through the same formulas", "[game][difficulty]") {
-    constexpr Difficulty gentle{.baseSpeed = 6.0F,
-                                .maxSpeed = 9.0F,
-                                .rampDistance = 1200.0F,
-                                .obstacleDensityStart = 0.2F,
-                                .obstacleDensityEnd = 0.8F};
+    constexpr DifficultyTuning gentle{.baseSpeed = 6.0F,
+                                      .maxSpeed = 9.0F,
+                                      .rampDistance = 1200.0F,
+                                      .obstacleDensityStart = 0.2F,
+                                      .obstacleDensityEnd = 0.8F};
     STATIC_CHECK(gentle.speedAt(600.0F) == 7.5F);
     STATIC_CHECK(gentle.speedAt(2400.0F) == 9.0F);
     STATIC_CHECK(gentle.densityAt(600.0F) == 0.5F);
@@ -109,7 +109,7 @@ TEST_CASE("Custom tuning goes through the same formulas", "[game][difficulty]") 
                Catch::Matchers::WithinAbs(0.8, 1e-6)); // lerp endpoint, float rounding
 
     // A flat curve: base == max keeps the constant-speed game of M2.3-M2.8.
-    constexpr Difficulty flat{.baseSpeed = 8.0F, .maxSpeed = 8.0F, .rampDistance = 1.0F};
+    constexpr DifficultyTuning flat{.baseSpeed = 8.0F, .maxSpeed = 8.0F, .rampDistance = 1.0F};
     STATIC_CHECK(flat.speedAt(0.0F) == 8.0F);
     STATIC_CHECK(flat.speedAt(5000.0F) == 8.0F);
 }

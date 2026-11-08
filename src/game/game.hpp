@@ -14,6 +14,7 @@
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
+#include "game/tuning.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -21,13 +22,6 @@
 #include <vector>
 
 namespace game {
-
-/** Every number that shapes a run. The defaults are the shipped game. */
-struct GameTuning {
-    PlayerTuning player;
-    Difficulty difficulty;
-    GeneratorRules generator;
-};
 
 /** Running until a collision; GameOver until a restart. */
 enum class GameState : std::uint8_t {
@@ -68,6 +62,12 @@ public:
     Game& operator=(Game&&) noexcept = default;
 
     ~Game() = default;
+
+    /**
+     * Takes new tuning: player feel, the curve and the spawn rhythm from the next frame, the
+     * generator rules and the opening from the next restart. Never prints.
+     */
+    void applyTuning(const GameTuning& tuning);
 
     /**
      * Advances the run by `deltaTime` seconds: player input, speed from the difficulty curve, the
@@ -133,8 +133,8 @@ private:
     Player player_;
     engine::Camera camera_;
     GameState state_{GameState::Running};
-    Difficulty difficulty_;
-    float speed_{difficulty_.baseSpeed};
+    DifficultyTuning difficultyTuning_;
+    float speed_{difficultyTuning_.baseSpeed};
     float runTime_{0.0F};
     bool debugDraw_{false};
     bool ghost_{false};

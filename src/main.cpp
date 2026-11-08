@@ -1,5 +1,6 @@
 #include "app/frame_reporter.hpp"
 #include "app/options.hpp"
+#include "engine/file_watch.hpp"
 #include "engine/frame_timer.hpp"
 #include "engine/gl/gl.hpp"
 #include "engine/renderer.hpp"
@@ -18,6 +19,32 @@
 #include <system_error>
 
 namespace {
+
+/** The defaults without a file, else the file's values; nullopt when it does not load. */
+std::optional<game::GameTuning>
+initialTuning(const std::optional<std::filesystem::path>& tuningFile) {
+    if (!tuningFile) {
+        return game::GameTuning{};
+    }
+    const std::optional<game::GameTuning> loadedTuning = game::loadTuning(*tuningFile);
+    if (!loadedTuning) {
+        return std::nullopt;
+    }
+    std::cout << "main: tuning loaded from " << tuningFile->string() << "\n";
+    return loadedTuning;
+}
+
+/** Reloads `watch`'s file into `game` when it changed and prints the reload line. */
+void reloadTuningIfChanged(engine::FileWatch& watch, game::Game& game) {
+    if (watch.changed()) {
+        const std::optional<game::GameTuning> loadedTuning = game::loadTuning(watch.path());
+        if (!loadedTuning) {
+            return; // loadTuning printed the reason
+        }
+        game.applyTuning(*loadedTuning);
+        std::cout << "main: tuning reloaded from " << watch.path().string() << "\n";
+    }
+}
 
 int run(int argc, char** argv) {
     const std::span<const char* const> args(argv + 1,
@@ -66,8 +93,14 @@ int run(int argc, char** argv) {
         return 1; // Renderer::create printed the reason
     }
 
+    std::optional<game::GameTuning> gameTuning = initialTuning(options.tuningFile);
+    if (!gameTuning) {
+        return 1; // loadTuning printed the reason
+    }
+
     const std::uint32_t seed = options.seed.value_or(std::random_device{}());
-    std::optional<game::Game> game = game::Game::create(assetRoot, seed);
+
+    std::optional<game::Game> game = game::Game::create(assetRoot, seed, *gameTuning);
     if (!game) {
         return 1; // Game::create printed the reason
     }
@@ -81,12 +114,21 @@ int run(int argc, char** argv) {
     app::FrameReporter frameReporter(platform->now());
     platform::InputState platformInput{};
 
+    std::optional<engine::FileWatch> tuningWatch;
+    if (options.tuningFile) {
+        tuningWatch.emplace(*options.tuningFile);
+    }
+
     while (!platform->shouldClose() && !frameTimer.frameLimitReached()) {
         const float deltaTime = frameTimer.tick(platform->now());
 
         platform->pollEvents(platformInput);
         if (platformInput.pressed[keyIndex(platform::Key::Escape)]) {
             break;
+        }
+
+        if (tuningWatch) {
+            reloadTuningIfChanged(*tuningWatch, *game);
         }
 
         game::Input gameInput{

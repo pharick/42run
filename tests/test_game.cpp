@@ -35,6 +35,7 @@
 #include <filesystem>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -73,6 +74,14 @@ Game makeGame() {
 
 Game makeGame(std::uint32_t seed) {
     std::optional<Game> game = Game::create(platform::fs::assetRoot(), seed);
+    if (!game) {
+        std::abort();
+    }
+    return std::move(*game);
+}
+
+Game makeGame(std::uint32_t seed, const game::GameTuning& tuning) {
+    std::optional<Game> game = Game::create(platform::fs::assetRoot(), seed, tuning);
     if (!game) {
         std::abort();
     }
@@ -488,8 +497,8 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
           "[game][assets]") {
     fakegl::install();
     Game game = makeGame();
-    const game::Difficulty curve{};
-    STATIC_CHECK(game::Difficulty{}.baseSpeed > 0.0F);
+    const game::DifficultyTuning curve{};
+    STATIC_CHECK(game::DifficultyTuning{}.baseSpeed > 0.0F);
 
     advance(game, 120); // two seconds at 60 Hz: at least 2 * base, a little more as speed rises
     CHECK(game.player().z() <= -2.0F * curve.baseSpeed);
@@ -721,12 +730,12 @@ TEST_CASE("Running straight ends the run on the first obstacle in the lane", "[g
         INFO("seed " << seed);
         for (const Obstacle& o : game.obstacles().items()) {
             if (o.live) {
-                CHECK(o.position.z <= -ObstacleField::kOpeningMeters);
+                CHECK(o.position.z <= -game::SpawnTuning{}.openingMeters);
             }
         }
         (void)runUntilOver(game, 60 * 60);
         REQUIRE(game.state() == GameState::GameOver);
-        CHECK(game.player().z() < -ObstacleField::kOpeningMeters);
+        CHECK(game.player().z() < -game::SpawnTuning{}.openingMeters);
         // What it hit is a live obstacle covering lane 0, and nothing covering lane 0 stands
         // before it: the run ended on the first one.
         const Obstacle* hit = game.obstacles().hit(game.player().box());
@@ -1218,7 +1227,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
 TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][assets]") {
     fakegl::install();
     Game game = makeGame(3);
-    const game::Difficulty curve{};
+    const game::DifficultyTuning curve{};
     CHECK(game.speed() == curve.baseSpeed);
 
     // Drive the player through the start chunks: the speed rises with distance.
@@ -1288,7 +1297,7 @@ TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][asset
     // window along z is 0.7 m, so a sub-step of kMaxStep can never leap it, while one clamped
     // frame at the speed cap moves 0.8 m and could.
     STATIC_CHECK(Game::kMaxStep < 0.3F + game::Player::kSize.z);
-    STATIC_CHECK(game::Difficulty{}.maxSpeed * engine::FrameTimer::kMaxDelta >
+    STATIC_CHECK(game::DifficultyTuning{}.maxSpeed * engine::FrameTimer::kMaxDelta >
                  0.3F + game::Player::kSize.z);
 
     // Passive runs at the clamped dt: each must end with the player box still inside the
@@ -1309,13 +1318,6 @@ TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][asset
 TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped game",
           "[game][assets]") {
     fakegl::install();
-    const auto make = [](std::uint32_t seed, const game::GameTuning& tuning) {
-        std::optional<Game> game = Game::create(platform::fs::assetRoot(), seed, tuning);
-        if (!game) {
-            std::abort();
-        }
-        return std::move(*game);
-    };
     // A tuning whose run can never end: nothing to hit.
     game::GameTuning clear;
     clear.difficulty.obstacleDensityStart = 0.0F;
@@ -1323,7 +1325,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
 
     SECTION("a default tuning is the same run as no tuning at all") {
         Game plain = makeGame(5);
-        Game tuned = make(5, game::GameTuning{});
+        Game tuned = makeGame(5, game::GameTuning{});
         CHECK(tuned.obstacles().liveCount() == plain.obstacles().liveCount());
         advance(plain, 120);
         advance(tuned, 120);
@@ -1334,7 +1336,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
         CHECK(tuned.obstacles().liveCount() == plain.obstacles().liveCount());
     }
     SECTION("density 0: no obstacle ever, and a passive run outlives a minute") {
-        Game game = make(7, clear);
+        Game game = makeGame(7, clear);
         CHECK(game.obstacles().liveCount() == 0);
         CHECK(runUntilOver(game, 60 * 60) == 60 * 60);
         CHECK(game.state() == GameState::Running);
@@ -1345,7 +1347,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
         game::GameTuning dense;
         dense.difficulty.obstacleDensityStart = 1.0F;
         dense.difficulty.obstacleDensityEnd = 1.0F;
-        Game game = make(7, dense);
+        Game game = makeGame(7, dense);
         const Game stock = makeGame(7);
         CHECK(game.obstacles().liveCount() > stock.obstacles().liveCount());
         (void)runUntilOver(game, 60 * 60);
@@ -1355,7 +1357,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
         game::GameTuning slow = clear;
         slow.difficulty.baseSpeed = 3.0F;
         slow.difficulty.maxSpeed = 3.0F;
-        Game game = make(1, slow);
+        Game game = makeGame(1, slow);
         CHECK(game.speed() == 3.0F);
         advance(game, 60); // one second
         CHECK(game.speed() == 3.0F);
@@ -1364,7 +1366,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
     SECTION("the jump is the tuning's") {
         game::GameTuning high = clear;
         high.player.jumpHeight = 1.5F; // jump top 1.3 m: the stacks still need dodging
-        Game game = make(1, high);
+        Game game = makeGame(1, high);
         CHECK(game.player().tuning().jumpHeight == 1.5F);
         const float floor = game.player().y();
         game.update(kDt, Input{.jump = true});
@@ -1387,7 +1389,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
         game::GameTuning flat = clear;
         flat.generator.flatStart = static_cast<int>(game::Track::kChunkCount);
         for (const std::uint32_t seed : {1U, 2U, 3U, 4U, 5U, 6U}) {
-            const Game game = make(seed, flat);
+            const Game game = makeGame(seed, flat);
             INFO("seed " << seed);
             for (const game::PlacedChunk& c : game.track().chunks()) {
                 REQUIRE(c.prefab != nullptr);
@@ -1395,6 +1397,111 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
                 CHECK(c.baseY == 0.0F);
             }
         }
+    }
+}
+
+TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next restart",
+          "[game][assets]") {
+    fakegl::install();
+    // Nothing to hit, so a run never ends on its own.
+    game::GameTuning clear;
+    clear.difficulty.obstacleDensityStart = 0.0F;
+    clear.difficulty.obstacleDensityEnd = 0.0F;
+
+    SECTION("the defaults applied to a stock game change nothing") {
+        Game plain = makeGame(5);
+        Game tuned = makeGame(5);
+        advance(plain, 60);
+        advance(tuned, 60);
+        tuned.applyTuning(game::GameTuning{});
+        advance(plain, 120);
+        advance(tuned, 120);
+        CHECK(tuned.distance() == plain.distance());
+        CHECK(tuned.speed() == plain.speed());
+        CHECK(tuned.state() == plain.state());
+        CHECK(tuned.obstacles().liveCount() == plain.obstacles().liveCount());
+    }
+    SECTION("the speed curve switches on the next frame") {
+        Game game = makeGame(3);
+        advance(game, 60);
+        REQUIRE(game.state() == GameState::Running);
+        game::GameTuning slow = clear;
+        slow.difficulty.baseSpeed = 3.0F;
+        slow.difficulty.maxSpeed = 3.0F;
+        game.applyTuning(slow);
+        const float before = game.distance();
+        game.update(kDt, Input{});
+        CHECK(game.speed() == 3.0F);
+        CHECK_THAT(static_cast<double>(game.distance() - before),
+                   Catch::Matchers::WithinAbs(3.0 * static_cast<double>(kDt), 1e-4));
+    }
+    SECTION("the jump and the jumpable kinds switch together, as if created that way") {
+        game::GameTuning high = clear;
+        high.player.jumpHeight = 1.7F; // jump top 1.5 m: the box stack turns Jump, the chairs stay
+        const Game stock = makeGame(1);
+        const Game reference = makeGame(1, high);
+        Game game = makeGame(1);
+        game.applyTuning(high);
+        CHECK(game.player().tuning().jumpHeight == 1.7F);
+
+        const std::span<const game::ObstacleSpec> kinds = game.obstacles().specs();
+        REQUIRE(kinds.size() == reference.obstacles().specs().size());
+        REQUIRE(kinds.size() == stock.obstacles().specs().size());
+        bool reclassified = false;
+        for (std::size_t i = 0; i < kinds.size(); ++i) {
+            INFO("spec " << i);
+            CHECK(kinds[i].cellKind == reference.obstacles().specs()[i].cellKind);
+            reclassified =
+                reclassified || kinds[i].cellKind != stock.obstacles().specs()[i].cellKind;
+        }
+        CHECK(reclassified); // a higher jump makes at least one Dodge kind jumpable
+
+        const float floor = game.player().y();
+        game.update(kDt, Input{.jump = true});
+        float apex = 0.0F;
+        for (int i = 0; i < 60 && game.player().state() == PlayerState::Airborne; ++i) {
+            apex = std::max(apex, game.player().y() - floor);
+            game.update(kDt, Input{});
+        }
+        CHECK(apex > 1.6F);
+        CHECK(apex < 1.75F);
+    }
+    SECTION("the opening and the generator rules wait for the restart") {
+        Game game = makeGame(7);
+        game::GameTuning late;
+        late.spawn.openingMeters = 60.0F;
+        late.generator.flatStart = static_cast<int>(game::Track::kChunkCount);
+        game.applyTuning(late);
+
+        // The field already laid stays as it is: something sits inside the new opening.
+        const auto nearestLive = [](const Game& run) {
+            float nearest = 1.0e9F;
+            for (const game::Obstacle& o : run.obstacles().items()) {
+                if (o.live) {
+                    nearest = std::min(nearest, -o.position.z);
+                }
+            }
+            return nearest;
+        };
+        CHECK(nearestLive(game) >= game::SpawnTuning{}.openingMeters);
+        CHECK(nearestLive(game) < 60.0F);
+
+        game.restart();
+        REQUIRE(game.obstacles().liveCount() > 0);
+        CHECK(nearestLive(game) >= 60.0F);
+        for (const game::PlacedChunk& c : game.track().chunks()) {
+            REQUIRE(c.prefab != nullptr);
+            CHECK(c.prefab->exitY == 0.0F);
+            CHECK(c.baseY == 0.0F);
+        }
+    }
+    SECTION("applying tuning allocates nothing") {
+        Game game = makeGame();
+        advance(game, 2);
+        const std::size_t before = g_allocations;
+        game.applyTuning(clear);
+        game.applyTuning(game::GameTuning{});
+        CHECK(g_allocations - before == 0);
     }
 }
 

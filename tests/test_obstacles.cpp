@@ -59,7 +59,8 @@ struct Assets {
 
     // A field over the real kit; aborts instead of leaving an unchecked optional.
     [[nodiscard]] ObstacleField field(std::uint32_t seed, float maxJumpTop = kJumpTop) const {
-        std::optional<ObstacleField> out = ObstacleField::create(kit, maxJumpTop, seed);
+        std::optional<ObstacleField> out =
+            ObstacleField::create(kit, game::SpawnTuning{}, maxJumpTop, seed);
         if (!out) {
             std::abort();
         }
@@ -225,12 +226,12 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
     CaptureStderr capture;
 
     SECTION("a jump so high that nothing needs dodging") {
-        CHECK_FALSE(ObstacleField::create(assets.kit, 10.0F, 1).has_value());
+        CHECK_FALSE(ObstacleField::create(assets.kit, game::SpawnTuning{}, 10.0F, 1).has_value());
         CHECK(capture.str().find("dodge") != std::string::npos);
         CHECK(capture.str().starts_with("game: "));
     }
     SECTION("a jump so low that nothing can be jumped") {
-        CHECK_FALSE(ObstacleField::create(assets.kit, 0.0F, 1).has_value());
+        CHECK_FALSE(ObstacleField::create(assets.kit, game::SpawnTuning{}, 0.0F, 1).has_value());
         CHECK(capture.str().find("jump") != std::string::npos);
     }
     SECTION("a kit without obstacle lines") {
@@ -238,7 +239,7 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
         Kit bare;
         REQUIRE(bare.load(tmp.write("bare.txt", "asset crate models/crate.obj 156 -0.51 0 -0.51 "
                                                 "0.51 1 0.51 box\n")));
-        CHECK_FALSE(ObstacleField::create(bare, kJumpTop, 1).has_value());
+        CHECK_FALSE(ObstacleField::create(bare, game::SpawnTuning{}, kJumpTop, 1).has_value());
         CHECK(capture.str().find("jump") != std::string::npos);
     }
     SECTION("one kind of each class is enough, and no model file is ever opened") {
@@ -250,7 +251,8 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
                              "obstacle crate 1 any\n"
                              "asset tower models/tower.obj 12 -0.5 0 -0.5 0.5 2 0.5 box\n"
                              "obstacle tower 1 any\n")));
-        const std::optional<ObstacleField> field = ObstacleField::create(twoKinds, kJumpTop, 1);
+        const std::optional<ObstacleField> field =
+            ObstacleField::create(twoKinds, game::SpawnTuning{}, kJumpTop, 1);
         CHECK(capture.str().empty());
         REQUIRE(field.has_value());
         if (field) {
@@ -262,7 +264,7 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
         }
     }
     SECTION("the diagnostics are one line each, lower case, no trailing period") {
-        (void)ObstacleField::create(assets.kit, 10.0F, 1);
+        (void)ObstacleField::create(assets.kit, game::SpawnTuning{}, 10.0F, 1);
         const std::string line = capture.str();
         REQUIRE_FALSE(line.empty());
         CHECK(std::ranges::count(line, '\n') == 1);
@@ -271,19 +273,59 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
     }
 }
 
-// ------------------------------------------------------------------ statics
-TEST_CASE("ObstacleField::gapCells: one second at speed, never under kMinGapCells",
-          "[game][obstacles]") {
-    CHECK(ObstacleField::gapCells(8.0F) == 8);
-    CHECK(ObstacleField::gapCells(16.0F) == 16);
-    CHECK(ObstacleField::gapCells(8.1F) == 9); // rounded up: a whole cell more
-    CHECK(ObstacleField::gapCells(3.0F) == ObstacleField::kMinGapCells);
-    CHECK(ObstacleField::gapCells(0.0F) == ObstacleField::kMinGapCells);
-    CHECK(ObstacleField::gapCells(-5.0F) == ObstacleField::kMinGapCells);
-    STATIC_CHECK(ObstacleField::kMinGapCells == 6);
-    STATIC_CHECK(ObstacleField::kMinGapSeconds == 1.0F);
-    STATIC_CHECK(ObstacleField::kOpeningMeters == 30.0F);
+// ------------------------------------------------------------------ the spawn tuning
+TEST_CASE("ObstacleField::gapCells: one second at speed, never under minGapCells",
+          "[game][obstacles][assets]") {
+    const Assets assets;
+    ObstacleField field = assets.field(1);
+    STATIC_CHECK(game::SpawnTuning{}.minGapCells == 6);
+    STATIC_CHECK(game::SpawnTuning{}.minGapSeconds == 1.0F);
+    STATIC_CHECK(game::SpawnTuning{}.openingMeters == 30.0F);
     STATIC_CHECK(ObstacleField::kRampMargin == 1);
+
+    SECTION("the shipped rhythm") {
+        CHECK(field.gapCells(8.0F) == 8);
+        CHECK(field.gapCells(16.0F) == 16);
+        CHECK(field.gapCells(8.1F) == 9); // rounded up: a whole cell more
+        CHECK(field.gapCells(3.0F) == 6);
+        CHECK(field.gapCells(0.0F) == 6);
+        CHECK(field.gapCells(-5.0F) == 6);
+    }
+    SECTION("setTuning changes the gap from the next call on") {
+        field.setTuning({.openingMeters = 30.0F, .minGapSeconds = 0.5F, .minGapCells = 2});
+        CHECK(field.gapCells(8.0F) == 4);
+        CHECK(field.gapCells(16.0F) == 8);
+        CHECK(field.gapCells(1.0F) == 2);
+        field.setTuning({.openingMeters = 30.0F, .minGapSeconds = 2.0F, .minGapCells = 20});
+        CHECK(field.gapCells(8.0F) == 20);
+        CHECK(field.gapCells(16.0F) == 32);
+    }
+}
+
+TEST_CASE("ObstacleField::setMaxJumpTop re-classifies every kind", "[game][obstacles][assets]") {
+    const Assets assets;
+    ObstacleField field = assets.field(1);
+    const auto jumps = [&] {
+        std::size_t n = 0;
+        for (const ObstacleSpec& s : field.specs()) {
+            n += s.cellKind == game::CellKind::Jump ? 1 : 0;
+        }
+        return n;
+    };
+    const std::size_t shipped = jumps();
+    CHECK(shipped > 0);
+    CHECK(shipped < field.specs().size());
+
+    field.setMaxJumpTop(100.0F); // everything clears
+    CHECK(jumps() == field.specs().size());
+    field.setMaxJumpTop(0.0F); // nothing does
+    CHECK(jumps() == 0);
+    field.setMaxJumpTop(kJumpTop); // back to the shipped split
+    CHECK(jumps() == shipped);
+    for (const ObstacleSpec& s : field.specs()) {
+        INFO(s.asset->name);
+        CHECK((s.cellKind == game::CellKind::Jump) == (s.asset->boundsMax.y <= kJumpTop));
+    }
 }
 
 TEST_CASE("ObstacleField::contextOf: the outdoor tag, else indoor", "[game][obstacles]") {
@@ -356,7 +398,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
 
     SECTION("nothing inside the opening, then pieces all the way down") {
         for (const Obstacle* o : live) {
-            CHECK(o->position.z <= -ObstacleField::kOpeningMeters);
+            CHECK(o->position.z <= -game::SpawnTuning{}.openingMeters);
         }
         CHECK(live.back()->position.z < -90.0F);
     }
@@ -388,7 +430,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         for (std::size_t i = 0; i + 1 < live.size(); ++i) {
             const float d = live[i]->position.z - live[i + 1]->position.z;
             INFO("from z " << live[i]->position.z << " to " << live[i + 1]->position.z);
-            CHECK((d < 4.0F || d >= static_cast<float>(ObstacleField::gapCells(8.0F))));
+            CHECK((d < 4.0F || d >= static_cast<float>(field.gapCells(8.0F))));
         }
     }
     SECTION("every pattern of the table shows up at full progress over a long run") {

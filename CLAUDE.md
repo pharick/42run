@@ -15,7 +15,7 @@
 - Diagnostics: compiler style, one line on std::cerr: `<source>: <message>` or `<source>:<line>: <message>`
   (source = file path, else the subsystem: main, cocoa, win32, x11, fs). Lower-case message, OS reason in
   parentheses, no trailing period. Returned error strings use the same format. std::cout only for output
-  the user asked for (stats line, shader reload). Don't print a failure a lower layer already printed.
+  the user asked for (stats line, shader and tuning reload). Don't print a failure a lower layer already printed.
 - Python tooling: `uv run ...`; code must pass `uv run ruff format --check tools`, `uv run ruff check tools` and `uv run pyright`.
 - Review mode: diff-level comments, cite the line, suggest the smallest fix.
 - Comments on declarations: `/** ... */` in the header, directly above the declaration, never

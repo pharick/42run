@@ -232,6 +232,41 @@ TEST_CASE("Custom tuning: a 2 m, 1 s jump", "[game][player]") {
                Catch::Matchers::WithinAbs(1.0, 2.0 / 120.0));
 }
 
+TEST_CASE("Player::setTuning: the next jump is the new one, a jump in flight is kept",
+          "[game][player]") {
+    SECTION("from the ground: the 2 m, 1 s jump as if constructed with it") {
+        Player player;
+        player.setTuning(PlayerTuning{.jumpHeight = 2.0F, .jumpDuration = 1.0F});
+        CHECK(player.tuning().jumpHeight == 2.0F);
+        CHECK(player.tuning().jumpDuration == 1.0F);
+        const JumpResult jump = simulateJump(player, k120Hz);
+        CHECK_THAT(jump.apex, Catch::Matchers::WithinAbs(2.0, 0.05));
+        CHECK_THAT(static_cast<float>(jump.airborneFrames) * k120Hz,
+                   Catch::Matchers::WithinAbs(1.0, 2.0 / 120.0));
+    }
+    SECTION("mid-air: y, lane and state survive, and the player still lands on the ground") {
+        Player player;
+        player.update(k120Hz, Input{.right = true, .jump = true});
+        advance(player, 20, k120Hz);
+        REQUIRE(player.state() == PlayerState::Airborne);
+        const float y = player.y();
+        const float x = player.x();
+        player.setTuning(PlayerTuning{.jumpHeight = 0.5F, .jumpDuration = 0.3F});
+        CHECK(player.y() == y);
+        CHECK(player.x() == x);
+        CHECK(player.lane() == 1);
+        CHECK(player.state() == PlayerState::Airborne);
+        int frames = 0;
+        while (player.state() == PlayerState::Airborne && frames < 1000) {
+            player.update(k120Hz, Input{});
+            ++frames;
+        }
+        CHECK(player.state() == PlayerState::Grounded);
+        CHECK(player.y() == 0.0F);
+        CHECK(frames < 120); // the heavier gravity brings it down well inside the old second
+    }
+}
+
 // ------------------------------------------------------------------ forward motion
 TEST_CASE("Player::moveForward runs toward -Z and update leaves z alone", "[game][player]") {
     Player player;

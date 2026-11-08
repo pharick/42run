@@ -43,8 +43,8 @@ asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none
 asset floor_tile_b models/floor_tile_b.obj 12 -1 -0.1 -1 1 0 1 none
 asset imac models/imac.obj 60 -0.3 0 -0.084 0.3 0.537 0.08 none
 light imac 0 0.35 0.05 0.2 0.35 0.36 1.5
-asset lantern models/lantern.obj 108 -0.22 -1.15 -0.22 0.22 0 0.22 none
-light lantern 0 -0.9 0 0.7 0.31 0.11 4
+asset lantern models/lantern.obj 108 -0.22 -0.72 -0.22 0.22 0 0.22 none
+light lantern 0 -0.36 0 0.7 0.31 0.11 4
 asset locker models/locker.obj 60 -0.2 0 -0.25 0.2 1.8 0.29 box
 asset low_bar models/low_bar.obj 36 -1.9 0 -0.15 1.9 0.45 0.15 box
 obstacle low_bar 2 any

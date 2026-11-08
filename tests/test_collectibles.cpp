@@ -77,7 +77,8 @@ public:
     Spawner() {
         CaptureStderr capture;
         REQUIRE(kit_.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
-        field_ = game::ObstacleField::create(kit_, game::PlayerTuning{}.maxJumpTop(), 0);
+        field_ = game::ObstacleField::create(kit_, game::SpawnTuning{},
+                                             game::PlayerTuning{}.maxJumpTop(), 0);
         REQUIRE(field_.has_value());
         if (field_) {
             field_->reset(0);

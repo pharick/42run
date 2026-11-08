@@ -14,6 +14,7 @@ add_library(game STATIC
     obstacles.cpp
     player.cpp
     track.cpp
+    tuning.cpp
 )
 
 target_include_directories(game PUBLIC ${CMAKE_SOURCE_DIR}/src)

@@ -126,19 +126,19 @@ def build_concept_kit():
         light=dict(offset=(0, -0.1, 0), color=(0.98, 0.98, 0.98), radius=6),
     )
 
-    m = Mesh()  # Thai lantern (hangs from ceiling)
-    m.add(box(-0.01, -0.5, -0.01, 0.01, 0, 0.01, "gold"))  # cord
-    m.add(prism(8, 0.12, 0.05, "gold", cy=-0.55))
-    m.add(prism(8, 0.22, 0.32, "lantern", cy=-0.87))
-    m.add(prism(8, 0.12, 0.05, "gold", cy=-0.92))
-    m.add(box(-0.03, -1.15, -0.03, 0.03, -0.92, 0.03, "gold"))  # tassel
+    m = Mesh()  # Thai lantern (hangs from ceiling); 0.72 m hang keeps it out of the runner camera
+    m.add(box(-0.01, -0.15, -0.01, 0.01, 0, 0.01, "gold"))  # cord, 0 to -0.15
+    m.add(prism(8, 0.12, 0.05, "gold", cy=-0.2))  # top cap, -0.15 to -0.2
+    m.add(prism(8, 0.22, 0.32, "lantern", cy=-0.52))  # body, -0.2 to -0.52
+    m.add(prism(8, 0.12, 0.05, "gold", cy=-0.57))  # bottom cap, -0.52 to -0.57
+    m.add(box(-0.03, -0.72, -0.03, 0.03, -0.57, 0.03, "gold"))  # tassel, -0.57 to -0.72
     register(
         "lantern",
         "props",
         m,
-        notes="Pivot at the ceiling hook; place at y=3.0 (Thai area).",
+        notes="Pivot at the ceiling hook; place at y=3.0 (Thai area). Hangs 0.72 m: the bottom clears the runner camera's line of sight.",
         instanced=True,
-        light=dict(offset=(0, -0.9, 0), color=(0.7, 0.31, 0.11), radius=4),
+        light=dict(offset=(0, -0.36, 0), color=(0.7, 0.31, 0.11), radius=4),
     )
 
     m = Mesh()  # turnstile / flap gate (obstacle, 1 lane)

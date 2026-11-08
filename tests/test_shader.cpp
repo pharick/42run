@@ -471,6 +471,17 @@ TEST_CASE("reloadIfChanged swaps on success and keeps the old program on failure
         CHECK_FALSE(program.reloadIfChanged()); // settled
     }
 
+    SECTION("both files edited in one frame: one rebuild, and the next poll is quiet") {
+        bumpMtime(files.vert);
+        bumpMtime(files.frag);
+        const int shadersBefore = g.createShaderCalls;
+        CHECK(program.reloadIfChanged());
+        CHECK(program.id() != first);
+        CHECK(g.createShaderCalls == shadersBefore + 2); // one stage each, once
+        CHECK_FALSE(program.reloadIfChanged());          // the second file's time was taken too
+        CHECK(g.createShaderCalls == shadersBefore + 2);
+    }
+
     SECTION("broken edit: log printed once, old program survives, no retry every frame") {
         g.failingStages = {GL_FRAGMENT_SHADER};
         writeFile(files.frag, "#version 410 core\nvoid main() { oops }\n");

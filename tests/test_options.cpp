@@ -5,6 +5,7 @@
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cstdint>
+#include <filesystem>
 #include <initializer_list>
 #include <span>
 #include <string>
@@ -35,6 +36,7 @@ TEST_CASE("parseArgs: no arguments gives the defaults", "[app][options]") {
     CHECK_FALSE(opts(r).seed.has_value());
     CHECK_FALSE(opts(r).help);
     CHECK_FALSE(opts(r).ghostMode);
+    CHECK_FALSE(opts(r).tuningFile.has_value());
 }
 
 TEST_CASE("parseArgs: --frames N", "[app][options]") {
@@ -133,6 +135,37 @@ TEST_CASE("parseArgs: --ghost", "[app][options]") {
     }
 }
 
+TEST_CASE("parseArgs: --tuning FILE", "[app][options]") {
+    SECTION("the path, taken as given") {
+        const OptionsParseResult r = parse({"--tuning", "assets/tuning.txt"});
+        REQUIRE(r.options.has_value());
+        REQUIRE(opts(r).tuningFile.has_value());
+        CHECK(opts(r).tuningFile.value_or(std::filesystem::path{}) ==
+              std::filesystem::path("assets/tuning.txt"));
+    }
+    SECTION("any word is a path: existence is checked when the file is loaded, not here") {
+        const OptionsParseResult r = parse({"--tuning", "--ghost"});
+        REQUIRE(r.options.has_value());
+        CHECK(opts(r).tuningFile.value_or(std::filesystem::path{}) ==
+              std::filesystem::path("--ghost"));
+        CHECK_FALSE(opts(r).ghostMode);
+    }
+    SECTION("missing value") {
+        const OptionsParseResult r = parse({"--tuning"});
+        CHECK_FALSE(r.options.has_value());
+        CHECK(r.error == "main: missing argument for --tuning");
+    }
+    SECTION("with the other flags, anywhere; the last one wins") {
+        const OptionsParseResult r =
+            parse({"--tuning", "a.txt", "--seed", "9", "--tuning", "b.txt", "--frames", "2"});
+        REQUIRE(r.options.has_value());
+        CHECK(opts(r).tuningFile.value_or(std::filesystem::path{}) ==
+              std::filesystem::path("b.txt"));
+        CHECK(opts(r).seed.value_or(0) == 9U);
+        CHECK(opts(r).maxFrames == 2);
+    }
+}
+
 TEST_CASE("parseArgs: unknown arguments fail with the offending word", "[app][options]") {
     CHECK(parse({"--bogus"}).error == "main: unrecognized argument '--bogus'");
     CHECK(parse({"42"}).error == "main: unrecognized argument '42'");
@@ -147,5 +180,6 @@ TEST_CASE("kUsage names every flag and ends with a newline", "[app][options]") {
     CHECK(usage.find("--seed") != std::string::npos);
     CHECK(usage.find("--help") != std::string::npos);
     CHECK(usage.find("--ghost") != std::string::npos);
+    CHECK(usage.find("--tuning FILE") != std::string::npos);
     CHECK(usage.ends_with('\n'));
 }

@@ -97,7 +97,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     }
 
     std::optional<ObstacleField> obstacles =
-        ObstacleField::create(kit, tuning.player.maxJumpTop(), seed);
+        ObstacleField::create(kit, tuning.spawn, tuning.player.maxJumpTop(), seed);
     if (!obstacles) {
         return std::nullopt; // ObstacleField::create printed the reason
     }
@@ -115,19 +115,27 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
                 tuning};
 }
 
+void Game::applyTuning(const GameTuning& tuning) {
+    player_.setTuning(tuning.player);
+    generator_.setTuning(tuning.generator);
+    obstacles_.setTuning(tuning.spawn);
+    obstacles_.setMaxJumpTop(tuning.player.maxJumpTop());
+    difficultyTuning_ = tuning.difficulty;
+}
+
 void Game::update(float deltaTime, const Input& input) {
     if (state_ == GameState::Running) {
         runTime_ += deltaTime;
         player_.update(deltaTime, input);
 
-        speed_ = difficulty_.speedAt(distance());
+        speed_ = difficultyTuning_.speedAt(distance());
         const float advance = speed_ * deltaTime;
         const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
         for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
             player_.moveForward(advance / static_cast<float>(steps));
             track_.update(player_.z(), generator_);
-            obstacles_.fill(track_.chunks(), speed_, difficulty_.progressAt(distance()),
-                            difficulty_.densityAt(distance()));
+            obstacles_.fill(track_.chunks(), speed_, difficultyTuning_.progressAt(distance()),
+                            difficultyTuning_.densityAt(distance()));
             collectibles_.fill(track_.chunks(), obstacles_);
             player_.setGround(track_.floorAt(player_.z()));
             const Aabb playerBox = player_.box();
@@ -313,8 +321,8 @@ void Game::startRun(std::uint32_t seed) {
     generator_.reset(seed);
     track_.reset(generator_);
     obstacles_.reset(seed);
-    obstacles_.fill(track_.chunks(), difficulty_.baseSpeed, difficulty_.progressAt(0.0F),
-                    difficulty_.densityAt(0.0F));
+    obstacles_.fill(track_.chunks(), difficultyTuning_.baseSpeed,
+                    difficultyTuning_.progressAt(0.0F), difficultyTuning_.densityAt(0.0F));
     collectibles_.reset(seed);
     collectibles_.fill(track_.chunks(), obstacles_);
     std::cout << "game: seed " << seed << "\n";
@@ -322,7 +330,7 @@ void Game::startRun(std::uint32_t seed) {
     characterRig_.reset();
     companionRig_.reset(player_.x());
     runTime_ = 0.0F;
-    speed_ = difficulty_.baseSpeed;
+    speed_ = difficultyTuning_.baseSpeed;
     state_ = GameState::Running;
 }
 
@@ -348,7 +356,7 @@ Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLib
       characterRig_{characterRig}, companionRig_{companionRig}, collectibles_{collectibles},
       obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
       generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
-      difficulty_{tuning.difficulty} {
+      difficultyTuning_{tuning.difficulty} {
     startRun(seed);
 }
 
