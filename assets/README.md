@@ -36,9 +36,10 @@ The board's "track chunk examples" as data — `straight`, `desk_area`, `narrow_
 `{asset, pos[x,y,z], rot_y, scale}` with lanes at x = −2/0/+2. Since M3.6 a chunk is scenery only:
 it never puts a box collider in a lane (`tools/json2chunk.py --check` and the game both reject one
 that does). Obstacles and pickups are spawned at run time on a 3 x 12 grid of one-metre cells per
-chunk. Which assets are obstacles is data too: an asset with `lanes` (1 or 2) and `context`
-(`any`, `indoor`, `outdoor`) in `kit.json` gets an `obstacle <asset> <lanes> <context>` line in
-`kit.txt`, and the game classes it as jump or dodge from its box height. `stairs` has
+chunk. Which assets are obstacles is data too: an asset with a `context` (`any`, `indoor`,
+`outdoor`) in `kit.json` gets an `obstacle <asset> <context>` line in `kit.txt`; every obstacle
+covers one lane, and the game classes it as jump or dodge from its box height. What the spawner
+lays is data as well: the `pattern` lines of `tuning.txt` (rows of `.JD` cells, see the file). `stairs` has
 `exit_y: 1.0` — the next chunk starts 1 m higher; `stairs_down` is the mirrored flight.
 
 **Facing convention**: props are modelled facing +Z. The runner faces −Z, so the game applies

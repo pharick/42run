@@ -32,7 +32,7 @@ constexpr std::string_view kFixture =
     "asset floor_tile_a models/floor_tile_a.obj 12 -1 -0.1 -1 1 0 1 none\n"
     "attach box top 0 0.605 0\n"
     "attach box side_l -0.3 0.3 0\n"
-    "obstacle box 1 indoor\n"
+    "obstacle box indoor\n"
     "light floor_tile_a 0 0.5 0 1 0.9 0.8 3\n";
 
 // Loads `text` as a kit file named `file`; on failure returns the stderr line.
@@ -117,7 +117,6 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
     SECTION("an obstacle line is read into obstacles()") {
         REQUIRE(kit.obstacles().size() == 1);
         CHECK(kit.obstacles()[0].asset == "box");
-        CHECK(kit.obstacles()[0].lanes == 1);
         CHECK(kit.obstacles()[0].context == game::ObstacleContext::Indoor);
     }
     SECTION("loading again replaces the table and its sockets") {
@@ -238,21 +237,18 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
         rejects(good + "attach box top 0 one 0\n", "2");
         rejects(good + "attach box top 0 1 0 0\n", "2");
     }
-    SECTION("obstacle lines: after the asset, 1 or 2 lanes, a known context, a box collider") {
-        rejects("obstacle box 1 any\n" + good, "1");       // before its asset
-        rejects(good + "obstacle crate 1 any\n", "2");     // unknown asset
-        rejects(good + "obstacle box\n", "2");             // missing lanes
-        rejects(good + "obstacle box 1\n", "2");           // missing context
-        rejects(good + "obstacle box 0 any\n", "2");       // lanes out of range
-        rejects(good + "obstacle box 3 any\n", "2");       // a three-lane piece blocks every lane
-        rejects(good + "obstacle box two any\n", "2");     // not a number
-        rejects(good + "obstacle box 1 outside\n", "2");   // unknown context
-        rejects(good + "obstacle box 1 any extra\n", "2"); // extra token
-        rejects(good + "obstacle box 1 any\nobstacle box 2 indoor\n", "3"); // one line per asset
+    SECTION("obstacle lines: after the asset, a known context, a box collider, nothing else") {
+        rejects("obstacle box any\n" + good, "1");                      // before its asset
+        rejects(good + "obstacle crate any\n", "2");                    // unknown asset
+        rejects(good + "obstacle box\n", "2");                          // missing context
+        rejects(good + "obstacle box outside\n", "2");                  // unknown context
+        rejects(good + "obstacle box 1 any\n", "2");                    // the old lanes column
+        rejects(good + "obstacle box any extra\n", "2");                // extra token
+        rejects(good + "obstacle box any\nobstacle box indoor\n", "3"); // one line per asset
         rejects(good + "asset coin models/coin.obj 52 0 0 0 1 1 1 sphere 0.3\n" +
-                    "obstacle coin 1 any\n",
+                    "obstacle coin any\n",
                 "3"); // a sphere collider cannot be an obstacle
-        const LoadResult r = loadText(tmp, "bad.txt", good + "obstacle crate 1 any\n", kit);
+        const LoadResult r = loadText(tmp, "bad.txt", good + "obstacle crate any\n", kit);
         CHECK(mentions(r.err, "obstacle")); // the reason names the line kind
     }
     SECTION("duplicate attach points, but the same point on another asset is fine") {
@@ -367,9 +363,9 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the obstacles the M3.6 spawner may place") {
-        // Eight kit.json assets of the obstacles category, each with a box collider; the low bar
-        // is the one two-lane piece, the turnstile is outdoor only, office furniture indoor only.
-        REQUIRE(kit.obstacles().size() == 8);
+        // Seven kit.json assets with a context, each with a box collider and one lane wide; the
+        // turnstile is outdoor only, office furniture indoor only. The low bar is scenery.
+        REQUIRE(kit.obstacles().size() == 7);
         std::set<std::string> obstacleNames;
         for (const game::KitObstacle& o : kit.obstacles()) {
             INFO(o.asset);
@@ -377,25 +373,22 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
             const KitAsset* asset = kit.find(o.asset);
             REQUIRE(asset != nullptr);
             CHECK(asset->collider == ColliderKind::Box);
-            CHECK((o.lanes == 1 || o.lanes == 2));
         }
         CHECK(obstacleNames == std::set<std::string>{"barrier", "box", "box_stack", "chair_stack",
-                                                     "crate", "fallen_monitor", "low_bar",
-                                                     "turnstile"});
-        // By value, with lanes 0 for a missing name so the checks below fail on it (a FAIL
-        // followed by a return is unreachable code to MSVC).
+                                                     "crate", "fallen_monitor", "turnstile"});
+        CHECK(kit.find("low_bar") != nullptr); // still an asset, no longer spawnable
+        // By value, Outdoor for a missing name so the checks below fail on it (a FAIL followed
+        // by a return is unreachable code to MSVC).
         const auto obstacle = [&](std::string_view name) {
             for (const game::KitObstacle& o : kit.obstacles()) {
                 if (o.asset == name) {
                     return o;
                 }
             }
-            return game::KitObstacle{
-                .asset = std::string(name), .lanes = 0, .context = game::ObstacleContext::Any};
+            return game::KitObstacle{.asset = std::string(name),
+                                     .context = game::ObstacleContext::Outdoor};
         };
-        CHECK(obstacle("low_bar").lanes == 2);
-        CHECK(obstacle("low_bar").context == game::ObstacleContext::Any);
-        CHECK(obstacle("barrier").lanes == 1);
+        CHECK(obstacle("barrier").context == game::ObstacleContext::Any);
         CHECK(obstacle("turnstile").context == game::ObstacleContext::Outdoor);
         CHECK(obstacle("box_stack").context == game::ObstacleContext::Indoor);
         CHECK(obstacle("chair_stack").context == game::ObstacleContext::Indoor);

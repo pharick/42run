@@ -3,10 +3,12 @@
 #include "engine/io.hpp"
 #include "engine/parsing.hpp"
 
+#include <algorithm>
 #include <iostream>
 #include <limits>
 #include <string>
 #include <system_error>
+#include <vector>
 
 namespace game {
 
@@ -102,21 +104,73 @@ std::string parseSpawnField(std::string_view field, std::string_view line, Spawn
     if (field == "openingMeters") {
         return parseValue(line, tuning.openingMeters, "spawn.openingMeters", 0.0F);
     }
-    if (field == "minGapSeconds") {
-        return parseValue(line, tuning.minGapSeconds, "spawn.minGapSeconds", 0.0F);
-    }
-    if (field == "minGapCells") {
-        return parseValue<std::size_t>(line, tuning.minGapCells, "spawn.minGapCells", 1);
+    if (field == "difficultyWindow") {
+        return parseValue(line, tuning.difficultyWindow, "spawn.difficultyWindow", kPositive, 1.0F);
     }
 
     return "unknown spawn field '" + std::string(field) + "'";
 }
 
-std::string parseLine(std::string_view line, GameTuning& tuning) {
+std::string parsePatternLine(std::string_view line, PatternSet& set,
+                             std::vector<std::string>& names) {
+    // pattern <name> <weight> <difficulty> <gap seconds> <row> <row> ...
+    const std::string_view name = engine::nextToken(line);
+    if (name.empty()) {
+        return "expected pattern name";
+    }
+    if (std::ranges::find(names, name) != names.end()) {
+        return "duplicate pattern '" + std::string(name) + "'";
+    }
+    if (set.count >= kMaxPatterns) {
+        return "too many patterns (max " + std::to_string(kMaxPatterns) + ")";
+    }
+    Pattern pattern;
+    if (!engine::parseNumber(engine::nextToken(line), pattern.weight) || pattern.weight < 0) {
+        return "bad weight for pattern '" + std::string(name) + "'";
+    }
+    if (!engine::parseNumber(engine::nextToken(line), pattern.difficulty) ||
+        pattern.difficulty < 0.0F || pattern.difficulty > 1.0F) {
+        return "bad difficulty for pattern '" + std::string(name) + "'";
+    }
+    if (!engine::parseNumber(engine::nextToken(line), pattern.gapSeconds) ||
+        pattern.gapSeconds < 0.0F) {
+        return "bad gap for pattern '" + std::string(name) + "'";
+    }
+    for (std::string_view token = engine::nextToken(line); !token.empty();
+         token = engine::nextToken(line)) {
+        if (pattern.rowCount >= kMaxPatternRows) {
+            return "too many rows for pattern '" + std::string(name) + "' (max " +
+                   std::to_string(kMaxPatternRows) + ")";
+        }
+        if (!parsePatternRow(token, pattern.rows[pattern.rowCount])) {
+            return "bad row '" + std::string(token) + "' for pattern '" + std::string(name) +
+                   "': three of . J D";
+        }
+        ++pattern.rowCount;
+    }
+    if (pattern.rowCount == 0) {
+        return "pattern '" + std::string(name) + "' has no rows";
+    }
+    if (placesNothing(pattern)) {
+        return "pattern '" + std::string(name) + "' places nothing";
+    }
+    if (!hasPassableLane(pattern)) {
+        return "pattern '" + std::string(name) + "' has no lane passable through every row";
+    }
+    names.emplace_back(name);
+    set.items[set.count++] = pattern;
+    return {};
+}
+
+std::string parseLine(std::string_view line, GameTuning& tuning,
+                      std::vector<std::string>& patternNames) {
     std::string_view token = engine::nextToken(line);
 
     if (token.empty() || token[0] == '#') {
         return {};
+    }
+    if (token == "pattern") {
+        return parsePatternLine(line, tuning.spawn.patterns, patternNames);
     }
 
     std::size_t dot = token.find('.');
@@ -146,10 +200,12 @@ std::string parseLine(std::string_view line, GameTuning& tuning) {
 
 std::optional<GameTuning> parseTuning(std::string_view data, std::string_view name) {
     GameTuning tuning{};
+    std::vector<std::string> patternNames; // parse-time only: the duplicate check
     int lineNumber{0};
     while (!data.empty()) {
         ++lineNumber;
-        if (std::string reason = parseLine(engine::nextLine(data), tuning); !reason.empty()) {
+        if (std::string reason = parseLine(engine::nextLine(data), tuning, patternNames);
+            !reason.empty()) {
             return fail(name, lineNumber, reason);
         }
     }

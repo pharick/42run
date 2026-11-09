@@ -33,7 +33,6 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, SpawnTuning t
         }
         specs[specCount++] = ObstacleSpec{
             .asset = asset,
-            .lanes = ko.lanes,
             .context = ko.context,
             .cellKind = kind,
         };
@@ -114,13 +113,8 @@ const Obstacle* ObstacleField::hit(const Aabb& playerBox) const noexcept {
 LaneOccupancy ObstacleField::occupancyOf(const PlacedChunk& slot) const noexcept {
     LaneOccupancy grid(slot.zEnd());
     for (const Obstacle& o : pool_) {
-        if (!o.live || o.slotZEnd != slot.zEnd()) {
-            continue;
-        }
-        const ObstacleSpec& spec = specOf(o);
-        const int laneCount = spec.lanes;
-        for (int i = 0; i < laneCount; ++i) {
-            grid.mark(o.lane + i, o.metre, spec.cellKind);
+        if (o.live && o.slotZEnd == slot.zEnd()) {
+            grid.mark(o.lane, o.metre, specOf(o).cellKind);
         }
     }
     return grid;
@@ -147,13 +141,29 @@ std::size_t ObstacleField::liveCount() const noexcept {
         std::ranges::count_if(pool_, [](const Obstacle& o) { return o.live; }));
 }
 
-std::size_t ObstacleField::gapCells(float speed) const noexcept {
-    const float cells = std::ceil(std::max(speed, 0.0F) * tuning_.minGapSeconds);
-    return std::max(tuning_.minGapCells, static_cast<std::size_t>(cells));
+std::size_t ObstacleField::gapCellsAfter(const Pattern& pattern, float speed) noexcept {
+    return static_cast<std::size_t>(
+        std::ceil(std::max(speed, 0.0F) * std::max(pattern.gapSeconds, 0.0F)));
 }
 
 ObstacleContext ObstacleField::contextOf(const ChunkPrefab& prefab) noexcept {
     return prefab.hasTag("outdoor") ? ObstacleContext::Outdoor : ObstacleContext::Indoor;
+}
+
+bool ObstacleField::fits(const Pattern& pattern, std::size_t metre,
+                         const LaneOccupancy& plan) noexcept {
+    if (pattern.rowCount == 0 || metre + pattern.rowCount > LaneOccupancy::kMeters) {
+        return false; // nothing to stamp, or the last row would cross into the next slot
+    }
+    for (std::size_t r = 0; r < pattern.rowCount; ++r) {
+        for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
+            if (pattern.rows[r][laneIndex(lane)] != CellKind::Free &&
+                plan.at(lane, metre + r) != CellKind::Free) {
+                return false; // a ramp, its margin, or an earlier piece
+            }
+        }
+    }
+    return true;
 }
 
 void ObstacleField::fillSlot(const PlacedChunk& slot, float speed, float progress,
@@ -166,38 +176,48 @@ void ObstacleField::fillSlot(const PlacedChunk& slot, float speed, float progres
     const auto chance = static_cast<std::uint32_t>(std::clamp(density, 0.0F, 1.0F) * 100.0F);
 
     for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {
-        if (plan.zOfCell(m) > clearBeforeZ_) {
-            continue; // inside the opening, or too close to the previous pattern
+        if (plan.zOfCell(m) >= clearBeforeZ_) {
+            continue; // inside the opening, or inside the gap the previous stamp asked for
         }
-        // One draw sequence per candidate, in a fixed order: chance, pattern, anchor, then a
-        // spec per piece. The same seed lays the same field whatever the chunks.
+        // One draw sequence per candidate, in a fixed order: chance, pattern, then a spec per
+        // piece. The same seed lays the same field whatever the chunks.
         if (rng_() % 100 >= chance) {
             continue;
         }
-        const PatternSpec& pattern = kPatterns[rollPattern(progress)];
-        const int anchor = static_cast<int>(rng_() % kLaneCount) + kMinLane;
-        const std::uint8_t lanes = pattern.twoLanePiece ? 2 : 1;
-        bool mirrored = false;
-        if (!fits(pattern.cells, anchor, m, false, lanes, plan)) {
-            if (!fits(pattern.cells, anchor, m, true, lanes, plan)) {
-                continue; // neither orientation fits at this anchor
-            }
-            mirrored = true;
+        const std::optional<std::size_t> patternIndex = rollPattern(progress);
+        if (!patternIndex) {
+            continue; // every pattern unlocked here has weight 0
         }
-        std::size_t last = m;
-        for (const PatternCell& cell : pattern.cells) {
-            const std::size_t metre = m + static_cast<std::size_t>(cell.dMetre);
-            const std::optional<std::uint8_t> spec = rollSpec(cell.kind, lanes, context);
+        const Pattern& pattern = tuning_.patterns.items[*patternIndex];
+        if (!fits(pattern, m, plan)) {
+            continue;
+        }
+        if (!stamp(pattern, m, slot, context, plan)) {
+            return; // pool full
+        }
+        const std::size_t last = m + pattern.rowCount - 1;
+        clearBeforeZ_ = plan.zOfCell(last) - static_cast<float>(gapCellsAfter(pattern, speed));
+    }
+}
+
+bool ObstacleField::stamp(const Pattern& pattern, std::size_t metre, const PlacedChunk& slot,
+                          ObstacleContext context, LaneOccupancy& plan) noexcept {
+    for (std::size_t r = 0; r < pattern.rowCount; ++r) {
+        for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
+            const CellKind kind = pattern.rows[r][laneIndex(lane)];
+            if (kind == CellKind::Free) {
+                continue;
+            }
+            const std::optional<std::uint8_t> spec = rollSpec(kind, context);
             if (!spec) {
                 continue; // no kind of that class for this context: the piece is dropped
             }
-            if (!place(*spec, pieceLane(anchor, cell, mirrored, lanes), metre, slot, plan)) {
-                return; // pool full
+            if (!place(*spec, lane, metre + r, slot, plan)) {
+                return false;
             }
-            last = std::max(last, metre);
         }
-        clearBeforeZ_ = plan.zOfCell(last) - static_cast<float>(gapCells(speed));
     }
+    return true;
 }
 
 void ObstacleField::markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noexcept {
@@ -216,32 +236,6 @@ void ObstacleField::markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noe
     }
 }
 
-int ObstacleField::pieceLane(int anchorLane, const PatternCell& cell, bool mirrored,
-                             std::uint8_t lanes) noexcept {
-    const int dLane = mirrored ? -cell.dLane : cell.dLane;
-    const int shift = (lanes == 2 && dLane < 0) ? 1 : 0;
-    return anchorLane + dLane - shift;
-}
-
-bool ObstacleField::fits(std::span<const PatternCell> cells, int anchorLane,
-                         std::size_t anchorMetre, bool mirrored, std::uint8_t lanes,
-                         const LaneOccupancy& plan) noexcept {
-    const int laneCount = lanes;
-    for (const PatternCell& cell : cells) {
-        const int lane = pieceLane(anchorLane, cell, mirrored, lanes);
-        if (lane < kMinLane || lane + laneCount - 1 > kMaxLane) {
-            return false; // off the track
-        }
-        const std::size_t metre = anchorMetre + static_cast<std::size_t>(cell.dMetre);
-        for (int i = 0; i < laneCount; ++i) {
-            if (plan.at(lane + i, metre) != CellKind::Free) {
-                return false; // taken, or past the slot's end (at() reads Dodge there)
-            }
-        }
-    }
-    return true;
-}
-
 CellKind ObstacleField::kindFor(const KitAsset& asset, float maxJumpTop) noexcept {
     return asset.boundsMax.y <= maxJumpTop ? CellKind::Jump : CellKind::Dodge;
 }
@@ -253,10 +247,8 @@ bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t metre, const 
         return false;
     }
     const ObstacleSpec& s = specs_[spec];
-    // Grid to world: a one-lane piece sits on its lane centre, a two-lane piece between the two.
-    const float x = laneX(lane) + (0.5F * kLaneWidth * static_cast<float>(s.lanes - 1));
     const float z = plan.zOfCell(metre);
-    const math::Vec3 position(x, slot.floorAt(z), z);
+    const math::Vec3 position(laneX(lane), slot.floorAt(z), z);
     *o = Obstacle{
         .position = position,
         .box = Aabb{.min = position + s.asset->boundsMin, .max = position + s.asset->boundsMax},
@@ -266,18 +258,14 @@ bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t metre, const 
         .slotZEnd = slot.zEnd(),
         .live = true,
     };
-    const int laneCount = s.lanes;
-    for (int i = 0; i < laneCount; ++i) {
-        plan.mark(lane + i, metre, s.cellKind);
-    }
+    plan.mark(lane, metre, s.cellKind);
     return true;
 }
 
-std::optional<std::uint8_t> ObstacleField::rollSpec(CellKind wanted, std::uint8_t lanes,
+std::optional<std::uint8_t> ObstacleField::rollSpec(CellKind wanted,
                                                     ObstacleContext context) noexcept {
     const auto qualifies = [&](const ObstacleSpec& s) {
-        return s.cellKind == wanted && s.lanes == lanes &&
-               (s.context == ObstacleContext::Any || s.context == context);
+        return s.cellKind == wanted && (s.context == ObstacleContext::Any || s.context == context);
     };
     const auto count = static_cast<std::uint32_t>(std::ranges::count_if(specs(), qualifies));
     if (count == 0) {
@@ -292,24 +280,56 @@ std::optional<std::uint8_t> ObstacleField::rollSpec(CellKind wanted, std::uint8_
     return std::nullopt; // unreachable: pick < count
 }
 
-std::size_t ObstacleField::rollPattern(float progress) noexcept {
-    int total = 0;
-    for (const PatternSpec& p : kPatterns) {
-        if (p.minProgress <= progress) {
-            total += p.weight;
+std::optional<std::size_t> ObstacleField::rollPattern(float progress) noexcept {
+    const PatternSet& set = tuning_.patterns;
+    const float window = std::max(tuning_.difficultyWindow, 1e-6F);
+    // The weight of pattern i at this progress: through the window, or the base weight when
+    // `fallback` is on (nothing was inside the window).
+    const auto effective = [&](std::size_t i, bool fallback) {
+        const Pattern& p = set.items[i];
+        if (p.weight <= 0) {
+            return 0.0F;
         }
+        const float near = 1.0F - (std::fabs(p.difficulty - progress) / window);
+        return static_cast<float>(p.weight) * (fallback ? 1.0F : std::max(near, 0.0F));
+    };
+    const auto total = [&](bool fallback) {
+        float sum = 0.0F;
+        for (std::size_t i = 0; i < set.count; ++i) {
+            sum += effective(i, fallback);
+        }
+        return sum;
+    };
+    const auto draw = rng_(); // one draw whatever the set, so a seed replays the same field
+    bool fallback = false;
+    float sum = total(false);
+    if (sum <= 0.0F) {
+        fallback = true; // a coverage hole in the set: every pattern at its base weight
+        sum = total(true);
     }
-    int roll = static_cast<int>(rng_() % static_cast<std::uint32_t>(std::max(total, 1)));
-    for (std::size_t i = 0; i < kPatterns.size(); ++i) {
-        if (kPatterns[i].minProgress > progress) {
+    if (sum <= 0.0F) {
+        return std::nullopt;
+    }
+    // draw / 2^32 is in [0, 1); scaled to [0, sum) it walks the weights like an integer roll.
+    constexpr float kDrawRange = 4294967296.0F;
+    float roll = (static_cast<float>(draw) / kDrawRange) * sum;
+    for (std::size_t i = 0; i < set.count; ++i) {
+        const float w = effective(i, fallback);
+        if (w <= 0.0F) {
             continue;
         }
-        if (roll < kPatterns[i].weight) {
+        if (roll < w) {
             return i;
         }
-        roll -= kPatterns[i].weight;
+        roll -= w;
     }
-    return 0; // unreachable: the first pattern is unlocked at progress 0
+    // Rounding at the very top of the range: the last pattern with weight.
+    for (std::size_t i = set.count; i-- > 0;) {
+        if (effective(i, fallback) > 0.0F) {
+            return i;
+        }
+    }
+    return std::nullopt; // unreachable: sum > 0
 }
 
 Obstacle* ObstacleField::takeFree() noexcept {

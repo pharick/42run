@@ -8,6 +8,7 @@ project(42run
 # ---------------------------------------------------------------- options
 option(RUN_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(RUN_BUILD_TESTS "Build the ctest suite in tests/" ON)
+option(RUN_BUILD_TOOLS "Build the C++ dev tools in tools/ (trackdump)" ON)
 option(RUN_CLANG_TIDY "Run clang-tidy on every compiled source (cmake/tidy.cmake)" OFF)
 set(RUN_PLATFORM "auto" CACHE STRING
     "Platform backend: auto (pick from host OS), cocoa, win32, x11, stub")
@@ -79,6 +80,12 @@ add_dependencies(42run run_assets)
 if(RUN_BUILD_TESTS)
     enable_testing()
     add_subdirectory(tests)
+endif()
+
+# ---------------------------------------------------------------- dev tools
+# After the tests block: trackdump registers a smoke test, which needs enable_testing() first.
+if(RUN_BUILD_TOOLS)
+    add_subdirectory(tools/trackdump)
 endif()
 
 # ---------------------------------------------------------------- summary

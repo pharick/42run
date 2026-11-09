@@ -10,11 +10,29 @@ Renders go to `../docs/kit/`.
 | `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (white at the `EMISSIVE` swatches), `kit.json`; an obstacle's `lanes`/`context` and a lamp's `light` live on its `register(...)` | numpy, pillow             |
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; `--check` validates both | — |
-| `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, obstacle and light lines per asset) from `kit.json`; `--check` validates | — |
+| `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, one-lane obstacle and light lines per asset) from `kit.json`; `--check` validates | — |
 | `digits.py`                      | `assets/hud/digit_{0-9,m}.obj`, seven-segment HUD glyphs (M2.8) | — |
 | `preview.py`                     | `docs/kit/preview_*.png` (quick software raster)         | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `docs/kit/blender_*.png` (the ground-truth look)         | `bpy`                     |
+
+## trackdump (C++)
+
+`tools/trackdump/` is the one C++ tool: it replays the obstacle spawner of a run without the game
+(real kit, chunks, generator, track and `ObstacleField`, no GL) and prints the lane grid as text,
+one row per metre, with a chunk header per slot and a stats block at the end. Built with the game
+by default (`RUN_BUILD_TOOLS`), never linked into 42run; `ctest -R trackdump` is its smoke test.
+
+```sh
+./build/macos-debug/bin/trackdump --tuning assets/tuning.txt --seed 42 --meters 600 --out /tmp/track.txt
+```
+
+Rows read `metre | -1 0 +1 |` with `.` free, `J` a jump kind, `D` a dodge kind and `^` a ramp and
+its margin, where nothing spawns. The header lists the pattern set the file defines (weight,
+difficulty, gap in seconds and rows per `pattern` line). The stats count events (runs of blocked rows: a pattern, or two that
+touch), the free metres between them, how often the centre lane is blocked and by what, and the
+pieces per asset. Without `--tuning` it reads `DIR/tuning.txt` like the game. Compare two tuning
+files by diffing two dumps.
 
 Python environment: `pyproject.toml` + `uv.lock` at the repo root, Python **3.13** (pinned in
 `.python-version`, because the `bpy` wheels exist only for CPython 3.13). `uv` downloads that

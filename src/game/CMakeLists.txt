@@ -12,6 +12,7 @@ add_library(game STATIC
     lane_occupancy.cpp
     mesh_registry.cpp
     obstacles.cpp
+    pattern.cpp
     player.cpp
     track.cpp
     tuning.cpp

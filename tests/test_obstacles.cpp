@@ -1,7 +1,8 @@
 // M3.6: game::ObstacleField - the obstacle kinds resolved from the kit's `obstacle` lines, the
-// pattern spawner on the lane grid (opening, gap, ramp margin, context, mirroring), the pooled
-// obstacles with their cached boxes, hit(), tick() and the occupancy the coin spawner reads.
-// The field is built from the kit alone: pure logic, no GL. A spec's mesh is its asset's index.
+// pattern spawner on the lane grid (opening, gap, ramp margin, context), the pooled obstacles with
+// their cached boxes, hit(), tick() and the occupancy the coin spawner reads. M3.7e: a pattern is
+// rows of `.JD` cells from the tuning file (game/pattern.hpp), stamped as written, one lane per
+// piece. The field is built from the kit and the pattern set alone: pure logic, no GL.
 
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
@@ -10,8 +11,10 @@
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
+#include "game/pattern.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
+#include "game/tuning.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"
@@ -25,11 +28,15 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
+#include <initializer_list>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -48,25 +55,76 @@ namespace {
 
 const float kJumpTop = game::PlayerTuning{}.maxJumpTop(); // 1.05 m with the stock tuning
 
-// The real kit: what Game::create hands the field.
+// A pattern from its row tokens, as the tuning file writes them (near to far, lanes -1 0 +1).
+game::Pattern pattern(std::initializer_list<std::string_view> rows, int weight = 1,
+                      float difficulty = 0.0F, float gapSeconds = 1.0F) {
+    game::Pattern out;
+    for (const std::string_view row : rows) {
+        REQUIRE(out.rowCount < game::kMaxPatternRows);
+        REQUIRE(game::parsePatternRow(row, out.rows[out.rowCount]));
+        ++out.rowCount;
+    }
+    out.weight = weight;
+    out.difficulty = difficulty;
+    out.gapSeconds = gapSeconds;
+    return out;
+}
+
+// The shipped rhythm with exactly these patterns.
+game::SpawnTuning tuningWith(std::initializer_list<game::Pattern> patterns) {
+    game::SpawnTuning out{};
+    for (const game::Pattern& p : patterns) {
+        REQUIRE(out.patterns.count < game::kMaxPatterns);
+        out.patterns.items[out.patterns.count++] = p;
+    }
+    return out;
+}
+
+// The real kit and the shipped pattern set: what Game::create hands the field. The rhythm is the
+// struct default, so the tests do not move with a tuning experiment in the file.
 struct Assets {
     Kit kit;
+    game::SpawnTuning spawn{};
 
     Assets() {
         CaptureStderr capture;
-        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        const fs::path root = platform::fs::assetRoot();
+        REQUIRE(kit.load(root / "kit.txt"));
+        const std::optional<game::GameTuning> tuning = game::loadTuning(root / "tuning.txt");
+        INFO(capture.str());
+        REQUIRE(tuning.has_value());
+        spawn.patterns = tuning.value_or(game::GameTuning{}).spawn.patterns;
+        REQUIRE(spawn.patterns.count > 0);
     }
 
     // A field over the real kit; aborts instead of leaving an unchecked optional.
     [[nodiscard]] ObstacleField field(std::uint32_t seed, float maxJumpTop = kJumpTop) const {
-        std::optional<ObstacleField> out =
-            ObstacleField::create(kit, game::SpawnTuning{}, maxJumpTop, seed);
+        std::optional<ObstacleField> out = ObstacleField::create(kit, spawn, maxJumpTop, seed);
         if (!out) {
             std::abort();
         }
         return *out;
     }
+
+    // The same field with another pattern set.
+    [[nodiscard]] ObstacleField fieldWith(std::uint32_t seed,
+                                          const game::SpawnTuning& tuning) const {
+        ObstacleField out = field(seed);
+        out.setTuning(tuning);
+        return out;
+    }
 };
+
+// The live pieces of `field` as rows: z -> kind per lane index. Free where nothing stands.
+std::map<float, std::array<CellKind, 3>, std::greater<>> rowsOf(const ObstacleField& field) {
+    std::map<float, std::array<CellKind, 3>, std::greater<>> out;
+    for (const Obstacle& o : field.items()) {
+        if (o.live) {
+            out[o.position.z][game::laneIndex(o.lane)] = field.specOf(o).cellKind;
+        }
+    }
+    return out;
+}
 
 // A chunk file resolved against the kit by hand, like ChunkLibrary::resolveAssets does it.
 ChunkPrefab loadResolved(const Kit& kit, std::string_view chunkName) {
@@ -124,31 +182,73 @@ const ObstacleSpec* specNamed(const ObstacleField& field, std::string_view name)
 
 } // namespace
 
-// ------------------------------------------------------------------ the pattern table
-TEST_CASE("The pattern table: every piece off the anchor lane, the first one always unlocked",
-          "[game][obstacles]") {
-    STATIC_CHECK(game::kPatterns.size() == game::kPatternCount);
-    STATIC_CHECK(game::kPatterns[0].minProgress == 0.0F);
-    int total = 0;
-    for (const game::PatternSpec& p : game::kPatterns) {
-        INFO("pattern with " << p.cells.size() << " pieces");
-        CHECK(p.weight > 0);
-        CHECK(p.minProgress >= 0.0F);
-        CHECK(p.minProgress <= 1.0F);
-        CHECK_FALSE(p.cells.empty());
-        for (const game::PatternCell& c : p.cells) {
-            CHECK(c.dLane != 0); // the anchor lane stays open
-            CHECK(c.dMetre >= 0);
-            CHECK(c.dMetre < 4); // a pattern is compact: it never spans more than four cells
-            CHECK(c.kind != CellKind::Free);
-        }
-        if (p.twoLanePiece) {
-            CHECK(p.cells.size() == 1); // the low bar is the only two-lane kind
-            CHECK(p.cells[0].kind == CellKind::Jump);
-        }
-        total += p.weight;
+// ------------------------------------------------------------------ patterns
+TEST_CASE("Pattern rows: parse, passable lane, nothing placed, glyphs", "[game][obstacles]") {
+    STATIC_CHECK(game::kMaxPatternRows == 8);
+    STATIC_CHECK(game::kMaxPatterns == 16);
+    STATIC_CHECK(std::is_trivially_copyable_v<game::SpawnTuning>);
+
+    SECTION("a row is three of . J D for lanes -1 0 +1") {
+        game::PatternRow row{};
+        REQUIRE(game::parsePatternRow("DJ.", row));
+        CHECK(row[game::laneIndex(-1)] == CellKind::Dodge);
+        CHECK(row[game::laneIndex(0)] == CellKind::Jump);
+        CHECK(row[game::laneIndex(1)] == CellKind::Free);
+        REQUIRE(game::parsePatternRow("...", row));
+        CHECK(row == game::PatternRow{CellKind::Free, CellKind::Free, CellKind::Free});
     }
-    CHECK(total == 100);
+    SECTION("anything else is refused and leaves the row alone") {
+        game::PatternRow row{CellKind::Jump, CellKind::Jump, CellKind::Jump};
+        const game::PatternRow before = row;
+        for (const std::string_view bad : {"", "D", "DJ", "DJDD", "DXD", "djd", "D J", "0.0"}) {
+            INFO("'" << bad << "'");
+            CHECK_FALSE(game::parsePatternRow(bad, row));
+            CHECK(row == before);
+        }
+    }
+    SECTION("hasPassableLane: some lane is Free or Jump in every row") {
+        CHECK(game::hasPassableLane(pattern({"DJD"})));
+        CHECK(game::hasPassableLane(pattern({"D.D", "...", ".J."})));
+    }
+    SECTION("hasPassableLane: a lane blocked in any row is not a line through") {
+        CHECK_FALSE(game::hasPassableLane(pattern({"D..", ".D.", "..D"}))); // a diagonal
+        CHECK_FALSE(game::hasPassableLane(pattern({"DD.", "D.D", ".DD"})));
+        CHECK_FALSE(game::hasPassableLane(pattern({"DDD"})));
+        CHECK(game::hasPassableLane(pattern({"DDJ"})));
+    }
+    SECTION("placesNothing: every cell Free") {
+        CHECK(game::placesNothing(pattern({"...", "..."})));
+        CHECK_FALSE(game::placesNothing(pattern({"...", "..J"})));
+    }
+    SECTION("cellGlyph is the inverse of the row characters") {
+        CHECK(game::cellGlyph(CellKind::Free) == '.');
+        CHECK(game::cellGlyph(CellKind::Jump) == 'J');
+        CHECK(game::cellGlyph(CellKind::Dodge) == 'D');
+    }
+}
+
+TEST_CASE("ObstacleField::fits: the J and D cells need Free plan cells inside the slot",
+          "[game][obstacles]") {
+    LaneOccupancy plan(-24.0F);
+    plan.mark(0, 5, CellKind::Dodge); // a ramp mark or an earlier piece
+
+    SECTION("free cells: yes; the marked cell under a piece: no; under a . cell: fine") {
+        CHECK(ObstacleField::fits(pattern({"DJD"}), 4, plan));
+        CHECK_FALSE(ObstacleField::fits(pattern({"DJD"}), 5, plan));
+        CHECK(ObstacleField::fits(pattern({"D.D"}), 5, plan));
+        CHECK_FALSE(ObstacleField::fits(pattern({"D..", ".J."}), 4, plan)); // row 2 hits cell 5
+    }
+    SECTION("the last row must be inside the slot: no stamp crosses into the next one") {
+        CHECK(ObstacleField::fits(pattern({".J."}), LaneOccupancy::kMeters - 1, plan));
+        CHECK_FALSE(ObstacleField::fits(pattern({".J."}), LaneOccupancy::kMeters, plan));
+        CHECK(
+            ObstacleField::fits(pattern({".J.", ".J.", ".J."}), LaneOccupancy::kMeters - 3, plan));
+        CHECK_FALSE(
+            ObstacleField::fits(pattern({".J.", ".J.", ".J."}), LaneOccupancy::kMeters - 2, plan));
+    }
+    SECTION("a pattern without rows never fits") {
+        CHECK_FALSE(ObstacleField::fits(game::Pattern{}, 0, plan));
+    }
 }
 
 // ------------------------------------------------------------------ create
@@ -157,8 +257,8 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
     const Assets assets;
     const ObstacleField field = assets.field(1);
 
-    SECTION("eight kinds, in kit order, each pointing at its kit asset and its mesh") {
-        REQUIRE(field.specs().size() == 8);
+    SECTION("seven kinds, in kit order, each pointing at its kit asset and its mesh") {
+        REQUIRE(field.specs().size() == 7);
         REQUIRE(field.specs().size() == assets.kit.obstacles().size());
         for (std::size_t i = 0; i < field.specs().size(); ++i) {
             const ObstacleSpec& s = field.specs()[i];
@@ -167,7 +267,6 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
             REQUIRE(s.asset != nullptr);
             CHECK(s.asset == assets.kit.find(ko.asset));
             CHECK(s.asset->collider == game::ColliderKind::Box);
-            CHECK(s.lanes == ko.lanes);
             CHECK(s.context == ko.context);
             // The mesh to draw is the asset's own: its position in the kit.
             CHECK(&assets.kit.assets()[s.asset->index] == s.asset);
@@ -184,14 +283,12 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
         REQUIRE(specNamed(field, "crate") != nullptr);
         REQUIRE(specNamed(field, "box_stack") != nullptr);
         REQUIRE(specNamed(field, "chair_stack") != nullptr);
-        REQUIRE(specNamed(field, "low_bar") != nullptr);
         CHECK(specNamed(field, "crate")->cellKind == CellKind::Jump);
         CHECK(specNamed(field, "barrier")->cellKind == CellKind::Jump);
         CHECK(specNamed(field, "turnstile")->cellKind == CellKind::Jump);
-        CHECK(specNamed(field, "low_bar")->cellKind == CellKind::Jump);
         CHECK(specNamed(field, "box_stack")->cellKind == CellKind::Dodge);
         CHECK(specNamed(field, "chair_stack")->cellKind == CellKind::Dodge);
-        CHECK(specNamed(field, "low_bar")->lanes == 2);
+        CHECK(specNamed(field, "low_bar") == nullptr); // scenery since M3.7e
     }
     SECTION("a lower jump reclassifies: with a 0.5 m ceiling only the low pieces stay jumpable") {
         const ObstacleField low = assets.field(1, 0.5F);
@@ -248,9 +345,9 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
         Kit twoKinds;
         REQUIRE(twoKinds.load(tmp.write(
             "two_kinds.txt", "asset crate models/crate.obj 156 -0.51 0 -0.51 0.51 1 0.51 box\n"
-                             "obstacle crate 1 any\n"
+                             "obstacle crate any\n"
                              "asset tower models/tower.obj 12 -0.5 0 -0.5 0.5 2 0.5 box\n"
-                             "obstacle tower 1 any\n")));
+                             "obstacle tower any\n")));
         const std::optional<ObstacleField> field =
             ObstacleField::create(twoKinds, game::SpawnTuning{}, kJumpTop, 1);
         CHECK(capture.str().empty());
@@ -274,32 +371,20 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
 }
 
 // ------------------------------------------------------------------ the spawn tuning
-TEST_CASE("ObstacleField::gapCells: one second at speed, never under minGapCells",
-          "[game][obstacles][assets]") {
-    const Assets assets;
-    ObstacleField field = assets.field(1);
-    STATIC_CHECK(game::SpawnTuning{}.minGapCells == 6);
-    STATIC_CHECK(game::SpawnTuning{}.minGapSeconds == 1.0F);
+TEST_CASE("ObstacleField::gapCellsAfter: the pattern's seconds at speed, rounded up",
+          "[game][obstacles]") {
     STATIC_CHECK(game::SpawnTuning{}.openingMeters == 30.0F);
+    STATIC_CHECK(game::SpawnTuning{}.difficultyWindow == 0.4F);
     STATIC_CHECK(ObstacleField::kRampMargin == 1);
 
-    SECTION("the shipped rhythm") {
-        CHECK(field.gapCells(8.0F) == 8);
-        CHECK(field.gapCells(16.0F) == 16);
-        CHECK(field.gapCells(8.1F) == 9); // rounded up: a whole cell more
-        CHECK(field.gapCells(3.0F) == 6);
-        CHECK(field.gapCells(0.0F) == 6);
-        CHECK(field.gapCells(-5.0F) == 6);
-    }
-    SECTION("setTuning changes the gap from the next call on") {
-        field.setTuning({.openingMeters = 30.0F, .minGapSeconds = 0.5F, .minGapCells = 2});
-        CHECK(field.gapCells(8.0F) == 4);
-        CHECK(field.gapCells(16.0F) == 8);
-        CHECK(field.gapCells(1.0F) == 2);
-        field.setTuning({.openingMeters = 30.0F, .minGapSeconds = 2.0F, .minGapCells = 20});
-        CHECK(field.gapCells(8.0F) == 20);
-        CHECK(field.gapCells(16.0F) == 32);
-    }
+    const game::Pattern p = pattern({".J."}, 1, 0.0F, 0.6F);
+    CHECK(ObstacleField::gapCellsAfter(p, 8.0F) == 5);   // 4.8 up
+    CHECK(ObstacleField::gapCellsAfter(p, 16.0F) == 10); // 9.6 up
+    CHECK(ObstacleField::gapCellsAfter(p, 10.0F) == 6);  // exactly 6
+    CHECK(ObstacleField::gapCellsAfter(p, 0.0F) == 0);
+    CHECK(ObstacleField::gapCellsAfter(p, -5.0F) == 0);
+    CHECK(ObstacleField::gapCellsAfter(pattern({".J."}, 1, 0.0F, 0.0F), 16.0F) == 0);
+    CHECK(ObstacleField::gapCellsAfter(pattern({".J."}, 1, 0.0F, 2.0F), 16.0F) == 32);
 }
 
 TEST_CASE("ObstacleField::setMaxJumpTop re-classifies every kind", "[game][obstacles][assets]") {
@@ -365,7 +450,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
     ObstacleField field = assets.field(3);
     field.fill(slots, 8.0F, 1.0F, 1.0F); // full density, every pattern unlocked
     const std::vector<const Obstacle*> live = liveItems(field);
-    REQUIRE(live.size() > 10);
+    REQUIRE(live.size() >= 6); // 78 m past the opening at one pattern per 8 to 13 cells
 
     for (const Obstacle* o : live) {
         const ObstacleSpec& spec = field.specOf(*o);
@@ -384,12 +469,9 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         const LaneOccupancy grid(slot->zEnd());
         CHECK(o->position.z == grid.zOfCell(o->metre));
         CHECK(o->position.y == slot->floorAt(o->position.z));
-        // x: a one-lane piece on its lane centre, a two-lane piece between its two lanes, and
-        // every lane it covers exists.
-        CHECK(o->lane >= -1);
-        CHECK(o->lane + spec.lanes - 1 <= 1);
-        CHECK(o->position.x ==
-              (2.0F * static_cast<float>(o->lane)) + static_cast<float>(spec.lanes - 1));
+        // x: on its lane centre, and the lane exists.
+        CHECK(game::isLane(o->lane));
+        CHECK(o->position.x == game::laneX(o->lane));
         // The box is the asset's bounds at that position: what hit() tests.
         CHECK(o->box.min == o->position + spec.asset->boundsMin);
         CHECK(o->box.max == o->position + spec.asset->boundsMax);
@@ -402,71 +484,298 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         }
         CHECK(live.back()->position.z < -90.0F);
     }
-    SECTION("solvable by construction: at every metre of every slot a lane is open") {
+    SECTION("solvable by construction: at every metre of every slot a lane is Free or Jump") {
         for (const PlacedChunk& slot : slots) {
             const LaneOccupancy grid = field.occupancyOf(slot);
             for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {
-                const bool open = grid.at(-1, m) == CellKind::Free ||
-                                  grid.at(0, m) == CellKind::Free ||
-                                  grid.at(1, m) == CellKind::Free;
+                const bool open = grid.at(-1, m) != CellKind::Dodge ||
+                                  grid.at(0, m) != CellKind::Dodge ||
+                                  grid.at(1, m) != CellKind::Dodge;
                 INFO("slot ending at " << slot.zEnd() << " metre " << m);
                 CHECK(open);
             }
         }
     }
-    SECTION("no two pieces share a cell, and a two-lane piece owns both of its cells") {
+    SECTION("no two pieces share a cell") {
         std::set<std::pair<float, int>> cells; // (z, lane)
         for (const Obstacle* o : live) {
-            const int laneCount = field.specOf(*o).lanes;
-            for (int i = 0; i < laneCount; ++i) {
-                const bool inserted = cells.insert({o->position.z, o->lane + i}).second;
-                CHECK(inserted);
-            }
+            CHECK(cells.insert({o->position.z, o->lane}).second);
         }
     }
-    SECTION("the gap: a piece after another one is a pattern mate or at least the gap away") {
-        // Walking down the track, the distance from one piece to the next farther one is either
-        // inside a pattern (under four cells) or at least gapCells(8) = 8 cells.
-        for (std::size_t i = 0; i + 1 < live.size(); ++i) {
-            const float d = live[i]->position.z - live[i + 1]->position.z;
-            INFO("from z " << live[i]->position.z << " to " << live[i + 1]->position.z);
-            CHECK((d < 4.0F || d >= static_cast<float>(field.gapCells(8.0F))));
+    SECTION("the gap: a piece after another one is a pattern mate or past the gap") {
+        // Two-row stamps with a one-second gap: walking down the track, consecutive pieces are
+        // either mates (one metre apart) or at least gap + 1 = 9 metres apart at 8 m/s.
+        const game::SpawnTuning two =
+            tuningWith({pattern({".J.", "D.D"}, 1, 0.0F, 1.0F), pattern({"D.D"}, 1, 0.0F, 1.0F)});
+        ObstacleField spaced = assets.fieldWith(3, two);
+        spaced.fill(slots, 8.0F, 0.0F, 1.0F);
+        const std::vector<const Obstacle*> pieces = liveItems(spaced);
+        REQUIRE(pieces.size() > 6);
+        const auto gap =
+            static_cast<float>(ObstacleField::gapCellsAfter(two.patterns.items[0], 8.0F));
+        REQUIRE(gap == 8.0F);
+        for (std::size_t i = 0; i + 1 < pieces.size(); ++i) {
+            const float d = pieces[i]->position.z - pieces[i + 1]->position.z;
+            INFO("from z " << pieces[i]->position.z << " to " << pieces[i + 1]->position.z);
+            CHECK((d <= 1.0F || d >= gap + 1.0F));
         }
     }
-    SECTION("every pattern of the table shows up at full progress over a long run") {
-        bool twoLane = false;
-        bool pair = false;   // two pieces at one z
-        bool follow = false; // two pieces three cells apart
-        for (std::size_t i = 0; i < live.size(); ++i) {
-            twoLane = twoLane || field.specOf(*live[i]).lanes == 2;
-            for (std::size_t j = i + 1; j < live.size(); ++j) {
-                const float d = live[i]->position.z - live[j]->position.z;
-                pair = pair || d == 0.0F;
-                follow = follow || d == 3.0F;
-            }
+    SECTION("the gap is the stamp's own: gap 0 stamps back to back, a long gap spreads them") {
+        ObstacleField tight = assets.fieldWith(5, tuningWith({pattern({".J."}, 1, 0.0F, 0.0F)}));
+        tight.fill(slots, 8.0F, 0.0F, 1.0F);
+        const std::vector<const Obstacle*> close = liveItems(tight);
+        REQUIRE(close.size() > 20);
+        bool adjacent = false;
+        for (std::size_t i = 0; i + 1 < close.size(); ++i) {
+            adjacent = adjacent || close[i]->position.z - close[i + 1]->position.z == 1.0F;
         }
-        // Nine slots is a small sample; walk further for the rarer patterns.
+        CHECK(adjacent);
+        ObstacleField loose = assets.fieldWith(5, tuningWith({pattern({".J."}, 1, 0.0F, 2.0F)}));
+        loose.fill(slots, 8.0F, 0.0F, 1.0F);
+        const std::vector<const Obstacle*> far = liveItems(loose);
+        REQUIRE_FALSE(far.empty());
+        CHECK(far.size() < close.size() / 4);
+        for (std::size_t i = 0; i + 1 < far.size(); ++i) {
+            CHECK(far[i]->position.z - far[i + 1]->position.z >= 17.0F); // 16 free cells between
+        }
+    }
+    SECTION("every shipped pattern shows up over a long run at the progress it is at home") {
+        bool wall = false;     // DJD: three pieces at one z, Jump in the centre
+        bool corridor = false; // D.D on three consecutive metres
+        bool gate = false;     // D.D, then .J. four metres on
+        const auto scan = [&](const ObstacleField& f) {
+            const auto rows = rowsOf(f);
+            const auto rowAt = [&](float z) {
+                const auto it = rows.find(z);
+                return it == rows.end() ? std::array<CellKind, 3>{} : it->second;
+            };
+            for (const auto& [z, row] : rows) {
+                const bool pair = row[0] == CellKind::Dodge && row[2] == CellKind::Dodge;
+                wall = wall || (pair && row[1] == CellKind::Jump);
+                corridor = corridor || (pair && rowAt(z - 1.0F)[0] == CellKind::Dodge &&
+                                        rowAt(z - 1.0F)[2] == CellKind::Dodge &&
+                                        rowAt(z - 2.0F)[0] == CellKind::Dodge &&
+                                        rowAt(z - 2.0F)[2] == CellKind::Dodge);
+                gate = gate ||
+                       (pair && row[1] == CellKind::Free && rowAt(z - 4.0F)[1] == CellKind::Jump);
+            }
+        };
+        scan(field);
+        // Nine slots is a small sample; walk further, cycling the progress through the middle
+        // and the end of the ramp so each pattern gets rounds near its own difficulty.
         ObstacleField more = assets.field(3);
         std::vector<PlacedChunk> ahead = slots;
-        for (int round = 0; round < 40 && !(twoLane && pair && follow); ++round) {
+        constexpr std::array<float, 3> kProgress{0.5F, 0.6F, 0.8F};
+        for (int round = 0; round < 90 && !(wall && corridor && gate); ++round) {
             for (PlacedChunk& s : ahead) {
                 s.zStart -= ChunkPrefab::kLength * 9.0F;
             }
-            more.fill(ahead, 8.0F, 1.0F, 1.0F);
-            const std::vector<const Obstacle*> batch = liveItems(more);
-            for (std::size_t i = 0; i < batch.size(); ++i) {
-                twoLane = twoLane || more.specOf(*batch[i]).lanes == 2;
-                for (std::size_t j = i + 1; j < batch.size(); ++j) {
-                    const float d = batch[i]->position.z - batch[j]->position.z;
-                    pair = pair || d == 0.0F;
-                    follow = follow || d == 3.0F;
-                }
-            }
+            more.fill(ahead, 8.0F, kProgress[static_cast<std::size_t>(round) % 3], 1.0F);
+            scan(more);
             more.tick(ahead.front().zStart - 1000.0F); // retire everything: keep the pool free
         }
-        CHECK(twoLane);
-        CHECK(pair);
-        CHECK(follow);
+        CHECK(wall);
+        CHECK(corridor);
+        CHECK(gate);
+    }
+}
+
+TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obstacles][assets]") {
+    const Assets assets;
+    const ChunkPrefab straight = loadResolved(assets.kit, "straight");
+    const std::vector<PlacedChunk> slots = run(straight, 9);
+
+    SECTION("a hurdle wall: three pieces at one z, Jump in the centre, Dodge outside") {
+        ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DJD"})}));
+        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        const auto rows = rowsOf(field);
+        REQUIRE_FALSE(rows.empty());
+        for (const auto& [z, row] : rows) {
+            INFO("z " << z);
+            CHECK(row == std::array<CellKind, 3>{CellKind::Dodge, CellKind::Jump, CellKind::Dodge});
+        }
+        CHECK(field.liveCount() == 3 * rows.size());
+    }
+    SECTION("rows land metre by metre, near to far, in the lanes written") {
+        ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"D..", ".J.", "..D"})}));
+        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        const auto rows = rowsOf(field);
+        REQUIRE(rows.size() >= 3);
+        std::size_t stamps = 0;
+        for (const auto& [z, row] : rows) {
+            if (row[0] != CellKind::Dodge) {
+                continue; // the second or third row of a stamp
+            }
+            INFO("stamp at z " << z);
+            CHECK(row == std::array<CellKind, 3>{CellKind::Dodge, CellKind::Free, CellKind::Free});
+            REQUIRE(rows.contains(z - 1.0F));
+            REQUIRE(rows.contains(z - 2.0F));
+            CHECK(rows.at(z - 1.0F) ==
+                  std::array<CellKind, 3>{CellKind::Free, CellKind::Jump, CellKind::Free});
+            CHECK(rows.at(z - 2.0F) ==
+                  std::array<CellKind, 3>{CellKind::Free, CellKind::Free, CellKind::Dodge});
+            ++stamps;
+        }
+        CHECK(stamps * 3 == rows.size());
+        CHECK(field.liveCount() == rows.size());
+    }
+    SECTION("a pattern longer than the cells left in a slot is skipped, never cut") {
+        ObstacleField field = assets.fieldWith(
+            5, tuningWith({pattern({"D..", "D..", "D..", "D..", "D..", "D..", "D..", "D.."})}));
+        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        REQUIRE(field.liveCount() > 0);
+        for (const PlacedChunk& slot : slots) {
+            std::size_t inSlot = 0;
+            std::size_t firstMetre = LaneOccupancy::kMeters;
+            for (const Obstacle* o : liveItems(field)) {
+                if (o->slotZEnd == slot.zEnd()) {
+                    ++inSlot;
+                    firstMetre = std::min(firstMetre, o->metre);
+                }
+            }
+            INFO("slot ending at " << slot.zEnd());
+            CHECK(inSlot % 8 == 0); // whole stamps only
+            CHECK((inSlot == 0 || firstMetre + 8 <= LaneOccupancy::kMeters));
+        }
+    }
+    SECTION("a cell with no kind of its class in the slot's context is dropped, the rest stays") {
+        const ChunkPrefab bridge = loadResolved(assets.kit, "sky_walk");
+        REQUIRE(ObstacleField::contextOf(bridge) == ObstacleContext::Outdoor);
+        ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DJD"})}));
+        field.fill(run(bridge, 9), 8.0F, 1.0F, 1.0F);
+        REQUIRE(field.liveCount() > 0);
+        for (const Obstacle* o : liveItems(field)) {
+            CHECK(o->lane == 0); // no outdoor dodge kind in the kit: the D cells are dropped
+            CHECK(field.specOf(*o).cellKind == CellKind::Jump);
+        }
+    }
+}
+
+TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficulty window",
+          "[game][obstacles][assets]") {
+    const Assets assets;
+    const ChunkPrefab straight = loadResolved(assets.kit, "straight");
+    const std::vector<PlacedChunk> slots = run(straight, 9);
+
+    SECTION("weight 0 everywhere but one: only that pattern spawns") {
+        ObstacleField field = assets.fieldWith(
+            5, tuningWith({pattern({".J."}, 0), pattern({".D."}, 1), pattern({"D.D"}, 0)}));
+        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        const std::vector<const Obstacle*> live = liveItems(field);
+        REQUIRE_FALSE(live.empty());
+        for (const Obstacle* o : live) {
+            CHECK(field.specOf(*o).cellKind == CellKind::Dodge);
+            CHECK(o->lane == 0);
+        }
+    }
+    SECTION("every weight 0, or no pattern at all: nothing spawns, whatever the density") {
+        ObstacleField none = assets.fieldWith(5, tuningWith({pattern({".J."}, 0)}));
+        none.fill(slots, 8.0F, 1.0F, 1.0F);
+        CHECK(none.liveCount() == 0);
+        ObstacleField empty = assets.fieldWith(5, game::SpawnTuning{});
+        empty.fill(slots, 8.0F, 1.0F, 1.0F);
+        CHECK(empty.liveCount() == 0);
+    }
+    SECTION("the window: a pattern far from the progress never comes up while one near it does") {
+        // Window 0.4: at progress 0 a difficulty-1 pattern has weight 0, a difficulty-0.2 one 50%.
+        const game::SpawnTuning mix =
+            tuningWith({pattern({".J."}, 1, 0.2F), pattern({".D."}, 1, 1.0F)});
+        ObstacleField start = assets.fieldWith(5, mix);
+        start.fill(slots, 8.0F, 0.0F, 1.0F);
+        REQUIRE(start.liveCount() > 0);
+        for (const Obstacle* o : liveItems(start)) {
+            CHECK(start.specOf(*o).cellKind == CellKind::Jump);
+        }
+        ObstacleField end = assets.fieldWith(5, mix);
+        end.fill(slots, 8.0F, 1.0F, 1.0F);
+        REQUIRE(end.liveCount() > 0);
+        for (const Obstacle* o : liveItems(end)) {
+            CHECK(end.specOf(*o).cellKind == CellKind::Dodge);
+        }
+    }
+    SECTION("between the two, both show up") {
+        // 0.2 and 0.8 at progress 0.5: both 0.3 from home, a quarter of their weight each.
+        const game::SpawnTuning mix =
+            tuningWith({pattern({".J."}, 1, 0.2F), pattern({".D."}, 1, 0.8F)});
+        ObstacleField middle = assets.fieldWith(5, mix);
+        std::vector<PlacedChunk> ahead = slots;
+        bool jump = false;
+        bool dodge = false;
+        for (int round = 0; round < 10 && !(jump && dodge); ++round) {
+            middle.fill(ahead, 8.0F, 0.5F, 1.0F);
+            for (const Obstacle* o : liveItems(middle)) {
+                jump = jump || middle.specOf(*o).cellKind == CellKind::Jump;
+                dodge = dodge || middle.specOf(*o).cellKind == CellKind::Dodge;
+            }
+            middle.tick(ahead.front().zStart - 1000.0F);
+            for (PlacedChunk& s : ahead) {
+                s.zStart -= ChunkPrefab::kLength * 9.0F;
+            }
+        }
+        CHECK(jump);
+        CHECK(dodge);
+    }
+    SECTION("a coverage hole falls back to the base weights instead of an empty field") {
+        ObstacleField field = assets.fieldWith(5, tuningWith({pattern({".D."}, 1, 1.0F)}));
+        field.fill(slots, 8.0F, 0.0F, 1.0F); // nothing within 0.4 of progress 0
+        REQUIRE(field.liveCount() > 0);
+        for (const Obstacle* o : liveItems(field)) {
+            CHECK(field.specOf(*o).cellKind == CellKind::Dodge);
+        }
+    }
+    SECTION("the window width comes from the tuning") {
+        // Window 0.4 would give the far pattern nothing at progress 0; window 1 leaves a tenth.
+        game::SpawnTuning wide = tuningWith({pattern({".J."}, 1, 0.0F), pattern({".D."}, 1, 0.9F)});
+        wide.difficultyWindow = 1.0F;
+        ObstacleField field = assets.fieldWith(5, wide);
+        std::vector<PlacedChunk> ahead = slots;
+        bool jump = false;
+        bool dodge = false;
+        for (int round = 0; round < 20 && !(jump && dodge); ++round) {
+            field.fill(ahead, 8.0F, 0.0F, 1.0F);
+            for (const Obstacle* o : liveItems(field)) {
+                jump = jump || field.specOf(*o).cellKind == CellKind::Jump;
+                dodge = dodge || field.specOf(*o).cellKind == CellKind::Dodge;
+            }
+            field.tick(ahead.front().zStart - 1000.0F);
+            for (PlacedChunk& s : ahead) {
+                s.zStart -= ChunkPrefab::kLength * 9.0F;
+            }
+        }
+        CHECK(jump);
+        CHECK(dodge);
+    }
+    SECTION("the weights set the mix: a heavier pattern shows up more") {
+        ObstacleField field =
+            assets.fieldWith(5, tuningWith({pattern({".J."}, 90), pattern({".D."}, 10)}));
+        std::vector<PlacedChunk> ahead = slots;
+        std::size_t jumps = 0;
+        std::size_t dodges = 0;
+        for (int round = 0; round < 20; ++round) {
+            field.fill(ahead, 8.0F, 1.0F, 1.0F);
+            for (const Obstacle* o : liveItems(field)) {
+                (field.specOf(*o).cellKind == CellKind::Jump ? jumps : dodges) += 1;
+            }
+            field.tick(ahead.front().zStart - 1000.0F);
+            for (PlacedChunk& s : ahead) {
+                s.zStart -= ChunkPrefab::kLength * 9.0F;
+            }
+        }
+        CHECK(jumps > 4 * dodges);
+        CHECK(dodges > 0);
+    }
+    SECTION("the same set given twice draws the same field") {
+        ObstacleField a = assets.fieldWith(5, assets.spawn);
+        a.fill(slots, 8.0F, 0.5F, 1.0F);
+        ObstacleField b = assets.field(5);
+        b.fill(slots, 8.0F, 0.5F, 1.0F);
+        const std::vector<const Obstacle*> la = liveItems(a);
+        const std::vector<const Obstacle*> lb = liveItems(b);
+        REQUIRE(la.size() == lb.size());
+        for (std::size_t i = 0; i < la.size(); ++i) {
+            CHECK(la[i]->position == lb[i]->position);
+            CHECK(la[i]->spec == lb[i]->spec);
+        }
     }
 }
 
@@ -493,16 +802,18 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
         all.fill(slots, 8.0F, 0.5F, 1.0F);
         CHECK(some.liveCount() < all.liveCount());
     }
-    SECTION("progress 0: single one-lane pieces only, never two at one z") {
+    SECTION("progress 0: the hard patterns stay away; singles and pairs fill the start") {
         ObstacleField field = assets.field(8);
         field.fill(slots, 8.0F, 0.0F, 1.0F);
-        const std::vector<const Obstacle*> live = liveItems(field);
-        REQUIRE_FALSE(live.empty());
-        for (std::size_t i = 0; i < live.size(); ++i) {
-            CHECK(field.specOf(*live[i]).lanes == 1);
-            if (i + 1 < live.size()) {
-                CHECK(live[i]->position.z - live[i + 1]->position.z >= 8.0F);
-            }
+        const auto rows = rowsOf(field);
+        REQUIRE_FALSE(rows.empty());
+        for (const auto& [z, row] : rows) {
+            INFO("z " << z);
+            CHECK((row[1] != CellKind::Jump || row[0] == CellKind::Free)); // no DJD wall
+            const bool nextIsPair = rows.contains(z - 1.0F) &&
+                                    rows.at(z - 1.0F)[0] == CellKind::Dodge &&
+                                    rows.at(z - 1.0F)[2] == CellKind::Dodge;
+            CHECK_FALSE((nextIsPair && row[0] == CellKind::Dodge)); // no corridor
         }
     }
     SECTION("a faster run spreads the patterns out") {
@@ -511,9 +822,19 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
         ObstacleField fast = assets.field(8);
         fast.fill(slots, 16.0F, 0.0F, 1.0F);
         CHECK(fast.liveCount() < slow.liveCount());
+        // At 16 m/s every shipped gap is at least 0.6 s = 10 cells; pattern mates stay close.
+        std::size_t longest = 0;
+        std::size_t smallestGap = LaneOccupancy::kMeters;
+        for (std::size_t i = 0; i < assets.spawn.patterns.count; ++i) {
+            const game::Pattern& p = assets.spawn.patterns.items[i];
+            longest = std::max(longest, p.rowCount);
+            smallestGap = std::min(smallestGap, ObstacleField::gapCellsAfter(p, 16.0F));
+        }
+        REQUIRE(smallestGap >= 10);
         const std::vector<const Obstacle*> live = liveItems(fast);
         for (std::size_t i = 0; i + 1 < live.size(); ++i) {
-            CHECK(live[i]->position.z - live[i + 1]->position.z >= 16.0F);
+            const float d = live[i]->position.z - live[i + 1]->position.z;
+            CHECK((d < static_cast<float>(longest) || d > static_cast<float>(smallestGap)));
         }
     }
 }
@@ -658,8 +979,17 @@ TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
         field.fill(ring, 8.0F, 0.0F, 1.0F);
         const std::vector<const Obstacle*> live = liveItems(field);
         REQUIRE(live.size() > 2);
+        // Pattern mates within the longest pattern, else past the smallest gap at 8 m/s.
+        std::size_t longest = 0;
+        std::size_t smallestGap = LaneOccupancy::kMeters;
+        for (std::size_t i = 0; i < assets.spawn.patterns.count; ++i) {
+            const game::Pattern& p = assets.spawn.patterns.items[i];
+            longest = std::max(longest, p.rowCount);
+            smallestGap = std::min(smallestGap, ObstacleField::gapCellsAfter(p, 8.0F));
+        }
         for (std::size_t i = 0; i + 1 < live.size(); ++i) {
-            CHECK(live[i]->position.z - live[i + 1]->position.z >= 8.0F);
+            const float d = live[i]->position.z - live[i + 1]->position.z;
+            CHECK((d < static_cast<float>(longest) || d > static_cast<float>(smallestGap)));
         }
         // And the same layout as the slots in z order.
         ObstacleField ordered = assets.field(6);
@@ -726,12 +1056,15 @@ TEST_CASE("ObstacleField::hit and tick: the cached box is what kills, the margin
     }
     SECTION("tick retires an obstacle once its far face is kRecycleMargin behind the player") {
         const std::size_t all = field.liveCount();
+        // The pieces of one row share the first piece's far face: they go at once.
+        const auto atFront = static_cast<std::size_t>(std::ranges::count_if(
+            live, [&](const Obstacle* o) { return o->box.min.z >= firstBox.min.z; }));
         field.tick(0.0F); // the player at the start line: nothing behind it
         CHECK(field.liveCount() == all);
         field.tick(firstBox.min.z - game::Track::kRecycleMargin + 0.01F);
         CHECK(field.liveCount() == all); // 1 cm short of the margin
         field.tick(firstBox.min.z - game::Track::kRecycleMargin - 0.01F);
-        CHECK(field.liveCount() == all - 1);
+        CHECK(field.liveCount() == all - atFront);
         field.tick(-1000.0F);
         CHECK(field.liveCount() == 0);
     }
@@ -755,13 +1088,7 @@ TEST_CASE("ObstacleField::occupancyOf is the grid the live pieces mark, per slot
                 if (o->slotZEnd != slot.zEnd()) {
                     continue;
                 }
-                const ObstacleSpec& s = field.specOf(*o);
-                const int laneCount = s.lanes;
-                for (int i = 0; i < laneCount; ++i) {
-                    const auto row =
-                        static_cast<std::size_t>(o->lane + 1) + static_cast<std::size_t>(i);
-                    expected[row][o->metre] = s.cellKind;
-                }
+                expected[game::laneIndex(o->lane)][o->metre] = field.specOf(*o).cellKind;
             }
             for (int lane = -1; lane <= 1; ++lane) {
                 for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {

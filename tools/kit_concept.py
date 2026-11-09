@@ -154,7 +154,6 @@ def build_concept_kit():
         m,
         collider="box 1.8x1x1",
         notes="Entrance gate. Jump over (1.0 m) or change lane. Line three across for an 'entrance' chunk with one left open.",
-        lanes=1,
         context="outdoor",
     )
 
@@ -169,7 +168,6 @@ def build_concept_kit():
         m,
         collider="box 0.6x0.6x0.6",
         notes="Small box, jump.",
-        lanes=1,
         context="any",
     )
 
@@ -185,7 +183,6 @@ def build_concept_kit():
         m,
         collider="box 1x1.4x0.9",
         notes="1.4 m - forces a lane change.",
-        lanes=1,
         context="indoor",
     )
 
@@ -200,7 +197,6 @@ def build_concept_kit():
         m,
         collider="box 1x0.6x0.8",
         notes="Low obstacle, jump.",
-        lanes=1,
         context="indoor",
     )
 

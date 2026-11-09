@@ -824,9 +824,52 @@ chunk prefabs are the track. No new engine features.
 > `minGapCells`) moved from `ObstacleField` constants to `SpawnTuning`. One naming rule, the file's
 > section plus `Tuning`: `Difficulty` became `DifficultyTuning`, `GeneratorRules` became
 > `GeneratorTuning`, and every holder has a `setTuning`. `ShaderProgram` polls its two files through
-> `FileWatch` as well. Lanterns: hang shortened
+> `FileWatch` as well. `tools/trackdump` (2026-11-09) replays the spawner without the game and prints
+> the lane grid per metre with stats, so a tuning is read off a text file before it is felt; the
+> first dump showed why density alone does nothing: the gap `max(6, ceil(speed * 1))` caps the
+> field at one pattern per 9 to 17 m, and 80 of 100 pattern weight is a single piece in one lane.
+> The pattern table's weights and unlocks are live too: `PatternSpec::name` is the key,
+> `SpawnTuning::patterns` (a `PatternTuning` per entry, defaulted from the table) is what
+> `rollPattern` draws with, `patterns.<name>.weight 0` disables an entry and an all-zero table
+> spawns nothing; the roll still takes one RNG draw, so a seed replays the same field.
+> Lanterns: hang shortened
 > to 0.72 m in `kit_concept.py` and the centre-column lanterns dropped from `thai_area`, because
 > the line of sight from eye y 2.5 to y 1.1 eight metres ahead clipped the old 1.1 m tassels.
+- [x] **M3.7e Patterns as rows**: a pattern is rows of `.JD` cells, one per metre, written in
+      `assets/tuning.txt` as `pattern <name> <weight> <unlock> <row>...`; the file is an asset the
+      game always loads and hot-reloads; one-lane pieces only. Done when: `trackdump` shows `DJD`
+      walls and multi-row corridors from the file alone, a pattern edit shows in the running
+      game on save, no C++ names a pattern or a lane count, zero allocations on reload.
+> **2026-11-09 note (M3.7e):** the anchor-lane stamps could never force a player who already sat
+> in the open lane to react, and every new pattern was a rebuild. Now `game/pattern.hpp` holds
+> `Pattern` (fixed `kMaxPatternRows` = 8 rows of three `CellKind`, weight, unlock) and
+> `PatternSet` (`kMaxPatterns` = 16), both trivially copyable inside `SpawnTuning`, so `fill`
+> and `applyTuning` still allocate nothing; names live only in the parser's duplicate check.
+> `ObstacleField::fits` wants every J or D cell on a Free plan cell with the last row inside the
+> slot, `stamp` places the cells row by row with a spec per cell for the slot's context, and the
+> parser enforces "one lane Free or Jump through every row", which with the gap rule keeps a run
+> solvable by construction. A Jump in the path lane is the only forcing cell: `DJD` is the
+> hurdle wall. The two-lane low bar and the `lanes` column of kit.txt, kit.json, `kitgen.py`
+> `register()` and `json2kit.py` are gone; `low_bar` stays scenery. `Game::create(assetRoot,
+> seed)` loads `assetRoot/tuning.txt` like `kit.txt`, the three-argument overload takes a loaded
+> tuning, `main.cpp` watches whichever file it loaded, so a save of the asset file reloads in a
+> Debug build without any flag. The shipped scalars are back at the struct defaults; the
+> 2026-11-09 experiment (density 0.35 to 0.8, gap 0.4 s and 1 cell, ramp 300 m) is a one-save
+> change away and `trackdump` reads it off before it is felt.
+- [x] **M3.7f The pattern owns its gap and its difficulty**: `pattern <name> <weight>
+      <difficulty> <gap> <rows>`; the gap after a stamp is the stamp's own, in seconds times the
+      speed; patterns are drawn through a triangular window around the ramp progress
+      (`spawn.difficultyWindow`); no global gap. Done when: trackdump shows the hard patterns
+      taking over past the ramp's middle and the singles fading, "free metres between events" min
+      equals the smallest gap at that speed, zero allocations on reload.
+> **2026-11-09 note (M3.7f):** the global gap fought the patterns (one rhythm for a single jump
+> and a corridor) and unlocks were cliffs. Seconds for the gap because the reaction distance
+> doubles over the ramp; `ObstacleField::gapCellsAfter(pattern, speed)` = ceil(speed * gap).
+> `rollPattern` scales each weight by max(0, 1 - |difficulty - progress| / window) and falls back
+> to the base weights when nothing is inside the window, so a coverage hole in the set never
+> empties the field; one `rng_()` draw as before, mapped to [0, sum) as a float. A `gap 0` is
+> legal and the author's risk; `trackdump` shows it. Removed: `spawn.minGapSeconds`,
+> `spawn.minGapCells`, `ObstacleField::gapCells`, `Pattern::unlock`.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge

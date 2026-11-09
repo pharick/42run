@@ -29,9 +29,25 @@ generator.flatStart 3
 # indoor room brightness levels, 1 is full sun
 generator.lightLevels 1 0.55 0.25
 
-# --- spawn: the gap applies from the next frame, the opening from the next restart
+# --- spawn: the window applies from the next frame, the opening from the next restart
 # m; nothing spawns nearer the start line than this
 spawn.openingMeters 30
-# between patterns: seconds times the run speed, with a floor in cells (1 m each)
-spawn.minGapSeconds 1
-spawn.minGapCells 6
+# 0..1; a pattern is drawn at weight * max(0, 1 - |difficulty - progress| / window), so a
+# pattern is at full weight at its own difficulty and gone this far from it
+spawn.difficultyWindow 0.4
+
+# --- patterns: applies from the next frame. One line each, the lines in the file are the whole
+# set. pattern <name> <weight> <difficulty> <gap> <row> <row> ...
+#   weight      relative; 0 disables
+#   difficulty  0..1, where on the ramp (difficulty.rampDistance) the pattern is at home; see
+#               spawn.difficultyWindow. If no pattern is inside the window, all count at base weight.
+#   gap         seconds of free track after the last row: cells = ceil(speed * gap). The spawner
+#               adds nothing: gap 0 lets the next stamp start on the next metre.
+#   rows        metres near to far, each three cells for lanes -1 0 +1: . free, J a jump kind,
+#               D a dodge kind. One lane must stay passable (. or J) through every row.
+pattern single_jump      40 0.0 0.6  .J.
+pattern single_dodge     25 0.1 0.6  .D.
+pattern dodge_pair       25 0.3 0.6  D.D
+pattern hurdle_wall      15 0.5 0.8  DJD
+pattern corridor         10 0.6 0.7  D.D D.D D.D
+pattern gate_then_hurdle 12 0.8 0.8  D.D ... ... ... .J.

@@ -21,19 +21,6 @@
 namespace {
 
 /** The defaults without a file, else the file's values; nullopt when it does not load. */
-std::optional<game::GameTuning>
-initialTuning(const std::optional<std::filesystem::path>& tuningFile) {
-    if (!tuningFile) {
-        return game::GameTuning{};
-    }
-    const std::optional<game::GameTuning> loadedTuning = game::loadTuning(*tuningFile);
-    if (!loadedTuning) {
-        return std::nullopt;
-    }
-    std::cout << "main: tuning loaded from " << tuningFile->string() << "\n";
-    return loadedTuning;
-}
-
 /** Reloads `watch`'s file into `game` when it changed and prints the reload line. */
 void reloadTuningIfChanged(engine::FileWatch& watch, game::Game& game) {
     if (watch.changed()) {
@@ -93,9 +80,13 @@ int run(int argc, char** argv) {
         return 1; // Renderer::create printed the reason
     }
 
-    std::optional<game::GameTuning> gameTuning = initialTuning(options.tuningFile);
+    const std::filesystem::path tuningPath = options.tuningFile.value_or(assetRoot / "tuning.txt");
+    const std::optional<game::GameTuning> gameTuning = game::loadTuning(tuningPath);
     if (!gameTuning) {
         return 1; // loadTuning printed the reason
+    }
+    if (options.tuningFile) {
+        std::cout << "main: tuning loaded from " << tuningPath.string() << "\n";
     }
 
     const std::uint32_t seed = options.seed.value_or(std::random_device{}());
@@ -114,10 +105,7 @@ int run(int argc, char** argv) {
     app::FrameReporter frameReporter(platform->now());
     platform::InputState platformInput{};
 
-    std::optional<engine::FileWatch> tuningWatch;
-    if (options.tuningFile) {
-        tuningWatch.emplace(*options.tuningFile);
-    }
+    engine::FileWatch tuningWatch(tuningPath); // the asset file or --tuning: a save reloads either
 
     while (!platform->shouldClose() && !frameTimer.frameLimitReached()) {
         const float deltaTime = frameTimer.tick(platform->now());
@@ -127,9 +115,7 @@ int run(int argc, char** argv) {
             break;
         }
 
-        if (tuningWatch) {
-            reloadTuningIfChanged(*tuningWatch, *game);
-        }
+        reloadTuningIfChanged(tuningWatch, *game);
 
         game::Input gameInput{
             .left = platformInput.pressed[keyIndex(platform::Key::Left)],

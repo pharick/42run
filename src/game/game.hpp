@@ -47,13 +47,15 @@ public:
     static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
 
     /**
-     * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD) and starts the first run with
-     * `seed` and `tuning`. Prints the reason and returns nullopt on failure. Needs a current GL
+     * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt) and starts the
+     * first run with `seed`. Prints the reason and returns nullopt on failure. Needs a current GL
      * context.
      */
     [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
-                                                    std::uint32_t seed = kDefaultSeed,
-                                                    const GameTuning& tuning = {});
+                                                    std::uint32_t seed = kDefaultSeed);
+    /** As above with an already loaded `tuning` instead of the asset root's tuning.txt. */
+    [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
+                                                    std::uint32_t seed, const GameTuning& tuning);
 
     Game(const Game&) = delete;
     Game(Game&&) noexcept = default;

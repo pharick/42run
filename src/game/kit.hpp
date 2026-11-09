@@ -59,8 +59,7 @@ enum class ObstacleContext : std::uint8_t {
 /** One `obstacle` line of kit.txt: an asset the spawner may place, and how. */
 struct KitObstacle {
     std::string asset;
-    std::uint8_t lanes{1}; // lanes covered from its lower lane toward +x
-    ObstacleContext context{ObstacleContext::Any};
+    ObstacleContext context{ObstacleContext::Any}; // one lane wide; where it may spawn
 };
 
 /** The asset table from assets/kit.txt. Owns the KitAsset records that Placements point at. */

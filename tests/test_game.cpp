@@ -20,6 +20,7 @@
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
+#include "game/tuning.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/fake_gl.hpp"
@@ -86,6 +87,17 @@ Game makeGame(std::uint32_t seed, const game::GameTuning& tuning) {
         std::abort();
     }
     return std::move(*game);
+}
+
+// The asset root's tuning.txt: what Game::create(assetRoot, seed) loads. Since M3.7e the
+// patterns live only there, so a GameTuning{} has none and spawns nothing.
+game::GameTuning shippedTuning() {
+    std::optional<game::GameTuning> tuning =
+        game::loadTuning(fs::path(platform::fs::assetRoot()) / "tuning.txt");
+    if (!tuning) {
+        std::abort();
+    }
+    return *tuning;
 }
 
 Renderer makeRenderer() {
@@ -680,12 +692,11 @@ std::optional<std::uint32_t> seedWithFourthSlot(std::string_view name) {
     return std::nullopt;
 }
 
-// The live obstacle nearest the start line whose lanes cover `lane`, or null.
+// The live obstacle nearest the start line in `lane`, or null.
 const Obstacle* firstObstacleInLane(const Game& game, int lane) {
     const Obstacle* best = nullptr;
     for (const Obstacle& o : game.obstacles().items()) {
-        const int lanes = game.obstacles().specOf(o).lanes;
-        if (!o.live || lane < o.lane || lane >= o.lane + lanes) {
+        if (!o.live || o.lane != lane) {
             continue;
         }
         if (best == nullptr || o.position.z > best->position.z) {
@@ -706,13 +717,12 @@ int runUntilOver(Game& game, int maxFrames, float dt = kDt) {
 }
 
 // The first seed in [1, 200) whose first lane-0 obstacle is already spawned at the start and is
-// a one-lane piece of `kind`, so a scenario can be scripted against it.
+// of `kind`, so a scenario can be scripted against it.
 std::optional<std::uint32_t> seedWithFirstLaneZero(game::CellKind kind) {
     for (std::uint32_t seed = 1; seed < 200; ++seed) {
         const Game probe = makeGame(seed);
         const Obstacle* first = firstObstacleInLane(probe, 0);
-        if (first != nullptr && probe.obstacles().specOf(*first).cellKind == kind &&
-            probe.obstacles().specOf(*first).lanes == 1) {
+        if (first != nullptr && probe.obstacles().specOf(*first).cellKind == kind) {
             return seed;
         }
     }
@@ -1319,13 +1329,13 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
           "[game][assets]") {
     fakegl::install();
     // A tuning whose run can never end: nothing to hit.
-    game::GameTuning clear;
+    game::GameTuning clear = shippedTuning();
     clear.difficulty.obstacleDensityStart = 0.0F;
     clear.difficulty.obstacleDensityEnd = 0.0F;
 
     SECTION("a default tuning is the same run as no tuning at all") {
         Game plain = makeGame(5);
-        Game tuned = makeGame(5, game::GameTuning{});
+        Game tuned = makeGame(5, shippedTuning());
         CHECK(tuned.obstacles().liveCount() == plain.obstacles().liveCount());
         advance(plain, 120);
         advance(tuned, 120);
@@ -1344,7 +1354,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
         CHECK(game.distance() > 400.0F);
     }
     SECTION("density 1: more obstacles than the shipped curve lays, and a passive run ends") {
-        game::GameTuning dense;
+        game::GameTuning dense = shippedTuning();
         dense.difficulty.obstacleDensityStart = 1.0F;
         dense.difficulty.obstacleDensityEnd = 1.0F;
         Game game = makeGame(7, dense);
@@ -1381,7 +1391,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
     SECTION("the jump also decides what is jumpable: one that clears every obstacle is refused") {
         // At 2.5 m no kit obstacle needs dodging, so the patterns cannot be filled. create
         // prints the reason and fails instead of starting an unlosable run.
-        game::GameTuning tall;
+        game::GameTuning tall = shippedTuning();
         tall.player.jumpHeight = 2.5F;
         CHECK_FALSE(Game::create(platform::fs::assetRoot(), 1, tall).has_value());
     }
@@ -1404,7 +1414,7 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
           "[game][assets]") {
     fakegl::install();
     // Nothing to hit, so a run never ends on its own.
-    game::GameTuning clear;
+    game::GameTuning clear = shippedTuning();
     clear.difficulty.obstacleDensityStart = 0.0F;
     clear.difficulty.obstacleDensityEnd = 0.0F;
 
@@ -1413,7 +1423,7 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
         Game tuned = makeGame(5);
         advance(plain, 60);
         advance(tuned, 60);
-        tuned.applyTuning(game::GameTuning{});
+        tuned.applyTuning(shippedTuning());
         advance(plain, 120);
         advance(tuned, 120);
         CHECK(tuned.distance() == plain.distance());
@@ -1468,7 +1478,7 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
     }
     SECTION("the opening and the generator rules wait for the restart") {
         Game game = makeGame(7);
-        game::GameTuning late;
+        game::GameTuning late = shippedTuning();
         late.spawn.openingMeters = 60.0F;
         late.generator.flatStart = static_cast<int>(game::Track::kChunkCount);
         game.applyTuning(late);
@@ -1495,12 +1505,43 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
             CHECK(c.baseY == 0.0F);
         }
     }
+    SECTION("applied on the game-over screen, everything shows in the run the restart starts") {
+        Game game = makeGame(7);
+        advance(game, 30);
+        game.endRun();
+        REQUIRE(game.state() == GameState::GameOver);
+        game::GameTuning late = shippedTuning();
+        late.difficulty.baseSpeed = 3.0F;
+        late.difficulty.maxSpeed = 3.0F;
+        late.spawn.openingMeters = 60.0F;
+        late.generator.flatStart = static_cast<int>(game::Track::kChunkCount);
+        game.applyTuning(late);
+        advance(game, 10); // game over ignores the frames, as before
+        CHECK(game.state() == GameState::GameOver);
+
+        game.update(kDt, Input{.restart = true});
+        REQUIRE(game.state() == GameState::Running);
+        CHECK(game.speed() == 3.0F);
+        REQUIRE(game.obstacles().liveCount() > 0);
+        for (const game::Obstacle& o : game.obstacles().items()) {
+            if (o.live) {
+                CHECK(-o.position.z >= 60.0F);
+            }
+        }
+        for (const game::PlacedChunk& c : game.track().chunks()) {
+            REQUIRE(c.prefab != nullptr);
+            CHECK(c.prefab->exitY == 0.0F);
+        }
+        advance(game, 60);
+        CHECK(game.speed() == 3.0F);
+    }
     SECTION("applying tuning allocates nothing") {
         Game game = makeGame();
         advance(game, 2);
+        const game::GameTuning shipped = shippedTuning(); // loading is not the thing measured
         const std::size_t before = g_allocations;
         game.applyTuning(clear);
-        game.applyTuning(game::GameTuning{});
+        game.applyTuning(shipped);
         CHECK(g_allocations - before == 0);
     }
 }

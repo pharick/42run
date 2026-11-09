@@ -58,7 +58,7 @@ TEST_CASE("FileWatch on a missing file is quiet until the file appears", "[engin
     CHECK_FALSE(watch.changed());
     CHECK_FALSE(watch.changed());
 
-    (void)tmp.write("later.txt", "spawn.minGapCells 4\n");
+    (void)tmp.write("later.txt", "spawn.openingMeters 4\n");
     CHECK(watch.changed());
     CHECK_FALSE(watch.changed());
 
@@ -67,7 +67,7 @@ TEST_CASE("FileWatch on a missing file is quiet until the file appears", "[engin
         fs::remove(path, ec);
         REQUIRE_FALSE(ec);
         CHECK_FALSE(watch.changed());
-        (void)tmp.write("later.txt", "spawn.minGapCells 5\n");
+        (void)tmp.write("later.txt", "spawn.openingMeters 5\n");
         // The new file's write time may equal the old one on a coarse clock; move it to be sure.
         touch(path, 2);
         CHECK(watch.changed());

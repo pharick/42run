@@ -129,7 +129,7 @@ std::string Kit::parseAttachment(std::string_view line) {
 }
 
 std::string Kit::parseObstacle(std::string_view line) {
-    // obstacle <asset> <lanes> <context>
+    // obstacle <asset> <context>
     KitObstacle obstacle{};
     std::string_view token = engine::nextToken(line);
 
@@ -148,14 +148,6 @@ std::string Kit::parseObstacle(std::string_view line) {
             return o.asset == obstacle.asset;
         }) != obstacles_.end()) {
         return "duplicate obstacle asset";
-    }
-
-    token = engine::nextToken(line);
-    if (token.empty()) {
-        return "expected obstacle lanes";
-    }
-    if (!engine::parseNumber(token, obstacle.lanes) || obstacle.lanes == 0 || obstacle.lanes > 2) {
-        return "bad obstacle lanes";
     }
 
     token = engine::nextToken(line);

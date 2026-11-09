@@ -6,6 +6,7 @@
 #include "game/chunk.hpp"
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
+#include "game/pattern.hpp"
 #include "game/track.hpp"
 
 #include <array>
@@ -17,10 +18,9 @@
 
 namespace game {
 
-/** One spawnable obstacle, resolved from a KitObstacle by ObstacleField::create. */
+/** One spawnable obstacle, resolved from a KitObstacle by ObstacleField::create. One lane wide. */
 struct ObstacleSpec {
     const KitAsset* asset{nullptr}; // borrowed from the Kit
-    std::uint8_t lanes{1};          // lanes covered from the lower lane toward +x
     ObstacleContext context{ObstacleContext::Any};
     CellKind cellKind{CellKind::Dodge}; // Jump when the box top is within maxJumpTop
 };
@@ -30,67 +30,25 @@ struct Obstacle {
     math::Vec3 position;  // world, on the floor at its cell centre, m
     Aabb box;             // world, cached at spawn; what hit() tests
     std::uint8_t spec{0}; // index into the field's spec table
-    int lane{0};          // the lower lane it covers (-1, 0, +1)
+    int lane{0};          // -1, 0, +1
     std::size_t metre{0}; // cell index from its slot's entry edge
     float slotZEnd{0.0F}; // the slot it belongs to, world m; for occupancyOf
     bool live{false};
 };
 
-/**
- * One piece of a pattern, relative to the anchor lane (the lane the pattern leaves open) and the
- * anchor cell. `dLane` is never 0. When a piece would fall outside the three lanes, fill() tries
- * the mirrored pattern: every dLane negated and a two-lane piece shifted down one lane so it still
- * starts at its lower lane; a pattern that fits neither way is skipped for that anchor.
- */
-struct PatternCell {
-    int dLane;     // lanes from the anchor
-    int dMetre;    // cells past the anchor cell, >= 0
-    CellKind kind; // Jump or Dodge: the class of obstacle to put there
-};
-
-/** A spawn template: its pieces, its pick weight and the difficulty progress that unlocks it. */
-struct PatternSpec {
-    std::span<const PatternCell> cells;
-    int weight;        // relative, drawn against the sum of the unlocked patterns
-    float minProgress; // DifficultyTuning::progressAt below which the pattern is not drawn
-    bool twoLanePiece; // the piece must be a two-lane kind (the low bar), else one-lane kinds only
-};
-
-inline constexpr std::array<PatternCell, 1> kSingleJump{
-    {{.dLane = +1, .dMetre = 0, .kind = CellKind::Jump}}};
-inline constexpr std::array<PatternCell, 1> kSingleDodge{
-    {{.dLane = +1, .dMetre = 0, .kind = CellKind::Dodge}}};
-inline constexpr std::array<PatternCell, 1> kLowBar{
-    {{.dLane = +1, .dMetre = 0, .kind = CellKind::Jump}}};
-inline constexpr std::array<PatternCell, 2> kDodgePair{
-    {{.dLane = -1, .dMetre = 0, .kind = CellKind::Dodge},
-     {.dLane = +1, .dMetre = 0, .kind = CellKind::Dodge}}};
-inline constexpr std::array<PatternCell, 2> kJumpThenDodge{
-    {{.dLane = +1, .dMetre = 0, .kind = CellKind::Jump},
-     {.dLane = -1, .dMetre = 3, .kind = CellKind::Dodge}}};
-inline constexpr std::size_t kPatternCount{5};
-/** The table fill() draws from. */
-inline constexpr std::array<PatternSpec, kPatternCount> kPatterns{{
-    {.cells = kSingleJump, .weight = 40, .minProgress = 0.0F, .twoLanePiece = false},
-    {.cells = kSingleDodge, .weight = 25, .minProgress = 0.0F, .twoLanePiece = false},
-    {.cells = kLowBar, .weight = 15, .minProgress = 0.1F, .twoLanePiece = true},
-    {.cells = kDodgePair, .weight = 12, .minProgress = 0.3F, .twoLanePiece = false},
-    {.cells = kJumpThenDodge, .weight = 8, .minProgress = 0.5F, .twoLanePiece = false},
-}};
-
-/** What shapes the spawn rhythm; the defaults are the shipped game. */
+/** What shapes the spawn rhythm and what it lays; the scalar defaults are the shipped game. */
 struct SpawnTuning {
-    float openingMeters{30.0F}; // nothing spawns nearer the start line than this; on restart
-    float minGapSeconds{1.0F};  // between patterns, times the run speed
-    std::size_t minGapCells{6}; // floor of the gap: a lane change at speed
+    float openingMeters{30.0F};   // nothing spawns nearer the start line than this; on restart
+    float difficultyWindow{0.4F}; // reach of a pattern's difficulty around the ramp progress
+    PatternSet patterns;          // the `pattern` lines of the tuning file; empty spawns nothing
 };
 
 /**
- * Obstacles as pooled objects on the lane grid. fill() lays patterns into freshly placed slots
- * so that every pattern leaves its anchor lane open and consecutive patterns sit at least a
- * speed-scaled gap apart: a run is solvable by construction. tick() retires what the player has
- * passed, hit() tests the player box, occupancyOf() is the grid the coin spawner reads. The
- * spawnable kinds come from the kit's `obstacle` lines; nothing here names an asset.
+ * Obstacles as pooled objects on the lane grid. fill() stamps patterns into freshly placed slots
+ * so that every pattern keeps a passable lane (the parser's rule) and consecutive stamps sit at
+ * least the gap the earlier one asked for apart, scaled by speed. tick() retires what the
+ * player has passed, hit() tests the player box, occupancyOf() is the grid the coin spawner
+ * reads. The spawnable kinds come from the kit's `obstacle` lines; nothing here names an asset.
  */
 class ObstacleField {
 public:
@@ -101,16 +59,18 @@ public:
         0x9E3779B9U}; // xor with the run seed; not the coin stream
 
     /**
-     * Builds the spec table from kit.obstacles(): resolves each asset and mesh, classifies it
-     * Jump when its box top is at most `maxJumpTop` above its base, else Dodge; `seed` starts the
-     * RNG. Prints the reason and returns nullopt when an asset or mesh is missing, when there are
-     * more than kMaxSpecs, or when no Jump kind or no Dodge kind exists (patterns could not be
-     * filled).
+     * Builds the spec table from kit.obstacles(): resolves each asset, classifies it Jump when
+     * its box top is at most `maxJumpTop` above its base, else Dodge; `seed` starts the RNG.
+     * Prints the reason and returns nullopt when an asset is missing, when there are more than
+     * kMaxSpecs, or when no Jump kind or no Dodge kind exists (patterns could not be filled).
      */
     [[nodiscard]] static std::optional<ObstacleField> create(const Kit& kit, SpawnTuning tuning,
                                                              float maxJumpTop, std::uint32_t seed);
 
-    /** Takes the rhythm for the next fill; the opening applies from the next reset. */
+    /**
+     * Takes the window and the patterns for the next fill; the opening applies from the next
+     * reset.
+     */
     void setTuning(const SpawnTuning& tuning) noexcept;
     /** Re-classifies every spec Jump or Dodge against `maxJumpTop`, m. */
     void setMaxJumpTop(float maxJumpTop) noexcept;
@@ -119,11 +79,12 @@ public:
     void reset(std::uint32_t seed) noexcept;
     /**
      * Spawns into every slot beyond the frontier. Walks the cells from the entry edge; a cell is
-     * a candidate when it is past kOpeningMeters, off the ramp and its margin, and at least
-     * gapCells(speed) past the previous pattern; each candidate fires with probability `density`
-     * (0..1), draws a pattern unlocked at `progress` (0..1), an anchor lane and a spec per piece
-     * matching the slot's context, and places the pieces. One draw sequence per candidate, so the
-     * same seed lays the same field. Never allocates.
+     * a candidate when it is past the opening, off the ramp and its margin, and past the gap the
+     * previous stamp asked for (gapCellsAfter); each candidate fires with probability `density`
+     * (0..1), draws a pattern weighted by how near its difficulty is to `progress` (0..1) and,
+     * when its J and D cells all land on free cells inside the slot, a spec per cell matching the
+     * slot's context, and places them row by row. One draw sequence per candidate, so the same
+     * seed lays the same field. Never allocates.
      */
     void fill(std::span<const PlacedChunk> slots, float speed, float progress,
               float density) noexcept;
@@ -143,10 +104,17 @@ public:
     [[nodiscard]] static math::Mat4 transformOf(const Obstacle& o) noexcept;
     [[nodiscard]] std::size_t liveCount() const noexcept;
 
-    /** Cells between patterns at `speed` m/s: max(minGapCells, ceil(speed * minGapSeconds)). */
-    [[nodiscard]] std::size_t gapCells(float speed) const noexcept;
+    /** Free cells `pattern` asks for after its last row at `speed` m/s: ceil(speed * gapSeconds).
+     */
+    [[nodiscard]] static std::size_t gapCellsAfter(const Pattern& pattern, float speed) noexcept;
     /** Outdoor for a prefab tagged `outdoor`, else Indoor. */
     [[nodiscard]] static ObstacleContext contextOf(const ChunkPrefab& prefab) noexcept;
+    /**
+     * True when every J or D cell of `pattern` stamped at cell `metre` lands on a Free cell of
+     * `plan` and its last row is still inside the slot. Never prints.
+     */
+    [[nodiscard]] static bool fits(const Pattern& pattern, std::size_t metre,
+                                   const LaneOccupancy& plan) noexcept;
 
 private:
     ObstacleField(std::array<ObstacleSpec, kMaxSpecs> specs, std::size_t specCount,
@@ -158,32 +126,33 @@ private:
      */
     static void markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noexcept;
     /**
-     * The lower lane of a piece: the anchor plus `dLane`, negated when `mirrored`; a two-lane piece
-     * on the negative side moves down one more so it still starts at its lower lane.
+     * Places every J and D cell of `pattern` from cell `metre` on, a spec per cell for `context`;
+     * a cell with no spec of its class is dropped. False when the pool ran out.
      */
-    [[nodiscard]] static int pieceLane(int anchorLane, const PatternCell& cell, bool mirrored,
-                                       std::uint8_t lanes) noexcept;
-    /** True when every piece of `cells` lands in a lane and on Free cells of `plan`. */
-    [[nodiscard]] static bool fits(std::span<const PatternCell> cells, int anchorLane,
-                                   std::size_t anchorMetre, bool mirrored, std::uint8_t lanes,
-                                   const LaneOccupancy& plan) noexcept;
+    [[nodiscard]] bool stamp(const Pattern& pattern, std::size_t metre, const PlacedChunk& slot,
+                             ObstacleContext context, LaneOccupancy& plan) noexcept;
     /** Returns cellKind for the asset based on its box top and `maxJumpTop`. */
     [[nodiscard]] static CellKind kindFor(const KitAsset& asset, float maxJumpTop) noexcept;
     /**
-     * Places one obstacle of `spec` with its lower lane at `lane`, cell `metre` of `slot`: the
-     * grid-to-world step (x from the lane, z from the cell centre, y from the floor, the box from
-     * the asset bounds) and the marks in `plan`. False when the pool is full.
+     * Places one obstacle of `spec` in `lane` at cell `metre` of `slot`: the grid-to-world step
+     * (x from the lane, z from the cell centre, y from the floor, the box from the asset bounds)
+     * and the mark in `plan`. False when the pool is full.
      */
     [[nodiscard]] bool place(std::uint8_t spec, int lane, std::size_t metre,
                              const PlacedChunk& slot, LaneOccupancy& plan) noexcept;
     /**
-     * A spec index of class `wanted`, with `lanes` lanes, allowed in `context` (its own context
-     * Any or equal), drawn uniformly; nullopt when none qualifies.
+     * A spec index of class `wanted` allowed in `context` (its own context Any or equal), drawn
+     * uniformly; nullopt when none qualifies.
      */
-    [[nodiscard]] std::optional<std::uint8_t> rollSpec(CellKind wanted, std::uint8_t lanes,
+    [[nodiscard]] std::optional<std::uint8_t> rollSpec(CellKind wanted,
                                                        ObstacleContext context) noexcept;
-    /** A pattern index by weight among those unlocked at `progress`. */
-    [[nodiscard]] std::size_t rollPattern(float progress) noexcept;
+    /**
+     * An index into tuning_.patterns, drawn by weight scaled with a triangular window around
+     * `progress`: weight * max(0, 1 - |difficulty - progress| / difficultyWindow). When nothing is
+     * inside the window every pattern counts at its base weight. Nullopt when no weight is left.
+     * Always consumes one RNG draw.
+     */
+    [[nodiscard]] std::optional<std::size_t> rollPattern(float progress) noexcept;
     [[nodiscard]] Obstacle* takeFree() noexcept;
 
     SpawnTuning tuning_;
@@ -192,7 +161,7 @@ private:
     std::array<Obstacle, kPoolSize> pool_{};
     std::mt19937 rng_;
     float frontier_{0.0F}; // zStart of the farthest slot filled, m
-    float clearBeforeZ_;   // world m; no cell centre spawns at a z above this
+    float clearBeforeZ_;   // world m; no cell centre spawns at a z at or above this
 };
 
 } // namespace game

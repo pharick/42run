@@ -4,6 +4,7 @@
 
 #include "engine/io.hpp"
 #include "engine/parsing.hpp"
+#include "game/pattern.hpp"
 #include "game/tuning.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/capture_stderr.hpp"
@@ -23,7 +24,8 @@ using game::GameTuning;
 
 namespace {
 
-// Field by field: the structs have no operator==.
+// Field by field, the scalars only: the structs have no operator==, and the pattern set lives
+// in the file alone (a GameTuning{} has none).
 bool same(const GameTuning& a, const GameTuning& b) {
     return a.player.laneEase == b.player.laneEase && a.player.jumpHeight == b.player.jumpHeight &&
            a.player.jumpDuration == b.player.jumpDuration &&
@@ -36,8 +38,7 @@ bool same(const GameTuning& a, const GameTuning& b) {
            a.generator.flatStart == b.generator.flatStart &&
            a.generator.lightLevels == b.generator.lightLevels &&
            a.spawn.openingMeters == b.spawn.openingMeters &&
-           a.spawn.minGapSeconds == b.spawn.minGapSeconds &&
-           a.spawn.minGapCells == b.spawn.minGapCells;
+           a.spawn.difficultyWindow == b.spawn.difficultyWindow;
 }
 
 // Parses `text` as "t.txt"; on failure returns the stderr line.
@@ -68,8 +69,21 @@ constexpr std::string_view kEveryKey = "player.laneEase 12\n"
                                        "generator.flatStart 1\n"
                                        "generator.lightLevels 1 0.5 0.2\n"
                                        "spawn.openingMeters 10\n"
-                                       "spawn.minGapSeconds 0.5\n"
-                                       "spawn.minGapCells 3\n";
+                                       "spawn.difficultyWindow 0.25\n";
+
+// The row glyphs of a parsed pattern, one token per row, as the file wrote them.
+std::string rowsOf(const game::Pattern& p) {
+    std::string out;
+    for (std::size_t r = 0; r < p.rowCount; ++r) {
+        if (r > 0) {
+            out += ' ';
+        }
+        for (const game::CellKind kind : p.rows[r]) {
+            out += game::cellGlyph(kind);
+        }
+    }
+    return out;
+}
 
 } // namespace
 
@@ -106,8 +120,8 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
         CHECK(t.generator.flatStart == 1);
         CHECK(t.generator.lightLevels == std::array<float, 3>{1.0F, 0.5F, 0.2F});
         CHECK(t.spawn.openingMeters == 10.0F);
-        CHECK(t.spawn.minGapSeconds == 0.5F);
-        CHECK(t.spawn.minGapCells == 3);
+        CHECK(t.spawn.difficultyWindow == 0.25F);
+        CHECK(t.spawn.patterns.count == 0); // no pattern line, no pattern
         CHECK_FALSE(same(t, GameTuning{}));
     }
     SECTION("the last line wins when a key repeats") {
@@ -122,9 +136,97 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
                                     "generator.flatStart 0\n"
                                     "generator.lightLevels 0 0 0\n"
                                     "spawn.openingMeters 0\n"
-                                    "spawn.minGapSeconds 0\n");
+                                    "pattern off 0 0 0 .J.\n");
         REQUIRE(r.tuning.has_value());
         CHECK(r.tuning.value_or(GameTuning{}).spawn.openingMeters == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).spawn.patterns.items[0].weight == 0);
+    }
+}
+
+// ------------------------------------------------------------------ pattern lines
+TEST_CASE("parseTuning: a pattern line is name, weight, difficulty, gap, then rows near to far",
+          "[game][tuning]") {
+    SECTION("the shipped six, each read back as written") {
+        const ParseResult r = parse("pattern single_jump      40 0.0 0.6  .J.\n"
+                                    "pattern single_dodge     25 0.1 0.6  .D.\n"
+                                    "pattern dodge_pair       25 0.3 0.6  D.D\n"
+                                    "pattern hurdle_wall      15 0.5 0.8  DJD\n"
+                                    "pattern gate_then_hurdle 12 0.8 0.8  D.D ... ... ... .J.\n"
+                                    "pattern corridor         10 0.6 0   D.D D.D D.D\n");
+        REQUIRE(r.tuning.has_value());
+        const game::PatternSet& set = r.tuning.value_or(GameTuning{}).spawn.patterns;
+        REQUIRE(set.count == 6);
+        CHECK(rowsOf(set.items[0]) == ".J.");
+        CHECK(set.items[0].weight == 40);
+        CHECK(set.items[0].difficulty == 0.0F);
+        CHECK(set.items[0].gapSeconds == 0.6F);
+        CHECK(rowsOf(set.items[2]) == "D.D");
+        CHECK(set.items[2].difficulty == 0.3F);
+        CHECK(rowsOf(set.items[3]) == "DJD");
+        CHECK(set.items[3].gapSeconds == 0.8F);
+        CHECK(rowsOf(set.items[4]) == "D.D ... ... ... .J.");
+        CHECK(set.items[4].rowCount == 5);
+        CHECK(set.items[4].weight == 12);
+        CHECK(set.items[4].difficulty == 0.8F);
+        CHECK(rowsOf(set.items[5]) == "D.D D.D D.D");
+        CHECK(set.items[5].gapSeconds == 0.0F); // gap 0: back to back is the author's call
+        // The scalars stay at their defaults: a pattern line touches nothing else.
+        CHECK(same(r.tuning.value_or(GameTuning{}), GameTuning{}));
+    }
+    SECTION("the lines in the file are the whole set, in file order, up to kMaxPatterns") {
+        std::string text;
+        for (std::size_t i = 0; i < game::kMaxPatterns; ++i) {
+            text += "pattern p" + std::to_string(i) + " 1 0 0.5 .J.\n";
+        }
+        const ParseResult r = parse(text);
+        REQUIRE(r.tuning.has_value());
+        CHECK(r.tuning.value_or(GameTuning{}).spawn.patterns.count == game::kMaxPatterns);
+        const ParseResult tooMany = parse(text + "pattern p16 1 0 0.5 .J.\n");
+        CHECK_FALSE(tooMany.tuning.has_value());
+        CHECK(mentions(tooMany.err, "t.txt:17: too many patterns (max 16)"));
+    }
+    SECTION("weight 0, difficulty 1 and gap 0 are allowed; the row limit is kMaxPatternRows") {
+        const ParseResult r =
+            parse("pattern a 0 1 0 .J.\npattern b 1 0 0.3 .J. .J. .J. .J. .J. .J. .J. .J.\n");
+        REQUIRE(r.tuning.has_value());
+        CHECK(r.tuning.value_or(GameTuning{}).spawn.patterns.items[1].rowCount == 8);
+    }
+    SECTION("rejections, each naming the line") {
+        const auto rejects = [](std::string_view text, std::string_view reason) {
+            const ParseResult r = parse(text);
+            INFO(text);
+            CHECK_FALSE(r.tuning.has_value());
+            CHECK(mentions(r.err, "t.txt:1: " + std::string(reason)));
+        };
+        rejects("pattern\n", "expected pattern name");
+        rejects("pattern a\n", "bad weight for pattern 'a'");
+        rejects("pattern a -1 0 0 .J.\n", "bad weight for pattern 'a'");
+        rejects("pattern a 1.5 0 0 .J.\n", "bad weight for pattern 'a'");
+        rejects("pattern a 1\n", "bad difficulty for pattern 'a'");
+        rejects("pattern a 1 1.5 0 .J.\n", "bad difficulty for pattern 'a'");
+        rejects("pattern a 1 -0.1 0 .J.\n", "bad difficulty for pattern 'a'");
+        rejects("pattern a 1 0\n", "bad gap for pattern 'a'");
+        rejects("pattern a 1 0 -0.5 .J.\n", "bad gap for pattern 'a'");
+        rejects("pattern a 1 0 soon .J.\n", "bad gap for pattern 'a'");
+        rejects("pattern a 1 0 0.5\n", "pattern 'a' has no rows");
+        rejects("pattern a 1 0 0.5 DXD\n", "bad row 'DXD' for pattern 'a': three of . J D");
+        rejects("pattern a 1 0 0.5 .J.D\n", "bad row '.J.D' for pattern 'a'");
+        rejects("pattern a 1 0 0.5 .J\n", "bad row '.J' for pattern 'a'");
+        rejects("pattern a 1 0 0.5 .J. .J. .J. .J. .J. .J. .J. .J. .J.\n",
+                "too many rows for pattern 'a' (max 8)");
+        rejects("pattern a 1 0 0.5 ... ...\n", "pattern 'a' places nothing");
+        rejects("pattern a 1 0 0.5 DDD\n", "pattern 'a' has no lane passable through every row");
+        rejects("pattern a 1 0 0.5 D.. .D. ..D\n",
+                "pattern 'a' has no lane passable through every row");
+    }
+    SECTION("a duplicate name is an error on the second line") {
+        const ParseResult r = parse("pattern a 1 0 0 .J.\n\npattern a 2 0 0 .D.\n");
+        CHECK_FALSE(r.tuning.has_value());
+        CHECK(mentions(r.err, "t.txt:3: duplicate pattern 'a'"));
+    }
+    SECTION("the old keyed grammar for patterns is gone") {
+        CHECK(mentions(parse("patterns.single_jump.weight 1\n").err,
+                       "t.txt:1: unknown section 'patterns'"));
     }
 }
 
@@ -143,6 +245,8 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         rejects(good + "camera.height 3\n", "2");
         rejects(good + "player.speed 3\n", "2");
         rejects(good + "spawn.minGapMeters 3\n", "2");
+        rejects(good + "spawn.minGapSeconds 1\n", "2"); // the global gap is gone (M3.7f)
+        rejects(good + "spawn.minGapCells 6\n", "2");
     }
     SECTION("a missing, non-numeric or doubled value") {
         rejects(good + "difficulty.maxSpeed\n", "2");
@@ -159,10 +263,13 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         rejects(good + "generator.flatStart -1\n", "2");
         rejects(good + "generator.lightLevels 1 -0.5 0.25\n", "2");
     }
-    SECTION("minGapCells is a count: no sign, no zero, no fraction") {
-        rejects(good + "spawn.minGapCells -1\n", "2");
-        rejects(good + "spawn.minGapCells 0\n", "2");
-        rejects(good + "spawn.minGapCells 2.5\n", "2");
+    SECTION("difficultyWindow is a reach: above 0, at most 1") {
+        rejects(good + "spawn.difficultyWindow 0\n", "2");
+        rejects(good + "spawn.difficultyWindow -0.5\n", "2");
+        rejects(good + "spawn.difficultyWindow 1.5\n", "2");
+        const ParseResult r = parse("spawn.difficultyWindow 1\n");
+        REQUIRE(r.tuning.has_value());
+        CHECK(r.tuning.value_or(GameTuning{}).spawn.difficultyWindow == 1.0F);
     }
     SECTION("lightLevels takes exactly three numbers") {
         rejects(good + "generator.lightLevels 1 0.5\n", "2");
@@ -179,11 +286,11 @@ TEST_CASE("loadTuning reads a file and names it in the diagnostic", "[game][tuni
     const TempDir tmp;
 
     SECTION("a good file") {
-        const fs::path path = tmp.write("good.txt", "spawn.minGapCells 9\n");
+        const fs::path path = tmp.write("good.txt", "spawn.openingMeters 9\n");
         CaptureStderr capture;
         const std::optional<GameTuning> t = game::loadTuning(path);
         REQUIRE(t.has_value());
-        CHECK(t.value_or(GameTuning{}).spawn.minGapCells == 9);
+        CHECK(t.value_or(GameTuning{}).spawn.openingMeters == 9.0F);
         CHECK(capture.str().empty());
     }
     SECTION("a bad line names the file and the line") {
@@ -199,9 +306,10 @@ TEST_CASE("loadTuning reads a file and names it in the diagnostic", "[game][tuni
     }
 }
 
-TEST_CASE("assets/tuning.txt spells out exactly the defaults", "[game][tuning][assets]") {
-    // The shipped file is the knob panel: every key present, every value the struct default, so
-    // a change in either place shows up here.
+TEST_CASE("assets/tuning.txt spells out exactly the defaults and carries the patterns",
+          "[game][tuning][assets]") {
+    // The shipped file is the knob panel: every key present, every scalar the struct default, so
+    // a change in either place shows up here; and it is the only home of the pattern set.
     const fs::path path = fs::path(platform::fs::assetRoot()) / "tuning.txt";
     CaptureStderr capture;
     const std::optional<GameTuning> t = game::loadTuning(path);
@@ -223,4 +331,21 @@ TEST_CASE("assets/tuning.txt spells out exactly the defaults", "[game][tuning][a
         INFO(key);
         CHECK(mentions(body, std::string(key) + " "));
     }
+    // The pattern set: at least one entry, every entry valid and something at home at the start.
+    const game::PatternSet& set = t.value_or(GameTuning{}).spawn.patterns;
+    REQUIRE(set.count > 0);
+    bool fromTheStart = false;
+    for (std::size_t i = 0; i < set.count; ++i) {
+        INFO("pattern " << i << ": " << rowsOf(set.items[i]));
+        CHECK(set.items[i].rowCount > 0);
+        CHECK(set.items[i].weight >= 0);
+        CHECK(game::hasPassableLane(set.items[i]));
+        CHECK_FALSE(game::placesNothing(set.items[i]));
+        CHECK(set.items[i].gapSeconds >= 0.0F);
+        fromTheStart = fromTheStart ||
+                       (set.items[i].weight > 0 &&
+                        set.items[i].difficulty < t.value_or(GameTuning{}).spawn.difficultyWindow);
+    }
+    CHECK(fromTheStart);
+    CHECK(mentions(body, "\npattern "));
 }

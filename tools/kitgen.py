@@ -15,7 +15,7 @@ Conventions (match them in your engine):
 Run:  uv run tools/kitgen.py       -> writes assets/models/*.obj (+ palette.mtl), assets/palette.png,
                                       assets/emissive_light_mask.png, assets/kit.json
 
-kit.json is generated, never edited by hand: an asset's spawn data (`lanes`, `context`, M3.6)
+kit.json is generated, never edited by hand: an asset's spawn data (`context`, M3.6)
 and its point light (`light`, M3.7c) live on its register(...) call. tools/json2kit.py turns kit.json into the kit.txt the game reads.
 """
 
@@ -285,7 +285,7 @@ def wedge(x0, y0, z0, x1, y1, z1, color):
 
 
 # --------------------------------------------------------------------------- the kit
-KIT = {}  # name -> dict(category, mesh, size, collider, notes, attach, lanes, context)
+KIT = {}  # name -> dict(category, mesh, size, collider, notes, attach, context, light)
 
 # Where a spawnable obstacle may appear (M3.6): any chunk, or only indoor / outdoor ones.
 CONTEXTS = ("any", "indoor", "outdoor")
@@ -299,16 +299,14 @@ def register(
     notes="",
     attach=None,
     instanced=True,
-    lanes=None,
     context=None,
     light=None,
 ):
-    """Adds an asset to KIT. `lanes` (1 or 2) and `context` make it a spawnable obstacle;
-    `light` is dict(offset=(x, y, z), color=(r, g, b), radius=m) for a lamp or a screen."""
-    if (lanes is None) != (context is None):
-        raise ValueError(f"{name}: lanes and context go together")
-    if lanes is not None and (lanes not in (1, 2) or context not in CONTEXTS):
-        raise ValueError(f"{name}: bad lanes/context {lanes!r} {context!r}")
+    """Adds an asset to KIT. `context` (any, indoor, outdoor) makes it a spawnable one-lane
+    obstacle; `light` is dict(offset=(x, y, z), color=(r, g, b), radius=m) for a lamp or a
+    screen."""
+    if context is not None and context not in CONTEXTS:
+        raise ValueError(f"{name}: bad context {context!r}")
     if light is not None and (
         set(light) != {"offset", "color", "radius"}
         or len(light["offset"]) != 3
@@ -327,7 +325,6 @@ def register(
         notes=notes,
         attach=attach or {},
         instanced=instanced,
-        lanes=lanes,
         context=context,
         light=light,
     )
@@ -569,7 +566,6 @@ def build_kit():
         m,
         collider="box 1x1x1",
         notes="Jump over. One lane.",
-        lanes=1,
         context="any",
     )
 
@@ -587,7 +583,6 @@ def build_kit():
         m,
         collider="box 1.8x1x0.6",
         notes="Jump over OR change lane. One lane wide.",
-        lanes=1,
         context="any",
     )
 
@@ -601,11 +596,10 @@ def build_kit():
         m,
         collider="box 0.6x1.7x0.6",
         notes="Too tall to jump; forces a lane change.",
-        lanes=1,
         context="indoor",
     )
 
-    m = Mesh()  # low bar (cable tray) spanning 2 lanes
+    m = Mesh()  # low bar (cable tray) across two lanes: scenery since M3.7e, not spawned
     m.add(box(-1.9, 0, -0.1, -1.8, 0.45, 0.1, "charcoal"))
     m.add(box(1.8, 0, -0.1, 1.9, 0.45, 0.1, "charcoal"))
     m.add(box(-1.9, 0.35, -0.15, 1.9, 0.45, 0.15, "saffron"))
@@ -614,9 +608,7 @@ def build_kit():
         "obstacles",
         m,
         collider="box 3.8x0.45x0.3",
-        notes="Spans two lanes; jump it.",
-        lanes=2,
-        context="any",
+        notes="Spans two lanes. Not an obstacle: patterns are one-lane pieces (M3.7e); place it off the lanes.",
     )
 
     # ---------------- CHARACTER (rigid parts, pivot at joint) ----------------
@@ -744,8 +736,7 @@ def export():
             bounds_max=a["bounds_max"],
             collider=a["collider"],
         )
-        if a["lanes"] is not None:  # a spawnable obstacle (M3.6); json2kit.py reads these
-            entry["lanes"] = a["lanes"]
+        if a["context"] is not None:  # a spawnable obstacle (M3.6); json2kit.py reads it
             entry["context"] = a["context"]
         if a["light"] is not None:  # a point light (M3.7c); json2kit.py reads it too
             entry["light"] = dict(

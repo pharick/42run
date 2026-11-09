@@ -23,9 +23,9 @@ coloured cubes on a checkered track. Next: M3, the art integration (the 42 Bangk
 Speed ramps from 8 to 16 m/s over the first 600 m. Obstacles are spawned at run time in patterns
 that always leave a lane open, none in the first 30 m and more of them as you go;
 the meter in the top-right counts metres. Every run prints `game: seed N`; `42run --seed N` replays
-it exactly, `--frames N` exits after N frames (used by the CI smoke test), `--tuning FILE` loads the
-run's numbers from a file and reloads it on every save (`assets/tuning.txt` holds the defaults with a
-comment per key), `--help` lists the flags.
+it exactly, `--frames N` exits after N frames (used by the CI smoke test), `--help` lists the flags.
+Every number that shapes a run, and the obstacle patterns themselves, live in `assets/tuning.txt`;
+the game reloads it on every save, and `--tuning FILE` points it at another file.
 
 ## Build
 
@@ -77,7 +77,7 @@ src/engine/     portable rendering + math (OpenGL 4.1 core only, no OS calls)
 src/game/       the runner: pure logic + draw submission
 src/main.cpp    the only file that sees all three layers
 assets/         42 Bangkok kit v0.2 (OBJ meshes, palette, chunk prefabs)
-tools/          Python kit generators (uv run ...)
+tools/          Python kit generators (uv run ...), trackdump (C++ spawner replay)
 tests/          Catch2 (vendored amalgamation in third_party/catch2)
 third_party/    Khronos GL/KHR spec headers, Catch2 (test-only)
 docs/progress/  one screenshot per milestone

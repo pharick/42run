@@ -13,6 +13,7 @@
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/track.hpp"
+#include "game/tuning.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"
@@ -76,9 +77,15 @@ class Spawner {
 public:
     Spawner() {
         CaptureStderr capture;
-        REQUIRE(kit_.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
-        field_ = game::ObstacleField::create(kit_, game::SpawnTuning{},
-                                             game::PlayerTuning{}.maxJumpTop(), 0);
+        const fs::path root = platform::fs::assetRoot();
+        REQUIRE(kit_.load(root / "kit.txt"));
+        // The shipped rhythm with the shipped pattern set: since M3.7e the patterns live in
+        // tuning.txt, so a SpawnTuning{} would spawn nothing.
+        const std::optional<game::GameTuning> tuning = game::loadTuning(root / "tuning.txt");
+        REQUIRE(tuning.has_value());
+        game::SpawnTuning spawn{};
+        spawn.patterns = tuning.value_or(game::GameTuning{}).spawn.patterns;
+        field_ = game::ObstacleField::create(kit_, spawn, game::PlayerTuning{}.maxJumpTop(), 0);
         REQUIRE(field_.has_value());
         if (field_) {
             field_->reset(0);

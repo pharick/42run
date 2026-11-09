@@ -48,6 +48,14 @@ void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
 
 } // namespace
 
+std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed) {
+    const std::optional<GameTuning> tuning = loadTuning(assetRoot / "tuning.txt");
+    if (!tuning) {
+        return std::nullopt; // loadTuning printed the reason
+    }
+    return create(assetRoot, seed, *tuning);
+}
+
 std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed,
                                  const GameTuning& tuning) {
     // Initialize the chunk library
