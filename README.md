@@ -77,7 +77,7 @@ src/engine/     portable rendering + math (OpenGL 4.1 core only, no OS calls)
 src/game/       the runner: pure logic + draw submission
 src/main.cpp    the only file that sees all three layers
 assets/         42 Bangkok kit v0.2 (OBJ meshes, palette, chunk prefabs)
-tools/          Python kit generators (uv run ...), trackdump (C++ spawner replay)
+tools/          Python kit generators (uv run ...)
 tests/          Catch2 (vendored amalgamation in third_party/catch2)
 third_party/    Khronos GL/KHR spec headers, Catch2 (test-only)
 docs/progress/  one screenshot per milestone

@@ -868,8 +868,11 @@ chunk prefabs are the track. No new engine features.
 > `rollPattern` scales each weight by max(0, 1 - |difficulty - progress| / window) and falls back
 > to the base weights when nothing is inside the window, so a coverage hole in the set never
 > empties the field; one `rng_()` draw as before, mapped to [0, sum) as a float. A `gap 0` is
-> legal and the author's risk; `trackdump` shows it. Removed: `spawn.minGapSeconds`,
+> legal and the author's risk. Removed: `spawn.minGapSeconds`,
 > `spawn.minGapCells`, `ObstacleField::gapCells`, `Pattern::unlock`.
+> **2026-11-09 note (trackdump removed):** the spawner replay tool under `tools/trackdump`
+> (added with M3.7d, mentioned in the notes above) did its job for the pattern redesign and was
+> removed the same day to keep the repo to the game, its tests and the Python asset pipeline.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear colour = fog colour).
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge
