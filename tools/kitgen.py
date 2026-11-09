@@ -527,7 +527,7 @@ def build_kit():
         "props",
         m,
         collider="box 0.4x1.8x0.5",
-        notes="Line up against walls. Jade = Thai accent colour.",
+        notes="Line up against walls. Jade = Thai accent color.",
     )
 
     m = Mesh()  # spirit house (san phra phum) - Thai accent

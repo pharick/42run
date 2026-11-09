@@ -17,7 +17,7 @@ asset's kit.json `attach` map (M3.3: the character rig's sockets, model space) a
 follows its asset's line. An `obstacle` line marks an asset of the "obstacles" category as
 spawnable (M3.6) and says where it fits; every obstacle covers one lane (M3.7e). A `light`
 line (M3.7c) is the asset's kit.json `light` map: a point light at a model-space offset, its
-colour with the intensity folded in, and its reach in metres; it follows the asset's line.
+color with the intensity folded in, and its reach in metres; it follows the asset's line.
 
 Bounds are the mesh's own (model space, pivot as modelled). kit.json's `collider` string is
 reduced to its kind: "None" -> none, "box ..." -> box (the AABB comes from the bounds, not from
@@ -134,7 +134,7 @@ def check() -> tuple[int, int, int, int]:
                 raise SystemExit(f"{where}: duplicate light for '{name}'")
             [float(v) for v in parts[2:5]]
             if any(float(v) < 0 for v in parts[5:8]):
-                raise SystemExit(f"{where}: light colour must not be negative")
+                raise SystemExit(f"{where}: light color must not be negative")
             if float(parts[8]) <= 0:
                 raise SystemExit(f"{where}: light radius must be positive")
             lights.add(name)

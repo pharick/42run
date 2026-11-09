@@ -79,7 +79,7 @@ That is a hierarchy of matrices you compute yourself — exactly what the subjec
 ## Palette
 
 8 × 4 swatches. Row 0 architecture, row 1 lab props, row 2 Thai accents (gold / red / jade / saffron),
-row 3 character + hazards. To recolour anything, edit `PALETTE` in `kitgen.py` or just repaint the PNG.
+row 3 character + hazards. To recolor anything, edit `PALETTE` in `kitgen.py` or just repaint the PNG.
 `white` and `screen_glow` are emissive (monitors and lights): `emissive_light_mask.png` has the palette's
 layout and is white at those swatches, black elsewhere. The shader samples it at the same UV and skips the
 lighting term where it reads 1. The set is `EMISSIVE` in `kitgen.py`; repainting one PNG by hand leaves
@@ -96,9 +96,11 @@ d = d < 0.25 ? 0.35 : (d < 0.65 ? 0.7 : 1.0);           // 3-step toon ramp
 vec3 col  = base * (0.38 + 0.62 * d);
 col *= vBrightness;    // per-vertex room brightness from the track's zones (M3.7b)
 col += base * pointLights(vWorldPos, vN); // lamps and screens: `light` lines in kit.txt (M3.7c)
-col = mix(col, base, texture(uEmissiveLightMask, vUV).r); // unlit swatches keep their colour
-float fog = clamp((vViewDepth - uFogNear) / (uFogFar - uFogNear), 0.0, 1.0);
-fragColor = vec4(mix(col, uFogColor, fog), 1.0);
+col = mix(col, base, texture(uEmissiveLightMask, vUV).r); // unlit swatches keep their color
+// M4.1: linear fog by distance from the eye, the clear color as the fog color, applied last so
+// lamps and screens fade too; uFogStart 35 m, uFogEnd 75 m, under the 80 m far plane.
+float visibility = clamp((uFogEnd - length(vWorldPos - uCameraPosition)) / (uFogEnd - uFogStart), 0.0, 1.0);
+fragColor = vec4(mix(col, uFogColor, 1.0 - visibility), 1.0);
 ```
 `preview.py` uses the same ramp, so the PNGs are a fair prediction of the in-game look.
 

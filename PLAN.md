@@ -287,7 +287,7 @@ matrices. All in `engine/`; `game/` still empty.
 
 - [x] **M1.5 Mesh + OBJ loader**: `Mesh` owns VAO/VBO/EBO, interleaved pos/normal/uv; parse
       `v/vt/vn`, `f a/b/c`, dedupe with a hash map, triangles only. Done when: `tests/test_obj.cpp`
-      loads `desk.obj` → 32 vertices / 48 triangles; draws in solid colour.
+      loads `desk.obj` → 32 vertices / 48 triangles; draws in solid color.
 > **2026-10-22 note (M1.5):** split into `engine/mesh/obj.*` (CPU: `Vertex`, `MeshData`, `parseObj`/`loadObj`)
 > and `engine/mesh/mesh.*` (GPU `Mesh`), so the parser is unit-tested without a context. desk.obj's
 > "32 vertices" are the `v` lines; after v/vt/vn deduplication it is 96 GPU vertices / 144 indices.
@@ -310,7 +310,7 @@ matrices. All in `engine/`; `game/` still empty.
 > byte span, `loadBmp`) and `engine/texture/texture.*` (`Texture`: GL_RGB8, UNPACK_ALIGNMENT 1, GL_NEAREST,
 > clamp, `bind(unit)`). Textures live in `assets/images/`; `tools/png2bmp.py` writes `palette.bmp` from the
 > kit's `palette.png` (Pillow, 24-bit BI_RGB). `tests/test_bmp.cpp`: hand-built BMPs incl. padding and a
-> non-54 offset, nine rejection cases, the palette's swatch colours, Texture through fake GL.
+> non-54 offset, nine rejection cases, the palette's swatch colors, Texture through fake GL.
 
 - [x] **M1.8 Lighting**: directional Lambert, then the 3-step toon ramp from `assets/README.md`;
       normal matrix = `transpose(inverse(mat3(model)))`. Done when: rotating `spirit_house` shows
@@ -328,7 +328,7 @@ matrices. All in `engine/`; `game/` still empty.
 - [x] **M1.9 Renderer skeleton**: `beginFrame(w,h)` (viewport, clear, depth, culling),
       `submit(mesh, model)`, `endFrame()` sorted by mesh. Done when: 200 desks at 60 fps in Debug.
 > **2026-10-24 note (M1.9):** `engine/renderer/renderer.*`: `Renderer::create(assetRoot)` owns the mesh
-> shader program and the palette texture; `beginFrame(w, h, camera)` (viewport, clear colour, depth +
+> shader program and the palette texture; `beginFrame(w, h, camera)` (viewport, clear color, depth +
 > cull, shader hot-reload poll, aspect falls back to 1 on a 0-height framebuffer), `submitMesh(mesh, model)`
 > (named `submitMesh`, not `submit`; stores `const Mesh*`, so meshes must outlive and not move before
 > `endFrame`), `endFrame()` sorts by VAO id, uploads per-frame uniforms once and model + normal matrix per
@@ -344,7 +344,7 @@ inverse-transpose normals, VAO/VBO ownership and rule of five, `GL_NEAREST` and 
 
 ## M2 — Ugly but complete 42run
 
-Goal: every mandatory requirement works with coloured cubes (single `cube.obj` + palette).
+Goal: every mandatory requirement works with colored cubes (single `cube.obj` + palette).
 At the end of M2 the project is defensible.
 
 - [x] **M2.1 Game skeleton**: `Game::update/render`, `GameState { Running, GameOver }`, `Timer`.
@@ -445,10 +445,10 @@ At the end of M2 the project is defensible.
 > **2026-10-26 note (M2.7):** mostly already in place since M2.1-M2.6 (hit -> `endRun()`, no movement or
 > camera update in GameOver, `runTime` frozen, R/Enter -> `restart()` with `seed + 1`). Added: `endRun` is
 > idempotent and prints `game: over after N m, seed S (R or Enter to restart)` once; `Game::distance()`
-> (metres, for the M2.8 meter); the game-over tell is the clear colour (`kGameOverClearColor` via
+> (metres, for the M2.8 meter); the game-over tell is the clear color (`kGameOverClearColor` via
 > `Renderer::setClearColor` each frame) because a fallen player box lies below the camera's view and a
 > HUD only arrives in M2.8. Tests (`test_game.cpp`): GameOver ignores lane/jump input and keeps player,
-> camera and run time frozen while F1 still toggles; the clear colour differs per state and returns on
+> camera and run time frozen while F1 still toggles; the clear color differs per state and returns on
 > restart; ten endRun/restart cycles allocate zero bytes (global `operator new` counter) and each leaves a
 > full cube track, the player at the origin and the seed advanced by one.
 - [x] **M2.8 Distance meter**: `distance += speed * dt`; digit meshes (`tools/digits.py`) in
@@ -759,8 +759,8 @@ chunk prefabs are the track. No new engine features.
 > the M3.2 chunks, so this step is the emissive path only. The mask is a second texture in the
 > palette's layout, `assets/images/emissive_light_mask.bmp` (from `emissive_light_mask.png`, written
 > by `kitgen.py` from its `EMISSIVE` set, white at `white` and `screen_glow`, black elsewhere), bound
-> on unit 1 as `uEmissiveLightMask`; `mesh.frag` samples it at the same uv and mixes the lit colour
-> toward the base colour, so one shader serves everything and the HUD glyphs (white swatch) are no
+> on unit 1 as `uEmissiveLightMask`; `mesh.frag` samples it at the same uv and mixes the lit color
+> toward the base color, so one shader serves everything and the HUD glyphs (white swatch) are no
 > longer shaded (closes the M2.8 note). The alternative, a bitmask uniform of swatch indices, would
 > have put the 8x6 grid in the shader and swatch positions in C++. `mesh.frag` refactored:
 > `toonRamp` and `lighting` functions, named constants matching `lighting.hpp` plus `kAmbient`
@@ -781,7 +781,7 @@ chunk prefabs are the track. No new engine features.
 > them as `uBrightnessZones[16]` + `uBrightnessZoneCount` and sets the count to 0 for the
 > wireframe and HUD passes; `mesh.vert` sums soft-box weights per zone (`1 - smoothstep` over
 > `kBrightnessBlend` 4 m at each edge, adjacent zones share an edge so the weights sum to 1) and
-> adds the uncovered remainder as full brightness, `mesh.frag` scales the lit colour before the
+> adds the uncovered remainder as full brightness, `mesh.frag` scales the lit color before the
 > emissive mix. New `ShaderProgram::setVec3Array`. Tests: `test_generator` (levels, outdoor and
 > flat-start rules, replay, one draw per pick), `test_track` (level copied on reset and recycle),
 > `test_shader` (the array setter), `test_renderer` (packing, count order around the passes,
@@ -790,12 +790,12 @@ chunk prefabs are the track. No new engine features.
 > the lamps are deferred to M4 (after fog): sixty lights in view need a UBO and per-draw light
 > sets, a real engine step.
 - [x] **M3.7c Point lights**: lamps and screens are light sources; a `light` line per kit asset
-      (offset, colour, reach), gathered per frame from the ring, nearest sixty-four uploaded as
+      (offset, color, reach), gathered per frame from the ring, nearest sixty-four uploaded as
       uniform arrays, summed per fragment with a hard reach. Done when: pools of light on the
       floor under the strip lights, a warm glow under each lantern, a teal wash on each desk;
       lit rooms do not blow out; zero allocations.
 > **2026-11-08 note (M3.7c, replaces the M4 deferral in the M3.7b note):** uniform arrays, not a
-> UBO: 64 lights as `vec4` position + radius and `vec3` colour are 448 components, under the 1024
+> UBO: 64 lights as `vec4` position + radius and `vec3` color are 448 components, under the 1024
 > GL 4.1 guarantees a fragment shader, and it is the brightness-zone pattern again (two array
 > uploads and a count per frame, zero per draw, count 0 for the wireframe and HUD passes). The
 > kit carries the lights (`KitAsset::light`, a `light` line that follows its asset line like
@@ -805,7 +805,7 @@ chunk prefabs are the track. No new engine features.
 > ramped: soft pools under a cel-shaded sun; room brightness scales the sun only, so lamps are
 > what stays bright in a dark room. Attenuation `(1 - d / r)^2` reaches 0 at the reach, so nothing
 > pops at the edge. New `ShaderProgram::setVec4Array`, `Uniform4fv` in the loader. The lamp
-> colours in `kitgen.py` carry a 1.4 factor over the first draft, because the squared falloff is
+> colors in `kitgen.py` carry a 1.4 factor over the first draft, because the squared falloff is
 > 0.52 under a strip light where the linear one was 0.72.
 - [x] **M3.7d Tuning file**: every number that shapes a run (`player.*`, `difficulty.*`,
       `generator.*`, `spawn.*`) in `assets/tuning.txt`, loaded with `--tuning FILE` and reloaded
@@ -874,7 +874,7 @@ chunk prefabs are the track. No new engine features.
 > (added with M3.7d, mentioned in the notes above) did its job for the pattern redesign and was
 > removed the same day to keep the repo to the game, its tests and the Python asset pipeline.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
-      (far plane 80 m, clear colour = fog colour).
+      (far plane 80 m, clear color = fog color).
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge
 > met the ground 0.6 m up at the player (feet cut off) and 0.8 m up at the cat (hidden), and lane
 > -2 sat ~38° off-axis with half the torso outside a 16:9 window. `kCameraBack` 3 -> 4.5 m: the
@@ -889,7 +889,18 @@ pooling, interleaved vs separate vertex buffers.
 
 One screenshot per item in `docs/progress/`.
 
-- [ ] **M4.1 Distance fog** (linear, view-space depth). Done when: no visible chunk edge on spawn.
+- [x] **M4.1 Distance fog** (linear, distance from the eye). Done when: no visible chunk edge on
+      spawn.
+> **2026-11-09 note (M4.1):** radial distance from the eye instead of view-space depth: the
+> fragment shader already had `vWorldPos` for the lamps, so one `uCameraPosition` uniform does
+> it and no view matrix is uploaded; the camera never turns, so the two look the same here. The
+> fog color is the clear color (`uFogColor` is uploaded from `clearColor_`), so the 80 m clip and
+> the 84 to 96 m spawn front both vanish into the background and the game-over tint fogs red for
+> free. `Renderer::setFog(start, end)`, `Game::kFogStart` 35 m and `kFogEnd` 75 m under
+> `kFarPlane`; the mix is the last operation in mesh.frag so emissive swatches fade too; the
+> wireframe and HUD passes upload `kNoFog` (1e9) for both distances next to the zone and light
+> count resets, else the HUD, drawn near the world origin, would fog out after 35 m of running.
+> The divisor is guarded with `max(..., 1e-6)` for those passes.
 - [ ] **M4.2 Fixed timestep** (120 Hz accumulator, interpolated render).
       Done when: lane changes identical at 30 and 144 fps.
 - [ ] **M4.3 Instanced rendering** (per-instance `mat4`, divisor 1, `glDrawElementsInstanced`).

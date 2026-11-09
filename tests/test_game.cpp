@@ -546,6 +546,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
         g.drawVaos.clear(); // the fixture's own recording must not grow either
         g.brightnessZoneCounts.clear();
         g.pointLightCounts.clear();
+        g.floats.clear();
         game.update(kDt, Input{});
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -559,6 +560,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     g.drawVaos.reserve(fakegl::kRecordingCapacity);
     g.brightnessZoneCounts.reserve(fakegl::kRecordingCapacity);
     g.pointLightCounts.reserve(fakegl::kRecordingCapacity);
+    g.floats.reserve(fakegl::kRecordingCapacity);
     frame();
     frame();
 
@@ -570,6 +572,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
         g.drawVaos.clear();
         g.brightnessZoneCounts.clear();
         g.pointLightCounts.clear();
+        g.floats.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -983,12 +986,12 @@ TEST_CASE("Game over ignores everything but restart and the debug toggle", "[gam
     }
 }
 
-TEST_CASE("The clear colour tells the state apart", "[game][assets]") {
+TEST_CASE("The clear color tells the state apart", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
 
-    // render() sets the colour the *next* beginFrame clears with, so the first frame still shows
+    // render() sets the color the *next* beginFrame clears with, so the first frame still shows
     // the renderer default; the second one is the game's.
     renderer.beginFrame(1280, 720, game.camera());
     game.render(renderer);
@@ -1019,6 +1022,38 @@ TEST_CASE("The clear colour tells the state apart", "[game][assets]") {
     CHECK(g.lastClearColor == running);
 }
 
+TEST_CASE("Fog: set every frame, saturated before the far plane, the clear color as its color",
+          "[game][assets]") {
+    STATIC_CHECK(Game::kFogStart > 0.0F);
+    STATIC_CHECK(Game::kFogStart < Game::kFogEnd);
+    STATIC_CHECK(Game::kFogEnd < Game::kFarPlane); // nothing reaches the clip plane unfogged
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(7);
+
+    const auto frame = [&] {
+        g.floats.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+    };
+    frame();
+    frame(); // the second frame clears with the game's color
+    // The solids' pass carries the game's distances, the overlays kNoFog.
+    CHECK(g.floats == std::vector<std::pair<GLint, float>>{{fakegl::kLocFogStart, Game::kFogStart},
+                                                           {fakegl::kLocFogEnd, Game::kFogEnd},
+                                                           {fakegl::kLocFogStart, Renderer::kNoFog},
+                                                           {fakegl::kLocFogEnd, Renderer::kNoFog}});
+    CHECK(g.lastFogColor == g.lastClearColor);
+    CHECK(g.lastFogColor == Game::kRunningClearColor);
+    CHECK(g.lastCameraPosition == game.camera().position);
+
+    game.endRun();
+    frame();
+    frame();
+    CHECK(g.lastFogColor == Game::kGameOverClearColor); // the fog follows the state's color
+}
+
 TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
@@ -1030,6 +1065,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
         g.drawVaos.clear();
         g.brightnessZoneCounts.clear();
         g.pointLightCounts.clear();
+        g.floats.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);

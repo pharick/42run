@@ -5,7 +5,11 @@ uniform sampler2D uEmissiveLightMask;  // palette layout; red 1 where the swatch
 uniform vec3 uLightDirection;          // unit, world space, toward the light
 uniform vec4 uPointLightPositions[64]; // xyz = world space position, w = radius
 uniform vec3 uPointLightColors[64];    // linear rgb, intensity folded in
-uniform int uPointLightCount;
+uniform int uPointLightCount;          // number of point lights in the arrays above
+uniform vec3 uCameraPosition;          // world, m; the eye
+uniform vec3 uFogColor;                // the clear color
+uniform float uFogStart;               // m from the eye; no fog nearer
+uniform float uFogEnd;                 // m from the eye; all fog farther
 
 in vec3 vNormal;
 in vec2 vUv;
@@ -20,7 +24,7 @@ const float kRampLitAbove = 0.65;
 const float kRampShadow = 0.35;
 const float kRampMid = 0.7;
 const float kRampLit = 1.0;
-// A lit surface keeps this share of its colour in full shadow; the ramp scales the rest.
+// A lit surface keeps this share of its color in full shadow; the ramp scales the rest.
 const float kAmbient = 0.38;
 
 float toonRamp(float lambert)
@@ -60,11 +64,22 @@ float lighting(vec3 normal)
     return kAmbient + (1.0 - kAmbient) * toonRamp(lambert);
 }
 
+float visibility(float distance)
+{
+    float denom = max(uFogEnd - uFogStart, 1.0e-6); // avoid divide by zero
+    return clamp((uFogEnd - distance) / denom, 0.0, 1.0);
+}
+
 void main()
 {
     vec3 baseColor = texture(uPalette, vUv).rgb;
-    float emissive = texture(uEmissiveLightMask, vUv).r;
     vec3 normal = normalize(vNormal);
+
     vec3 litColor = baseColor * (lighting(normal) * vBrightness + pointLighting(vWorldPos, normal));
-    fragColor = vec4(mix(litColor, baseColor, emissive), 1.0);
+    float emissive = texture(uEmissiveLightMask, vUv).r;
+
+    float distToCamera = length(vWorldPos - uCameraPosition);
+    float fog = visibility(distToCamera);
+
+    fragColor = vec4(mix(mix(litColor, baseColor, emissive), uFogColor, 1 - fog), 1.0);
 }

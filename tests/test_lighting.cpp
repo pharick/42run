@@ -311,6 +311,18 @@ TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") 
               std::string::npos);
         CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
     }
+    SECTION("fog: the fragment shader declares what Renderer uploads and blends last (M4.1)") {
+        CHECK(frag.find("uniform vec3 uCameraPosition;") != std::string::npos);
+        CHECK(frag.find("uniform vec3 uFogColor;") != std::string::npos);
+        CHECK(frag.find("uniform float uFogStart;") != std::string::npos);
+        CHECK(frag.find("uniform float uFogEnd;") != std::string::npos);
+        // Distance from the eye in world space (vWorldPos is already there for the lamps), a
+        // guarded divisor for the kNoFog passes, and the fog mix wraps the emissive mix so lamps
+        // and screens fade with distance too.
+        CHECK(frag.find("length(vWorldPos - uCameraPosition)") != std::string::npos);
+        CHECK(frag.find("max(uFogEnd - uFogStart,") != std::string::npos);
+        CHECK(frag.find("mix(mix(litColor, baseColor, emissive), uFogColor,") != std::string::npos);
+    }
     SECTION("the ramp constants in mesh.frag are the constants in lighting.hpp") {
         // A weak but cheap drift check: if a threshold or plateau changes in one place only,
         // its declaration disappears from the shader text.
@@ -327,7 +339,7 @@ TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") 
         STATIC_CHECK(engine::kRampMid == 0.7F);
         STATIC_CHECK(engine::kRampLit == 1.0F);
     }
-    SECTION("an emissive swatch skips the ramp: the mask at vUv mixes toward the base colour") {
+    SECTION("an emissive swatch skips the ramp: the mask at vUv mixes toward the base color") {
         CHECK(frag.find("texture(uEmissiveLightMask, vUv).r") != std::string::npos);
         CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
     }

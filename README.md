@@ -6,7 +6,7 @@ glad or GLEW: the window, the GL context, input, timing and the GL function load
 repository.
 
 Status: **M2 complete** (`v0.2-mandatory`): every mandatory element of the subject works with
-coloured cubes on a checkered track. Next: M3, the art integration (the 42 Bangkok kit in
+colored cubes on a checkered track. Next: M3, the art integration (the 42 Bangkok kit in
 `assets/models/` replaces the cubes). The milestones and their "done when" checks are in
 [PLAN.md](PLAN.md); the subject checklist with the feature behind each line is its appendix.
 

@@ -53,6 +53,7 @@ public:
     static constexpr std::size_t kMaxBrightnessZones{16}; // the shader's array size
     static constexpr float kBrightnessBlend{4.0F};        // m, total width of the zone edge
     static constexpr std::size_t kMaxPointLights{64};     // the shader's array size
+    static constexpr float kNoFog{1.0e9F};                // start and end for an unfogged pass
 
     /**
      * Loads the mesh shaders, palette and emissive light mask from `assetRoot`; prints the
@@ -70,7 +71,7 @@ public:
 
     /**
      * Starts a frame: hot-reloads the shaders if changed, sets the viewport, clears with the
-     * clear colour, takes the view-projection from `camera` and empties the three lists.
+     * clear color, takes the view-projection from `camera` and empties the three lists.
      */
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
     /** Queues a lit mesh for endFrame; `mesh` must stay alive until then. */
@@ -92,6 +93,8 @@ public:
      * kMaxPointLights if there are more. Never allocates.
      */
     void setPointLights(std::span<const PointLight> lights) noexcept;
+    /** Linear fog from the eye: none up to start, the clear color from end on, m. */
+    void setFog(float start, float end) noexcept;
     /** Draws the three lists in order and returns this frame's counters. */
     FrameStats endFrame();
 
@@ -99,7 +102,7 @@ public:
     /** HUD canvas width in canvas units: kHudHeight * aspect of the last beginFrame. */
     [[nodiscard]] float hudWidth() const noexcept;
 
-    /** The colour the next beginFrame clears with. */
+    /** The color the next beginFrame clears with. */
     void setClearColor(const math::Vec3& color) noexcept;
     void setLight(const DirectionalLight& light) noexcept;
 
@@ -129,6 +132,9 @@ private:
     std::size_t brightnessZoneCount_{0};
     std::array<PointLight, kMaxPointLights> pointLights_{};
     std::size_t pointLightCount_{0};
+    math::Vec3 cameraPosition_{}; // eye of the last beginFrame, m
+    float fogStart_{kNoFog};      // m
+    float fogEnd_{kNoFog};        // m
     float aspectRatio_{1.0F};
 };
 

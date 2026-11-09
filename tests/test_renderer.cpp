@@ -77,6 +77,10 @@ constexpr GLint kLocBrightnessZoneCount = 7;
 constexpr GLint kLocPointLightPositions = 8;
 constexpr GLint kLocPointLightColors = 9;
 constexpr GLint kLocPointLightCount = 10;
+constexpr GLint kLocCameraPosition = 11;
+constexpr GLint kLocFogColor = 12;
+constexpr GLint kLocFogStart = 13;
+constexpr GLint kLocFogEnd = 14;
 
 struct DrawCall {
     GLuint vao;
@@ -108,6 +112,7 @@ struct FakeGl {
     std::vector<std::pair<GLint, std::array<float, 16>>> mat4s;
     std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;
     std::vector<std::pair<GLint, int>> ints;
+    std::vector<std::pair<GLint, float>> floats;
     std::vector<std::pair<GLint, std::vector<std::array<float, 3>>>> vec3Arrays;
     std::vector<std::pair<GLint, std::vector<std::array<float, 4>>>> vec4Arrays;
     // Everything above that endFrame touches, as one ordered trace for sequencing checks.
@@ -177,6 +182,10 @@ GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
         {"uPointLightPositions", kLocPointLightPositions},
         {"uPointLightColors", kLocPointLightColors},
         {"uPointLightCount", kLocPointLightCount},
+        {"uCameraPosition", kLocCameraPosition},
+        {"uFogColor", kLocFogColor},
+        {"uFogStart", kLocFogStart},
+        {"uFogEnd", kLocFogEnd},
     };
     const auto it = kLocations.find(name);
     return it == kLocations.end() ? -1 : it->second;
@@ -185,7 +194,10 @@ void APIENTRY fakeUniform1i(GLint location, GLint v0) {
     g.ints.emplace_back(location, v0);
     g.trace.emplace_back("Uniform1i " + std::to_string(location));
 }
-void APIENTRY fakeUniform1f(GLint /*location*/, GLfloat /*v0*/) {}
+void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
+    g.floats.emplace_back(location, v0);
+    g.trace.emplace_back("Uniform1f " + std::to_string(location));
+}
 void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
     g.vec3s.emplace_back(location, std::array<float, 3>{v0, v1, v2});
     g.trace.emplace_back("Uniform3f " + std::to_string(location));
@@ -501,7 +513,7 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
     Scene s = makeScene();
     s.camera.position = v3(0, 3, 8);
 
-    SECTION("viewport, clear colour, clear, depth test and culling") {
+    SECTION("viewport, clear color, clear, depth test and culling") {
         s.renderer.setClearColor(v3(0.1F, 0.2F, 0.3F));
         s.renderer.beginFrame(1280, 720, s.camera);
 
@@ -514,7 +526,7 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
         CHECK((g.clears[0] & GL_DEPTH_BUFFER_BIT) != 0U);
         CHECK(g.enabled.contains(GL_DEPTH_TEST));
         CHECK(g.enabled.contains(GL_CULL_FACE));
-        // ClearColor must come before Clear or the new colour applies next frame only.
+        // ClearColor must come before Clear or the new color applies next frame only.
         const auto clearColorAt = std::ranges::find(g.trace, "ClearColor");
         const auto clearAt = std::ranges::find(g.trace, "Clear");
         CHECK(clearColorAt < clearAt);
@@ -604,11 +616,14 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
     SECTION("per-frame uniforms and both textures are set once, after use()") {
         CHECK(countTrace("UseProgram") == 1);
         CHECK(uploadsAt(kLocViewProjection).size() == 2); // world camera + HUD canvas
-        REQUIRE(g.vec3s.size() == 1);
+        // Three vec3s: the light direction, the eye for the fog and the fog color.
+        REQUIRE(g.vec3s.size() == 3);
         CHECK(g.vec3s[0].first == kLocLightDirection);
         CHECK(g.vec3s[0].second == std::array<float, 3>{engine::kDefaultLight.direction.x,
                                                         engine::kDefaultLight.direction.y,
                                                         engine::kDefaultLight.direction.z});
+        CHECK(g.vec3s[1].first == kLocCameraPosition);
+        CHECK(g.vec3s[2].first == kLocFogColor);
         // The palette on unit 0 and the emissive light mask on unit 1: each sampler uniform
         // names its unit and each unit holds a different texture.
         // The two samplers once each; the zone and light counts twice each (the solids, then 0
@@ -635,6 +650,78 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
             g.trace, [](const std::string& e) { return e.starts_with("Uniform"); });
         CHECK(useAt < firstUniform);
         CHECK(useAt < std::ranges::find(g.trace, "BindTexture"));
+    }
+}
+
+TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the clear color",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    STATIC_CHECK(Renderer::kNoFog == 1.0e9F);
+    // Every Uniform1f upload at `loc`, in call order.
+    const auto floatsAt = [](GLint loc) {
+        std::vector<float> out;
+        for (const auto& [location, value] : g.floats) {
+            if (location == loc) {
+                out.push_back(value);
+            }
+        }
+        return out;
+    };
+
+    SECTION("no fog by default: every pass uploads kNoFog twice") {
+        s.renderer.beginFrame(800, 600, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+        CHECK(floatsAt(kLocFogStart) == std::vector<float>{Renderer::kNoFog, Renderer::kNoFog});
+        CHECK(floatsAt(kLocFogEnd) == std::vector<float>{Renderer::kNoFog, Renderer::kNoFog});
+    }
+    SECTION("setFog is the solids' pass; the wireframe and HUD passes get kNoFog") {
+        s.renderer.setFog(35.0F, 75.0F);
+        s.renderer.beginFrame(800, 600, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitWireframe(s.a, Mat4::identity());
+        s.renderer.submitHud(s.b, Mat4::identity());
+        (void)s.renderer.endFrame();
+        CHECK(floatsAt(kLocFogStart) == std::vector<float>{35.0F, Renderer::kNoFog});
+        CHECK(floatsAt(kLocFogEnd) == std::vector<float>{75.0F, Renderer::kNoFog});
+        // The fog is set before the first solid draw, and cleared between it and the wireframe.
+        const auto firstDraw = std::ranges::find_if(
+            g.trace, [](const std::string& e) { return e.starts_with("DrawElements"); });
+        const auto fogEnd = std::ranges::find(g.trace, "Uniform1f " + std::to_string(kLocFogEnd));
+        const auto noFog =
+            std::find(fogEnd + 1, g.trace.end(), "Uniform1f " + std::to_string(kLocFogEnd));
+        const auto lineMode = std::ranges::find(g.trace, "PolygonMode " + std::to_string(GL_LINE));
+        REQUIRE(noFog != g.trace.end());
+        CHECK(fogEnd < firstDraw);
+        CHECK(firstDraw < noFog);
+        CHECK(noFog < lineMode);
+    }
+    SECTION("the fog color is the clear color, and the eye is the camera's") {
+        s.renderer.setClearColor(v3(0.2F, 0.3F, 0.4F));
+        s.camera.position = v3(1.0F, 2.5F, -40.0F);
+        s.renderer.beginFrame(800, 600, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+        const auto find = [](GLint loc) {
+            return std::ranges::find_if(g.vec3s, [loc](const auto& v) { return v.first == loc; });
+        };
+        REQUIRE(find(kLocFogColor) != g.vec3s.end());
+        REQUIRE(find(kLocCameraPosition) != g.vec3s.end());
+        CHECK(find(kLocFogColor)->second == std::array<float, 3>{0.2F, 0.3F, 0.4F});
+        CHECK(find(kLocCameraPosition)->second == std::array<float, 3>{1.0F, 2.5F, -40.0F});
+    }
+    SECTION("setFog is read every frame, like the clear color") {
+        s.renderer.setFog(10.0F, 20.0F);
+        s.renderer.beginFrame(800, 600, s.camera);
+        (void)s.renderer.endFrame();
+        s.renderer.setFog(30.0F, 60.0F);
+        s.renderer.beginFrame(800, 600, s.camera);
+        (void)s.renderer.endFrame();
+        const std::vector<float> starts = floatsAt(kLocFogStart);
+        REQUIRE(starts.size() == 4);
+        CHECK(starts[0] == 10.0F);
+        CHECK(starts[2] == 30.0F);
     }
 }
 
@@ -665,15 +752,18 @@ TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
         CHECK(stats.drawCalls == 0);
         CHECK(g.draws.empty());
     }
-    SECTION("the light and clear colour are read every frame") {
+    SECTION("the light and clear color are read every frame") {
         s.renderer.setLight({.direction = math::normalize(v3(0, 1, 0))});
         s.renderer.setClearColor(v3(1, 1, 1));
         s.renderer.beginFrame(800, 600, s.camera);
         (void)s.renderer.endFrame();
-        REQUIRE(g.vec3s.size() == 1);
+        // The light direction, the eye and the fog color: the light is the first of the three.
+        REQUIRE(g.vec3s.size() == 3);
+        CHECK(g.vec3s[0].first == kLocLightDirection);
         CHECK(g.vec3s[0].second == std::array<float, 3>{0.0F, 1.0F, 0.0F});
         REQUIRE(g.clearColors.size() == 1);
         CHECK(g.clearColors[0] == std::array<float, 4>{1.0F, 1.0F, 1.0F, 1.0F});
+        CHECK(g.vec3s[2].second == std::array<float, 3>{1.0F, 1.0F, 1.0F}); // fog = clear
     }
     SECTION("two hundred submits of one mesh is one VAO bind") {
         s.renderer.beginFrame(800, 600, s.camera);
@@ -959,7 +1049,7 @@ TEST_CASE("setPointLights feeds the fragment shader's light arrays for the solid
         CHECK(vec3UploadAt(kLocPointLightColors).empty());
         CHECK(intsAt(kLocPointLightCount) == std::vector<int>{0, 0});
     }
-    SECTION("positions carry the radius in w, colours go separately, count zeroed after solids") {
+    SECTION("positions carry the radius in w, colors go separately, count zeroed after solids") {
         const std::array<PointLight, 2> lights{{
             {.position = v3(1, 3, -5), .color = v3(0.6F, 0.5F, 0.4F), .radius = 5.0F},
             {.position = v3(-2, 2.5F, -9), .color = v3(0.1F, 0.2F, 0.3F), .radius = 1.5F},

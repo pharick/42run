@@ -319,7 +319,7 @@ TEST_CASE("parseBmp rejects what the loader does not support, naming the file", 
 }
 
 // ------------------------------------------------------------------ the palette on disk
-TEST_CASE("loadBmp reads assets/images/palette.bmp with the kit's swatch colours",
+TEST_CASE("loadBmp reads assets/images/palette.bmp with the kit's swatch colors",
           "[engine][bmp][assets]") {
     const fs::path root = platform::fs::assetRoot();
     const auto palette = engine::loadBmp(root / "images" / "palette.bmp");
@@ -330,14 +330,14 @@ TEST_CASE("loadBmp reads assets/images/palette.bmp with the kit's swatch colours
     CHECK(img.height == 96);
     CHECK(img.rgb.size() == std::size_t{128} * 96 * 3);
 
-    // 8 x 6 swatches of 16 x 16 px; uv (0.8125, 0.91667) -> pixel (104, 88) etc. Colours from
+    // 8 x 6 swatches of 16 x 16 px; uv (0.8125, 0.91667) -> pixel (104, 88) etc. Colors from
     // tools/kitgen.py PALETTE. These two are what desk.obj's uvs point at (M1.7 done-when).
     CHECK(img.pixel(104, 88) == rgb(201, 173, 123)); // wood
     CHECK(img.pixel(40, 88) == rgb(31, 31, 33));     // charcoal
     CHECK(img.pixel(8, 88) == rgb(240, 240, 238));   // cream, row 0 col 0
     CHECK(img.pixel(8, 8) == rgb(22, 22, 26));       // cat, row 5 col 0 (bottom row)
 
-    // Swatches are flat: the whole 16x16 block is one colour (GL_NEAREST sampling relies on it).
+    // Swatches are flat: the whole 16x16 block is one color (GL_NEAREST sampling relies on it).
     for (int dy = 0; dy < 16; ++dy) {
         for (int dx = 0; dx < 16; ++dx) {
             CHECK(img.pixel(96 + dx, 80 + dy) == rgb(201, 173, 123));

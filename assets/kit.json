@@ -533,7 +533,7 @@
       "collider": "box 0.4x1.8x0.5",
       "attach": {},
       "instanced": true,
-      "notes": "Line up against walls. Jade = Thai accent colour."
+      "notes": "Line up against walls. Jade = Thai accent color."
     },
     "spirit_house": {
       "file": "models/spirit_house.obj",

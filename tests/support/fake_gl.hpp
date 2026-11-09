@@ -1,7 +1,7 @@
 // Shared fake GL table for tests that need Mesh, Texture, ShaderProgram or Renderer to run
 // without a context: ids are handed out, every compile and link succeeds, the mesh shader's
 // uniform names resolve, and the things game-level tests ask about are recorded (draw calls,
-// VAO binds, uModelMatrix uploads, the clear colour, live object ids for leak checks).
+// VAO binds, uModelMatrix uploads, the clear color, live object ids for leak checks).
 //
 // Tests that assert on one subsystem's exact GL traffic (test_shader, test_obj, test_bmp,
 // test_renderer) keep their own scripted tables; this one is for everything above the engine.
@@ -37,6 +37,10 @@ inline constexpr GLint kLocBrightnessZoneCount = 7;
 inline constexpr GLint kLocPointLightPositions = 8;
 inline constexpr GLint kLocPointLightColors = 9;
 inline constexpr GLint kLocPointLightCount = 10;
+inline constexpr GLint kLocCameraPosition = 11;
+inline constexpr GLint kLocFogColor = 12;
+inline constexpr GLint kLocFogStart = 13;
+inline constexpr GLint kLocFogEnd = 14;
 
 struct State {
     GLuint nextId{1};
@@ -59,6 +63,9 @@ struct State {
     std::array<math::Vec3, 64> pointLightColors{};    // the last uPointLightColors upload
     std::size_t pointLightUpload{0};                  // entries the positions upload carried
     std::vector<int> pointLightCounts;                // every uPointLightCount upload
+    math::Vec3 lastCameraPosition;                    // the last uCameraPosition upload
+    math::Vec3 lastFogColor;                          // the last uFogColor upload
+    std::vector<std::pair<GLint, float>> floats;      // every Uniform1f upload, in call order
 };
 
 // Test fixture, reset by install(). Two suppressions, one per line, so clang-format cannot wrap
@@ -85,7 +92,7 @@ inline void deleteIds(GLsizei n, const GLuint* ids, std::set<GLuint>& live) {
     }
 }
 
-// --- shader stand-ins: every compile and link succeeds, eleven known uniform names.
+// --- shader stand-ins: every compile and link succeeds, fifteen known uniform names.
 inline GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
     const GLuint id = g.nextId++;
     g.liveShaders.insert(id);
@@ -123,7 +130,7 @@ inline void APIENTRY fakeDeleteProgram(GLuint program) {
     g.livePrograms.erase(program);
 }
 inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 11> kUniforms{{
+    constexpr std::array<std::pair<const char*, GLint>, 15> kUniforms{{
         {"uPalette", kLocPalette},
         {"uEmissiveLightMask", kLocEmissiveLightMask},
         {"uViewProjectionMatrix", kLocViewProjection},
@@ -135,6 +142,10 @@ inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* n
         {"uPointLightPositions", kLocPointLightPositions},
         {"uPointLightColors", kLocPointLightColors},
         {"uPointLightCount", kLocPointLightCount},
+        {"uCameraPosition", kLocCameraPosition},
+        {"uFogColor", kLocFogColor},
+        {"uFogStart", kLocFogStart},
+        {"uFogEnd", kLocFogEnd},
     }};
     for (const auto& [uniform, location] : kUniforms) {
         if (std::strcmp(uniform, name) == 0) {
@@ -151,9 +162,17 @@ inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
         g.pointLightCounts.push_back(v0);
     }
 }
-inline void APIENTRY fakeUniform1f(GLint /*location*/, GLfloat /*v0*/) {}
-inline void APIENTRY fakeUniform3f(GLint /*location*/, GLfloat /*v0*/, GLfloat /*v1*/,
-                                   GLfloat /*v2*/) {}
+inline void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
+    g.floats.emplace_back(location, v0);
+}
+inline void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
+    if (location == kLocCameraPosition) {
+        g.lastCameraPosition = math::Vec3(v0, v1, v2);
+    }
+    if (location == kLocFogColor) {
+        g.lastFogColor = math::Vec3(v0, v1, v2);
+    }
+}
 inline void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value) {
     if (location == kLocBrightnessZones) {
         g.brightnessZoneUpload =

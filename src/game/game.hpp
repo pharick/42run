@@ -45,6 +45,8 @@ public:
     static constexpr float kCameraBack{4.5F};   // eye z offset behind the player
     static constexpr float kLookAtHeight{1.1F}; // target y
     static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
+    static constexpr float kFogStart{35.0F};    // m from the eye
+    static constexpr float kFogEnd{75.0F};      // m, under kFarPlane
 
     /**
      * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt) and starts the

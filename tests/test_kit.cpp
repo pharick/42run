@@ -491,7 +491,7 @@ TEST_CASE("Kit::load rejects a bad light line with name:line", "[game][kit]") {
         rejects(box + "light box 0 1 0 1 1 1 0\n", "2");
         rejects(box + "light box 0 1 0 1 1 1 -2\n", "2");
     }
-    SECTION("exactly an offset, a colour and a radius") {
+    SECTION("exactly an offset, a color and a radius") {
         rejects(box + "light\n", "2");
         rejects(box + "light box\n", "2");
         rejects(box + "light box 0 1 0\n", "2");

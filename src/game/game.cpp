@@ -180,6 +180,7 @@ void Game::update(float deltaTime, const Input& input) {
 
 void Game::render(engine::Renderer& renderer) const {
     renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
+    renderer.setFog(kFogStart, kFogEnd);
 
     std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
     std::size_t brightnessZoneCount{0};

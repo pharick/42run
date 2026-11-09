@@ -47,6 +47,7 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
                                                static_cast<float>(framebufferHeight)
                                          : 1.0F;
     viewProjectionMatrix_ = camera.viewProjection(aspectRatio_);
+    cameraPosition_ = camera.position;
 
     drawList_.clear();
     wireframeList_.clear();
@@ -80,12 +81,21 @@ void Renderer::setPointLights(std::span<const PointLight> lights) noexcept {
     std::copy_n(lights.begin(), pointLightCount_, pointLights_.begin());
 }
 
+void Renderer::setFog(float start, float end) noexcept {
+    fogStart_ = start;
+    fogEnd_ = end;
+}
+
 FrameStats Renderer::endFrame() {
     shaderProgram_.use();
     shaderProgram_.setInt("uPalette", 0);
     shaderProgram_.setInt("uEmissiveLightMask", 1);
     shaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
     shaderProgram_.setVec3("uLightDirection", light_.direction);
+    shaderProgram_.setVec3("uCameraPosition", cameraPosition_);
+    shaderProgram_.setVec3("uFogColor", clearColor_);
+    shaderProgram_.setFloat("uFogStart", fogStart_);
+    shaderProgram_.setFloat("uFogEnd", fogEnd_);
 
     std::array<math::Vec3, kMaxBrightnessZones> brightnessZones{};
     for (std::size_t i = 0; i < brightnessZoneCount_; ++i) {
@@ -117,9 +127,11 @@ FrameStats Renderer::endFrame() {
     drawList(drawList_, boundVao);
 
     // Wireframe meshes are drawn with no depth test, no culling and no brightness zones,
-    // so they are always visible on top of the scene.
+    // lighting or fog, so they are always visible on top of the scene.
     shaderProgram_.setInt("uBrightnessZoneCount", 0);
     shaderProgram_.setInt("uPointLightCount", 0);
+    shaderProgram_.setFloat("uFogStart", kNoFog);
+    shaderProgram_.setFloat("uFogEnd", kNoFog);
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
     GL_CHECK(gl::Disable(GL_CULL_FACE));
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
