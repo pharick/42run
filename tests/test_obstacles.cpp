@@ -165,9 +165,11 @@ std::vector<const Obstacle*> liveItems(const ObstacleField& field) {
             out.push_back(&o);
         }
     }
-    // Nearest the start line first: the order a runner meets them.
-    std::ranges::sort(
-        out, [](const Obstacle* a, const Obstacle* b) { return a->position.z > b->position.z; });
+    // Nearest the start line first, the order a runner meets them; row mates by lane, so the
+    // order is the same on every standard library.
+    std::ranges::sort(out, [](const Obstacle* a, const Obstacle* b) {
+        return a->position.z != b->position.z ? a->position.z > b->position.z : a->lane < b->lane;
+    });
     return out;
 }
 
@@ -1056,14 +1058,19 @@ TEST_CASE("ObstacleField::hit and tick: the cached box is what kills, the margin
     }
     SECTION("tick retires an obstacle once its far face is kRecycleMargin behind the player") {
         const std::size_t all = field.liveCount();
-        // The pieces of one row share the first piece's far face: they go at once.
+        // The nearest far face of all: row mates of different assets have different far faces,
+        // so the first piece's box is not the measure. Everything within 2 cm of it goes together.
+        float frontZ = -1.0e9F;
+        for (const Obstacle* o : live) {
+            frontZ = std::max(frontZ, o->box.min.z);
+        }
         const auto atFront = static_cast<std::size_t>(std::ranges::count_if(
-            live, [&](const Obstacle* o) { return o->box.min.z >= firstBox.min.z; }));
+            live, [&](const Obstacle* o) { return o->box.min.z > frontZ - 0.02F; }));
         field.tick(0.0F); // the player at the start line: nothing behind it
         CHECK(field.liveCount() == all);
-        field.tick(firstBox.min.z - game::Track::kRecycleMargin + 0.01F);
+        field.tick(frontZ - game::Track::kRecycleMargin + 0.01F);
         CHECK(field.liveCount() == all); // 1 cm short of the margin
-        field.tick(firstBox.min.z - game::Track::kRecycleMargin - 0.01F);
+        field.tick(frontZ - game::Track::kRecycleMargin - 0.01F);
         CHECK(field.liveCount() == all - atFront);
         field.tick(-1000.0F);
         CHECK(field.liveCount() == 0);
