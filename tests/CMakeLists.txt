@@ -123,6 +123,10 @@ run_add_test(test_lanes test_lanes.cpp ASSETS LIBS game platform)
 # pooled pieces, hit/tick/occupancy (pure logic, no GL).
 run_add_test(test_obstacles test_obstacles.cpp ASSETS LIBS game platform)
 
+# M3.8: the orbit walk - enter on the player's slot, step the ring, orbit through the camera's
+# clamps, draw the collider boxes (fake GL for the cube, the real kit for the obstacles).
+run_add_test(test_inspector test_inspector.cpp ASSETS LIBS game platform)
+
 # M3.7d: the tuning file grammar and the shipped assets/tuning.txt.
 run_add_test(test_tuning test_tuning.cpp ASSETS LIBS game platform)
 

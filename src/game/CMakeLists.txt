@@ -8,6 +8,7 @@ add_library(game STATIC
     game.cpp
     generator.cpp
     hud.cpp
+    inspector.cpp
     kit.cpp
     lane_occupancy.cpp
     mesh_registry.cpp

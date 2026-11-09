@@ -17,7 +17,9 @@ colored cubes on a checkered track. Next: M3, the art integration (the 42 Bangko
 | Left / Right | change lane (one lane per press, also mid-air) |
 | Space | jump (1.25 m, about 0.6 s; clears anything up to 1.05 m) |
 | R / Enter | restart after a game over (the next run uses `seed + 1`) |
-| F1 | collider overlay (wireframes of the player box and every live obstacle) |
+| F1 | inspect: pause and orbit the slot under the player; F1 again resumes |
+| in inspect: drag / arrows, wheel | orbit the slot, zoom |
+| in inspect: Enter, Space | next slot along the ring, collider wireframes on or off |
 | Escape | quit |
 
 Speed ramps from 8 to 16 m/s over the first 600 m. Obstacles are spawned at run time in patterns

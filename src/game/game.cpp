@@ -1,7 +1,6 @@
 #include "game/game.hpp"
 
 #include "engine/math/transform.hpp"
-#include "engine/primitives.hpp"
 
 #include <algorithm>
 #include <array>
@@ -111,7 +110,6 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     }
 
     return Game{std::move(*meshRegistry),
-                engine::Mesh(engine::unitCube()),
                 std::move(chunkLibrary),
                 std::move(kit),
                 std::move(*hud),
@@ -132,9 +130,19 @@ void Game::applyTuning(const GameTuning& tuning) {
 }
 
 void Game::update(float deltaTime, const Input& input) {
-    if (state_ == GameState::Running) {
+    if (input.toggleInspect) {
+        inspector_.toggle(track_.chunks(), player_.z());
+    }
+
+    if (inspector_.active()) {
+        inspector_.update(input.inspect, track_.chunks());
+        return;
+    }
+
+    switch (state_) {
+    case GameState::Running: {
         runTime_ += deltaTime;
-        player_.update(deltaTime, input);
+        player_.update(deltaTime, input.play);
 
         speed_ = difficultyTuning_.speedAt(distance());
         const float advance = speed_ * deltaTime;
@@ -166,21 +174,24 @@ void Game::update(float deltaTime, const Input& input) {
             .up = math::Vec3(0.0F, 1.0F, 0.0F),
             .zFar = kFarPlane,
         };
-    } else if (state_ == GameState::GameOver) {
+    } break;
+    case GameState::GameOver: {
         // The player is frozen, but the companion still chases the lane and bobs
         companionRig_.update(deltaTime, 0.0F, player_.x());
-    }
-    if (state_ == GameState::GameOver && input.restart) {
-        restart();
-    }
-    if (input.toggleDebug) {
-        debugDraw_ = !debugDraw_;
+        if (input.play.restart) {
+            restart();
+        }
+    } break;
     }
 }
 
 void Game::render(engine::Renderer& renderer) const {
     renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
-    renderer.setFog(kFogStart, kFogEnd);
+    if (!inspector_.active()) {
+        renderer.setFog(kFogStart, kFogEnd);
+    } else {
+        renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
+    }
 
     std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
     std::size_t brightnessZoneCount{0};
@@ -254,20 +265,7 @@ void Game::render(engine::Renderer& renderer) const {
     hud_.drawDistance(renderer, distance());
     hud_.drawScore(renderer, collectibles_.score());
 
-    if (debugDraw_) {
-        const auto wire = [&](const Aabb& box) {
-            renderer.submitWireframe(unitCubeMesh_,
-                                     math::translate(box.min) * math::scale(box.max - box.min));
-        };
-        wire(player_.box());
-
-        for (const Obstacle& obstacle : obstacles_.items()) {
-            if (!obstacle.live) {
-                continue;
-            }
-            wire(obstacle.box);
-        }
-    }
+    inspector_.render(renderer, player_.box(), obstacles_);
 }
 
 const Track& Game::track() const noexcept {
@@ -278,7 +276,10 @@ const Player& Game::player() const noexcept {
     return player_;
 }
 
-const engine::Camera& Game::camera() const noexcept {
+engine::Camera Game::camera() const noexcept {
+    if (inspector_.active()) {
+        return inspector_.camera(kFarPlane);
+    }
     return camera_;
 }
 
@@ -314,8 +315,8 @@ const ObstacleField& Game::obstacles() const noexcept {
     return obstacles_;
 }
 
-bool Game::debugDraw() const noexcept {
-    return debugDraw_;
+const Inspector& Game::inspector() const noexcept {
+    return inspector_;
 }
 
 void Game::setGhost(bool ghost) noexcept {
@@ -327,6 +328,7 @@ bool Game::ghost() const noexcept {
 }
 
 void Game::startRun(std::uint32_t seed) {
+    inspector_.leave();
     generator_.reset(seed);
     track_.reset(generator_);
     obstacles_.reset(seed);
@@ -356,14 +358,12 @@ void Game::restart() {
     startRun(generator_.seed() + 1);
 }
 
-Game::Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary, Kit kit,
-           Hud hud, CharacterRig characterRig, CompanionRig companionRig,
-           CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
-           GameTuning tuning)
-    : meshes_{std::move(meshes)}, unitCubeMesh_{std::move(unitCubeMesh)},
-      chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)}, hud_{std::move(hud)},
-      characterRig_{characterRig}, companionRig_{companionRig}, collectibles_{collectibles},
-      obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
+Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
+           CharacterRig characterRig, CompanionRig companionRig, CollectibleField collectibles,
+           ObstacleField obstacles, std::uint32_t seed, GameTuning tuning)
+    : meshes_{std::move(meshes)}, chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)},
+      hud_{std::move(hud)}, characterRig_{characterRig}, companionRig_{companionRig},
+      collectibles_{collectibles}, obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
       generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
       difficultyTuning_{tuning.difficulty} {
     startRun(seed);

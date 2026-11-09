@@ -875,6 +875,17 @@ chunk prefabs are the track. No new engine features.
 > removed the same day to keep the repo to the game, its tests and the Python asset pipeline.
 - [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
       (far plane 80 m, clear color = fog color).
+> **2026-11-10 note (M3.8, the tool):** the walk is an inspect mode inside the game, not a
+> separate viewer: F1 pauses the run (no movement, spawning, collision or run time) and orbits the
+> slot under the player with `engine::OrbitCamera` through `game::Inspector`, which also owns the
+> collider overlay and its unit cube (so it needs a GL context, like the rest of the scene).
+> Enter steps the ring, Space toggles the wireframes, the arrows and a left-button drag orbit, the
+> wheel zooms by `kZoomPerNotch` per notch; F1 again resumes on that frame. The fog is lifted
+> while inspecting so far slots show. `game::Input` split into `PlayInput`, `InspectInput` and
+> the F1 toggle; main.cpp's `mapInput` fills both halves every frame and the game reads the one
+> its mode wants, so Space and Enter serve both. The collider overlay no longer exists during a
+> live run; it comes back as a flag if ever needed. The walk itself and the asset fixes are the
+> rest of the step.
 > **2026-11-02 note (camera framing, fixed with M3.4):** at 3 m back the 50° frame's bottom edge
 > met the ground 0.6 m up at the player (feet cut off) and 0.8 m up at the cat (hidden), and lane
 > -2 sat ~38° off-axis with half the torso outside a 16:9 window. `kCameraBack` 3 -> 4.5 m: the

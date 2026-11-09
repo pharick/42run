@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine/camera.hpp"
-#include "engine/mesh.hpp"
 #include "engine/renderer.hpp"
 #include "game/character.hpp"
 #include "game/collectibles.hpp"
@@ -10,6 +9,7 @@
 #include "game/generator.hpp"
 #include "game/hud.hpp"
 #include "game/input.hpp"
+#include "game/inspector.hpp"
 #include "game/kit.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
@@ -84,7 +84,7 @@ public:
 
     [[nodiscard]] const Track& track() const noexcept;
     [[nodiscard]] const Player& player() const noexcept;
-    [[nodiscard]] const engine::Camera& camera() const noexcept;
+    [[nodiscard]] engine::Camera camera() const noexcept;
     [[nodiscard]] GameState state() const noexcept;
     /** Seconds of the current run. */
     [[nodiscard]] float runTime() const noexcept;
@@ -97,7 +97,7 @@ public:
     /** The pickups, for tests and debug views. */
     [[nodiscard]] const CollectibleField& collectibles() const noexcept;
     [[nodiscard]] const ObstacleField& obstacles() const noexcept;
-    [[nodiscard]] bool debugDraw() const noexcept;
+    [[nodiscard]] const Inspector& inspector() const noexcept;
 
     /** Collisions off: obstacles are drawn and F1 outlines them, but never end the run. */
     void setGhost(bool ghost) noexcept;
@@ -114,13 +114,12 @@ private:
     /** The gather cap: lights past it are dropped. */
     static constexpr std::size_t kMaxSceneLights{Track::kChunkCount * 24};
 
-    explicit Game(MeshRegistry meshes, engine::Mesh unitCubeMesh, ChunkLibrary chunkLibrary,
-                  Kit kit, Hud hud, CharacterRig characterRig, CompanionRig companionRig,
+    explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
+                  CharacterRig characterRig, CompanionRig companionRig,
                   CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
                   GameTuning tuning);
 
     MeshRegistry meshes_;
-    engine::Mesh unitCubeMesh_;
     ChunkLibrary chunkLibrary_;
     Kit kit_;
     Hud hud_;
@@ -138,9 +137,9 @@ private:
     engine::Camera camera_;
     GameState state_{GameState::Running};
     DifficultyTuning difficultyTuning_;
+    Inspector inspector_;
     float speed_{difficultyTuning_.baseSpeed};
     float runTime_{0.0F};
-    bool debugDraw_{false};
     bool ghost_{false};
 };
 

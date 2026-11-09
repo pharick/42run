@@ -13,17 +13,17 @@
 #include <cmath>
 #include <cstdlib>
 
-using game::Input;
 using game::Player;
 using game::PlayerState;
 using game::PlayerTuning;
+using game::PlayInput;
 
 namespace {
 
 constexpr float k120Hz = 1.0F / 120.0F;
 constexpr float k60Hz = 1.0F / 60.0F;
 
-void advance(Player& player, int frames, float dt, const Input& input = Input{}) {
+void advance(Player& player, int frames, float dt, const PlayInput& input = PlayInput{}) {
     for (int i = 0; i < frames; ++i) {
         player.update(dt, input);
     }
@@ -36,10 +36,10 @@ struct JumpResult {
 };
 
 JumpResult simulateJump(Player& player, float dt) {
-    player.update(dt, Input{.jump = true});
+    player.update(dt, PlayInput{.jump = true});
     JumpResult result{.apex = player.y(), .airborneFrames = 1};
     while (player.state() == PlayerState::Airborne) {
-        player.update(dt, Input{});
+        player.update(dt, PlayInput{});
         result.apex = std::max(result.apex, player.y());
         ++result.airborneFrames;
         if (result.airborneFrames > 100000) {
@@ -92,35 +92,35 @@ TEST_CASE("Lane input steps one lane per press and clamps at the edges", "[game]
     Player player;
 
     SECTION("right, right: the second press hits the edge") {
-        player.update(k60Hz, Input{.right = true});
+        player.update(k60Hz, PlayInput{.right = true});
         CHECK(player.lane() == 1);
-        player.update(k60Hz, Input{.right = true});
+        player.update(k60Hz, PlayInput{.right = true});
         CHECK(player.lane() == 1);
     }
     SECTION("left three times: clamped at -1, no wrap") {
-        advance(player, 3, k60Hz, Input{.left = true});
+        advance(player, 3, k60Hz, PlayInput{.left = true});
         CHECK(player.lane() == -1);
     }
     SECTION(
         "holding is not repeating: edges are the caller's job, so a held flag steps every frame") {
         // Documents the contract: main sends `pressed`, never `down`.
-        advance(player, 5, k60Hz, Input{.right = true});
+        advance(player, 5, k60Hz, PlayInput{.right = true});
         CHECK(player.lane() == 1); // clamped, but it did try to step each frame
     }
     SECTION("left and right in one frame move at most one lane") {
-        player.update(k60Hz, Input{.left = true, .right = true});
+        player.update(k60Hz, PlayInput{.left = true, .right = true});
         CHECK(std::abs(player.lane()) <= 1);
     }
 }
 
 TEST_CASE("x eases to the lane centre without overshoot", "[game][player]") {
     Player player;
-    player.update(k60Hz, Input{.right = true});
+    player.update(k60Hz, PlayInput{.right = true});
     float previous = player.x();
     CHECK(previous > 0.0F); // moving on the very first frame
 
     for (int i = 0; i < 120; ++i) {
-        player.update(k60Hz, Input{});
+        player.update(k60Hz, PlayInput{});
         CHECK(player.x() >= previous); // monotonic
         CHECK(player.x() <= 2.0F);     // never past the target
         previous = player.x();
@@ -128,7 +128,7 @@ TEST_CASE("x eases to the lane centre without overshoot", "[game][player]") {
     CHECK_THAT(player.x(), Catch::Matchers::WithinAbs(2.0, 1e-3)); // settled after 2 s
 
     // Back to the middle from the right lane, same behaviour mirrored.
-    player.update(k60Hz, Input{.left = true});
+    player.update(k60Hz, PlayInput{.left = true});
     advance(player, 120, k60Hz);
     CHECK_THAT(player.x(), Catch::Matchers::WithinAbs(0.0, 1e-3));
 }
@@ -138,7 +138,7 @@ TEST_CASE("Lane easing is frame-rate independent", "[game][player]") {
     // x = 2 * (1 - e^-1) = 1.2642. Any step size must give the same number.
     const auto xAfterTenthSecond = [](int frames, float dt) {
         Player player;
-        player.update(0.0F, Input{.right = true}); // zero-length frame: lane set, no motion
+        player.update(0.0F, PlayInput{.right = true}); // zero-length frame: lane set, no motion
         advance(player, frames, dt);
         return player.x();
     };
@@ -157,7 +157,7 @@ TEST_CASE("Lane easing is frame-rate independent", "[game][player]") {
 
 TEST_CASE("A zero dt changes nothing but the lane", "[game][player]") {
     Player player;
-    player.update(0.0F, Input{.right = true, .jump = true});
+    player.update(0.0F, PlayInput{.right = true, .jump = true});
     CHECK(player.lane() == 1);
     CHECK(player.x() == 0.0F);
     CHECK(player.y() == 0.0F);
@@ -192,32 +192,32 @@ TEST_CASE("Space jumps 1.25 m in about 0.6 s and lands exactly on the ground", "
         CHECK(player.state() == PlayerState::Grounded);
     }
     SECTION("y never goes below the ground during the flight") {
-        player.update(k60Hz, Input{.jump = true});
+        player.update(k60Hz, PlayInput{.jump = true});
         while (player.state() == PlayerState::Airborne) {
             CHECK(player.y() >= 0.0F);
-            player.update(k60Hz, Input{});
+            player.update(k60Hz, PlayInput{});
         }
     }
 }
 
 TEST_CASE("No double jump, but lanes can change mid-air", "[game][player]") {
     Player player;
-    player.update(k60Hz, Input{.jump = true});
+    player.update(k60Hz, PlayInput{.jump = true});
     advance(player, 10, k60Hz);
     REQUIRE(player.state() == PlayerState::Airborne);
     const float speedBefore = player.verticalSpeed();
 
     SECTION("a second press in the air is ignored") {
-        player.update(k60Hz, Input{.jump = true});
+        player.update(k60Hz, PlayInput{.jump = true});
         CHECK(player.verticalSpeed() < speedBefore); // still decelerating, not relaunched
         CHECK(player.state() == PlayerState::Airborne);
     }
     SECTION("a lane press in the air is honoured") {
-        player.update(k60Hz, Input{.left = true});
+        player.update(k60Hz, PlayInput{.left = true});
         CHECK(player.lane() == -1);
         CHECK(player.state() == PlayerState::Airborne);
         while (player.state() == PlayerState::Airborne) {
-            player.update(k60Hz, Input{});
+            player.update(k60Hz, PlayInput{});
         }
         advance(player, 120, k60Hz);
         CHECK_THAT(player.x(), Catch::Matchers::WithinAbs(-2.0, 1e-3));
@@ -246,7 +246,7 @@ TEST_CASE("Player::setTuning: the next jump is the new one, a jump in flight is 
     }
     SECTION("mid-air: y, lane and state survive, and the player still lands on the ground") {
         Player player;
-        player.update(k120Hz, Input{.right = true, .jump = true});
+        player.update(k120Hz, PlayInput{.right = true, .jump = true});
         advance(player, 20, k120Hz);
         REQUIRE(player.state() == PlayerState::Airborne);
         const float y = player.y();
@@ -258,7 +258,7 @@ TEST_CASE("Player::setTuning: the next jump is the new one, a jump in flight is 
         CHECK(player.state() == PlayerState::Airborne);
         int frames = 0;
         while (player.state() == PlayerState::Airborne && frames < 1000) {
-            player.update(k120Hz, Input{});
+            player.update(k120Hz, PlayInput{});
             ++frames;
         }
         CHECK(player.state() == PlayerState::Grounded);
@@ -277,7 +277,7 @@ TEST_CASE("Player::moveForward runs toward -Z and update leaves z alone", "[game
     CHECK(player.position().z == player.z());
 
     const float z = player.z();
-    advance(player, 30, k60Hz, Input{.right = true, .jump = true});
+    advance(player, 30, k60Hz, PlayInput{.right = true, .jump = true});
     CHECK(player.z() == z); // lanes and jumps never move the player along the track
     CHECK(player.position().x == player.x());
     CHECK(player.position().y == player.y());
@@ -286,7 +286,7 @@ TEST_CASE("Player::moveForward runs toward -Z and update leaves z alone", "[game
 // ------------------------------------------------------------------ reset
 TEST_CASE("Player::reset returns to the starting state from mid-flight", "[game][player]") {
     Player player;
-    player.update(k60Hz, Input{.right = true, .jump = true});
+    player.update(k60Hz, PlayInput{.right = true, .jump = true});
     advance(player, 10, k60Hz);
     REQUIRE(player.state() == PlayerState::Airborne);
     REQUIRE(player.x() > 0.0F);
@@ -346,12 +346,12 @@ TEST_CASE("Player::setGround mid-air: the floor drops away or rises to meet the 
           "[game][player]") {
     SECTION("a lower floor extends the fall and the player lands on it") {
         Player player;
-        player.update(k120Hz, Input{.jump = true});
+        player.update(k120Hz, PlayInput{.jump = true});
         player.setGround(-1.0F); // stepped off a ledge at takeoff
         CHECK(player.state() == PlayerState::Airborne);
         int frames = 1;
         while (player.state() == PlayerState::Airborne && frames < 100000) {
-            player.update(k120Hz, Input{});
+            player.update(k120Hz, PlayInput{});
             ++frames;
         }
         CHECK(player.y() == -1.0F);
@@ -361,7 +361,7 @@ TEST_CASE("Player::setGround mid-air: the floor drops away or rises to meet the 
     }
     SECTION("a floor below the feet changes nothing; one at or above them lands the player") {
         Player player;
-        player.update(k120Hz, Input{.jump = true});
+        player.update(k120Hz, PlayInput{.jump = true});
         advance(player, 30, k120Hz); // 0.26 s in: near the apex
         const float y = player.y();
         REQUIRE(y > 0.9F);
@@ -376,7 +376,7 @@ TEST_CASE("Player::setGround mid-air: the floor drops away or rises to meet the 
         CHECK(player.y() == y + 0.2F);
         CHECK(player.verticalSpeed() == 0.0F);
 
-        player.update(k120Hz, Input{}); // and stays on it
+        player.update(k120Hz, PlayInput{}); // and stays on it
         CHECK(player.y() == y + 0.2F);
         CHECK(player.state() == PlayerState::Grounded);
     }
@@ -439,7 +439,7 @@ TEST_CASE("Player::box is kSize around the player, shrunk by the skin", "[game][
         CHECK(player.box().min.y >= 0.0F);
     }
     SECTION("it follows the player: right lane, mid-jump, some way down the track") {
-        player.update(k60Hz, Input{.right = true, .jump = true});
+        player.update(k60Hz, PlayInput{.right = true, .jump = true});
         advance(player, 10, k60Hz);
         player.moveForward(37.5F);
         REQUIRE(player.x() > 0.0F);
@@ -453,7 +453,7 @@ TEST_CASE("Player::box is kSize around the player, shrunk by the skin", "[game][
         expectBoxAt(player);
     }
     SECTION("mid lane change the box is between the lanes: 0.42 m wide wherever x is") {
-        player.update(k60Hz, Input{.right = true});
+        player.update(k60Hz, PlayInput{.right = true});
         advance(player, 3, k60Hz);
         REQUIRE(player.x() > 0.0F);
         REQUIRE(player.x() < 2.0F);

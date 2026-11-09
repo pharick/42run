@@ -7,6 +7,7 @@
 #include "game/game.hpp"
 #include "platform/platform.hpp"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <exception>
@@ -20,7 +21,41 @@
 
 namespace {
 
-/** The defaults without a file, else the file's values; nullopt when it does not load. */
+/**
+ * One frame of game input from the platform's keys and mouse. Space and Enter fill both the play
+ * and the inspect half; the game reads the half its mode wants. The arrows add orbit at
+ * Inspector::kKeySpeed over `deltaTime` seconds, a left-button drag at kMouseSpeed per point, and
+ * each wheel notch zooms by kZoomPerNotch.
+ */
+game::Input mapInput(const platform::InputState& in, float deltaTime) {
+    using platform::Key;
+    const auto pressed = [&](Key key) { return in.pressed[platform::keyIndex(key)]; };
+    const auto axis = [&](Key positive, Key negative) {
+        return static_cast<float>(in.down[platform::keyIndex(positive)]) -
+               static_cast<float>(in.down[platform::keyIndex(negative)]);
+    };
+    const float keyStep = game::Inspector::kKeySpeed * deltaTime;
+    const float drag = in.mouse.leftButtonDown ? game::Inspector::kMouseSpeed : 0.0F;
+    return game::Input{
+        .play =
+            {
+                .left = pressed(Key::Left),
+                .right = pressed(Key::Right),
+                .jump = pressed(Key::Space),
+                .restart = pressed(Key::R) || pressed(Key::Enter),
+            },
+        .inspect =
+            {
+                .nextSlot = pressed(Key::Enter),
+                .toggleWireframe = pressed(Key::Space),
+                .orbitYaw = (axis(Key::Right, Key::Left) * keyStep) + (in.mouse.dx * drag),
+                .orbitPitch = (axis(Key::Down, Key::Up) * keyStep) + (in.mouse.dy * drag),
+                .zoom = std::pow(game::Inspector::kZoomPerNotch, in.mouse.scroll),
+            },
+        .toggleInspect = pressed(Key::F1),
+    };
+}
+
 /** Reloads `watch`'s file into `game` when it changed and prints the reload line. */
 void reloadTuningIfChanged(engine::FileWatch& watch, game::Game& game) {
     if (watch.changed()) {
@@ -117,15 +152,7 @@ int run(int argc, char** argv) {
 
         reloadTuningIfChanged(tuningWatch, *game);
 
-        game::Input gameInput{
-            .left = platformInput.pressed[keyIndex(platform::Key::Left)],
-            .right = platformInput.pressed[keyIndex(platform::Key::Right)],
-            .jump = platformInput.pressed[keyIndex(platform::Key::Space)],
-            .restart = platformInput.pressed[keyIndex(platform::Key::R)] ||
-                       platformInput.pressed[keyIndex(platform::Key::Enter)],
-            .toggleDebug = platformInput.pressed[keyIndex(platform::Key::F1)],
-        };
-        game->update(deltaTime, gameInput);
+        game->update(deltaTime, mapInput(platformInput, deltaTime));
 
         const platform::Dimension framebufferSize = platform->framebufferSize();
         renderer->beginFrame(framebufferSize.width, framebufferSize.height, game->camera());

@@ -28,7 +28,7 @@ void Player::setTuning(const PlayerTuning& tuning) noexcept {
     tuning_ = tuning;
 }
 
-void Player::update(float deltaTime, const Input& input) noexcept {
+void Player::update(float deltaTime, const PlayInput& input) noexcept {
     // Handle lane switching
     if (input.left && lane_ > kMinLane) {
         --lane_;

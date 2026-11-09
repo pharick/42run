@@ -46,7 +46,7 @@ public:
     /**
      * Applies one frame of input (`deltaTime` in seconds): lane change, jump, gravity, lane easing.
      */
-    void update(float deltaTime, const Input& input) noexcept;
+    void update(float deltaTime, const PlayInput& input) noexcept;
     /** Moves `distance` metres along the track, toward -z. */
     void moveForward(float distance) noexcept;
     /** Back to the origin, middle lane, grounded. */

@@ -15,6 +15,7 @@
 #include "game/game.hpp"
 #include "game/hud.hpp"
 #include "game/input.hpp"
+#include "game/inspector.hpp"
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
@@ -225,7 +226,7 @@ TEST_CASE("Game::update advances the run time only while running", "[game][asset
         CHECK(game.state() == GameState::Running);
     }
     SECTION("lane and jump inputs do not change the state yet (M2.2)") {
-        advance(game, 10, Input{.left = true, .right = true, .jump = true});
+        advance(game, 10, Input{.play = {.left = true, .right = true, .jump = true}});
         CHECK(game.state() == GameState::Running);
         CHECK_THAT(game.runTime(), Catch::Matchers::WithinAbs(10.0 / 60.0, 1e-6));
     }
@@ -250,7 +251,7 @@ TEST_CASE("Game restarts only from game over via input, always via restart()", "
     REQUIRE(midRun > 0.0F);
 
     SECTION("a stray restart press mid-run is ignored") {
-        game.update(kDt, Input{.restart = true});
+        game.update(kDt, Input{.play = {.restart = true}});
         CHECK(game.state() == GameState::Running);
         CHECK_THAT(game.runTime(),
                    Catch::Matchers::WithinAbs(static_cast<double>(midRun + kDt), 1e-6));
@@ -258,7 +259,7 @@ TEST_CASE("Game restarts only from game over via input, always via restart()", "
     SECTION("restart input in game over starts a fresh run") {
         game.endRun();
         advance(game, 10); // sitting on the game-over screen
-        game.update(kDt, Input{.restart = true});
+        game.update(kDt, Input{.play = {.restart = true}});
         CHECK(game.state() == GameState::Running);
         // The restart frame itself may or may not count; the next ones must.
         CHECK(game.runTime() <= kDt + 1e-6F);
@@ -340,7 +341,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(torso->vao != legL->vao);
     }
     SECTION("the character follows the player into the right lane and up into a jump") {
-        game.update(kDt, Input{.right = true, .jump = true});
+        game.update(kDt, Input{.play = {.right = true, .jump = true}});
         advance(game, 10);
         REQUIRE(game.player().x() > 0.1F);
         REQUIRE(game.player().y() > game.track().floorAt(game.player().z()) + 0.1F);
@@ -379,7 +380,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     }
     SECTION("the cat arrives in the new lane after the player, and snaps there on a restart") {
         for (int i = 0; i < 6; ++i) { // 0.1 s of moving right
-            game.update(kDt, Input{.right = true});
+            game.update(kDt, Input{.play = {.right = true}});
         }
         const float playerX = game.player().x();
         REQUIRE(playerX > 0.5F);
@@ -407,7 +408,8 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(catX > CompanionRig::kOffsetX); // but it has started moving
 
         game.endRun();
-        game.update(kDt, Input{.restart = true}); // startRun: the player is back in lane 0...
+        game.update(kDt,
+                    Input{.play = {.restart = true}}); // startRun: the player is back in lane 0...
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
@@ -447,7 +449,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(std::fabs(leftRun.at(2, 1)) > 0.01F);                     // and not zero
 
         game.endRun();
-        game.update(kDt, Input{.restart = true}); // startRun resets the rig
+        game.update(kDt, Input{.play = {.restart = true}}); // startRun resets the rig
         const auto [leftNew, rightNew] = legs();
         CHECK(std::fabs(leftNew.at(2, 1)) < 1e-6F); // phase 0: vertical
         CHECK(std::fabs(rightNew.at(2, 1)) < 1e-6F);
@@ -490,7 +492,7 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
         expectCamera(game.player().position().z);
     }
     SECTION("stays centred while the player is in the right lane") {
-        game.update(kDt, Input{.right = true});
+        game.update(kDt, Input{.play = {.right = true}});
         advance(game, 120);
         REQUIRE(game.player().lane() == 1);
         expectCamera(game.player().position().z);
@@ -498,7 +500,7 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
     SECTION("freezes on game over") {
         game.endRun();
         const engine::Camera frozen = game.camera();
-        advance(game, 30, Input{.left = true, .jump = true});
+        advance(game, 30, Input{.play = {.left = true, .jump = true}});
         CHECK(game.camera().position == frozen.position);
         CHECK(game.camera().target == frozen.target);
     }
@@ -528,7 +530,7 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
         advance(game, 60);
         CHECK(game.player().z() == frozenZ);
 
-        game.update(kDt, Input{.restart = true});
+        game.update(kDt, Input{.play = {.restart = true}});
         CHECK(game.player().z() <= 0.0F);
         CHECK(game.player().z() > -1.0F);
         CHECK(backZ(game.track()) == 0.0F);
@@ -567,7 +569,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     // 600 frames = 10 s: about 80 m of track, several chunk recycles, lane changes and jumps.
     const std::size_t before = g_allocations;
     for (int i = 0; i < 600; ++i) {
-        const Input input{.left = i % 97 == 0, .right = i % 61 == 0, .jump = i % 45 == 0};
+        const Input input{.play = {.left = i % 97 == 0, .right = i % 61 == 0, .jump = i % 45 == 0}};
         g.modelMatrices.clear();
         g.drawVaos.clear();
         g.brightnessZoneCounts.clear();
@@ -648,7 +650,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
         const std::uint32_t first = game.seed();
         advance(game, 600);
         game.endRun();
-        game.update(kDt, Input{.restart = true});
+        game.update(kDt, Input{.play = {.restart = true}});
         // Run k of a session uses seed + k: a pure function of the first seed, independent of
         // how far the previous run got, so a whole session replays from one number.
         CHECK(game.seed() == first + 1);
@@ -660,7 +662,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
         // even though it never ran, and lays out the same track.
         Game twin = makeGame(first);
         twin.endRun();
-        twin.update(kDt, Input{.restart = true});
+        twin.update(kDt, Input{.play = {.restart = true}});
         CHECK(twin.seed() == game.seed());
         for (std::size_t i = 0; i < game.track().chunks().size(); ++i) {
             const game::ChunkPrefab* mine = game.track().chunks()[i].prefab;
@@ -783,7 +785,7 @@ TEST_CASE("The first obstacle in the lane: jump a Jump kind, sidestep a Dodge ki
             game.update(kDt, Input{});
             REQUIRE(game.state() == GameState::Running);
         }
-        game.update(kDt, Input{.jump = true});
+        game.update(kDt, Input{.play = {.jump = true}});
         REQUIRE(game.player().state() == PlayerState::Airborne);
         while (game.player().z() > target.box.min.z - 1.0F) {
             game.update(kDt, Input{});
@@ -821,7 +823,7 @@ TEST_CASE("The first obstacle in the lane: jump a Jump kind, sidestep a Dodge ki
             game.update(kDt, Input{});
             REQUIRE(game.state() == GameState::Running);
         }
-        game.update(kDt, Input{.left = open < 0, .right = open > 0});
+        game.update(kDt, Input{.play = {.left = open < 0, .right = open > 0}});
         while (game.player().z() > target.box.min.z - 1.0F) {
             game.update(kDt, Input{});
             INFO("z " << game.player().z() << " x " << game.player().x());
@@ -896,7 +898,7 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
         while (game.player().z() > -26.0F) {
             game.update(kDt, Input{});
         }
-        game.update(kDt, Input{.jump = true});
+        game.update(kDt, Input{.play = {.jump = true}});
         REQUIRE(game.player().state() == game::PlayerState::Airborne);
         while (game.player().state() == game::PlayerState::Airborne &&
                game.state() == GameState::Running) {
@@ -922,35 +924,87 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
     }
 }
 
-TEST_CASE("F1 toggles the collider overlay", "[game][assets]") {
+TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
-    CHECK_FALSE(game.debugDraw());
+    advance(game, 60);
+    REQUIRE(game.state() == GameState::Running);
+    CHECK_FALSE(game.inspector().active());
 
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    CHECK(renderer.endFrame().wireframes == 0);
+    const float distance = game.distance();
+    const float runTime = game.runTime();
+    const std::size_t live = game.obstacles().liveCount();
+    const engine::Camera runner = game.camera();
+    const auto frame = [&] {
+        g.floats.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        return renderer.endFrame();
+    };
+    (void)frame();
+    CHECK(g.floats.front().second == Game::kFogStart); // running: the real fog
 
-    game.update(kDt, Input{.toggleDebug = true});
-    CHECK(game.debugDraw());
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    const FrameStats on = renderer.endFrame();
-    // The player box and one box per live obstacle: the boxes hit() tests (M3.6).
-    CHECK(static_cast<std::size_t>(on.wireframes) == 1 + game.obstacles().liveCount());
-    CHECK(game.obstacles().liveCount() > 0);
-    CHECK(on.drawCalls == on.submitted + on.wireframes + on.hudElements);
+    game.update(kDt, Input{.toggleInspect = true});
+    REQUIRE(game.inspector().active());
 
-    game.update(kDt, Input{.toggleDebug = true});
-    CHECK_FALSE(game.debugDraw());
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    CHECK(renderer.endFrame().wireframes == 0);
+    SECTION("nothing advances, whatever the play input") {
+        advance(game, 120, Input{.play = {.left = true, .jump = true}});
+        advance(game, 120, Input{.play = {.right = true, .restart = true}});
+        CHECK(game.state() == GameState::Running);
+        CHECK(game.distance() == distance);
+        CHECK(game.runTime() == runTime);
+        CHECK(game.obstacles().liveCount() == live);
+        CHECK(game.player().lane() == 0);
+        CHECK(game.player().state() == PlayerState::Grounded);
+    }
+    SECTION("the camera orbits the slot under the player at kInspectDistance, fog lifted") {
+        const engine::Camera orbit = game.camera();
+        CHECK_FALSE(orbit.position == runner.position);
+        CHECK(orbit.zFar == Game::kFarPlane);
+        const game::PlacedChunk* slot = game.track().chunkAt(game.player().z());
+        REQUIRE(slot != nullptr);
+        CHECK(orbit.target.z == (slot->zStart + slot->zEnd()) * 0.5F);
+        CHECK(orbit.target.y == slot->baseY + game::Inspector::kHeight);
+        CHECK_THAT(
+            static_cast<double>(math::length(orbit.position - orbit.target)),
+            Catch::Matchers::WithinAbs(static_cast<double>(game::Inspector::kDistance), 1e-3));
+        (void)frame();
+        CHECK(g.floats.front().second == Renderer::kNoFog);
+    }
+    SECTION("the wireframes are on by default: the player box and one per live obstacle") {
+        const FrameStats on = frame();
+        CHECK(static_cast<std::size_t>(on.wireframes) == 1 + game.obstacles().liveCount());
+        CHECK(game.obstacles().liveCount() > 0);
+        CHECK(on.drawCalls == on.submitted + on.wireframes + on.hudElements);
+        game.update(kDt, Input{.inspect = {.toggleWireframe = true}});
+        CHECK_FALSE(game.inspector().wireframes());
+        CHECK(frame().wireframes == 0);
+    }
+    SECTION("F1 again resumes on that very frame: one step on, runner camera, fog back") {
+        game.update(kDt, Input{.toggleInspect = true});
+        CHECK_FALSE(game.inspector().active());
+        // The toggle frame already runs: one frame of movement, no more, from where it paused.
+        CHECK(game.distance() > distance);
+        CHECK(game.distance() < distance + (kDt * game.speed()) + 1e-3F);
+        CHECK(game.camera().position.y == runner.position.y);
+        CHECK(game.camera().position.z < runner.position.z);
+        CHECK(game.camera().position.z > runner.position.z - 0.3F);
+        (void)frame();
+        CHECK(g.floats.front().second == Game::kFogStart);
+        CHECK(frame().wireframes == 0); // no overlay outside the walk
+        advance(game, 10);
+        CHECK(game.distance() > distance + 1.0F);
+    }
+    SECTION("a restart leaves the walk") {
+        game.restart();
+        CHECK_FALSE(game.inspector().active());
+        CHECK(game.state() == GameState::Running);
+    }
 }
 
 // ------------------------------------------------------------------ M2.7: game over + restart
-TEST_CASE("Game over ignores everything but restart and the debug toggle", "[game][assets]") {
+TEST_CASE("Game over ignores everything but restart and the inspect toggle", "[game][assets]") {
     fakegl::install();
     Game game = makeGame(7);
     advance(game, 30);
@@ -962,8 +1016,8 @@ TEST_CASE("Game over ignores everything but restart and the debug toggle", "[gam
     const float t = game.runTime();
     const engine::Camera cam = game.camera();
 
-    advance(game, 120, Input{.left = true, .jump = true});
-    advance(game, 120, Input{.right = true});
+    advance(game, 120, Input{.play = {.left = true, .jump = true}});
+    advance(game, 120, Input{.play = {.right = true}});
     CHECK(game.state() == GameState::GameOver);
     CHECK(game.player().z() == z);
     CHECK(game.player().x() == x);
@@ -974,10 +1028,17 @@ TEST_CASE("Game over ignores everything but restart and the debug toggle", "[gam
     CHECK(game.camera().target == cam.target);
     CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(static_cast<double>(-z), 1e-6));
 
-    SECTION("F1 still works on the game-over screen") {
-        game.update(kDt, Input{.toggleDebug = true});
-        CHECK(game.debugDraw());
+    SECTION("F1 still works on the game-over screen, and Enter steps slots there, not restarts") {
+        game.update(kDt, Input{.toggleInspect = true});
+        CHECK(game.inspector().active());
         CHECK(game.state() == GameState::GameOver);
+        const std::size_t slot = game.inspector().slot();
+        game.update(kDt, Input{.play = {.restart = true}, .inspect = {.nextSlot = true}});
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.inspector().slot() == (slot + 1) % game::Track::kChunkCount);
+        game.update(kDt, Input{.toggleInspect = true});
+        game.update(kDt, Input{.play = {.restart = true}});
+        CHECK(game.state() == GameState::Running);
     }
     SECTION("endRun twice is one game over") {
         game.endRun();
@@ -1012,7 +1073,7 @@ TEST_CASE("The clear color tells the state apart", "[game][assets]") {
     const math::Vec3 over = g.lastClearColor;
     CHECK_FALSE(over == running);
 
-    game.update(kDt, Input{.restart = true});
+    game.update(kDt, Input{.play = {.restart = true}});
     renderer.beginFrame(1280, 720, game.camera());
     game.render(renderer);
     (void)renderer.endFrame();
@@ -1080,21 +1141,21 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     while (game.state() == GameState::Running) {
         frame(Input{});
     }
-    frame(Input{.restart = true});
+    frame(Input{.play = {.restart = true}});
     REQUIRE(game.state() == GameState::Running);
 
     const std::size_t before = g_allocations;
     for (int run = 0; run < 10; ++run) {
         int frames = 0;
         while (game.state() == GameState::Running && frames < 60 * 60) {
-            frame(Input{.left = frames % 50 == 0, .jump = frames % 37 == 0});
+            frame(Input{.play = {.left = frames % 50 == 0, .jump = frames % 37 == 0}});
             ++frames;
         }
         if (game.state() != GameState::GameOver) {
             game.endRun(); // a run that survived a minute still has to restart cleanly
         }
         frame(Input{});
-        frame(Input{.restart = true});
+        frame(Input{.play = {.restart = true}});
     }
     const std::size_t allocations = g_allocations - before;
 
@@ -1150,7 +1211,7 @@ TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
     advance(game, 60);
     CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits));
 
-    game.update(kDt, Input{.restart = true});
+    game.update(kDt, Input{.play = {.restart = true}});
     CHECK(game.distance() < 1.0F);
     CHECK(game.score() == 0);
     CHECK(hudGlyphs() == 3); // back to "0 m" and "0"
@@ -1233,7 +1294,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         game.endRun();
         advance(game, 10);
         CHECK(game.score() == lastScore);
-        game.update(kDt, Input{.restart = true});
+        game.update(kDt, Input{.play = {.restart = true}});
         CHECK(game.score() == 0);
     }
     SECTION("an item is never collected twice: the pool count only ever drops by what was scored") {
@@ -1291,7 +1352,7 @@ TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][as
     const float frozen = game.speed();
     advance(game, 30);
     CHECK(game.speed() == frozen);
-    game.update(kDt, Input{.restart = true});
+    game.update(kDt, Input{.play = {.restart = true}});
     CHECK(game.speed() == curve.baseSpeed);
 }
 
@@ -1311,8 +1372,8 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
     CHECK(game.obstacles().liveCount() > 0);
 
     SECTION("F1 and the overlay still work; a game over still comes from endRun") {
-        game.update(kDt, Input{.toggleDebug = true});
-        CHECK(game.debugDraw());
+        game.update(kDt, Input{.toggleInspect = true});
+        CHECK(game.inspector().active());
         Renderer renderer = makeRenderer();
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
@@ -1324,7 +1385,7 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
     }
     SECTION("restart keeps ghost mode: it is a session setting, not run state") {
         game.endRun();
-        game.update(kDt, Input{.restart = true});
+        game.update(kDt, Input{.play = {.restart = true}});
         CHECK(game.ghost());
         advance(game, 60 * 60);
         CHECK(game.state() == GameState::Running);
@@ -1415,7 +1476,7 @@ TEST_CASE("Game::create takes the run's tuning; the defaults are the shipped gam
         Game game = makeGame(1, high);
         CHECK(game.player().tuning().jumpHeight == 1.5F);
         const float floor = game.player().y();
-        game.update(kDt, Input{.jump = true});
+        game.update(kDt, Input{.play = {.jump = true}});
         float apex = 0.0F;
         for (int i = 0; i < 60 && game.player().state() == PlayerState::Airborne; ++i) {
             apex = std::max(apex, game.player().y() - floor);
@@ -1503,7 +1564,7 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
         CHECK(reclassified); // a higher jump makes at least one Dodge kind jumpable
 
         const float floor = game.player().y();
-        game.update(kDt, Input{.jump = true});
+        game.update(kDt, Input{.play = {.jump = true}});
         float apex = 0.0F;
         for (int i = 0; i < 60 && game.player().state() == PlayerState::Airborne; ++i) {
             apex = std::max(apex, game.player().y() - floor);
@@ -1555,7 +1616,7 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
         advance(game, 10); // game over ignores the frames, as before
         CHECK(game.state() == GameState::GameOver);
 
-        game.update(kDt, Input{.restart = true});
+        game.update(kDt, Input{.play = {.restart = true}});
         REQUIRE(game.state() == GameState::Running);
         CHECK(game.speed() == 3.0F);
         REQUIRE(game.obstacles().liveCount() > 0);
