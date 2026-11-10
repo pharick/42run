@@ -56,6 +56,8 @@ public:
      * at or below it.
      */
     void setGround(float groundY) noexcept;
+    /** Adds `dz` to z, m; an origin rebase. Everything else is kept. */
+    void rebaseOrigin(float dz) noexcept;
 
     /** The collision box: kSize centred on x and z, standing on y, shrunk by kSkin. */
     [[nodiscard]] Aabb box() const noexcept;

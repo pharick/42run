@@ -649,3 +649,129 @@ TEST_CASE("CollectibleField: a long walk never overflows the pool and keeps spaw
     CHECK(spawnedSteps > 1000);                   // rows keep coming for the whole walk
     CHECK(field.score() > 0);
 }
+
+// ------------------------------------------------------------------ M4.5: origin rebase
+namespace {
+
+// Live items nearest the start line first, row mates by x: the same order in both twins.
+std::vector<const Collectible*> orderedItems(const CollectibleField& field) {
+    std::vector<const Collectible*> out = liveItems(field);
+    std::ranges::sort(out, [](const Collectible* a, const Collectible* b) {
+        return a->position.z != b->position.z ? a->position.z > b->position.z
+                                              : a->position.x < b->position.x;
+    });
+    return out;
+}
+
+// The first way `moved` is not `plain` shifted by `shift` along z, or "" when it is.
+std::string shiftedDifference(const CollectibleField& plain, const CollectibleField& moved,
+                              float shift) {
+    const std::vector<const Collectible*> a = orderedItems(plain);
+    const std::vector<const Collectible*> b = orderedItems(moved);
+    if (a.size() != b.size()) {
+        return "live " + std::to_string(a.size()) + " against " + std::to_string(b.size());
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const Collectible& p = *a[i];
+        const Collectible& m = *b[i];
+        if (m.position.z != p.position.z + shift || m.position.x != p.position.x ||
+            m.position.y != p.position.y || m.kind != p.kind || m.phase != p.phase) {
+            return "item " + std::to_string(i) + " at z " + std::to_string(p.position.z) + ": " +
+                   std::to_string(m.position.z);
+        }
+    }
+    if (plain.score() != moved.score() || plain.popCount() != moved.popCount()) {
+        return "score or pops";
+    }
+    return "";
+}
+
+} // namespace
+
+TEST_CASE("CollectibleField::rebaseOrigin: a rebased field is the unmoved one, shifted",
+          "[game][collectibles][assets][rebase]") {
+    constexpr float kShift = 40.0F * ChunkPrefab::kLength;
+    const Library lib;
+    const std::array<const ChunkPrefab*, 3> prefabs{&lib.straight.prefab, &lib.corridor.prefab,
+                                                    &lib.stairs.prefab};
+    std::array<PlacedChunk, game::Track::kChunkCount> plainSlots{};
+    for (std::size_t i = 0; i < plainSlots.size(); ++i) {
+        plainSlots[i] = PlacedChunk{.zStart = -static_cast<float>(i + 1) * ChunkPrefab::kLength,
+                                    .prefab = prefabs[i % 3]};
+    }
+    std::array<PlacedChunk, game::Track::kChunkCount> movedSlots = plainSlots;
+    CollectibleField plain = makeField(0);
+    CollectibleField moved = makeField(0);
+    plain.reset(5);
+    moved.reset(5);
+    plain.fill(plainSlots, lib.spawner.empty());
+    moved.fill(movedSlots, lib.spawner.empty());
+    REQUIRE(plain.liveCount() > 0);
+
+    SECTION("one rebase moves every item; a second fill adds nothing") {
+        const std::size_t before = g_allocations;
+        moved.rebaseOrigin(kShift);
+        CHECK(g_allocations == before);
+        for (PlacedChunk& s : movedSlots) {
+            s.zStart += kShift;
+        }
+        CHECK(shiftedDifference(plain, moved, kShift).empty());
+
+        // The frontier moved with the slots: the rows already laid are not laid again.
+        moved.fill(movedSlots, lib.spawner.empty());
+        CHECK(moved.liveCount() == plain.liveCount());
+        CHECK(shiftedDifference(plain, moved, kShift).empty());
+    }
+    SECTION("an item is collected where it now is, not where it was") {
+        const math::Vec3 at = orderedItems(plain).front()->position;
+        moved.rebaseOrigin(kShift);
+        CHECK(moved.collect(boxAround(at)) == 0);
+        const int points = moved.collect(boxAround(at + math::Vec3(0.0F, 0.0F, kShift)));
+        CHECK(points > 0);
+        CHECK(points == plain.collect(boxAround(at)));
+        CHECK(shiftedDifference(plain, moved, kShift).empty());
+    }
+    SECTION("a 2.4 km walk with a rebase every 480 m lays, retires and scores the same") {
+        std::size_t head = 0;
+        float playerZ = 0.0F;
+        float shift = 0.0F;
+        int rebases = 0;
+        std::size_t spawned = 0;
+        for (int step = 0; step < 200; ++step) {
+            playerZ -= ChunkPrefab::kLength;
+            float front = 0.0F;
+            for (const PlacedChunk& s : plainSlots) {
+                front = std::min(front, s.zStart);
+            }
+            plainSlots[head].zStart = front - ChunkPrefab::kLength;
+            plainSlots[head].prefab = prefabs[static_cast<std::size_t>(step) % 3];
+            movedSlots[head].zStart = plainSlots[head].zStart + shift;
+            movedSlots[head].prefab = plainSlots[head].prefab;
+            head = (head + 1) % plainSlots.size();
+
+            const std::size_t liveBefore = plain.liveCount();
+            plain.fill(plainSlots, lib.spawner.empty());
+            moved.fill(movedSlots, lib.spawner.empty());
+            spawned += plain.liveCount() - liveBefore;
+            (void)plain.collect(boxAround(math::Vec3(0.0F, 1.0F, playerZ)));
+            (void)moved.collect(boxAround(math::Vec3(0.0F, 1.0F, playerZ + shift)));
+            plain.tick(0.05F, playerZ);
+            moved.tick(0.05F, playerZ + shift);
+
+            if (-(playerZ + shift) >= kShift) { // what Game::rebaseIfFar asks
+                moved.rebaseOrigin(kShift);
+                for (PlacedChunk& s : movedSlots) {
+                    s.zStart += kShift;
+                }
+                shift += kShift;
+                ++rebases;
+            }
+            const std::string difference = shiftedDifference(plain, moved, shift);
+            INFO("step " << step << ", shift " << shift << ": " << difference);
+            REQUIRE(difference.empty());
+        }
+        CHECK(rebases == 5);
+        CHECK(spawned > 100);
+        CHECK(plain.score() > 0);
+    }
+}

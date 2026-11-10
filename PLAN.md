@@ -932,9 +932,25 @@ One screenshot per item in `docs/progress/`.
       Done when: draw calls ~400 → ~50 and Debug frame time halves.
 - [ ] **M4.4 Shadow map** (ortho sun fitted to next 30 m, PCF 3×3, slope-scaled bias).
       Done when: runner shadow follows the jump, no acne.
-- [ ] **M4.5 Origin rebasing** (shift z by 500 m once the player is
+- [x] **M4.5 Origin rebasing** (shift z by 500 m once the player is
       500 m from the origin).
       Done when: no jitter after 30 minutes.
+> **2026-11-11 note (M4.5):** the shift is `Game::kRebaseDistance`, 40 chunks = 480 m, not
+> 500: every `zStart` stays on the 12 m grid of a fresh run and every sum stays exact, which
+> the float `==` on `Obstacle::slotZEnd` needs. `Game::rebaseIfFar` runs in the Running branch
+> after the two `tick` calls and before `camera_ = chaseCamera()`, so the inspector and game
+> over never see one; it calls `rebaseOrigin(dz)` on the player, the track and both spawners
+> and shifts the blend copy (`previousFeet_`, eye and target of `previousCamera_`).
+> `distance()` is `rebasedMeters_ - player z`, zeroed in `startRun`. Considered and dropped:
+> storing obstacles and coins as integers (chunk serial, cell, lane) so that only the player
+> and the ring hold a float z; about ten times the code, a stale-serial window at recycle,
+> and pops and the blend copy would still need the shift. The risk it answered, a stored z
+> nobody shifts, is covered by tests instead: twin fields (rebased against unmoved) for track,
+> obstacles and coins over 2 km and more, and a 1.6 km ghost run in test_game that fails on
+> anything outside the ring's span, on a slot filled twice, on a step in distance, speed or
+> score, and on a blend swept across the shift. Not pinned by a test: the z of a pop in
+> flight (private, 0.15 s). The "no jitter after 30 minutes" check is by construction, the
+> player never being more than 480 m from zero; nobody sat through a 30 minute run.
 - [ ] **M4.6 Post-process** (FBO, full-screen triangle, vignette, grade, optional outline).
 - [ ] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
 - [ ] **M4.8 Slide** (Down → 0.8 m AABB for 0.5 s; `duct` overhead obstacle via `kitgen.py`).

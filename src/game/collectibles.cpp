@@ -111,6 +111,16 @@ int CollectibleField::collect(const Aabb& playerBox) noexcept {
     return points;
 }
 
+void CollectibleField::rebaseOrigin(float dz) noexcept {
+    for (Collectible& item : pool_) {
+        item.position.z += dz;
+    }
+    for (Pop& pop : pops_) {
+        pop.position.z += dz;
+    }
+    frontier_ += dz;
+}
+
 std::span<const Collectible> CollectibleField::items() const noexcept {
     return pool_;
 }

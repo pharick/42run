@@ -1368,7 +1368,7 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
     // survives a minute with it and keeps going; obstacles are still spawned and drawn.
     advance(game, 60 * 60);
     CHECK(game.state() == GameState::Running);
-    CHECK(game.player().z() < -400.0F);
+    CHECK(game.distance() > 400.0F); // not -z: the origin is rebased every 480 m
     CHECK(game.obstacles().liveCount() > 0);
 
     SECTION("F1 and the overlay still work; a game over still comes from endRun") {
@@ -1957,5 +1957,224 @@ TEST_CASE("Game has nothing to blend across a restart, game over or the orbit wa
         // The frame that leaves the walk already runs a step: alpha 0 is where the run paused.
         CHECK_THAT(game.camera(0.0F).position.z,
                    Catch::Matchers::WithinAbs(static_cast<double>(farZ + Game::kCameraBack), 1e-4));
+    }
+}
+
+// ------------------------------------------------------------------ M4.5: origin rebase
+namespace {
+
+// How many things of `game` lie outside the ring's span around the player: a slot, a live
+// obstacle or pickup, the camera. A stored z that an origin rebase forgot ends up here.
+int outsideTheRing(const Game& game) {
+    const float z = game.player().z();
+    const float ring = static_cast<float>(game::Track::kChunkCount) * game::ChunkPrefab::kLength;
+    const float behind = z + (2.0F * game::ChunkPrefab::kLength);
+    const float ahead = z - ring - game::ChunkPrefab::kLength;
+    const auto outside = [&](float at) { return at > behind || at < ahead ? 1 : 0; };
+    int count = 0;
+    for (const game::PlacedChunk& c : game.track().chunks()) {
+        count += outside(c.zStart);
+    }
+    for (const Obstacle& o : game.obstacles().items()) {
+        if (o.live) {
+            count += outside(o.position.z) + outside(o.box.min.z) + outside(o.box.max.z) +
+                     outside(o.slotZEnd);
+        }
+    }
+    for (const game::Collectible& c : game.collectibles().items()) {
+        count += c.live ? outside(c.position.z) : 0;
+    }
+    for (const float alpha : {0.0F, 0.5F, 1.0F}) {
+        const engine::Camera cam = game.camera(alpha);
+        count += cam.position.z < z || cam.position.z > z + Game::kCameraBack + 1.0F ? 1 : 0;
+        count += cam.target.z > z + 1.0F || cam.target.z < z - Game::kLookAhead - 1.0F ? 1 : 0;
+    }
+    return count;
+}
+
+// How many live obstacles share a cell, or live pickups a spot: a slot filled twice.
+int stackedPairs(const Game& game) {
+    int count = 0;
+    const std::span<const Obstacle> obstacles = game.obstacles().items();
+    for (std::size_t i = 0; i < obstacles.size(); ++i) {
+        for (std::size_t j = i + 1; j < obstacles.size(); ++j) {
+            count += obstacles[i].live && obstacles[j].live &&
+                             obstacles[i].lane == obstacles[j].lane &&
+                             obstacles[i].position.z == obstacles[j].position.z
+                         ? 1
+                         : 0;
+        }
+    }
+    const std::span<const game::Collectible> items = game.collectibles().items();
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        for (std::size_t j = i + 1; j < items.size(); ++j) {
+            count +=
+                items[i].live && items[j].live && items[i].position == items[j].position ? 1 : 0;
+        }
+    }
+    return count;
+}
+
+// Runs `game` until the step that rebases the origin: the player's z goes up instead of down.
+void advanceToRebase(Game& game) {
+    for (int i = 0; i < 60 * 120; ++i) {
+        const float before = game.player().z();
+        game.update(kDt, Input{});
+        if (game.player().z() > before) {
+            return;
+        }
+    }
+    FAIL("no rebase in two minutes");
+}
+
+} // namespace
+
+TEST_CASE("Game rebases the origin every kRebaseDistance and the run does not notice",
+          "[game][assets][rebase]") {
+    fakegl::install();
+    STATIC_CHECK(Game::kRebaseDistance == 40.0F * game::ChunkPrefab::kLength);
+    Game game = makeGame(7);
+    game.setGhost(true);
+    const game::DifficultyTuning curve = shippedTuning().difficulty;
+
+    int rebases = 0;
+    int distanceJumps = 0;
+    int curveSteps = 0;
+    int blendSweeps = 0;
+    int strays = 0;
+    int stacked = 0;
+    int tooFar = 0;
+    std::size_t allocations = 0;
+    float previousZ = game.player().z();
+    float previousDistance = game.distance();
+    float previousSpeed = game.speed();
+    int previousScore = game.score();
+    int step = 0;
+    while (game.distance() < 3.5F * Game::kRebaseDistance) {
+        const std::size_t before = g_allocations;
+        game.update(kDt, Input{});
+        allocations += g_allocations - before;
+        ++step;
+
+        const float z = game.player().z();
+        const float moved = game.distance() - previousDistance;
+        distanceJumps += std::fabs(moved - (game.speed() * kDt)) > 1e-2F ? 1 : 0;
+        curveSteps += game.speed() < previousSpeed || game.score() < previousScore ? 1 : 0;
+        tooFar += z < -(Game::kRebaseDistance + 1.0F) || z > 0.0F ? 1 : 0;
+        if (z > previousZ) {
+            ++rebases;
+            // The step went back by the shift less what it ran, and blends from one step behind.
+            distanceJumps +=
+                std::fabs((z - previousZ) - (Game::kRebaseDistance - moved)) > 1e-2F ? 1 : 0;
+            const engine::Camera from = game.camera(0.0F);
+            const engine::Camera to = game.camera(1.0F);
+            blendSweeps += std::fabs((from.position.z - to.position.z) - moved) > 1e-2F ? 1 : 0;
+            blendSweeps += std::fabs((from.target.z - to.target.z) - moved) > 1e-2F ? 1 : 0;
+        }
+        strays += outsideTheRing(game);
+        if (step % 10 == 0 || z > previousZ) {
+            stacked += stackedPairs(game);
+        }
+        previousZ = z;
+        previousDistance = game.distance();
+        previousSpeed = game.speed();
+        previousScore = game.score();
+    }
+    REQUIRE(game.state() == GameState::Running);
+    CHECK(rebases == 3);
+    CHECK(distanceJumps == 0); // distance() grows by speed * dt through every rebase
+    CHECK(curveSteps == 0);    // the speed curve and the score never step back
+    CHECK(blendSweeps == 0);   // eye and target blend over one step, not over the shift
+    CHECK(strays == 0);        // nothing left behind at the old coordinates
+    CHECK(stacked == 0);       // no slot filled twice
+    CHECK(tooFar == 0);        // the player never drifts past the shift
+    CHECK(allocations == 0);
+
+    CHECK(game.distance() > 3.0F * Game::kRebaseDistance);
+    CHECK(game.player().z() > -Game::kRebaseDistance);
+    CHECK(game.speed() == curve.maxSpeed); // far past the ramp, not back at its start
+    CHECK(game.obstacles().liveCount() > 0);
+    CHECK(game.collectibles().liveCount() > 0);
+}
+
+TEST_CASE("The step that rebases the origin draws the scene around the player",
+          "[game][assets][rebase]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(7);
+    game.setGhost(true);
+    advanceToRebase(game);
+    const float z = game.player().z();
+    REQUIRE(z > -1.0F);
+    REQUIRE(game.distance() > Game::kRebaseDistance);
+
+    const float ring = static_cast<float>(game::Track::kChunkCount) * game::ChunkPrefab::kLength;
+    for (const float alpha : {0.0F, 0.5F, 1.0F}) {
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, game.camera(alpha));
+        game.render(renderer, alpha);
+        const FrameStats stats = renderer.endFrame();
+        INFO("alpha " << alpha);
+        CHECK(stats.submitted > 9);
+
+        // Column 3 is the translation: nothing is drawn 480 m away, runner and cat included.
+        int farAway = 0;
+        for (const math::Mat4& model : g.modelMatrices) {
+            farAway += std::fabs(model.m[14] - z) > ring + 24.0F ? 1 : 0;
+        }
+        CHECK(farAway == 0);
+        CHECK(g.lastCameraPosition.z >= z);
+        CHECK(g.lastCameraPosition.z <= z + Game::kCameraBack + 1.0F);
+    }
+}
+
+TEST_CASE("A restart after a rebase starts from zero again", "[game][assets][rebase]") {
+    fakegl::install();
+    Game game = makeGame(7);
+    game.setGhost(true);
+    advanceToRebase(game);
+    advance(game, 600);
+    REQUIRE(game.distance() > Game::kRebaseDistance + 100.0F);
+    const float curveBase = shippedTuning().difficulty.baseSpeed;
+    const auto nearestLive = [](const Game& run) {
+        float nearest = 1.0e9F;
+        for (const Obstacle& o : run.obstacles().items()) {
+            if (o.live) {
+                nearest = std::min(nearest, -o.position.z);
+            }
+        }
+        return nearest;
+    };
+
+    SECTION("game over keeps the whole distance on the screen") {
+        const float reached = game.distance();
+        game.endRun();
+        advance(game, 30);
+        CHECK(game.distance() == reached);
+        CHECK(game.distance() > -game.player().z() + Game::kRebaseDistance - 1.0F);
+    }
+    SECTION("restart(): distance 0, base speed, the opening kept clear, the ring at the start") {
+        game.restart();
+        CHECK(game.distance() == 0.0F);
+        CHECK(game.player().z() == 0.0F);
+        CHECK(game.speed() == curveBase);
+        CHECK(backZ(game.track()) == 0.0F);
+        REQUIRE(game.obstacles().liveCount() > 0);
+        CHECK(nearestLive(game) >= game::SpawnTuning{}.openingMeters);
+        CHECK(outsideTheRing(game) == 0);
+
+        advance(game, 60);
+        CHECK(game.distance() > 0.9F * curveBase);
+        CHECK(game.distance() < 1.2F * curveBase); // one second in, on the start of the ramp
+        CHECK_THAT(game.distance(),
+                   Catch::Matchers::WithinAbs(static_cast<double>(-game.player().z()), 1e-5));
+    }
+    SECTION("the restart key from game over does the same") {
+        game.endRun();
+        game.update(kDt, Input{.play = {.restart = true}});
+        REQUIRE(game.state() == GameState::Running);
+        CHECK(game.distance() == 0.0F);
+        CHECK(game.speed() == curveBase);
+        CHECK(nearestLive(game) >= game::SpawnTuning{}.openingMeters);
     }
 }

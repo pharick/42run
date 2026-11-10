@@ -48,6 +48,7 @@ public:
     static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
     static constexpr float kFogStart{35.0F};    // m from the eye
     static constexpr float kFogEnd{75.0F};      // m, under kFarPlane
+    static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
 
     /**
      * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt) and starts the
@@ -97,7 +98,7 @@ public:
     [[nodiscard]] GameState state() const noexcept;
     /** Seconds of the current run. */
     [[nodiscard]] float runTime() const noexcept;
-    /** Metres run, -player z. */
+    /** Metres run this run, across rebases. */
     [[nodiscard]] float distance() const noexcept;
     /** Current run speed, m/s. */
     [[nodiscard]] float speed() const noexcept;
@@ -132,6 +133,8 @@ private:
     [[nodiscard]] engine::Camera chaseCamera() const noexcept;
     /** Makes the blend start equal the current state, so a teleport is not swept across. */
     void settleBlend() noexcept;
+    /** Shifts the world by kRebaseDistance toward +z once the player is that far down -z. */
+    void rebaseIfFar() noexcept;
 
     MeshRegistry meshes_;
     ChunkLibrary chunkLibrary_;
@@ -152,11 +155,12 @@ private:
     GameState state_{GameState::Running};
     DifficultyTuning difficultyTuning_;
     Inspector inspector_;
-    float speed_{difficultyTuning_.baseSpeed};
-    float runTime_{0.0F};
-    bool ghost_{false};
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started
+    float speed_{difficultyTuning_.baseSpeed};
+    float runTime_{0.0F};
+    float rebasedMeters_{0.0F}; // m shifted so far this run; distance() adds it
+    bool ghost_{false};
 };
 
 } // namespace game

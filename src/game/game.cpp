@@ -168,6 +168,8 @@ void Game::update(float deltaTime, const Input& input) {
         obstacles_.tick(player_.z());
         collectibles_.tick(deltaTime, player_.z());
 
+        rebaseIfFar();
+
         camera_ = chaseCamera();
     } break;
     case GameState::GameOver: {
@@ -290,7 +292,7 @@ float Game::runTime() const noexcept {
 }
 
 float Game::distance() const noexcept {
-    return -player_.z();
+    return rebasedMeters_ - player_.z();
 }
 
 float Game::speed() const noexcept {
@@ -342,6 +344,7 @@ void Game::startRun(std::uint32_t seed) {
     speed_ = difficultyTuning_.baseSpeed;
     state_ = GameState::Running;
     camera_ = chaseCamera();
+    rebasedMeters_ = 0.0F;
     settleBlend(); // the player jumped back to the start line: nothing to blend from
 }
 
@@ -372,6 +375,20 @@ engine::Camera Game::chaseCamera() const noexcept {
 void Game::settleBlend() noexcept {
     previousFeet_ = player_.position();
     previousCamera_ = camera_;
+}
+
+void Game::rebaseIfFar() noexcept {
+    if (-player_.z() >= kRebaseDistance) {
+        const float dz = kRebaseDistance;
+        track_.rebaseOrigin(dz);
+        obstacles_.rebaseOrigin(dz);
+        collectibles_.rebaseOrigin(dz);
+        player_.rebaseOrigin(dz);
+        previousCamera_.position.z += dz;
+        previousCamera_.target.z += dz;
+        previousFeet_.z += dz;
+        rebasedMeters_ += dz;
+    }
 }
 
 Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,

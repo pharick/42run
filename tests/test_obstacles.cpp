@@ -24,6 +24,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -1182,5 +1183,171 @@ TEST_CASE("ObstacleField: a long walk never overflows the pool, keeps spawning, 
         }
         crowded.tick(-100000.0F);
         CHECK(crowded.liveCount() == 0);
+    }
+}
+
+// ------------------------------------------------------------------ M4.5: origin rebase
+namespace {
+
+// How one live piece of the rebased field differs from its twin, or "" when it is the twin
+// shifted by `shift` along z.
+std::string pieceDifference(const Obstacle& p, const Obstacle& m, float shift) {
+    if (m.lane != p.lane || m.metre != p.metre || m.spec != p.spec) {
+        return "lane, cell or kind";
+    }
+    if (m.position.z != p.position.z + shift || m.position.x != p.position.x ||
+        m.position.y != p.position.y) {
+        return "position: " + std::to_string(m.position.z);
+    }
+    if (m.slotZEnd != p.slotZEnd + shift) {
+        return "slotZEnd: " + std::to_string(m.slotZEnd);
+    }
+    const bool boxMoved = std::fabs(m.box.min.z - (p.box.min.z + shift)) <= 1e-3F &&
+                          std::fabs(m.box.max.z - (p.box.max.z + shift)) <= 1e-3F;
+    if (!boxMoved || m.box.min.x != p.box.min.x || m.box.max.y != p.box.max.y) {
+        return "box: " + std::to_string(m.box.min.z);
+    }
+    return "";
+}
+
+// True when both grids hold the same kind in every cell.
+bool sameGrid(const LaneOccupancy& a, const LaneOccupancy& b) {
+    for (int lane = -1; lane <= 1; ++lane) {
+        for (std::size_t metre = 0; metre < LaneOccupancy::kMeters; ++metre) {
+            if (a.at(lane, metre) != b.at(lane, metre)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+// A small box inside obstacle `o`, moved `dz` along z.
+game::Aabb boxOn(const Obstacle& o, float dz) {
+    const math::Vec3 c = o.position + math::Vec3(0.0F, 0.3F, dz);
+    return game::Aabb{.min = c - math::Vec3(0.2F, 0.2F, 0.2F),
+                      .max = c + math::Vec3(0.2F, 0.2F, 0.2F)};
+}
+
+// The first way `moved` is not `plain` shifted by `shift` along z, or "" when it is: every live
+// piece, slot for slot what occupancyOf reports, and what a box on the nearest piece hits.
+std::string shiftedDifference(const ObstacleField& plain, std::span<const PlacedChunk> plainSlots,
+                              const ObstacleField& moved, std::span<const PlacedChunk> movedSlots,
+                              float shift) {
+    const std::vector<const Obstacle*> a = liveItems(plain);
+    const std::vector<const Obstacle*> b = liveItems(moved);
+    if (a.size() != b.size()) {
+        return "live " + std::to_string(a.size()) + " against " + std::to_string(b.size());
+    }
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        const std::string difference = pieceDifference(*a[i], *b[i], shift);
+        if (!difference.empty()) {
+            return difference + ", piece " + std::to_string(i) + " at z " +
+                   std::to_string(a[i]->position.z);
+        }
+    }
+    for (std::size_t s = 0; s < plainSlots.size(); ++s) {
+        if (!sameGrid(plain.occupancyOf(plainSlots[s]), moved.occupancyOf(movedSlots[s]))) {
+            return "occupancy of slot " + std::to_string(s);
+        }
+    }
+    if (a.empty()) {
+        return "";
+    }
+    const Obstacle* p = plain.hit(boxOn(*a.front(), 0.0F));
+    const Obstacle* m = moved.hit(boxOn(*a.front(), shift));
+    if (p == nullptr || m == nullptr || p->lane != m->lane || p->metre != m->metre) {
+        return "hit on the nearest piece";
+    }
+    if (shift != 0.0F && moved.hit(boxOn(*a.front(), 0.0F)) != nullptr) {
+        return "a piece is still at its old z";
+    }
+    return "";
+}
+
+} // namespace
+
+TEST_CASE("ObstacleField::rebaseOrigin: a rebased field is the unmoved one, shifted",
+          "[game][obstacles][assets][rebase]") {
+    constexpr float kShift = 40.0F * ChunkPrefab::kLength;
+    const Assets assets;
+    const ChunkPrefab straight = loadResolved(assets.kit, "straight");
+    const ChunkPrefab corridor = loadResolved(assets.kit, "narrow_corridor");
+    const ChunkPrefab stairs = loadResolved(assets.kit, "stairs");
+    const std::array<const ChunkPrefab*, 3> prefabs{&straight, &corridor, &stairs};
+    std::array<PlacedChunk, game::Track::kChunkCount> plainSlots{};
+    for (std::size_t i = 0; i < plainSlots.size(); ++i) {
+        plainSlots[i] = PlacedChunk{.zStart = -static_cast<float>(i + 1) * ChunkPrefab::kLength,
+                                    .prefab = prefabs[i % 3]};
+    }
+    std::array<PlacedChunk, game::Track::kChunkCount> movedSlots = plainSlots;
+    ObstacleField plain = assets.field(5);
+    ObstacleField moved = assets.field(5);
+    plain.fill(plainSlots, 8.0F, 0.0F, 0.3F);
+    moved.fill(movedSlots, 8.0F, 0.0F, 0.3F);
+
+    SECTION("one rebase moves positions, boxes, slot ends; a second fill adds nothing") {
+        REQUIRE(plain.liveCount() > 0);
+        const std::size_t before = g_allocations;
+        moved.rebaseOrigin(kShift);
+        CHECK(g_allocations == before);
+        for (PlacedChunk& s : movedSlots) {
+            s.zStart += kShift;
+        }
+        CHECK(shiftedDifference(plain, plainSlots, moved, movedSlots, kShift).empty());
+        CHECK(moved.liveCount() == plain.liveCount());
+
+        moved.fill(movedSlots, 8.0F, 0.0F, 1.0F); // the frontier moved with the slots
+        CHECK(moved.liveCount() == plain.liveCount());
+
+        moved.rebaseOrigin(-kShift); // and back: the same field again
+        for (PlacedChunk& s : movedSlots) {
+            s.zStart -= kShift;
+        }
+        CHECK(shiftedDifference(plain, plainSlots, moved, movedSlots, 0.0F).empty());
+    }
+    SECTION("a 2.4 km walk with a rebase every 480 m lays, retires and hits the same") {
+        std::size_t head = 0;
+        float playerZ = 0.0F;
+        float shift = 0.0F;
+        int rebases = 0;
+        std::size_t spawned = 0;
+        for (int step = 0; step < 200; ++step) {
+            playerZ -= ChunkPrefab::kLength;
+            float front = 0.0F;
+            for (const PlacedChunk& s : plainSlots) {
+                front = std::min(front, s.zStart);
+            }
+            plainSlots[head].zStart = front - ChunkPrefab::kLength;
+            plainSlots[head].prefab = prefabs[static_cast<std::size_t>(step) % 3];
+            movedSlots[head].zStart = plainSlots[head].zStart + shift;
+            movedSlots[head].prefab = plainSlots[head].prefab;
+            head = (head + 1) % plainSlots.size();
+
+            const float progress = std::min(-playerZ / 600.0F, 1.0F);
+            const float speed = 8.0F + (8.0F * progress);
+            const float density = 0.12F + (0.18F * progress);
+            const std::size_t liveBefore = plain.liveCount();
+            plain.fill(plainSlots, speed, progress, density);
+            moved.fill(movedSlots, speed, progress, density);
+            spawned += plain.liveCount() - liveBefore;
+            plain.tick(playerZ);
+            moved.tick(playerZ + shift);
+
+            if (-(playerZ + shift) >= kShift) { // what Game::rebaseIfFar asks
+                moved.rebaseOrigin(kShift);
+                for (PlacedChunk& s : movedSlots) {
+                    s.zStart += kShift;
+                }
+                shift += kShift;
+                ++rebases;
+            }
+            const std::string difference =
+                shiftedDifference(plain, plainSlots, moved, movedSlots, shift);
+            INFO("step " << step << ", shift " << shift << ": " << difference);
+            REQUIRE(difference.empty());
+        }
+        CHECK(rebases == 5);
+        CHECK(spawned > 100); // the comparison was not over two empty fields
     }
 }

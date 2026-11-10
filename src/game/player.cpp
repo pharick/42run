@@ -84,6 +84,10 @@ void Player::setGround(float groundY) noexcept {
     }
 }
 
+void Player::rebaseOrigin(float dz) noexcept {
+    z_ += dz;
+}
+
 Aabb Player::box() const noexcept {
     const float halfWidth = kSize.x / 2.0F;
     const float halfDepth = kSize.z / 2.0F;

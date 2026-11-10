@@ -90,6 +90,11 @@ public:
               float density) noexcept;
     /** Retires obstacles Track::kRecycleMargin behind `playerZ`. */
     void tick(float playerZ) noexcept;
+    /**
+     * Adds `dz` to every stored world z, m: positions, boxes, slot ends, the frontier and the
+     * gap mark. An origin rebase; call with the same `dz` as Track::rebaseOrigin. Never allocates.
+     */
+    void rebaseOrigin(float dz) noexcept;
     /** The first live obstacle whose box overlaps `playerBox`, or null. Never allocates. */
     [[nodiscard]] const Obstacle* hit(const Aabb& playerBox) const noexcept;
     /** The slot's grid as the live obstacles fill it, built with mark(); no geometry involved. */

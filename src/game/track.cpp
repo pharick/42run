@@ -29,6 +29,12 @@ int Track::update(float playerZ, Generator& generator) noexcept {
     return advance(playerZ, generator);
 }
 
+void Track::rebaseOrigin(float dz) noexcept {
+    for (auto& chunk : chunks_) {
+        chunk.zStart += dz;
+    }
+}
+
 std::span<const PlacedChunk, Track::kChunkCount> Track::chunks() const noexcept {
     return {chunks_};
 }

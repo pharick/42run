@@ -78,6 +78,8 @@ public:
     void tick(float deltaTime, float playerZ) noexcept;
     /** Takes every live item whose sphere meets `playerBox`; returns the points gained. */
     int collect(const Aabb& playerBox) noexcept;
+    /** Adds `dz` to every item, pop and the frontier, m; an origin rebase. Never allocates. */
+    void rebaseOrigin(float dz) noexcept;
 
     /** All pool entries, live or not; callers skip `live == false`. */
     [[nodiscard]] std::span<const Collectible> items() const noexcept;

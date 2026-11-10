@@ -51,6 +51,8 @@ public:
      * many.
      */
     int update(float playerZ, Generator& generator) noexcept;
+    /** Adds `dz` to every slot's zStart, m; an origin rebase. */
+    void rebaseOrigin(float dz) noexcept;
 
     /** The slots in ring order, not z order. */
     [[nodiscard]] std::span<const PlacedChunk, kChunkCount> chunks() const noexcept;

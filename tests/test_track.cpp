@@ -577,3 +577,74 @@ TEST_CASE("Track slots carry the pick's light level next to the prefab", "[game]
         CHECK(levels.size() > 1);
     }
 }
+
+// ------------------------------------------------------------------ M4.5: origin rebase
+TEST_CASE("Track::rebaseOrigin shifts every slot's zStart and nothing else",
+          "[game][track][rebase]") {
+    constexpr float kShift = 40.0F * kL;
+    Filler filler;
+    Track track;
+    track.reset(filler.gen);
+    for (int halfMetres = 0; halfMetres < 1000; ++halfMetres) {
+        (void)track.update(-0.5F * static_cast<float>(halfMetres), filler.gen);
+    }
+    const std::array<PlacedChunk, Track::kChunkCount> before = [&] {
+        std::array<PlacedChunk, Track::kChunkCount> out{};
+        std::ranges::copy(track.chunks(), out.begin());
+        return out;
+    }();
+    const PlacedChunk* under = track.chunkAt(-500.0F);
+    REQUIRE(under != nullptr);
+
+    track.rebaseOrigin(kShift);
+
+    for (std::size_t i = 0; i < Track::kChunkCount; ++i) {
+        const PlacedChunk& now = track.chunks()[i];
+        CHECK(now.zStart == before[i].zStart + kShift); // whole metres: exact
+        CHECK(now.baseY == before[i].baseY);
+        CHECK(now.lightLevel == before[i].lightLevel);
+        CHECK(now.prefab == before[i].prefab);
+    }
+    CHECK(contiguous(track));
+    CHECK(track.chunkAt(-500.0F + kShift) == under); // the same slot, found at the shifted z
+    CHECK(track.chunkAt(-500.0F) == nullptr);        // the old coordinates are off the ring
+    CHECK(track.floorAt(-500.0F + kShift) == 0.0F);
+    CHECK(std::fabs(std::fmod(frontZ(track), kL)) == 0.0F); // still on the 12 m grid
+}
+
+TEST_CASE("A rebased Track recycles like one that never moved", "[game][track][rebase]") {
+    constexpr float kShift = 40.0F * kL;
+    Filler plainFiller;
+    Filler movedFiller;
+    Track plain;
+    Track moved;
+    plain.reset(plainFiller.gen);
+    moved.reset(movedFiller.gen);
+
+    float shift = 0.0F; // what `moved` has been rebased by so far
+    int rebases = 0;
+    int mismatches = 0;
+    for (int quarterMetres = 0; quarterMetres < 8000; ++quarterMetres) {
+        const float z = -0.25F * static_cast<float>(quarterMetres);
+        const int a = plain.update(z, plainFiller.gen);
+        const int b = moved.update(z + shift, movedFiller.gen);
+        mismatches += a == b ? 0 : 1;
+        if (-(z + shift) >= kShift) { // what Game::rebaseIfFar asks
+            moved.rebaseOrigin(kShift);
+            shift += kShift;
+            ++rebases;
+        }
+        for (std::size_t i = 0; i < Track::kChunkCount; ++i) {
+            const PlacedChunk& p = plain.chunks()[i];
+            const PlacedChunk& m = moved.chunks()[i];
+            const bool same = m.zStart == p.zStart + shift && m.baseY == p.baseY &&
+                              m.lightLevel == p.lightLevel &&
+                              (m.prefab != nullptr) == (p.prefab != nullptr);
+            mismatches += same ? 0 : 1;
+        }
+        mismatches += covers(moved, z + shift) && covers(moved, z + shift - 80.0F) ? 0 : 1;
+    }
+    CHECK(rebases == 4);
+    CHECK(mismatches == 0);
+    CHECK(frontZ(moved) > -kShift - (kAhead * kL) - kL); // the ring stays near the origin
+}

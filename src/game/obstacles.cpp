@@ -101,6 +101,17 @@ void ObstacleField::tick(float playerZ) noexcept {
     }
 }
 
+void ObstacleField::rebaseOrigin(float dz) noexcept {
+    for (Obstacle& o : pool_) {
+        o.position.z += dz;
+        o.box.min.z += dz;
+        o.box.max.z += dz;
+        o.slotZEnd += dz;
+    }
+    frontier_ += dz;
+    clearBeforeZ_ += dz;
+}
+
 const Obstacle* ObstacleField::hit(const Aabb& playerBox) const noexcept {
     for (const Obstacle& o : pool_) {
         if (o.live && playerBox.overlaps(o.box)) {
