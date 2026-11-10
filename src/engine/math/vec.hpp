@@ -99,6 +99,11 @@ constexpr Vec3& operator*=(Vec3& a, float b) noexcept {
     return Vec3(a.x > b.x ? a.x : b.x, a.y > b.y ? a.y : b.y, a.z > b.z ? a.z : b.z);
 }
 
+/** a + (b - a) * t. */
+[[nodiscard]] constexpr Vec3 lerp(const Vec3& a, const Vec3& b, float t) noexcept {
+    return Vec3(a.x + ((b.x - a.x) * t), a.y + ((b.y - a.y) * t), a.z + ((b.z - a.z) * t));
+}
+
 /** A 4D vector. */
 struct Vec4 {
     float x{0.0F};

@@ -26,4 +26,29 @@ struct Input {
     bool toggleInspect{false}; // F1
 };
 
+/**
+ * `held` plus `fresh`: edges or-ed, orbit deltas added, zoom factors multiplied. Main keeps the
+ * frames' input until a step consumes it.
+ */
+[[nodiscard]] inline Input mergeInput(const Input& held, const Input& fresh) noexcept {
+    return Input{
+        .play =
+            {
+                .left = held.play.left || fresh.play.left,
+                .right = held.play.right || fresh.play.right,
+                .jump = held.play.jump || fresh.play.jump,
+                .restart = held.play.restart || fresh.play.restart,
+            },
+        .inspect =
+            {
+                .nextSlot = held.inspect.nextSlot || fresh.inspect.nextSlot,
+                .toggleWireframe = held.inspect.toggleWireframe || fresh.inspect.toggleWireframe,
+                .orbitYaw = held.inspect.orbitYaw + fresh.inspect.orbitYaw,
+                .orbitPitch = held.inspect.orbitPitch + fresh.inspect.orbitPitch,
+                .zoom = held.inspect.zoom * fresh.inspect.zoom,
+            },
+        .toggleInspect = held.toggleInspect || fresh.toggleInspect,
+    };
+}
+
 } // namespace game

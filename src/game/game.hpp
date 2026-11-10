@@ -31,8 +31,9 @@ enum class GameState : std::uint8_t {
 
 /**
  * The whole runner: owns the meshes, kit, chunk library, generator, track, player, HUD and camera.
- * Per frame: update(dt, input) then render(renderer). A run ends on a collision and restarts with
- * the next seed on `restart`. Prints the seed line and the game-over line on std::cout.
+ * Per fixed step: update(dt, input); per frame: render(renderer, alpha), with `alpha` the part of
+ * the next step already elapsed. A run ends on a collision and restarts with the next seed on
+ * `restart`. Prints the seed line and the game-over line on std::cout.
  */
 class Game {
 public:
@@ -74,17 +75,25 @@ public:
     void applyTuning(const GameTuning& tuning);
 
     /**
-     * Advances the run by `deltaTime` seconds: player input, speed from the difficulty curve, the
-     * move split into sub-steps of at most kMaxStep with a collision test after each, then the
-     * camera. Handles restart and the debug toggle in any state. Never allocates.
+     * Advances the run by one step of `deltaTime` seconds: player input, speed from the difficulty
+     * curve, the move split into sub-steps of at most kMaxStep with a collision test after each,
+     * then the camera. Keeps the feet and the camera it started from, so render() and camera() can
+     * blend from them. Handles restart and the inspect toggle in any state. Never allocates.
      */
     void update(float deltaTime, const Input& input);
-    /** Submits chunks, player and HUD; with debugDraw() also the collision boxes as wireframes. */
-    void render(engine::Renderer& renderer) const;
+    /**
+     * Submits chunks, player, HUD and the inspector's overlay. The player and the companion stand
+     * at the feet blended by `alpha`: 0 where the last step started, 1 where it ended.
+     */
+    void render(engine::Renderer& renderer, float alpha = 1.0F) const;
 
+    /**
+     * The chase camera with eye and target blended by `alpha` as in render(); the orbit camera,
+     * unblended, while inspecting.
+     */
+    [[nodiscard]] engine::Camera camera(float alpha = 1.0F) const noexcept;
     [[nodiscard]] const Track& track() const noexcept;
     [[nodiscard]] const Player& player() const noexcept;
-    [[nodiscard]] engine::Camera camera() const noexcept;
     [[nodiscard]] GameState state() const noexcept;
     /** Seconds of the current run. */
     [[nodiscard]] float runTime() const noexcept;
@@ -119,6 +128,11 @@ private:
                   CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
                   GameTuning tuning);
 
+    /** The chase camera for where the player stands now: behind and above the floor there. */
+    [[nodiscard]] engine::Camera chaseCamera() const noexcept;
+    /** Makes the blend start equal the current state, so a teleport is not swept across. */
+    void settleBlend() noexcept;
+
     MeshRegistry meshes_;
     ChunkLibrary chunkLibrary_;
     Kit kit_;
@@ -141,6 +155,8 @@ private:
     float speed_{difficultyTuning_.baseSpeed};
     float runTime_{0.0F};
     bool ghost_{false};
+    math::Vec3 previousFeet_{};     // player position when the last step started, m
+    engine::Camera previousCamera_; // camera_ when the last step started
 };
 
 } // namespace game

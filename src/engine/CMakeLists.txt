@@ -3,6 +3,7 @@ add_library(engine STATIC
     bmp.cpp
     camera.cpp
     file_watch.cpp
+    fixed_step.cpp
     frame_timer.cpp
     gl/gl.cpp
     image.cpp

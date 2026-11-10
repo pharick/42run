@@ -912,8 +912,22 @@ One screenshot per item in `docs/progress/`.
 > wireframe and HUD passes upload `kNoFog` (1e9) for both distances next to the zone and light
 > count resets, else the HUD, drawn near the world origin, would fog out after 35 m of running.
 > The divisor is guarded with `max(..., 1e-6)` for those passes.
-- [ ] **M4.2 Fixed timestep** (120 Hz accumulator, interpolated render).
+- [x] **M4.2 Fixed timestep** (120 Hz accumulator, interpolated render).
       Done when: lane changes identical at 30 and 144 fps.
+> **2026-11-10 note (M4.2):** the accumulator is `engine::FixedStep` next to `FrameTimer`, fed
+> the clamped frame delta, so a stalled window runs at most six steps and `Game::update` keeps
+> its plain `deltaTime` (every older test still drives it at 1/60). Two things the plan line
+> did not name. Input: `pressed` flags are per poll, so a 144 fps frame with no step would drop
+> a jump and a 30 fps frame would apply it four times; main keeps a pending `game::Input`
+> through `mergeInput` (edges or-ed, orbit deltas added, zoom multiplied) and clears it after
+> the first step. Blend: only the player's feet and the chase camera's eye and target are
+> interpolated (`Game::camera(alpha)`, `render(renderer, alpha)`, both defaulting to 1); the
+> cat is placed from the feet, the world is static, and rig poses and HUD text stay at step
+> granularity (8 ms). `update` copies feet and camera before anything moves; `startRun` now
+> sets the chase camera itself and resets the copy, so a restart is a cut, not a one-frame
+> sweep from the game-over spot, and a fresh game no longer shows the default camera until its
+> first update. The orbit camera is never blended. `tests/test_input.cpp` replays main's loop
+> over a `Player`: x and y are bit-identical at 30, 60 and 144 fps.
 - [ ] **M4.3 Instanced rendering** (per-instance `mat4`, divisor 1, `glDrawElementsInstanced`).
       Done when: draw calls ~400 → ~50 and Debug frame time halves.
 - [ ] **M4.4 Shadow map** (ortho sun fitted to next 30 m, PCF 3×3, slope-scaled bias).

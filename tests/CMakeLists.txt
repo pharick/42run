@@ -67,6 +67,12 @@ run_add_test(test_frame_timer test_frame_timer.cpp)
 # M3.7d: the write-time poll behind the tuning file's hot reload.
 run_add_test(test_file_watch test_file_watch.cpp)
 
+# M4.2: FixedStep (the 120 Hz accumulator and its blend fraction, pure arithmetic over deltas).
+run_add_test(test_fixed_step test_fixed_step.cpp)
+
+# M4.2: mergeInput, and main's frame loop replayed over a Player at 20 to 144 fps.
+run_add_test(test_input test_input.cpp LIBS game)
+
 # M2.1: Game (state machine, run time, scene submission, no per-frame allocation) through
 # support/fake_gl.hpp and the assets/ copy.
 run_add_test(test_game test_game.cpp ASSETS LIBS game platform)

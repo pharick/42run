@@ -1792,3 +1792,170 @@ TEST_CASE("Game::render hands the renderer the lamps and screens in the ring, ne
         uploadedLampsMatch();
     }
 }
+
+// ------------------------------------------------------------------ M4.2: the blend between steps
+TEST_CASE("Game blends the feet and the chase camera between the last two steps",
+          "[game][assets][step]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(7);
+    advance(game, 60);
+    REQUIRE(game.state() == GameState::Running);
+
+    const engine::Camera stepStart = game.camera();
+    const math::Vec3 feetStart = game.player().position();
+    game.update(kDt, Input{.play = {.right = true}});
+    const math::Vec3 feetEnd = game.player().position();
+    REQUIRE(feetEnd.z < feetStart.z);
+    REQUIRE(feetEnd.x > feetStart.x);
+    const float dz = feetEnd.z - feetStart.z;
+
+    SECTION("alpha 0 is where the step started, alpha 1 where it ended") {
+        CHECK(game.camera(0.0F).position == stepStart.position);
+        CHECK(game.camera(0.0F).target == stepStart.target);
+
+        const engine::Camera end = game.camera(1.0F);
+        const float floor = game.track().floorAt(feetEnd.z);
+        CHECK_THAT(end.position.z, Catch::Matchers::WithinAbs(
+                                       static_cast<double>(feetEnd.z + Game::kCameraBack), 1e-4));
+        CHECK_THAT(end.position.y, Catch::Matchers::WithinAbs(
+                                       static_cast<double>(floor + Game::kCameraHeight), 1e-4));
+        CHECK_THAT(end.target.z, Catch::Matchers::WithinAbs(
+                                     static_cast<double>(feetEnd.z - Game::kLookAhead), 1e-4));
+        CHECK(game.camera().position == end.position); // the default is the current step
+        CHECK(game.camera().target == end.target);
+    }
+    SECTION("in between, eye and target move in proportion") {
+        for (const float alpha : {0.25F, 0.5F, 0.75F}) {
+            const engine::Camera cam = game.camera(alpha);
+            INFO("alpha " << alpha);
+            CHECK_THAT(cam.position.z,
+                       Catch::Matchers::WithinAbs(
+                           static_cast<double>(stepStart.position.z + (dz * alpha)), 1e-4));
+            CHECK_THAT(cam.target.z,
+                       Catch::Matchers::WithinAbs(
+                           static_cast<double>(stepStart.target.z + (dz * alpha)), 1e-4));
+            CHECK(cam.position.x == 0.0F); // the camera stays on the centre line
+            CHECK(cam.zFar == Game::kFarPlane);
+            CHECK(cam.up == stepStart.up);
+        }
+    }
+    SECTION("render moves only the runner and the cat, by the blended step") {
+        const auto modelsAt = [&](float alpha) {
+            g.modelMatrices.clear();
+            renderer.beginFrame(1280, 720, game.camera(alpha));
+            game.render(renderer, alpha);
+            (void)renderer.endFrame();
+            return g.modelMatrices;
+        };
+        const std::vector<math::Mat4> start = modelsAt(0.0F);
+        const std::vector<math::Mat4> half = modelsAt(0.5F);
+        const std::vector<math::Mat4> end = modelsAt(1.0F);
+        REQUIRE(start.size() == end.size());
+        REQUIRE(half.size() == end.size());
+
+        // Column 3 is the translation: m[14] is z. The same scene is drawn in the same order.
+        std::size_t moved = 0;
+        for (std::size_t i = 0; i < end.size(); ++i) {
+            const float shift = end[i].m[14] - start[i].m[14];
+            if (shift == 0.0F) {
+                CHECK(half[i].m[14] == end[i].m[14]); // a chunk, an obstacle, a coin, the HUD
+                continue;
+            }
+            ++moved;
+            CHECK_THAT(shift, Catch::Matchers::WithinAbs(static_cast<double>(dz), 1e-4));
+            CHECK_THAT(half[i].m[14] - start[i].m[14],
+                       Catch::Matchers::WithinAbs(static_cast<double>(dz * 0.5F), 1e-4));
+        }
+        CHECK(moved == CharacterRig::kPartCount + CompanionRig::kPartCount);
+    }
+    SECTION("render with the default alpha draws the current step") {
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        const std::vector<math::Mat4> byDefault = g.modelMatrices;
+
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, game.camera(1.0F));
+        game.render(renderer, 1.0F);
+        (void)renderer.endFrame();
+        REQUIRE(byDefault.size() == g.modelMatrices.size());
+        for (std::size_t i = 0; i < byDefault.size(); ++i) {
+            CHECK(byDefault[i].m == g.modelMatrices[i].m);
+        }
+    }
+}
+
+TEST_CASE("Game has nothing to blend across a restart, game over or the orbit walk",
+          "[game][assets][step]") {
+    fakegl::install();
+    Game game = makeGame(7);
+    game.setGhost(true); // four seconds in: far from the start line, whatever the seed laid
+    advance(game, 240);
+    REQUIRE(game.state() == GameState::Running);
+    const float farZ = game.player().z();
+    REQUIRE(farZ < -10.0F);
+
+    const auto settled = [&] {
+        return game.camera(0.0F).position == game.camera(1.0F).position &&
+               game.camera(0.0F).target == game.camera(1.0F).target &&
+               game.camera(0.5F).position == game.camera(1.0F).position;
+    };
+
+    SECTION("a fresh game starts on the chase camera, settled") {
+        const Game fresh = makeGame(7);
+        CHECK(fresh.camera(0.0F).position == fresh.camera(1.0F).position);
+        CHECK_THAT(fresh.camera().position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraBack), 1e-5));
+        CHECK_THAT(fresh.camera().position.y,
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraHeight), 1e-5));
+        CHECK(fresh.camera().zFar == Game::kFarPlane);
+    }
+    SECTION("restart() jumps the camera back to the start line, no sweep") {
+        game.restart();
+        CHECK(settled());
+        CHECK_THAT(game.camera(0.0F).position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraBack), 1e-5));
+    }
+    SECTION("the restart key from game over does the same within its step") {
+        game.endRun();
+        advance(game, 3);
+        game.update(kDt, Input{.play = {.restart = true}});
+        REQUIRE(game.state() == GameState::Running);
+        CHECK(settled());
+        CHECK_THAT(game.camera(0.0F).position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraBack), 1e-5));
+
+        // The first step of the new run blends from the start line, not from the old run.
+        game.update(kDt, Input{});
+        CHECK_THAT(game.camera(0.0F).position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraBack), 1e-5));
+        CHECK(game.camera(1.0F).position.z < Game::kCameraBack);
+        CHECK(game.camera(1.0F).position.z > Game::kCameraBack - 1.0F);
+    }
+    SECTION("game over: the frozen camera is the same at any alpha") {
+        game.endRun();
+        game.update(kDt, Input{});
+        CHECK(settled());
+        CHECK_THAT(game.camera(0.3F).position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(farZ + Game::kCameraBack), 1e-4));
+    }
+    SECTION("the orbit camera ignores alpha, and leaving it resumes settled") {
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE(game.inspector().active());
+        const engine::Camera orbit = game.camera(1.0F);
+        CHECK(game.camera(0.0F).position == orbit.position);
+        CHECK(game.camera(0.5F).target == orbit.target);
+
+        game.update(kDt, Input{.inspect = {.orbitYaw = 0.3F}});
+        CHECK_FALSE(game.camera(1.0F).position == orbit.position);       // the orbit moved
+        CHECK(game.camera(0.0F).position == game.camera(1.0F).position); // and is not blended
+
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE_FALSE(game.inspector().active());
+        // The frame that leaves the walk already runs a step: alpha 0 is where the run paused.
+        CHECK_THAT(game.camera(0.0F).position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(farZ + Game::kCameraBack), 1e-4));
+    }
+}

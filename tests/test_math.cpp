@@ -138,6 +138,20 @@ TEST_CASE("Vec3 arithmetic", "[math][vec]") {
     CHECK(Vec3{} == v3(0.0F, 0.0F, 0.0F)); // default is the zero vector
 }
 
+TEST_CASE("Vec3 lerp blends from a to b", "[math][vec]") {
+    const Vec3 a = v3(1.0F, -2.0F, 4.0F);
+    const Vec3 b = v3(3.0F, 2.0F, -4.0F);
+
+    CHECK(math::lerp(a, b, 0.0F) == a);
+    CHECK(math::lerp(a, b, 1.0F) == b);
+    CHECK(math::lerp(a, b, 0.5F) == v3(2.0F, 0.0F, 0.0F));
+    CHECK(math::lerp(a, b, 0.25F) == v3(1.5F, -1.0F, 2.0F));
+    CHECK(math::lerp(a, a, 0.7F) == a);                      // nothing to blend: exactly a
+    CHECK(math::lerp(a, b, 2.0F) == v3(5.0F, 6.0F, -12.0F)); // not clamped
+
+    static_assert(math::lerp(Vec3(0.0F, 0.0F, 0.0F), Vec3(2.0F, 4.0F, 8.0F), 0.5F).z == 4.0F);
+}
+
 TEST_CASE("Vec3 dot, cross, length, normalize", "[math][vec]") {
     CHECK(math::dot(kX, kY) == 0.0F);
     CHECK(math::dot(kX, kX) == 1.0F);

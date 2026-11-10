@@ -130,6 +130,8 @@ void Game::applyTuning(const GameTuning& tuning) {
 }
 
 void Game::update(float deltaTime, const Input& input) {
+    settleBlend(); // before anything moves: what render() blends from
+
     if (input.toggleInspect) {
         inspector_.toggle(track_.chunks(), player_.z());
     }
@@ -166,14 +168,7 @@ void Game::update(float deltaTime, const Input& input) {
         obstacles_.tick(player_.z());
         collectibles_.tick(deltaTime, player_.z());
 
-        const math::Vec3 playerPos = player_.position();
-        const float floorY = track_.floorAt(playerPos.z);
-        camera_ = engine::Camera{
-            .position = math::Vec3(0.0F, floorY + kCameraHeight, playerPos.z + kCameraBack),
-            .target = math::Vec3(0.0F, floorY + kLookAtHeight, playerPos.z - kLookAhead),
-            .up = math::Vec3(0.0F, 1.0F, 0.0F),
-            .zFar = kFarPlane,
-        };
+        camera_ = chaseCamera();
     } break;
     case GameState::GameOver: {
         // The player is frozen, but the companion still chases the lane and bobs
@@ -185,7 +180,7 @@ void Game::update(float deltaTime, const Input& input) {
     }
 }
 
-void Game::render(engine::Renderer& renderer) const {
+void Game::render(engine::Renderer& renderer, float alpha) const {
     renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
     if (!inspector_.active()) {
         renderer.setFog(kFogStart, kFogEnd);
@@ -244,7 +239,7 @@ void Game::render(engine::Renderer& renderer) const {
     renderer.setPointLights({pointLights.data(), kept});
 
     // Render player
-    const math::Vec3 feet = player_.position();
+    const math::Vec3 feet = math::lerp(previousFeet_, player_.position(), alpha);
     const std::array<math::Mat4, CharacterRig::kPartCount> pose = characterRig_.pose(feet);
     submitParts(renderer, meshes_, characterRig_.meshes(), pose);
 
@@ -276,11 +271,14 @@ const Player& Game::player() const noexcept {
     return player_;
 }
 
-engine::Camera Game::camera() const noexcept {
+engine::Camera Game::camera(float alpha) const noexcept {
     if (inspector_.active()) {
         return inspector_.camera(kFarPlane);
     }
-    return camera_;
+    engine::Camera blended = camera_;
+    blended.position = math::lerp(previousCamera_.position, camera_.position, alpha);
+    blended.target = math::lerp(previousCamera_.target, camera_.target, alpha);
+    return blended;
 }
 
 GameState Game::state() const noexcept {
@@ -343,6 +341,8 @@ void Game::startRun(std::uint32_t seed) {
     runTime_ = 0.0F;
     speed_ = difficultyTuning_.baseSpeed;
     state_ = GameState::Running;
+    camera_ = chaseCamera();
+    settleBlend(); // the player jumped back to the start line: nothing to blend from
 }
 
 void Game::endRun() {
@@ -356,6 +356,22 @@ void Game::endRun() {
 
 void Game::restart() {
     startRun(generator_.seed() + 1);
+}
+
+engine::Camera Game::chaseCamera() const noexcept {
+    const math::Vec3 playerPos = player_.position();
+    const float floorY = track_.floorAt(playerPos.z);
+    return engine::Camera{
+        .position = math::Vec3(0.0F, floorY + kCameraHeight, playerPos.z + kCameraBack),
+        .target = math::Vec3(0.0F, floorY + kLookAtHeight, playerPos.z - kLookAhead),
+        .up = math::Vec3(0.0F, 1.0F, 0.0F),
+        .zFar = kFarPlane,
+    };
+}
+
+void Game::settleBlend() noexcept {
+    previousFeet_ = player_.position();
+    previousCamera_ = camera_;
 }
 
 Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,

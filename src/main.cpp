@@ -1,6 +1,7 @@
 #include "app/frame_reporter.hpp"
 #include "app/options.hpp"
 #include "engine/file_watch.hpp"
+#include "engine/fixed_step.hpp"
 #include "engine/frame_timer.hpp"
 #include "engine/gl/gl.hpp"
 #include "engine/renderer.hpp"
@@ -139,24 +140,30 @@ int run(int argc, char** argv) {
     engine::FrameTimer frameTimer(platform->now(), options.maxFrames);
     app::FrameReporter frameReporter(platform->now());
     platform::InputState platformInput{};
-
+    engine::FixedStep fixedStep;
     engine::FileWatch tuningWatch(tuningPath); // the asset file or --tuning: a save reloads either
+    game::Input pendingInput{};
 
     while (!platform->shouldClose() && !frameTimer.frameLimitReached()) {
         const float deltaTime = frameTimer.tick(platform->now());
+        reloadTuningIfChanged(tuningWatch, *game);
 
         platform->pollEvents(platformInput);
         if (platformInput.pressed[keyIndex(platform::Key::Escape)]) {
             break;
         }
 
-        reloadTuningIfChanged(tuningWatch, *game);
+        pendingInput = game::mergeInput(pendingInput, mapInput(platformInput, deltaTime));
 
-        game->update(deltaTime, mapInput(platformInput, deltaTime));
+        for (int steps = fixedStep.consume(deltaTime); steps > 0; --steps) {
+            game->update(fixedStep.stepSeconds(), pendingInput);
+            pendingInput = game::Input{};
+        }
 
         const platform::Dimension framebufferSize = platform->framebufferSize();
-        renderer->beginFrame(framebufferSize.width, framebufferSize.height, game->camera());
-        game->render(*renderer);
+        renderer->beginFrame(framebufferSize.width, framebufferSize.height,
+                             game->camera(fixedStep.alpha()));
+        game->render(*renderer, fixedStep.alpha());
 
         const engine::FrameStats stats = renderer->endFrame();
         if (const std::optional<std::string> reportLine =
