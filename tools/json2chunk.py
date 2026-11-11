@@ -10,7 +10,14 @@ nextLine / nextToken / from_chars helpers as the OBJ loader.
     ramp -4 2                      # optional, with exitY: the floor goes from 0 to exitY over
                                    # chunk-local z in [-4, -6]; without it the floor steps at the exit
     ceilingY 4                     # optional, default 3
+    daylightFactor 0.26            # optional, default 0: inside light over outside light (M4.10)
     place <asset> <x> <y> <z> <rotY_deg> <scale>
+
+`daylightFactor` is never authored: it is measured here from the chunk's own placements and the
+`envelope` entries of kit.json (see daylight()). A room's openness is the open share of its shell,
+half from the ceiling over its floor and half from the two side walls; the factor is its square
+root, since a small opening lights a room far more than its area suggests. The game multiplies
+the factor by the outside light level and never names an asset.
 
 Every chunk from chunks.json also carries the tag `kit` (the Game's pool, M3.2). The three
 hand-written cube chunks do not: they are test fixtures and live under tests/fixtures/chunks/,
@@ -42,6 +49,9 @@ KIT_TXT = ASSETS / "kit.txt"
 CHUNK_LENGTH = 12.0
 DEFAULT_CEILING_Y = 3.0
 FIELDS_PER_PLACEMENT = 7  # place + asset + 5 numbers
+WALL_SIDES = 2  # a wall runs along each side of the track
+DAYLIGHT_CURVE = 0.5  # factor = openness ** this
+DAYLIGHT_DECIMALS = 2  # what the .chunk file keeps; --check allows half a step of it
 
 
 @dataclass
@@ -57,6 +67,25 @@ class Placement:
         return f"place {self.asset} {_num(self.x)} {_num(self.y)} {_num(self.z)} {_num(self.rot_y)} {_num(self.scale)}"
 
 
+@dataclass(frozen=True)
+class Daylight:
+    """How open a chunk's shell is and the light factor that gives (see daylight())."""
+
+    ceiling_open: float  # 0..1: the share of the floor with no ceiling over it
+    wall_open: float  # 0..1: the share of the two side walls that is open or glazed
+    factor: float  # 0..1, rounded: what the .chunk file carries
+
+    @property
+    def openness(self) -> float:
+        return 0.5 * self.ceiling_open + 0.5 * self.wall_open
+
+    def note(self) -> str:
+        return (
+            f"openness {_num(round(self.openness, 3))}: ceiling {_num(round(self.ceiling_open, 3))}"
+            f" open, walls {_num(round(self.wall_open, 3))} open (measured by tools/json2chunk.py)"
+        )
+
+
 @dataclass
 class Chunk:
     name: str
@@ -68,6 +97,7 @@ class Chunk:
     ramp_length: float = 0.0  # metres along -z over which it reaches exit_y
     comment: str = ""
     extra_headers: dict[str, str] = field(default_factory=dict)
+    daylight: Daylight | None = None  # measured by with_daylight(), never authored
 
     def text(self) -> str:
         lines = [f"# {self.name}: {self.comment}" if self.comment else f"# {self.name}"]
@@ -81,6 +111,9 @@ class Chunk:
             lines.append(f"ceilingY {_num(self.ceiling_y)}")
         for key, value in self.extra_headers.items():
             lines.append(f"{key} {value}")
+        if self.daylight is not None:
+            lines.append(f"# {self.daylight.note()}")
+            lines.append(f"daylightFactor {_num(self.daylight.factor)}")
         lines.append("")
         lines.extend(p.line() for p in self.placements)
         return "\n".join(lines) + "\n"
@@ -151,6 +184,62 @@ def stairs_down(stairs: Chunk) -> Chunk:
         ramp_length=stairs.ramp_length,
         comment="stairs mirrored front to back (json2chunk.stairs_down)",
     )
+
+
+# ---------------------------------------------------------------- daylight (M4.10)
+@dataclass(frozen=True)
+class EnvelopePiece:
+    """A kit asset that is part of a room's shell, from its kit.json `envelope` entry."""
+
+    part: str  # floor, ceiling or wall
+    open: float  # 0..1: the share of outside light it lets through
+    width: float  # m along the piece, model space
+    depth: float  # m across it; a wall's thickness, unused for walls
+
+
+def kit_envelope() -> dict[str, EnvelopePiece]:
+    """Every kit.json asset with an `envelope` entry, by name."""
+    data = json.loads(KIT_JSON.read_text())
+    out: dict[str, EnvelopePiece] = {}
+    for name, a in data["assets"].items():
+        if (e := a.get("envelope")) is not None:
+            out[name] = EnvelopePiece(
+                e["part"], float(e["open"]), float(a["size"][0]), float(a["size"][2])
+            )
+    return out
+
+
+def daylight(placements: list[tuple[str, float]], envelope: dict[str, EnvelopePiece]) -> Daylight:
+    """Measures a chunk's shell from its (asset, scale) placements.
+
+    Ceiling: the area its ceiling pieces close, over the area its floor pieces cover; a chunk with
+    no ceiling piece is open sky. Walls: the running metres its wall pieces close, over the two
+    sides of the track; a missing panel is open, and so is a railing, which is not a wall. Each
+    piece closes (1 - open) of itself, so a window closes a little less than a wall.
+    """
+    floor_area = 0.0
+    ceiling_closed = 0.0
+    wall_closed = 0.0
+    for asset, scale in placements:
+        piece = envelope.get(asset)
+        if piece is None:
+            continue
+        if piece.part == "floor":
+            floor_area += piece.width * piece.depth * scale * scale
+        elif piece.part == "ceiling":
+            ceiling_closed += (1.0 - piece.open) * piece.width * piece.depth * scale * scale
+        else:
+            wall_closed += (1.0 - piece.open) * piece.width * scale
+    # Stairs have fewer floor tiles than ceiling tiles: the ratio is capped, never negative.
+    ceiling_open = 1.0 - min(1.0, ceiling_closed / floor_area) if floor_area > 0.0 else 1.0
+    wall_open = 1.0 - min(1.0, wall_closed / (WALL_SIDES * CHUNK_LENGTH))
+    openness = 0.5 * ceiling_open + 0.5 * wall_open
+    return Daylight(ceiling_open, wall_open, round(openness**DAYLIGHT_CURVE, DAYLIGHT_DECIMALS))
+
+
+def with_daylight(chunk: Chunk, envelope: dict[str, EnvelopePiece]) -> Chunk:
+    chunk.daylight = daylight([(p.asset, p.scale) for p in chunk.placements], envelope)
+    return chunk
 
 
 # ---------------------------------------------------------------- the M2 cube chunks
@@ -248,6 +337,9 @@ def check(path: Path, kit_assets: set[str]) -> int:
     """Re-read a .chunk the way the C++ parser will; return the number of placements."""
     obstacles = obstacle_asset_names()
     boxes = kit_box_extents()
+    envelope = kit_envelope()
+    placed: list[tuple[str, float]] = []
+    written_factor: float | None = None
     tag_words: set[str] = set()
     intrusions: list[str] = []
     tags = 0
@@ -267,6 +359,12 @@ def check(path: Path, kit_assets: set[str]) -> int:
             if len(parts) != 2:
                 raise SystemExit(f"{where}: '{keyword}' takes exactly one number")
             float(parts[1])
+        elif keyword == "daylightFactor":
+            if len(parts) != 2:
+                raise SystemExit(f"{where}: 'daylightFactor' takes exactly one number")
+            written_factor = float(parts[1])
+            if not 0.0 <= written_factor <= 1.0:
+                raise SystemExit(f"{where}: daylightFactor {written_factor} outside [0, 1]")
         elif keyword == "ramp":
             if len(parts) != 3:
                 raise SystemExit(f"{where}: 'ramp' takes a z and a length")
@@ -299,6 +397,7 @@ def check(path: Path, kit_assets: set[str]) -> int:
                 intrusions.append(
                     f"{where}: '{asset}' enters lane {lane}; kit chunks keep lanes clear"
                 )
+            placed.append((asset, sf))
             count += 1
         else:
             raise SystemExit(f"{where}: unknown keyword '{keyword}'")
@@ -308,6 +407,16 @@ def check(path: Path, kit_assets: set[str]) -> int:
         raise SystemExit(f"{path.name}: no placements")
     if "kit" in tag_words and intrusions:
         raise SystemExit("\n".join(intrusions))
+    # The factor is a measurement of the placements above it: a file edited by hand, or one from
+    # before the kit's envelope changed, is stale.
+    measured = daylight(placed, envelope).factor
+    if written_factor is None:
+        raise SystemExit(f"{path.name}: no 'daylightFactor' line; run tools/json2chunk.py")
+    if abs(written_factor - measured) > 0.5 * 10.0**-DAYLIGHT_DECIMALS:
+        raise SystemExit(
+            f"{path.name}: daylightFactor {written_factor} but its placements measure {measured};"
+            " run tools/json2chunk.py"
+        )
     return count
 
 
@@ -331,12 +440,13 @@ def main(argv: list[str]) -> int:
     if not check_only:
         CHUNK_DIR.mkdir(parents=True, exist_ok=True)
         FIXTURE_DIR.mkdir(parents=True, exist_ok=True)
+        envelope = kit_envelope()
         chunks = from_json(ASSETS / "chunks.json")
         chunks.append(stairs_down(next(c for c in chunks if c.name == "stairs")))
         for chunk in chunks:
-            (CHUNK_DIR / f"{chunk.name}.chunk").write_text(chunk.text())
+            (CHUNK_DIR / f"{chunk.name}.chunk").write_text(with_daylight(chunk, envelope).text())
         for chunk in cube_chunks():
-            (FIXTURE_DIR / f"{chunk.name}.chunk").write_text(chunk.text())
+            (FIXTURE_DIR / f"{chunk.name}.chunk").write_text(with_daylight(chunk, envelope).text())
     kit = kit_asset_names()
     chunk_files, chunk_total = check_dir(CHUNK_DIR, kit)
     fixture_files, fixture_total = check_dir(FIXTURE_DIR, kit)

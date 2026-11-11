@@ -79,25 +79,24 @@ std::string parseDifficultyField(std::string_view field, std::string_view line,
     return "unknown difficulty field '" + std::string(field) + "'";
 }
 
-std::string parseGeneratorLightLevels(std::string_view line, GeneratorTuning& tuning) {
-    for (float& level : tuning.lightLevels) {
-        if (!engine::parseNumber(engine::nextToken(line), level) || level < 0.0F) {
-            return "bad generator.lightLevels";
-        }
-    }
-    return checkExtraTokens(line);
-}
-
 std::string parseGeneratorField(std::string_view field, std::string_view line,
                                 GeneratorTuning& tuning) {
     if (field == "flatStart") {
         return parseValue(line, tuning.flatStart, "generator.flatStart", 0);
     }
-    if (field == "lightLevels") {
-        return parseGeneratorLightLevels(line, tuning);
-    }
 
     return "unknown generator field '" + std::string(field) + "'";
+}
+
+std::string parseLightField(std::string_view field, std::string_view line, LightTuning& tuning) {
+    if (field == "outside") {
+        return parseValue(line, tuning.outside, "light.outside", 0.0F, 1.0F);
+    }
+    if (field == "floor") {
+        return parseValue(line, tuning.floor, "light.floor", 0.0F, 1.0F);
+    }
+
+    return "unknown light field '" + std::string(field) + "'";
 }
 
 std::string parseSpawnField(std::string_view field, std::string_view line, SpawnTuning& tuning) {
@@ -191,6 +190,9 @@ std::string parseLine(std::string_view line, GameTuning& tuning,
     }
     if (section == "spawn") {
         return parseSpawnField(field, line, tuning.spawn);
+    }
+    if (section == "light") {
+        return parseLightField(field, line, tuning.light);
     }
 
     return "unknown section '" + std::string(section) + "'";

@@ -46,6 +46,41 @@ std::string parseRamp(std::string_view line, ChunkPrefab& chunk) {
     return {};
 }
 
+/**
+ * Parses the rest of a 'daylightFactor' line into chunk;
+ * returns the error message, empty on success.
+ */
+std::string parseDaylightFactor(std::string_view line, ChunkPrefab& chunk) {
+    float daylightFactor{};
+    if (!engine::parseNumber(engine::nextToken(line), daylightFactor) || !atLineEnd(line)) {
+        return "'daylightFactor' needs one number";
+    }
+    if (daylightFactor < 0.0F || daylightFactor > 1.0F) {
+        return "'daylightFactor' must be in [0, 1]";
+    }
+    chunk.daylightFactor = daylightFactor;
+    return {};
+}
+
+/** Parses the rest of a 'place' line into chunk; returns the error message, empty on success. */
+std::string parsePlace(std::string_view line, ChunkPrefab& chunk) {
+    Placement placement{};
+    placement.assetName = engine::nextToken(line);
+    if (placement.assetName.empty() || !engine::parseVec3(line, placement.position) ||
+        !engine::parseNumber(engine::nextToken(line), placement.rotY) ||
+        !engine::parseNumber(engine::nextToken(line), placement.scale) || !atLineEnd(line)) {
+        return "expected 'place <asset> <x> <y> <z> <rotY> <scale>'";
+    }
+    if (placement.position.z > 0.0F || placement.position.z < -ChunkPrefab::kLength) {
+        return "z outside [-12, 0]";
+    }
+    if (placement.scale <= 0.0F) {
+        return "scale must be positive";
+    }
+    chunk.placements.push_back(placement);
+    return {};
+}
+
 std::string parseLine(std::string_view line, std::string_view token, ChunkPrefab& chunk) {
     if (token.empty() || token[0] == '#') {
         return {};
@@ -66,21 +101,10 @@ std::string parseLine(std::string_view line, std::string_view token, ChunkPrefab
         if (!engine::parseNumber(engine::nextToken(line), chunk.ceilingY) || !atLineEnd(line)) {
             return "'ceilingY' needs one number";
         }
+    } else if (token == "daylightFactor") {
+        return parseDaylightFactor(line, chunk);
     } else if (token == "place") {
-        Placement placement{};
-        placement.assetName = engine::nextToken(line);
-        if (placement.assetName.empty() || !engine::parseVec3(line, placement.position) ||
-            !engine::parseNumber(engine::nextToken(line), placement.rotY) ||
-            !engine::parseNumber(engine::nextToken(line), placement.scale) || !atLineEnd(line)) {
-            return "expected 'place <asset> <x> <y> <z> <rotY> <scale>'";
-        }
-        if (placement.position.z > 0.0F || placement.position.z < -ChunkPrefab::kLength) {
-            return "z outside [-12, 0]";
-        }
-        if (placement.scale <= 0.0F) {
-            return "scale must be positive";
-        }
-        chunk.placements.push_back(placement);
+        return parsePlace(line, chunk);
     } else {
         return "unknown keyword '" + std::string(token) + "'";
     }

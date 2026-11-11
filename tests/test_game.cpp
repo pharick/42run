@@ -11,6 +11,7 @@
 #include "game/chunk.hpp"
 #include "game/collectibles.hpp"
 #include "game/companion.hpp"
+#include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "game/hud.hpp"
@@ -620,9 +621,9 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
             REQUIRE(c.prefab != nullptr);
             CHECK(c.prefab->hasTag("kit"));
         }
-        // The start phase since M3.6 is "flat", not a tag: the slot behind the start line, the
-        // one under the player and the one ahead have no ramp, so every run begins on floor 0 and
-        // stays there for 24 m; any flat kit chunk may open a run.
+        // The start phase: the slot behind the start line, the one under the player and the one
+        // ahead are flat chunks tagged start (M4.10), so every run begins on floor 0 under open
+        // sky and stays there for 24 m. The kit has one such chunk, so every run opens the same.
         std::set<std::string> firstNames;
         for (std::uint32_t seed = 1; seed <= 12; ++seed) {
             const Game other = makeGame(seed);
@@ -632,6 +633,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
                 REQUIRE(slot != nullptr);
                 REQUIRE(slot->prefab != nullptr);
                 CHECK(slot->prefab->exitY == 0.0F);
+                CHECK(slot->prefab->hasTag(game::Generator::kStartTag));
                 CHECK(slot->baseY == 0.0F);
             }
             CHECK(other.player().y() == 0.0F);
@@ -641,7 +643,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
             REQUIRE(first->prefab != nullptr);
             firstNames.insert(first->prefab->name);
         }
-        CHECK(firstNames.size() > 1);
+        CHECK(firstNames == std::set<std::string>{"entrance"});
     }
     SECTION("the same seed gives the same track, a different seed a different one") {
         const auto names = [](const Game& which) {
@@ -1674,21 +1676,55 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
     }
 }
 
-// ------------------------------------------------------------------ M3.7b: brightness zones
+// ------------------------------------------------------------------ M4.10: daylight per slot
+TEST_CASE("daylightLevel: outside light times the room's factor, never under the floor",
+          "[game][light]") {
+    using game::daylightLevel;
+    using game::LightTuning;
+    STATIC_CHECK(LightTuning{}.outside == 1.0F);
+    STATIC_CHECK(LightTuning{}.floor == 0.15F);
+
+    // Full day: the factor itself, once it clears the floor.
+    STATIC_CHECK(daylightLevel(1.0F, LightTuning{}) == 1.0F);
+    STATIC_CHECK(daylightLevel(0.71F, LightTuning{}) == 0.71F);
+    STATIC_CHECK(daylightLevel(0.26F, LightTuning{}) == 0.26F);
+    STATIC_CHECK(daylightLevel(0.15F, LightTuning{}) == 0.15F);
+    STATIC_CHECK(daylightLevel(0.1F, LightTuning{}) == 0.15F); // a closed room: lamps and floor
+    STATIC_CHECK(daylightLevel(0.0F, LightTuning{}) == 0.15F);
+
+    // The outside level scales what comes in; the floor does not move with it.
+    constexpr LightTuning dusk{.outside = 0.5F, .floor = 0.15F};
+    STATIC_CHECK(daylightLevel(1.0F, dusk) == 0.5F);
+    STATIC_CHECK(daylightLevel(0.5F, dusk) == 0.25F);
+    STATIC_CHECK(daylightLevel(0.2F, dusk) == 0.15F);
+    constexpr LightTuning night{.outside = 0.0F, .floor = 0.15F};
+    STATIC_CHECK(daylightLevel(1.0F, night) == 0.15F); // open sky at night is as dark as a cellar
+    constexpr LightTuning noFloor{.outside = 1.0F, .floor = 0.0F};
+    STATIC_CHECK(daylightLevel(0.0F, noFloor) == 0.0F);
+    constexpr LightTuning flooded{.outside = 1.0F, .floor = 1.0F};
+    STATIC_CHECK(daylightLevel(0.0F, flooded) == 1.0F);
+    SUCCEED("checked at compile time");
+}
+
 TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(31);
+    game.setGhost(true);
+    const game::LightTuning light = shippedTuning().light;
 
-    // (zStart, zEnd, lightLevel) per slot, in z order, from the ring and from the fake driver.
-    const auto expected = [&] {
+    // (zStart, zEnd, level) per slot, in z order, from the ring and from the fake driver. The
+    // level is the prefab's daylight factor through daylightLevel: nothing is stored per slot.
+    const auto expectedWith = [&](const game::LightTuning& tuning) {
         std::vector<math::Vec3> out;
         for (const game::PlacedChunk& c : game.track().chunks()) {
-            out.push_back(math::Vec3(c.zStart, c.zEnd(), c.lightLevel));
+            out.push_back(math::Vec3(c.zStart, c.zEnd(),
+                                     game::daylightLevel(c.prefab->daylightFactor, tuning)));
         }
         std::ranges::sort(out, {}, &math::Vec3::x);
         return out;
     };
+    const auto expected = [&] { return expectedWith(light); };
     const auto uploaded = [] {
         std::vector<math::Vec3> out(g.brightnessZones.data(),
                                     g.brightnessZones.data() + g.brightnessZoneUpload);
@@ -1709,23 +1745,63 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
     CHECK(std::cmp_equal(g.brightnessZoneCounts[0], game::Track::kChunkCount));
     CHECK(g.brightnessZoneCounts[1] == 0);
 
-    SECTION("the opening slots and the outdoor chunks are at full brightness") {
+    SECTION("a run opens under open sky: the three start slots are at full daylight") {
         for (const game::PlacedChunk& c : game.track().chunks()) {
             REQUIRE(c.prefab != nullptr);
-            if (c.zStart >= -2.0F * game::ChunkPrefab::kLength || c.prefab->hasTag("outdoor")) {
-                CHECK(c.lightLevel == 1.0F);
+            if (c.zStart >= -2.0F * game::ChunkPrefab::kLength) {
+                INFO(c.prefab->name << " at " << c.zStart);
+                CHECK(c.prefab->hasTag("start"));
+                CHECK(c.prefab->exitY == 0.0F);
+                CHECK(c.prefab->daylightFactor == 1.0F);
             }
         }
+        for (const std::uint32_t seed : {1U, 2U, 3U, 7U, 42U, 1000U}) {
+            const Game other = makeGame(seed);
+            INFO("seed " << seed);
+            CHECK(other.track().chunkAt(-1.0F)->prefab->daylightFactor == 1.0F);
+            CHECK(other.track().chunkAt(-13.0F)->prefab->daylightFactor == 1.0F);
+        }
     }
-    SECTION("the zones follow the ring through a run and a restart") {
-        advance(game, 240); // 4 s: about 30 m, recycles whatever the run did
-        frame();
-        CHECK(uploaded() == expected());
+    SECTION("the zones follow the ring through a run and a restart, rooms of every kind") {
+        std::set<float> levels;
+        for (int second = 0; second < 40; ++second) {
+            advance(game, 60);
+            frame();
+            REQUIRE(uploaded() == expected());
+            for (std::size_t i = 0; i < g.brightnessZoneUpload; ++i) {
+                levels.insert(g.brightnessZones[i].z);
+            }
+        }
+        // Closed rooms sit on the floor, glass halls well above it, open sky at 1.
+        CHECK(levels.contains(light.floor));
+        CHECK(levels.contains(1.0F));
+        CHECK(levels.size() >= 4);
+        for (const float level : levels) {
+            CHECK(level >= light.floor);
+            CHECK(level <= 1.0F);
+        }
         game.restart();
+        g.brightnessZoneCounts.clear();
         frame();
         CHECK(g.brightnessZoneUpload == game::Track::kChunkCount);
         CHECK(uploaded() == expected());
-        CHECK(g.brightnessZoneCounts.size() == 6);
+        CHECK(g.brightnessZoneCounts.size() == 2);
+    }
+    SECTION("applyTuning: the outside level and the floor show in the next frame") {
+        advance(game, 600); // ten seconds in: rooms of several kinds in the ring
+        game::GameTuning tuning = shippedTuning();
+        tuning.light = game::LightTuning{.outside = 0.5F, .floor = 0.05F};
+        game.applyTuning(tuning);
+        frame();
+        CHECK(uploaded() == expectedWith(tuning.light));
+        CHECK(uploaded() != expected());
+
+        tuning.light = game::LightTuning{.outside = 0.0F, .floor = 0.2F}; // night
+        game.applyTuning(tuning);
+        frame();
+        for (std::size_t i = 0; i < g.brightnessZoneUpload; ++i) {
+            CHECK(g.brightnessZones[i].z == 0.2F);
+        }
     }
 }
 
@@ -2606,7 +2682,7 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
     SECTION("the scene is dimmed behind a screen, and lit for the run and the orbit walk") {
         STATIC_CHECK(Game::kScreenDim > 0.0F);
         STATIC_CHECK(Game::kScreenDim < 1.0F);
-        // Every slot's zone carries its light level times the dim: z of the uploaded triple.
+        // Every slot's zone carries its daylight level times the dim: z of the uploaded triple.
         const auto dimOfEveryZone = [&] {
             (void)frame();
             REQUIRE(g.brightnessZoneUpload == game::Track::kChunkCount);
@@ -2615,7 +2691,8 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
                 const math::Vec3 zone = g.brightnessZones[i];
                 const game::PlacedChunk* slot = game.track().chunkAt(zone.x);
                 REQUIRE(slot != nullptr);
-                const float ratio = zone.z / slot->lightLevel;
+                const float ratio = zone.z / game::daylightLevel(slot->prefab->daylightFactor,
+                                                                 shippedTuning().light);
                 if (dim >= 0.0F && std::fabs(ratio - dim) > 1e-5F) {
                     return -2.0F; // the slots disagree
                 }

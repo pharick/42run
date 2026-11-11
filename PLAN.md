@@ -976,6 +976,85 @@ One screenshot per item in `docs/progress/`.
 > game over are covered by tests of what they submit, not by a look at the window.
 - [ ] **M4.8 Slide** (Down → 0.8 m AABB for 0.5 s; `duct` overhead obstacle via `kitgen.py`).
 - [ ] **M4.9 Sound** (optional; behind `Platform::playSound`, or miniaudio declared in README).
+- [ ] **M4.10 Daylight from openings**: light comes from outside through openings; everything
+      else is a lamp. Three rules: (1) one outside light level for the world; (2) a place's
+      daylight is the outside level times its daylight factor; (3) artificial light is point
+      lights only.
+  - [x] **a. A daylight factor per prefab.** The daylight factor is the lighting term: inside
+        light over outside light. `tools/json2chunk.py` measures each prefab's openness, the
+        open share of its shell (half from the ceiling over its floor, half from the two side
+        walls: no ceiling tile, `wall_glass`, `wall_window`, no wall at all), from its
+        placements and the `envelope` entries in `kit.json`, and writes `sqrt(openness)` as
+        `daylightFactor` in the `.chunk` file; the game never names an asset and never sees the
+        openness. A slot's brightness zone is `max(light.floor, light.outside * factor)`: no
+        engine or shader change. A run opens under open sky: the first `flatStart` picks are
+        flat chunks tagged `start`, and only `entrance` carries the tag.
+        Done when: `open_space` is never dark, `stairs` is lit by its lamps and the floor, and
+        a run starts outdoors.
+  - [ ] **b. The outside level moves** (day and night), together with M4.11: the sky, the fog
+        color and the outside level are one thing and must change together.
+  - Pitfalls: a closed room has factor 0, so `light.floor` keeps its obstacles readable; closed
+    rooms now depend on the 64 nearest lamps, so a far one can pop in as its lamps enter that
+    set; one value per 12 m is coarse, finer zones need `kMaxBrightnessZones` above 16. With
+    M4.4 the zone value becomes the ambient term instead of scaling the sun.
+> **2026-11-12 note (M4.10a, how it got here):** four designs were weighed. (1) The first
+> brief kept the M3.7b room level and raised it to the daylight where that was brighter: the
+> smallest change, kept every seed, but not a model. (2) One level for the whole picture from
+> the openings around the player: dropped, a bright hall ahead would look as dark as the
+> corridor the player stands in, so no light at the end of the tunnel; light belongs to the
+> place, not to the viewer. (3) Fixed-length cells along z with interpolation, a row of light
+> probes: postponed. Every chunk is 12 m (`ChunkPrefab::kLength`), the factor is a share and so
+> independent of length, the vertex shader already blends zone edges over 4 m, cells along z
+> give stripes across the corridor because a zone knows nothing about x, and M4.4 will put
+> sunlight where it lands; cheap to add later (4 m cells, 27 zones, the cap raised to 32).
+> (4) What was built: the user's three rules, evaluated per slot. Consequences taken with it:
+> the generator's per-slot light level is gone (`GeneratorTuning::lightLevels`, `ChunkPick`,
+> `PlacedChunk::lightLevel`, the `generator.lightLevels` key): dimming a closed room's lamps
+> would leave its obstacles in the dark, and variety now comes from the prefabs' own factors.
+> Its draw went with it, so a pick is one draw and every seed lays a different track than
+> before; nothing depended on old seeds but the tests. `nextChunk` returns the prefab pointer.
+> `wall_glass` and `wall_window` as point lights was dropped too: daylight through glass is
+> rule 2, and 12 lights a chunk would eat the 64-light cap. `straight` lost its `start` tag,
+> so every run opens with `entrance` three times, one behind the camera.
+> Looked at in play by the user and accepted at `light.floor` 0.15. A pool with no flat
+> `start` chunk falls back to the whole pool, stairs included; pinned in test_generator, not
+> rejected at load.
+- [ ] **M4.11 Sky**: procedural, no cubemap (six painted textures would clash with the palette).
+  - [ ] **a. Gradient sky.** A full-screen triangle at maximum depth in its own shader program;
+        color from the view ray's height: ground haze, horizon, zenith, optionally a sun disc.
+        No assets. Done when: `entrance`, `sky_walk` and the glass of `open_space` show sky,
+        and fogged geometry melts into it.
+  - [ ] **b. Skyline backdrop** (later). Low-poly tower and temple silhouettes from
+        `kitgen.py` in their own pass, larger far plane, a parallax factor so they drift.
+  - Pitfalls: M4.1 assumes fog color equals clear color; with a sky, fog fades toward the
+    horizon color or toward the sky color in the fragment's direction. Indoors the corridor's
+    end then fades to sky color: decide whether that reads as haze. The game-over, menu and
+    pause tints ride on the clear color today, so the sky needs a tint uniform. From `sky_walk`
+    the camera looks down: the gradient continues below the horizon.
+- [ ] **M4.12 Transparent glass** (`wall_glass`, `railing`, the turnstile flaps: the `glass`
+      swatch; the `wall_window` pane is `screen_glow`, emissive, a separate decision).
+      After M4.11: glass before sky only shows the clear color behind `open_space`'s twelve
+      panels.
+  - Alpha: the palette is 24-bit; the emissive mask uses only its red channel, so green
+    carries opacity, written by `kitgen.py`. No new texture, no loader change.
+  - Draw order: opaque first, then glass with blending on and depth writes off. `BlendFunc`
+    and `DepthMask` are not in the GL loader yet.
+  - Mixed meshes: `wall_glass` has opaque frames and a glass pane in one mesh. Either
+    `kitgen.py` emits the glass faces last and the mesh knows two index ranges, or flagged
+    meshes are drawn twice with a discard on each side of the alpha test.
+  - Sorting: with one glass color and one alpha, layers composite the same in any order; no
+    back-to-front sort at first.
+  - Grazing angle: side walls are seen edge-on from the track; opacity rises as the view
+    grazes the surface, so it reads as glass and not as a hole.
+  - Fog: fog the color and leave alpha alone; at full fog the pane vanishes into the
+    background. Shadows: glass stays out of the M4.4 shadow pass, and sun through windows
+    comes for free.
+      Done when: the sky is visible through `open_space`'s walls and a pane seen edge-on is
+      not invisible.
+> **2026-11-12 note (order):** M4.10, M4.11 and M4.12 go before the remaining M4 steps, at the
+> user's request: daylight first (data only, no shader change), then the sky, then glass, which
+> needs the sky behind it. M4.8 slide, M4.3 instancing, M4.4 shadows and M4.6 post-process
+> follow. M4.12 and M4.6 both add a pass to the frame; M4.12 comes first, so M4.6 wraps it.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

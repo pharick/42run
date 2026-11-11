@@ -273,7 +273,7 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
         std::vector<std::string> expected;
         expected.reserve(Track::kChunkCount);
         for (std::size_t i = 0; i < Track::kChunkCount; ++i) {
-            expected.push_back(twin.nextChunk().prefab->name);
+            expected.push_back(twin.nextChunk()->name);
         }
         CHECK(namesTowardFront(track) == expected);
         CHECK(expected[0] == "s"); // the start rule applies to the slot behind the player...
@@ -293,13 +293,13 @@ TEST_CASE("Track slots carry the generator's chunks in order", "[game][track]") 
         REQUIRE(head->zStart == 0.0F);
         REQUIRE(track.update(-Track::kRecycleMargin - 0.1F, gen) == 1);
         REQUIRE(head->prefab != nullptr);
-        CHECK(head->prefab->name == twin.nextChunk().prefab->name);
+        CHECK(head->prefab->name == twin.nextChunk()->name);
         CHECK(head->zStart == frontZ(track)); // it is the new front
         // Overall order along the track still matches the generator's output order.
         Generator again(all, 11);
         std::vector<std::string> expected;
         for (std::size_t i = 1; i <= Track::kChunkCount; ++i) {
-            expected.push_back(again.nextChunk().prefab->name);
+            expected.push_back(again.nextChunk()->name);
         }
         expected.erase(expected.begin()); // the first chunk was recycled away
         expected.push_back(head->prefab->name);
@@ -536,46 +536,40 @@ TEST_CASE("Track::chunkAt returns the slot containing z, or null", "[game][track
     CHECK(next->zStart == current->zStart - kL);
 }
 
-// ------------------------------------------------------------------ M3.7b: light level per slot
-TEST_CASE("Track slots carry the pick's light level next to the prefab", "[game][track]") {
+// ------------------------------------------------------------------ M4.10: the slot is its prefab
+TEST_CASE("Track slots carry the generator's pick; the room's light is the prefab's",
+          "[game][track]") {
     ChunkLibrary lib;
-    lib.add(named("yard", {"kit", "outdoor"}));
-    lib.add(named("room", {"kit"}));
+    ChunkPrefab yard = named("yard", {"kit", "outdoor"});
+    yard.daylightFactor = 1.0F;
+    lib.add(std::move(yard));
+    ChunkPrefab room = named("room", {"kit"});
+    room.daylightFactor = 0.25F;
+    lib.add(std::move(room));
     const std::vector<const ChunkPrefab*> pool = lib.withTag("kit");
 
-    SECTION("a fresh track is at full brightness") {
-        const Track track;
-        for (const PlacedChunk& c : track.chunks()) {
-            CHECK(c.lightLevel == 1.0F);
-        }
+    Generator gen(pool, 8);
+    Generator twin(pool, 8);
+    Track track;
+    track.reset(gen);
+    for (const PlacedChunk& c : track.chunks()) { // ring order is fill order at reset
+        CHECK(c.prefab == twin.nextChunk());
     }
-    SECTION("reset and recycle both copy the level from the generator's pick") {
-        Generator gen(pool, 8);
-        Generator twin(pool, 8);
-        Track track;
-        track.reset(gen);
-        for (const PlacedChunk& c : track.chunks()) { // ring order is fill order at reset
-            const game::ChunkPick pick = twin.nextChunk();
-            CHECK(c.prefab == pick.prefab);
-            CHECK(c.lightLevel == pick.lightLevel);
-        }
 
-        // 600 m one metre at a time: at most one recycle per step, and the new front slot takes
-        // the twin's next pick, level included. Three levels over fifty picks: not all the same.
-        std::set<float> levels;
-        for (int metre = 1; metre < 600; ++metre) {
-            if (track.update(-static_cast<float>(metre), gen) == 0) {
-                continue;
-            }
-            const game::ChunkPick pick = twin.nextChunk();
-            const PlacedChunk* front = track.chunkAt(frontZ(track));
-            REQUIRE(front != nullptr);
-            CHECK(front->prefab == pick.prefab);
-            CHECK(front->lightLevel == pick.lightLevel);
-            levels.insert(front->lightLevel);
+    // 600 m one metre at a time: at most one recycle per step, and the new front slot takes the
+    // twin's next pick. The slot has no light of its own since M4.10: what lights it is read
+    // through the prefab, so both factors show up along the way.
+    std::set<float> factors;
+    for (int metre = 1; metre < 600; ++metre) {
+        if (track.update(-static_cast<float>(metre), gen) == 0) {
+            continue;
         }
-        CHECK(levels.size() > 1);
+        const PlacedChunk* front = track.chunkAt(frontZ(track));
+        REQUIRE(front != nullptr);
+        REQUIRE(front->prefab == twin.nextChunk());
+        factors.insert(front->prefab->daylightFactor);
     }
+    CHECK(factors == std::set<float>{0.25F, 1.0F});
 }
 
 // ------------------------------------------------------------------ M4.5: origin rebase
@@ -602,7 +596,6 @@ TEST_CASE("Track::rebaseOrigin shifts every slot's zStart and nothing else",
         const PlacedChunk& now = track.chunks()[i];
         CHECK(now.zStart == before[i].zStart + kShift); // whole metres: exact
         CHECK(now.baseY == before[i].baseY);
-        CHECK(now.lightLevel == before[i].lightLevel);
         CHECK(now.prefab == before[i].prefab);
     }
     CHECK(contiguous(track));
@@ -638,7 +631,6 @@ TEST_CASE("A rebased Track recycles like one that never moved", "[game][track][r
             const PlacedChunk& p = plain.chunks()[i];
             const PlacedChunk& m = moved.chunks()[i];
             const bool same = m.zStart == p.zStart + shift && m.baseY == p.baseY &&
-                              m.lightLevel == p.lightLevel &&
                               (m.prefab != nullptr) == (p.prefab != nullptr);
             mismatches += same ? 0 : 1;
         }

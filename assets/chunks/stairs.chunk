@@ -5,6 +5,8 @@ tag elevation
 exitY 1
 ramp -4 2
 ceilingY 4
+# openness 0: ceiling 0 open, walls 0 open (measured by tools/json2chunk.py)
+daylightFactor 0
 
 place floor_tile_b -5 0 -1 0 1
 place floor_tile_a -3 0 -1 0 1

@@ -128,6 +128,7 @@ void Game::applyTuning(const GameTuning& tuning) {
     obstacles_.setTuning(tuning.spawn);
     obstacles_.setMaxJumpTop(tuning.player.maxJumpTop());
     difficultyTuning_ = tuning.difficulty;
+    lightTuning_ = tuning.light;
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -226,7 +227,9 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
         }
 
         brightnessZones[brightnessZoneCount++] = {
-            .zStart = chunk.zStart, .zEnd = chunk.zEnd(), .value = chunk.lightLevel * dim};
+            .zStart = chunk.zStart,
+            .zEnd = chunk.zEnd(),
+            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning_) * dim};
     }
 
     renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
@@ -497,7 +500,7 @@ Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
       hud_{std::move(hud)}, characterRig_{characterRig}, companionRig_{companionRig},
       collectibles_{collectibles}, obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
       generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
-      difficultyTuning_{tuning.difficulty} {
+      difficultyTuning_{tuning.difficulty}, lightTuning_{tuning.light} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 

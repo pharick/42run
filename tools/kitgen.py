@@ -289,6 +289,9 @@ KIT = {}  # name -> dict(category, mesh, size, collider, notes, attach, context,
 
 # Where a spawnable obstacle may appear (M3.6): any chunk, or only indoor / outdoor ones.
 CONTEXTS = ("any", "indoor", "outdoor")
+# The parts of a room's envelope json2chunk.py measures daylight through (M4.10): the floor is the
+# footprint a ceiling is compared with, a ceiling or wall piece closes its own area.
+ENVELOPE_PARTS = ("floor", "ceiling", "wall")
 
 
 def register(
@@ -301,12 +304,20 @@ def register(
     instanced=True,
     context=None,
     light=None,
+    envelope=None,
 ):
     """Adds an asset to KIT. `context` (any, indoor, outdoor) makes it a spawnable one-lane
     obstacle; `light` is dict(offset=(x, y, z), color=(r, g, b), radius=m) for a lamp or a
-    screen."""
+    screen; `envelope` is dict(part=floor|ceiling|wall, open=0..1) for a piece of a room's
+    shell, `open` the share of outside light it lets through (a wall 0, a glass wall 1)."""
     if context is not None and context not in CONTEXTS:
         raise ValueError(f"{name}: bad context {context!r}")
+    if envelope is not None and (
+        set(envelope) != {"part", "open"}
+        or envelope["part"] not in ENVELOPE_PARTS
+        or not 0.0 <= envelope["open"] <= 1.0
+    ):
+        raise ValueError(f"{name}: bad envelope {envelope!r}")
     if light is not None and (
         set(light) != {"offset", "color", "radius"}
         or len(light["offset"]) != 3
@@ -327,6 +338,7 @@ def register(
         instanced=instanced,
         context=context,
         light=light,
+        envelope=envelope,
     )
 
 
@@ -334,10 +346,14 @@ def build_kit():
     # ---------------- ARCHITECTURE (2 m grid) ----------------
     m = box(-1, -0.1, -1, 1, 0, 1, "tile_light", top="tile_light")
     register(
-        "floor_tile_a", "architecture", m, notes="2x2 m. Alternate with floor_tile_b for a checker."
+        "floor_tile_a",
+        "architecture",
+        m,
+        notes="2x2 m. Alternate with floor_tile_b for a checker.",
+        envelope=dict(part="floor", open=0.0),
     )
     m = box(-1, -0.1, -1, 1, 0, 1, "tile_dark", top="tile_dark")
-    register("floor_tile_b", "architecture", m)
+    register("floor_tile_b", "architecture", m, envelope=dict(part="floor", open=0.0))
 
     # wall: 2 wide, 3 high, 0.2 thick; "front" (track side) faces +X when placed at x = -W; rotate for the other side.
     m = Mesh()
@@ -350,6 +366,7 @@ def build_kit():
         m,
         collider="none (outside track)",
         notes="2x3 m panel, lies in the XY plane; rotate 90° about Y for side walls.",
+        envelope=dict(part="wall", open=0.0),
     )
 
     m = Mesh()  # wall with window
@@ -363,7 +380,13 @@ def build_kit():
     m.add(box(-0.85, 0.9, -0.06, -0.8, 2.3, 0.06, "charcoal"))
     m.add(box(0.8, 0.9, -0.06, 0.85, 2.3, 0.06, "charcoal"))
     m.add(box(-1, 0, -0.12, 1, 0.15, 0.12, "charcoal"))
-    register("wall_window", "architecture", m, notes="Same footprint as wall.")
+    register(
+        "wall_window",
+        "architecture",
+        m,
+        notes="Same footprint as wall.",
+        envelope=dict(part="wall", open=0.4),  # the pane is under half of the panel
+    )
 
     m = Mesh()  # pillar with gold Thai band
     m.add(box(-0.25, 0, -0.25, 0.25, 3.0, 0.25, "concrete"))
@@ -386,7 +409,13 @@ def build_kit():
     m.add(box(-0.7, 1.3, -0.07, -0.2, 1.8, 0.07, "screen_dark"))  # small windows
     m.add(box(0.2, 1.3, -0.07, 0.7, 1.8, 0.07, "screen_dark"))
     m.add(box(-1, 2.6, -0.12, 1, 3.0, 0.12, "cream"))  # fill to ceiling
-    register("door", "architecture", m, notes="Drop-in replacement for a wall panel.")
+    register(
+        "door",
+        "architecture",
+        m,
+        notes="Drop-in replacement for a wall panel.",
+        envelope=dict(part="wall", open=0.0),
+    )
 
     m = Mesh()  # stairs 2 wide, 4 steps, +1 m over 2 m
     for i in range(4):  # step 0 at z in [-0.5, 0], rising toward -Z
@@ -424,6 +453,7 @@ def build_kit():
         "architecture",
         m,
         notes="2x2 m, place at y=3.0 (underside is what the player sees).",
+        envelope=dict(part="ceiling", open=0.0),
     )
 
     m = Mesh()  # fluorescent strip light
@@ -738,6 +768,8 @@ def export():
         )
         if a["context"] is not None:  # a spawnable obstacle (M3.6); json2kit.py reads it
             entry["context"] = a["context"]
+        if a["envelope"] is not None:  # a piece of a room's shell (M4.10); json2chunk.py reads it
+            entry["envelope"] = dict(part=a["envelope"]["part"], open=float(a["envelope"]["open"]))
         if a["light"] is not None:  # a point light (M3.7c); json2kit.py reads it too
             entry["light"] = dict(
                 offset=[float(v) for v in a["light"]["offset"]],

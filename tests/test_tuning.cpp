@@ -35,9 +35,8 @@ bool same(const GameTuning& a, const GameTuning& b) {
            a.difficulty.rampDistance == b.difficulty.rampDistance &&
            a.difficulty.obstacleDensityStart == b.difficulty.obstacleDensityStart &&
            a.difficulty.obstacleDensityEnd == b.difficulty.obstacleDensityEnd &&
-           a.generator.flatStart == b.generator.flatStart &&
-           a.generator.lightLevels == b.generator.lightLevels &&
-           a.spawn.openingMeters == b.spawn.openingMeters &&
+           a.generator.flatStart == b.generator.flatStart && a.light.outside == b.light.outside &&
+           a.light.floor == b.light.floor && a.spawn.openingMeters == b.spawn.openingMeters &&
            a.spawn.difficultyWindow == b.spawn.difficultyWindow;
 }
 
@@ -67,7 +66,8 @@ constexpr std::string_view kEveryKey = "player.laneEase 12\n"
                                        "difficulty.obstacleDensityStart 0.25\n"
                                        "difficulty.obstacleDensityEnd 1\n"
                                        "generator.flatStart 1\n"
-                                       "generator.lightLevels 1 0.5 0.2\n"
+                                       "light.outside 0.5\n"
+                                       "light.floor 0.25\n"
                                        "spawn.openingMeters 10\n"
                                        "spawn.difficultyWindow 0.25\n";
 
@@ -118,7 +118,8 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
         CHECK(t.difficulty.obstacleDensityStart == 0.25F);
         CHECK(t.difficulty.obstacleDensityEnd == 1.0F);
         CHECK(t.generator.flatStart == 1);
-        CHECK(t.generator.lightLevels == std::array<float, 3>{1.0F, 0.5F, 0.2F});
+        CHECK(t.light.outside == 0.5F);
+        CHECK(t.light.floor == 0.25F);
         CHECK(t.spawn.openingMeters == 10.0F);
         CHECK(t.spawn.difficultyWindow == 0.25F);
         CHECK(t.spawn.patterns.count == 0); // no pattern line, no pattern
@@ -134,12 +135,15 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
                                     "difficulty.obstacleDensityEnd 0\n"
                                     "player.jumpClearance 0\n"
                                     "generator.flatStart 0\n"
-                                    "generator.lightLevels 0 0 0\n"
+                                    "light.outside 0\n" // night
+                                    "light.floor 0\n"   // closed rooms lit by lamps alone
                                     "spawn.openingMeters 0\n"
                                     "pattern off 0 0 0 .J.\n");
         REQUIRE(r.tuning.has_value());
         CHECK(r.tuning.value_or(GameTuning{}).spawn.openingMeters == 0.0F);
         CHECK(r.tuning.value_or(GameTuning{}).spawn.patterns.items[0].weight == 0);
+        CHECK(r.tuning.value_or(GameTuning{}).light.outside == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).light.floor == 0.0F);
     }
 }
 
@@ -247,6 +251,9 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         rejects(good + "spawn.minGapMeters 3\n", "2");
         rejects(good + "spawn.minGapSeconds 1\n", "2"); // the global gap is gone (M3.7f)
         rejects(good + "spawn.minGapCells 6\n", "2");
+        rejects(good + "generator.lightLevels 1 0.55 0.25\n", "2"); // room levels are gone (M4.10)
+        rejects(good + "generator.lampLevels 1 0.55 0.25\n", "2");
+        rejects(good + "light.exposure 1\n", "2");
     }
     SECTION("a missing, non-numeric or doubled value") {
         rejects(good + "difficulty.maxSpeed\n", "2");
@@ -261,7 +268,19 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         rejects(good + "difficulty.baseSpeed -1\n", "2");
         rejects(good + "difficulty.obstacleDensityEnd 1.5\n", "2");
         rejects(good + "generator.flatStart -1\n", "2");
-        rejects(good + "generator.lightLevels 1 -0.5 0.25\n", "2");
+    }
+    SECTION("the light levels are shares: 0 to 1, one number each") {
+        rejects(good + "light.outside -0.1\n", "2");
+        rejects(good + "light.outside 1.5\n", "2");
+        rejects(good + "light.floor -0.1\n", "2");
+        rejects(good + "light.floor 1.5\n", "2");
+        rejects(good + "light.floor\n", "2");
+        rejects(good + "light.floor dark\n", "2");
+        rejects(good + "light.outside 1 1\n", "2");
+        const ParseResult r = parse("light.outside 1\nlight.floor 1\n");
+        REQUIRE(r.tuning.has_value());
+        CHECK(r.tuning.value_or(GameTuning{}).light.outside == 1.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).light.floor == 1.0F);
     }
     SECTION("difficultyWindow is a reach: above 0, at most 1") {
         rejects(good + "spawn.difficultyWindow 0\n", "2");
@@ -270,11 +289,6 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         const ParseResult r = parse("spawn.difficultyWindow 1\n");
         REQUIRE(r.tuning.has_value());
         CHECK(r.tuning.value_or(GameTuning{}).spawn.difficultyWindow == 1.0F);
-    }
-    SECTION("lightLevels takes exactly three numbers") {
-        rejects(good + "generator.lightLevels 1 0.5\n", "2");
-        rejects(good + "generator.lightLevels 1 0.5 0.25 0.1\n", "2");
-        rejects(good + "generator.lightLevels one two three\n", "2");
     }
     SECTION("the line number counts blank and comment lines") {
         rejects("\n\n# three\nplayer.laneEase x\n", "4");

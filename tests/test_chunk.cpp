@@ -33,6 +33,7 @@ constexpr std::string_view kFixture = "# a hand-written fixture\n"
                                       "exitY 1\n"
                                       "ramp -4 2\n"
                                       "ceilingY 4.5\n"
+                                      "daylightFactor 0.37\n"
                                       "\n"
                                       "place floor_tile_a -5 0 -1 0 1\n"
                                       "place desk 0 0 -6.5 90 1\n"
@@ -93,6 +94,7 @@ TEST_CASE("parseChunk reads tags, headers and placements", "[game][chunk]") {
     CHECK(c.rampZ == -4.0F);
     CHECK(c.rampLength == 2.0F);
     CHECK(c.ceilingY == 4.5F);
+    CHECK(c.daylightFactor == 0.37F);
 
     REQUIRE(c.placements.size() == 3);
     const Placement& desk = c.placements[1];
@@ -108,11 +110,21 @@ TEST_CASE("parseChunk reads tags, headers and placements", "[game][chunk]") {
 }
 
 TEST_CASE("parseChunk defaults, whitespace and line endings", "[game][chunk]") {
-    SECTION("exitY, ramp and ceilingY are optional") {
+    SECTION("exitY, ramp, ceilingY and daylightFactor are optional") {
         const ChunkPrefab c = parsed("tag filler\nplace box 0 0 -1 0 1\n");
         CHECK(c.exitY == 0.0F);
         CHECK(c.rampLength == 0.0F); // no ramp
         CHECK(c.ceilingY == 3.0F);
+        CHECK(c.daylightFactor == 0.0F); // a closed room until the tool says otherwise
+        CHECK(ChunkPrefab{}.daylightFactor == 0.0F);
+    }
+    SECTION("daylightFactor is a share: both ends of [0, 1] are allowed") {
+        CHECK(parsed("tag t\ndaylightFactor 0\nplace box 0 0 -1 0 1\n").daylightFactor == 0.0F);
+        CHECK(parsed("tag t\ndaylightFactor 1\nplace box 0 0 -1 0 1\n").daylightFactor == 1.0F);
+        CHECK(parsed("tag t\ndaylightFactor 0.71\nplace box 0 0 -1 0 1\n").daylightFactor == 0.71F);
+        // Anywhere among the headers, and the last one wins like every other header.
+        CHECK(parsed("daylightFactor 0.2\ntag t\nplace box 0 0 -1 0 1\ndaylightFactor 0.5\n")
+                  .daylightFactor == 0.5F);
     }
     SECTION("ramp may start at either edge as long as it fits") {
         CHECK(parsed("tag t\nramp 0 12\nplace box 0 0 -1 0 1\n").rampLength == 12.0F);
@@ -163,6 +175,21 @@ TEST_CASE("parseChunk rejects a bad line with name:line", "[game][chunk]") {
     SECTION("headers take exactly one value") {
         CHECK(startsWith(rejected("tag t\nexitY 1 2\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
         CHECK(startsWith(rejected("tag t\nceilingY\nplace box 0 0 -1 0 1\n"), "bad.chunk:2:"));
+    }
+    SECTION("daylightFactor: one number, inside [0, 1]") {
+        const std::string missing = rejected("tag t\ndaylightFactor\nplace box 0 0 -1 0 1\n");
+        CHECK(missing == "bad.chunk:2: 'daylightFactor' needs one number");
+        CHECK(rejected("tag t\ndaylightFactor bright\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'daylightFactor' needs one number");
+        CHECK(rejected("tag t\ndaylightFactor 0.2 0.3\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'daylightFactor' needs one number");
+        CHECK(rejected("tag t\ndaylightFactor -0.1\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'daylightFactor' must be in [0, 1]");
+        CHECK(rejected("tag t\ndaylightFactor 1.01\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'daylightFactor' must be in [0, 1]");
+        // The keyword is the field's name: the short form is not a keyword.
+        CHECK(startsWith(rejected("tag t\ndaylight 0.5\nplace box 0 0 -1 0 1\n"),
+                         "bad.chunk:2: unknown keyword"));
     }
     SECTION("z outside the chunk") {
         CHECK(startsWith(rejected("tag t\nplace box 0 0 1 0 1\n"), "bad.chunk:2:"));
@@ -334,7 +361,46 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
 
         const ChunkPrefab straight = loaded(dir / "straight.chunk");
         CHECK(straight.placements.size() == 116);
-        CHECK(straight.hasTag("start")); // the kit pool's second start chunk
+        CHECK_FALSE(straight.hasTag("start")); // indoors: a run does not open here (M4.10)
+    }
+    SECTION("the daylight factors tools/json2chunk.py measured (M4.10)") {
+        // sqrt of the open share of the shell: half from the ceiling, half from the side walls.
+        // Closed stairs 0; a few windows a little; a glass hall 0.71; no ceiling and no solid
+        // wall 1. The tool's --check recomputes each from the file's own placements.
+        const auto factorOf = [&](std::string_view name) {
+            return loaded(dir / (std::string(name) + ".chunk")).daylightFactor;
+        };
+        CHECK(factorOf("stairs") == 0.0F);
+        CHECK(factorOf("stairs_down") == 0.0F);
+        CHECK(factorOf("narrow_corridor") == 0.18F);
+        CHECK(factorOf("thai_area") == 0.18F);
+        CHECK(factorOf("straight") == 0.26F);
+        CHECK(factorOf("desk_area") == 0.37F);
+        CHECK(factorOf("open_space") == 0.71F);
+        CHECK(factorOf("entrance") == 1.0F);
+        CHECK(factorOf("sky_walk") == 1.0F);
+
+        // What the generator's start rule needs from the data: a flat chunk tagged start that
+        // stands under open sky, and no start chunk that does not.
+        int openers = 0;
+        for (const fs::directory_entry& e : fs::directory_iterator(dir)) {
+            if (e.path().extension() != ".chunk") {
+                continue;
+            }
+            const ChunkPrefab c = loaded(e.path());
+            INFO(c.name);
+            CHECK(c.daylightFactor >= 0.0F);
+            CHECK(c.daylightFactor <= 1.0F);
+            if (c.hasTag("outdoor")) {
+                CHECK(c.daylightFactor == 1.0F); // outdoor means open sky
+            }
+            if (c.hasTag("start")) {
+                CHECK(c.exitY == 0.0F);
+                CHECK(c.daylightFactor == 1.0F);
+                ++openers;
+            }
+        }
+        CHECK(openers == 1); // entrance
     }
     SECTION("the kit invariant: no kit chunk puts a box collider in a lane (M3.6)") {
         // Obstacles are spawned at run time; a chunk is architecture and props only. Resolve the

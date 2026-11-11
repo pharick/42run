@@ -40,6 +40,7 @@ def build_concept_kit():
         "architecture",
         m,
         notes="Glass curtain wall, same footprint as wall. Alpha-blend 'glass' in the shader if you want, opaque is fine too.",
+        envelope=dict(part="wall", open=1.0),
     )
 
     m = Mesh()  # glass balustrade 2 m
@@ -76,6 +77,7 @@ def build_concept_kit():
         "architecture",
         m,
         notes="2x2 m outdoor paving slab with grout lines (top at y=0).",
+        envelope=dict(part="floor", open=0.0),
     )
 
     m = Mesh()  # tree (indoor atrium / outdoor)

@@ -25,7 +25,7 @@ void Generator::reset(std::uint32_t seed) {
     candidates_.clear();
 }
 
-ChunkPick Generator::nextChunk() {
+const ChunkPrefab* Generator::nextChunk() {
     const bool afterFeature = lastChunk_ != nullptr && lastChunk_->hasTag(kFeatureTag);
 
     candidates_.clear();
@@ -33,7 +33,8 @@ ChunkPick Generator::nextChunk() {
         if (afterFeature && chunk->hasTag(kFeatureTag)) {
             continue;
         }
-        if (producedChunks_ < tuning_.flatStart && chunk->exitY != 0.0F) {
+        if (producedChunks_ < tuning_.flatStart &&
+            (chunk->exitY != 0.0F || !chunk->hasTag(kStartTag))) {
             continue;
         }
         candidates_.push_back(chunk);
@@ -45,10 +46,7 @@ ChunkPick Generator::nextChunk() {
     const auto index = rng_() % candidates_.size();
     lastChunk_ = candidates_[index];
     ++producedChunks_;
-    return {
-        .prefab = lastChunk_,
-        .lightLevel = nextLightLevel(*lastChunk_),
-    };
+    return lastChunk_;
 }
 
 std::uint32_t Generator::seed() const noexcept {
@@ -57,14 +55,6 @@ std::uint32_t Generator::seed() const noexcept {
 
 int Generator::producedChunks() const noexcept {
     return producedChunks_;
-}
-
-float Generator::nextLightLevel(const ChunkPrefab& prefab) {
-    const auto draw = rng_(); // every pick consumes one draw, so a seed replays the same track
-    if (prefab.hasTag(kOutdoorTag) || producedChunks_ <= tuning_.flatStart) {
-        return 1.0F;
-    }
-    return tuning_.lightLevels[draw % tuning_.lightLevels.size()];
 }
 
 } // namespace game

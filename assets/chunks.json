@@ -3,7 +3,7 @@
   "lanes": [-2, 0, 2],
   "chunks": {
     "straight": {
-      "tags": ["filler", "start"],
+      "tags": ["filler"],
       "ceiling_y": 3.0,
       "placements": [
         {

@@ -34,6 +34,7 @@ struct ChunkPrefab {
     float rampZ{0.0F};             // m; chunk-local z where the floor starts changing toward exitY
     float rampLength{0.0F};        // m along -z; 0: a step at the exit
     float ceilingY{3.0F};          // m
+    float daylightFactor{0.0F};    // inside light over outside light, 0 closed to 1 open sky
     std::vector<Placement> placements; // at least one
 
     [[nodiscard]] bool hasTag(std::string_view tag) const;

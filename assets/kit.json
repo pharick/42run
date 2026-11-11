@@ -313,6 +313,10 @@
       "bounds_min": [-1.0, -0.1, -1.0],
       "bounds_max": [1.0, 0.0, 1.0],
       "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "2x2 m. Alternate with floor_tile_b for a checker."
@@ -326,6 +330,10 @@
       "bounds_min": [-1.0, -0.1, -1.0],
       "bounds_max": [1.0, 0.0, 1.0],
       "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
       "attach": {},
       "instanced": true,
       "notes": ""
@@ -339,6 +347,10 @@
       "bounds_min": [-1.0, 0.0, -0.12],
       "bounds_max": [1.0, 3.0, 0.12],
       "collider": "none (outside track)",
+      "envelope": {
+        "part": "wall",
+        "open": 0.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "2x3 m panel, lies in the XY plane; rotate 90\u00b0 about Y for side walls."
@@ -352,6 +364,10 @@
       "bounds_min": [-1.0, 0.0, -0.12],
       "bounds_max": [1.0, 3.0, 0.12],
       "collider": null,
+      "envelope": {
+        "part": "wall",
+        "open": 0.4
+      },
       "attach": {},
       "instanced": true,
       "notes": "Same footprint as wall."
@@ -378,6 +394,10 @@
       "bounds_min": [-1.0, 0.0, -0.12],
       "bounds_max": [1.0, 3.0, 0.12],
       "collider": null,
+      "envelope": {
+        "part": "wall",
+        "open": 0.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "Drop-in replacement for a wall panel."
@@ -417,6 +437,10 @@
       "bounds_min": [-1.0, 0.0, -1.0],
       "bounds_max": [1.0, 0.1, 1.0],
       "collider": null,
+      "envelope": {
+        "part": "ceiling",
+        "open": 0.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "2x2 m, place at y=3.0 (underside is what the player sees)."
@@ -625,6 +649,10 @@
       "bounds_min": [-1.0, 0.0, -0.06],
       "bounds_max": [1.0, 3.0, 0.06],
       "collider": null,
+      "envelope": {
+        "part": "wall",
+        "open": 1.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "Glass curtain wall, same footprint as wall. Alpha-blend 'glass' in the shader if you want, opaque is fine too."
@@ -664,6 +692,10 @@
       "bounds_min": [-1.0, -0.1, -1.0],
       "bounds_max": [1.0, 0.001, 1.0],
       "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
       "attach": {},
       "instanced": true,
       "notes": "2x2 m outdoor paving slab with grout lines (top at y=0)."

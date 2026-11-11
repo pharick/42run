@@ -1,5 +1,6 @@
 #pragma once
 
+#include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/generator.hpp"
 #include "game/obstacles.hpp"
@@ -17,13 +18,14 @@ struct GameTuning {
     DifficultyTuning difficulty;
     GeneratorTuning generator;
     SpawnTuning spawn;
+    LightTuning light;
 };
 
 /**
  * Parses `<section>.<key> <value>` lines over the defaults: player.laneEase, player.jumpHeight,
  * player.jumpDuration, player.jumpClearance, difficulty.baseSpeed, difficulty.maxSpeed,
  * difficulty.rampDistance, difficulty.obstacleDensityStart, difficulty.obstacleDensityEnd,
- * generator.flatStart, generator.lightLevels (three numbers), spawn.openingMeters,
+ * generator.flatStart, light.outside, light.floor, spawn.openingMeters,
  * spawn.difficultyWindow. A line `pattern <name> <weight> <difficulty> <gap> <row>...` adds one
  * spawn pattern (rows near to far, each three of `.` `J` `D` for lanes -1 0 +1; unique name,
  * weight >= 0, difficulty 0..1, gap in seconds >= 0, 1 to kMaxPatternRows rows, something

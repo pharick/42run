@@ -58,9 +58,7 @@ float Track::floorAt(float z) const noexcept {
 int Track::advance(float playerZ, Generator& generator) noexcept {
     int advanceCount = 0;
     while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
-        const ChunkPick chunkPick = generator.nextChunk();
-        chunks_[headIndex_].prefab = chunkPick.prefab;
-        chunks_[headIndex_].lightLevel = chunkPick.lightLevel;
+        chunks_[headIndex_].prefab = generator.nextChunk();
         const PlacedChunk& front = chunks_[(headIndex_ + kChunkCount - 1) % kChunkCount];
         chunks_[headIndex_].zStart = front.zStart - ChunkPrefab::kLength;
         chunks_[headIndex_].baseY = front.baseY + exitOf(front);
@@ -75,9 +73,7 @@ void Track::refill(Generator* generator) noexcept {
     headIndex_ = 0;
     for (std::size_t i = 0; i < kChunkCount; ++i) {
         if (generator != nullptr) {
-            const ChunkPick chunkPick = generator->nextChunk();
-            chunks_[i].prefab = chunkPick.prefab;
-            chunks_[i].lightLevel = chunkPick.lightLevel;
+            chunks_[i].prefab = generator->nextChunk();
         }
         chunks_[i].zStart = -(static_cast<float>(i) * ChunkPrefab::kLength);
         chunks_[i].baseY = i == 0 ? 0.0F : chunks_[i - 1].baseY + exitOf(chunks_[i - 1]);

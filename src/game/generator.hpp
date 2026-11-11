@@ -2,7 +2,6 @@
 
 #include "game/chunk.hpp"
 
-#include <array>
 #include <cstdint>
 #include <random>
 #include <span>
@@ -13,25 +12,19 @@ namespace game {
 
 /** What the Generator may pick when. */
 struct GeneratorTuning {
-    int flatStart{3}; // first picks have exitY == 0 and full light
-    std::array<float, 3> lightLevels{1.0F, 0.55F, 0.25F}; // indoor picks
-};
-
-/** One slot's worth of generator output. */
-struct ChunkPick {
-    const ChunkPrefab* prefab{nullptr}; // into the pool; lives as long as the library
-    float lightLevel{1.0F};             // 1 full sun; scales the lit term
+    int flatStart{3}; // first picks are flat chunks tagged start: open sky
 };
 
 /**
  * Picks the next chunk from a pool with a seeded std::mt19937, so a seed replays a run. The first
- * flatStart picks are flat chunks (exitY == 0), and a featureTag chunk never follows another.
- * Never allocates after construction.
+ * flatStart picks are flat chunks (exitY == 0) having the start tag, and a featureTag chunk never
+ * follows another. Never allocates after construction.
  */
 class Generator {
 public:
+    static constexpr std::string_view kStartTag{"start"};     // may open a run
     static constexpr std::string_view kFeatureTag{"feature"}; // never two in a row
-    static constexpr std::string_view kOutdoorTag{"outdoor"}; // always full light
+    static constexpr std::string_view kOutdoorTag{"outdoor"}; // outdoor obstacle kinds
 
     /**
      * `pool` must be non-empty and its prefabs must outlive the generator; the pointers are copied.
@@ -44,15 +37,12 @@ public:
 
     /** Reseeds and forgets the pick history, as if freshly constructed. */
     void reset(std::uint32_t seed);
-    /** The next pick; its prefab is in the pool and lives as long as the library. */
-    [[nodiscard]] ChunkPick nextChunk();
+    /** The next pick; in the pool, lives as long as the library. Never null. */
+    [[nodiscard]] const ChunkPrefab* nextChunk();
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] int producedChunks() const noexcept;
 
 private:
-    /** The level for `prefab` under the rules; always consumes one RNG draw. */
-    float nextLightLevel(const ChunkPrefab& prefab);
-
     std::vector<const ChunkPrefab*> pool_;
     std::vector<const ChunkPrefab*> candidates_;
     GeneratorTuning tuning_;

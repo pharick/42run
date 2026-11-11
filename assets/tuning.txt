@@ -24,10 +24,14 @@ difficulty.obstacleDensityStart 0.12
 difficulty.obstacleDensityEnd 0.3
 
 # --- generator: applies from the next restart (R)
-# first picks are flat chunks at full light
+# first picks are flat start chunks, under open sky
 generator.flatStart 3
-# indoor room brightness levels, 1 is full sun
-generator.lightLevels 1 0.55 0.25
+
+# --- light: applies from the next frame
+# the world's light level, 0 night to 1 full day
+light.outside 1
+# the least a closed room gets, 0..1
+light.floor 0.15
 
 # --- spawn: the window applies from the next frame, the opening from the next restart
 # m; nothing spawns nearer the start line than this

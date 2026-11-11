@@ -3,6 +3,8 @@
 tag kit
 tag thai
 tag feature
+# openness 0.033: ceiling 0 open, walls 0.067 open (measured by tools/json2chunk.py)
+daylightFactor 0.18
 
 place floor_tile_b -5 0 -1 0 1
 place floor_tile_a -3 0 -1 0 1

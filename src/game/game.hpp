@@ -5,6 +5,7 @@
 #include "game/character.hpp"
 #include "game/collectibles.hpp"
 #include "game/companion.hpp"
+#include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/generator.hpp"
 #include "game/hud.hpp"
@@ -79,8 +80,8 @@ public:
     ~Game() = default;
 
     /**
-     * Takes new tuning: player feel, the curve and the spawn rhythm from the next frame, the
-     * generator rules and the opening from the next restart. Never prints.
+     * Takes new tuning: player feel, the curve, the spawn rhythm and the light settings from the
+     * next frame, the generator rules and the opening from the next restart. Never prints.
      */
     void applyTuning(const GameTuning& tuning);
 
@@ -193,6 +194,7 @@ private:
     engine::Camera camera_;
     GameState state_{GameState::Menu};
     DifficultyTuning difficultyTuning_;
+    LightTuning lightTuning_;
     Inspector inspector_;
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started

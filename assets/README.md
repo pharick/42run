@@ -94,7 +94,7 @@ vec3 base = texture(uPalette, vUV).rgb;
 float d   = max(dot(normalize(vN), uLightDir), 0.0);
 d = d < 0.25 ? 0.35 : (d < 0.65 ? 0.7 : 1.0);           // 3-step toon ramp
 vec3 col  = base * (0.38 + 0.62 * d);
-col *= vBrightness;    // per-vertex room brightness from the track's zones (M3.7b)
+col *= vBrightness;    // per-vertex room daylight from the track's zones (M3.7b, M4.10)
 col += base * pointLights(vWorldPos, vN); // lamps and screens: `light` lines in kit.txt (M3.7c)
 col = mix(col, base, texture(uEmissiveLightMask, vUV).r); // unlit swatches keep their color
 // M4.1: linear fog by distance from the eye, the clear color as the fog color, applied last so

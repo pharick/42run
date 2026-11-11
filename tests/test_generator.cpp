@@ -1,10 +1,10 @@
 // M2.5: game::ChunkLibrary (owns the prefabs) and game::Generator (seeded, rule-filtered picks).
 // Pure logic on hand-built chunks, plus the real assets/chunks/ directory for the library.
-// M3.6 dropped the start tag and the easy share: every kit chunk is obstacle-free now and the
-// opening lives in ObstacleField. Two rules are left: the first flatStart picks are flat chunks
-// (exitY == 0), so a run begins on level floor, and a feature chunk never follows another.
-// M3.7b: every pick also carries a light level, 1 for outdoor chunks and the flat-start picks,
-// otherwise one of GeneratorTuning::lightLevels, drawn from the same seeded stream.
+// Two rules: the first flatStart picks are flat chunks (exitY == 0) tagged `start`, so a run
+// begins on level floor under open sky (M4.10: a room's light is its prefab's daylightFactor,
+// and only a start chunk promises daylight), and a feature chunk never follows another. A pick
+// is the prefab and nothing else: the M3.7b light level per pick is gone, and with it the
+// second draw, so one pick is one draw of the seeded stream.
 
 #include "game/chunk.hpp"
 #include "game/generator.hpp"
@@ -57,7 +57,7 @@ std::vector<std::string> sequence(Generator& g, int n) {
     std::vector<std::string> out;
     out.reserve(static_cast<std::size_t>(n));
     for (int i = 0; i < n; ++i) {
-        out.push_back(g.nextChunk().prefab->name);
+        out.push_back(g.nextChunk()->name);
     }
     return out;
 }
@@ -98,7 +98,7 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
 
     CHECK(lib.withTag("cube").empty());          // the fixtures live under tests/
     CHECK(lib.withTag("kit").size() == 9);       // every chunk the game ships
-    CHECK(lib.withTag("start").size() == 2);     // entrance and straight
+    CHECK(lib.withTag("start").size() == 1);     // entrance: a run opens under open sky
     CHECK(lib.withTag("feature").size() == 1);   // thai_area
     CHECK(lib.withTag("elevation").size() == 2); // stairs and stairs_down
     REQUIRE(lib.find("stairs") != nullptr);
@@ -150,8 +150,9 @@ TEST_CASE("The same seed gives the same sequence; a different seed does not", "[
     SECTION("std::mt19937 is standardised: the first draw for seed 5489 is fixed") {
         // This pins the picking formula (rng() % n) across platforms: with n = 3 the first
         // pick for seed 5489 must be the same everywhere.
-        Generator g(pool, 5489);
-        const std::string first = g.nextChunk().prefab->name;
+        // No start phase, or only cube_empty (the one start chunk) could open the run.
+        Generator g(pool, 5489, GeneratorTuning{.flatStart = 0});
+        const std::string first = g.nextChunk()->name;
         // mt19937's first output for 5489 is 3499211612; 3499211612 % 3 == 2 -> cube_wall
         CHECK(first == "cube_wall");
     }
@@ -160,11 +161,12 @@ TEST_CASE("The same seed gives the same sequence; a different seed does not", "[
 // ------------------------------------------------------------------ rules
 namespace {
 
-// Two flat chunks and both staircases: what the flat-start rule tells apart.
+// Two flat start chunks, a flat room and both staircases: what the start rule tells apart.
 ChunkLibrary stairsLibrary() {
     ChunkLibrary lib;
-    lib.add(chunk("flat_a", {"kit"}));
-    lib.add(chunk("flat_b", {"kit"}));
+    lib.add(chunk("flat_a", {"kit", "start"}));
+    lib.add(chunk("flat_b", {"kit", "start"}));
+    lib.add(chunk("room", {"kit"})); // flat, but not a place to open a run
     ChunkPrefab up = chunk("up", {"kit"});
     up.exitY = 1.0F;
     lib.add(std::move(up));
@@ -176,11 +178,14 @@ ChunkLibrary stairsLibrary() {
 
 } // namespace
 
-TEST_CASE("The first flatStart picks after every reset are flat chunks", "[game][generator]") {
+TEST_CASE("The first flatStart picks after every reset are flat start chunks",
+          "[game][generator]") {
     const ChunkLibrary lib = stairsLibrary();
     const std::vector<const ChunkPrefab*> pool = lib.withTag("kit");
     STATIC_CHECK(GeneratorTuning{}.flatStart == 3);
     STATIC_CHECK(Generator::kFeatureTag == "feature");
+    STATIC_CHECK(Generator::kStartTag == "start");
+    STATIC_CHECK(Generator::kOutdoorTag == "outdoor");
 
     // The slot behind the start line, the one under the player and the one ahead: with all
     // three flat the spawn floor is 0 and the first 24 m have no ramp.
@@ -188,48 +193,79 @@ TEST_CASE("The first flatStart picks after every reset are flat chunks", "[game]
     for (std::uint32_t seed = 1; seed <= 60; ++seed) {
         Generator g(pool, seed);
         INFO("seed " << seed);
-        const ChunkPrefab& a = *g.nextChunk().prefab;
-        first.insert(a.name);
-        CHECK(a.exitY == 0.0F);
-        CHECK(g.nextChunk().prefab->exitY == 0.0F);
-        CHECK(g.nextChunk().prefab->exitY == 0.0F);
-        (void)sequence(g, 50);
-        g.reset(seed + 1);
-        CHECK(g.nextChunk().prefab->exitY == 0.0F);
-        CHECK(g.nextChunk().prefab->exitY == 0.0F);
-        CHECK(g.nextChunk().prefab->exitY == 0.0F);
+        for (int round = 0; round < 2; ++round) {
+            for (int i = 0; i < 3; ++i) {
+                const ChunkPrefab& c = *g.nextChunk();
+                first.insert(c.name);
+                CHECK(c.exitY == 0.0F);
+                CHECK(c.hasTag("start"));
+            }
+            (void)sequence(g, 50);
+            g.reset(seed + 1);
+        }
     }
-    CHECK(first == std::set<std::string>{"flat_a", "flat_b"}); // no tag picks the opener
+    // Both start chunks open runs; the flat room without the tag and the staircases never do.
+    CHECK(first == std::set<std::string>{"flat_a", "flat_b"});
 
     SECTION("after the phase the staircases come up like everything else") {
         Generator g(pool, 2024);
         (void)sequence(g, 3);
         std::map<std::string, int> counts;
         for (int i = 0; i < 4000; ++i) {
-            ++counts[g.nextChunk().prefab->name];
+            ++counts[g.nextChunk()->name];
         }
-        CHECK(counts.size() == 4);
+        CHECK(counts.size() == 5);
         for (const auto& [name, n] : counts) {
             INFO(name);
-            CHECK(n > 700); // uniform over the four
+            CHECK(n > 600); // uniform over the five
         }
     }
     SECTION("flatStart is configurable, including zero") {
         Generator five(pool, 99, GeneratorTuning{.flatStart = 5});
         for (int i = 0; i < 5; ++i) {
-            CHECK(five.nextChunk().prefab->exitY == 0.0F);
+            CHECK(five.nextChunk()->exitY == 0.0F);
         }
         bool stairsFirst = false;
         for (std::uint32_t seed = 1; seed <= 60 && !stairsFirst; ++seed) {
             Generator none(pool, seed, GeneratorTuning{.flatStart = 0});
-            stairsFirst = none.nextChunk().prefab->exitY != 0.0F;
+            stairsFirst = none.nextChunk()->exitY != 0.0F;
         }
         CHECK(stairsFirst); // no phase: a staircase may open the run
     }
+    SECTION("a start chunk that is not flat does not open a run either") {
+        ChunkLibrary sloped;
+        sloped.add(chunk("flat_start", {"kit", "start"}));
+        ChunkPrefab ramp = chunk("ramp_start", {"kit", "start"});
+        ramp.exitY = 1.0F;
+        sloped.add(std::move(ramp));
+        sloped.add(chunk("room", {"kit"}));
+        const std::vector<const ChunkPrefab*> slopedPool = sloped.withTag("kit");
+        for (std::uint32_t seed = 1; seed <= 60; ++seed) {
+            Generator g(slopedPool, seed);
+            INFO("seed " << seed);
+            CHECK(sequence(g, 3) == std::vector<std::string>(3, "flat_start"));
+        }
+    }
+    SECTION("a pool with no flat start chunk opens with anything it has") {
+        // The rule cannot be met, so the whole pool is the fallback: staircases included. The
+        // shipped pool has `entrance`; this pins what a pool without one does.
+        ChunkLibrary untagged;
+        untagged.add(chunk("room", {"kit"}));
+        ChunkPrefab up = chunk("up", {"kit"});
+        up.exitY = 1.0F;
+        untagged.add(std::move(up));
+        const std::vector<const ChunkPrefab*> untaggedPool = untagged.withTag("kit");
+        std::set<std::string> openers;
+        for (std::uint32_t seed = 1; seed <= 60; ++seed) {
+            Generator g(untaggedPool, seed);
+            openers.insert(g.nextChunk()->name);
+        }
+        CHECK(openers == std::set<std::string>{"room", "up"});
+    }
     SECTION("the flat phase and the feature rule hold together") {
         ChunkLibrary mixed;
-        mixed.add(chunk("flat_feature", {"kit", "feature"}));
-        mixed.add(chunk("flat_plain", {"kit"}));
+        mixed.add(chunk("flat_feature", {"kit", "feature", "start"}));
+        mixed.add(chunk("flat_plain", {"kit", "start"}));
         ChunkPrefab ramp = chunk("ramp_feature", {"kit", "feature"});
         ramp.exitY = 1.0F;
         mixed.add(std::move(ramp));
@@ -238,7 +274,7 @@ TEST_CASE("The first flatStart picks after every reset are flat chunks", "[game]
             Generator g(mixedPool, seed);
             bool previousFeature = false;
             for (int i = 0; i < 30; ++i) {
-                const ChunkPrefab& c = *g.nextChunk().prefab;
+                const ChunkPrefab& c = *g.nextChunk();
                 if (i < 3) {
                     CHECK(c.exitY == 0.0F);
                 }
@@ -259,7 +295,7 @@ TEST_CASE("Never two feature chunks in a row, and everything else gets used", "[
     bool previousFeature = false;
     int violations = 0;
     for (int i = 0; i < 10000; ++i) {
-        const ChunkPrefab& c = *g.nextChunk().prefab;
+        const ChunkPrefab& c = *g.nextChunk();
         ++counts[c.name];
         const bool feature = c.hasTag("feature");
         violations += (feature && previousFeature) ? 1 : 0;
@@ -282,7 +318,7 @@ TEST_CASE("Rules that cannot be met fall back to the whole pool instead of faili
         const std::vector<const ChunkPrefab*> pool = lib.withTag("feature");
         Generator g(pool, 1);
         for (int i = 0; i < 20; ++i) {
-            CHECK(g.nextChunk().prefab->hasTag("feature"));
+            CHECK(g.nextChunk()->hasTag("feature"));
         }
     }
     SECTION("only staircases: the flat start cannot be met, so the pool is used as it is") {
@@ -297,7 +333,7 @@ TEST_CASE("Rules that cannot be met fall back to the whole pool instead of faili
         Generator g(pool, 1);
         std::set<std::string> seen;
         for (int i = 0; i < 40; ++i) {
-            seen.insert(g.nextChunk().prefab->name);
+            seen.insert(g.nextChunk()->name);
         }
         CHECK(seen.size() == 2);
     }
@@ -310,10 +346,10 @@ TEST_CASE("Rules that cannot be met fall back to the whole pool instead of faili
     }
 }
 
-// ------------------------------------------------------------------ M3.7b: light levels
+// ------------------------------------------------------------------ M4.10: a pick is a prefab
 namespace {
 
-// A yard (outdoor, always sunlit) and two rooms.
+// A yard (outdoor, open sky) and two rooms.
 ChunkLibrary roomsLibrary() {
     ChunkLibrary lib;
     lib.add(chunk("yard", {"kit", "outdoor"}));
@@ -322,117 +358,69 @@ ChunkLibrary roomsLibrary() {
     return lib;
 }
 
-std::vector<float> lightLevels(Generator& g, int n) {
-    std::vector<float> out;
-    out.reserve(static_cast<std::size_t>(n));
-    for (int i = 0; i < n; ++i) {
-        out.push_back(g.nextChunk().lightLevel);
-    }
-    return out;
-}
-
 } // namespace
 
-TEST_CASE("Every pick carries a light level: full outdoors and at the start, else a level",
+TEST_CASE("A pick is one draw: no tag and no daylight factor moves the stream",
           "[game][generator]") {
     const ChunkLibrary lib = roomsLibrary();
     const std::vector<const ChunkPrefab*> pool = lib.withTag("kit");
-    STATIC_CHECK(Generator::kOutdoorTag == "outdoor");
-    STATIC_CHECK(GeneratorTuning{}.lightLevels == std::array<float, 3>{1.0F, 0.55F, 0.25F});
-    constexpr std::array<float, 3> kLevels{1.0F, 0.55F, 0.25F};
 
-    SECTION("the first flatStart picks are full, whatever the seed") {
-        for (std::uint32_t seed = 1; seed <= 60; ++seed) {
-            Generator g(pool, seed);
+    SECTION("every pick is a prefab of the pool, never null") {
+        Generator g(pool, 3);
+        for (int i = 0; i < 300; ++i) {
+            const ChunkPrefab* pick = g.nextChunk();
+            REQUIRE(pick != nullptr);
+            CHECK(std::ranges::find(pool, pick) != pool.end());
+        }
+    }
+    SECTION("the outdoor tag and the daylight factor do not change what a seed lays") {
+        // The same three names, in the same order, with no outdoor tag and other factors: if
+        // either fed the generator, the sequences would part.
+        ChunkLibrary plain;
+        ChunkPrefab yard = chunk("yard", {"kit"});
+        yard.daylightFactor = 0.0F;
+        plain.add(std::move(yard));
+        ChunkPrefab roomA = chunk("room_a", {"kit"});
+        roomA.daylightFactor = 1.0F;
+        plain.add(std::move(roomA));
+        plain.add(chunk("room_b", {"kit"}));
+        const std::vector<const ChunkPrefab*> plainPool = plain.withTag("kit");
+        for (std::uint32_t seed = 1; seed <= 20; ++seed) {
+            Generator a(pool, seed);
+            Generator b(plainPool, seed);
             INFO("seed " << seed);
-            CHECK(lightLevels(g, 3) == std::vector<float>(3, 1.0F));
+            CHECK(sequence(a, 200) == sequence(b, 200));
         }
     }
-    SECTION("outdoor picks are full; indoor picks come from the levels and every level occurs") {
-        Generator g(pool, 2024);
-        (void)sequence(g, 3);
-        std::set<float> indoor;
-        for (int i = 0; i < 3000; ++i) {
-            const game::ChunkPick pick = g.nextChunk();
-            INFO(pick.prefab->name << " at pick " << i);
-            if (pick.prefab->hasTag("outdoor")) {
-                CHECK(pick.lightLevel == 1.0F);
-            } else {
-                CHECK(std::ranges::find(kLevels, pick.lightLevel) != kLevels.end());
-                indoor.insert(pick.lightLevel);
-            }
-        }
-        CHECK(indoor.size() == 3);
-    }
-    SECTION("the levels are configurable: one level makes every room the same") {
-        Generator g(pool, 7, GeneratorTuning{.lightLevels = {0.5F, 0.5F, 0.5F}});
-        (void)sequence(g, 3);
-        for (int i = 0; i < 200; ++i) {
-            const game::ChunkPick pick = g.nextChunk();
-            CHECK(pick.lightLevel == (pick.prefab->hasTag("outdoor") ? 1.0F : 0.5F));
-        }
-    }
-    SECTION("the same seed replays the levels; reset does too") {
-        Generator a(pool, 99);
-        Generator b(pool, 99);
-        const std::vector<float> la = lightLevels(a, 500);
-        CHECK(la == lightLevels(b, 500));
-        a.reset(99);
-        CHECK(lightLevels(a, 500) == la);
-        Generator c(pool, 100);
-        CHECK(lightLevels(c, 500) != la);
-    }
-    SECTION("one RNG draw per pick: the chunk sequence does not depend on the light rules") {
-        // If the outdoor or flat-start shortcut skipped the draw, the sequences would part at the
-        // first outdoor pick. The second library is the same three names with no outdoor tag.
-        ChunkLibrary untaggedLib;
-        untaggedLib.add(chunk("yard", {"kit"}));
-        untaggedLib.add(chunk("room_a", {"kit"}));
-        untaggedLib.add(chunk("room_b", {"kit"}));
-        const std::vector<const ChunkPrefab*> untaggedPool = untaggedLib.withTag("kit");
-        Generator tagged(pool, 5);
-        Generator untagged(untaggedPool, 5);
-        Generator noStart(pool, 5, GeneratorTuning{.flatStart = 0});
-        const std::vector<std::string> expected = sequence(tagged, 500);
-        CHECK(sequence(untagged, 500) == expected);
-        CHECK(sequence(noStart, 500) == expected);
-    }
-    SECTION("a flatStart of zero leaves the opening to the rules") {
-        bool dimOpening = false;
-        for (std::uint32_t seed = 1; seed <= 60 && !dimOpening; ++seed) {
-            Generator g(pool, seed, GeneratorTuning{.flatStart = 0});
-            dimOpening = g.nextChunk().lightLevel != 1.0F;
-        }
-        CHECK(dimOpening);
+    SECTION("mt19937's first three outputs for seed 5489 pick the first three chunks") {
+        // 3499211612, 581869302, 3890346734: each % 3 is the index, so one pick is one draw.
+        // A second draw per pick, as the M3.7b light level took, would give indices 2, 2, ...
+        Generator g(pool, 5489, GeneratorTuning{.flatStart = 0});
+        CHECK(sequence(g, 3) == std::vector<std::string>{"room_b", "yard", "room_b"});
     }
 }
 
-// ------------------------------------------------------------------ no allocation
+// ------------------------------------------------------------------ tuning
 TEST_CASE("Generator::setTuning: the next picks follow the new rules, the history stays",
           "[game][generator]") {
     const ChunkLibrary lib = roomsLibrary();
     const std::vector<const ChunkPrefab*> pool = lib.withTag("kit");
 
-    SECTION("new light levels from the next pick; a reset keeps them") {
-        Generator g(pool, 7);
-        (void)sequence(g, 3); // past the flat start
-        g.setTuning(GeneratorTuning{.lightLevels = {0.5F, 0.5F, 0.5F}});
-        for (int i = 0; i < 100; ++i) {
-            const game::ChunkPick pick = g.nextChunk();
-            CHECK(pick.lightLevel == (pick.prefab->hasTag("outdoor") ? 1.0F : 0.5F));
-        }
-        g.reset(8);
-        (void)sequence(g, 3);
-        for (int i = 0; i < 100; ++i) {
-            const game::ChunkPick pick = g.nextChunk();
-            CHECK(pick.lightLevel == (pick.prefab->hasTag("outdoor") ? 1.0F : 0.5F));
-        }
-    }
     SECTION("the chunk sequence is the same as with the rules from the start") {
-        Generator fromStart(pool, 11, GeneratorTuning{.lightLevels = {0.5F, 0.5F, 0.5F}});
+        Generator fromStart(pool, 11, GeneratorTuning{.flatStart = 0});
         Generator switched(pool, 11);
-        switched.setTuning(GeneratorTuning{.lightLevels = {0.5F, 0.5F, 0.5F}});
+        switched.setTuning(GeneratorTuning{.flatStart = 0});
         CHECK(sequence(fromStart, 40) == sequence(switched, 40));
+    }
+    SECTION("a reset keeps the tuning") {
+        const ChunkLibrary stairs = stairsLibrary();
+        const std::vector<const ChunkPrefab*> stairPool = stairs.withTag("kit");
+        Generator g(stairPool, 7);
+        g.setTuning(GeneratorTuning{.flatStart = 8});
+        g.reset(8);
+        for (int i = 0; i < 8; ++i) {
+            CHECK(g.nextChunk()->hasTag("start"));
+        }
     }
     SECTION("a longer flat start counts from the picks already made") {
         const ChunkLibrary stairs = stairsLibrary();
@@ -443,9 +431,9 @@ TEST_CASE("Generator::setTuning: the next picks follow the new rules, the histor
             (void)sequence(g, 3);
             CHECK(g.producedChunks() == 3);
             g.setTuning(GeneratorTuning{.flatStart = 6});
-            CHECK(g.nextChunk().prefab->exitY == 0.0F);
-            CHECK(g.nextChunk().prefab->exitY == 0.0F);
-            CHECK(g.nextChunk().prefab->exitY == 0.0F);
+            CHECK(g.nextChunk()->exitY == 0.0F);
+            CHECK(g.nextChunk()->exitY == 0.0F);
+            CHECK(g.nextChunk()->exitY == 0.0F);
         }
     }
 }
@@ -459,7 +447,7 @@ TEST_CASE("Generator::nextChunk does not allocate", "[game][generator]") {
     const std::size_t before = g_allocations;
     const ChunkPrefab* last = nullptr;
     for (int i = 0; i < 10000; ++i) {
-        last = g.nextChunk().prefab;
+        last = g.nextChunk();
     }
     CHECK(g_allocations == before);
     CHECK(last != nullptr);
