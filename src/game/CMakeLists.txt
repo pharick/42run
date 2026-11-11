@@ -15,6 +15,7 @@ add_library(game STATIC
     obstacles.cpp
     pattern.cpp
     player.cpp
+    screens.cpp
     track.cpp
     tuning.cpp
 )

@@ -129,6 +129,10 @@ run_add_test(test_lanes test_lanes.cpp ASSETS LIBS game platform)
 # pooled pieces, hit/tick/occupancy (pure logic, no GL).
 run_add_test(test_obstacles test_obstacles.cpp ASSETS LIBS game platform)
 
+# M4.7: the menu, pause and game-over texts - the strings and rows, metersLine, and what each
+# screen submits (fake GL for the glyph meshes and the HUD pass).
+run_add_test(test_screens test_screens.cpp ASSETS LIBS game platform)
+
 # M3.8: the orbit walk - enter on the player's slot, step the ring, orbit through the camera's
 # clamps, draw the collider boxes (fake GL for the cube, the real kit for the obstacles).
 run_add_test(test_inspector test_inspector.cpp ASSETS LIBS game platform)
@@ -141,3 +145,6 @@ run_add_test(test_options test_options.cpp LIBS app)
 
 # M2.13: app/frame_reporter - the once-a-second stats line over hand-fed clock readings.
 run_add_test(test_frame_reporter test_frame_reporter.cpp LIBS app)
+
+# M4.7: app/best_distance - the best-distance file: round trip, missing, malformed, unwritable.
+run_add_test(test_best_distance test_best_distance.cpp LIBS app)

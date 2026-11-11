@@ -11,7 +11,7 @@ Renders go to `../docs/kit/`.
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; `--check` validates both | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, one-lane obstacle and light lines per asset) from `kit.json`; `--check` validates | — |
-| `digits.py`                      | `assets/hud/digit_{0-9,m}.obj`, seven-segment HUD glyphs (M2.8) | — |
+| `digits.py`                      | `assets/hud/digit_{0-9,m}.obj`, seven-segment HUD glyphs (M2.8), and `letter_{a-z}.obj`, 5 x 7 dot-matrix capitals for the screens (M4.7) | — |
 | `preview.py`                     | `docs/kit/preview_*.png` (quick software raster)         | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `docs/kit/blender_*.png` (the ground-truth look)         | `bpy`                     |

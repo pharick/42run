@@ -1,10 +1,12 @@
-"""Generate the HUD glyph meshes for the distance meter (M2.8): assets/hud/digit_0.obj ...
-digit_9.obj and digit_m.obj.
+"""Generate the HUD glyph meshes: assets/hud/digit_0.obj ... digit_9.obj and digit_m.obj for
+the distance meter (M2.8), letter_a.obj ... letter_z.obj for the menu screens (M4.7).
 
-Seven-segment digits as flat quads in the XY plane (z = 0, normal +Z, counter-clockwise seen
-from +Z), one cell 0.6 wide x 1.0 high with the origin at the bottom-left, so a string of
-glyphs is laid out by translating each one by its advance. UVs point at the palette's `white`
-swatch, like every kit mesh, so the glyphs go through the same mesh + palette pipeline.
+Flat quads in the XY plane (z = 0, normal +Z, counter-clockwise seen from +Z), one cell 0.6
+wide x 1.0 high with the origin at the bottom-left, so a string of glyphs is laid out by
+translating each one by its advance. The digits are seven-segment; the letters are capitals
+on a 5 x 7 dot matrix that fills the same cell, a pixel 0.12 wide against the 0.14 segment, so
+both read as one face. UVs point at the palette's `white` swatch, like every kit mesh, so the
+glyphs go through the same mesh + palette pipeline.
 
 Run:  uv run tools/digits.py            # writes assets/hud/*.obj
 """
@@ -64,6 +66,67 @@ M_RECTS: list[Rect] = [
     (0.0, M_HEIGHT - THICK, CELL_W, M_HEIGHT),
 ]
 
+# Capitals on a 5 x 7 dot matrix, top row first; `#` is a lit pixel.
+FONT_COLS, FONT_ROWS = 5, 7
+LETTERS: dict[str, tuple[str, ...]] = {
+    "a": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "b": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
+    "c": (".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."),
+    "d": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
+    "e": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
+    "f": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
+    "g": (".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."),
+    "h": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
+    "i": (".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."),
+    "j": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
+    "k": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
+    "l": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
+    "m": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
+    "n": ("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
+    "o": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "p": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
+    "q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
+    "r": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
+    "s": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
+    "t": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
+    "u": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
+    "v": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
+    "w": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"),
+    "x": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
+    "y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
+    "z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
+}
+
+
+def matrix_rects(rows: tuple[str, ...]) -> list[Rect]:
+    """The lit pixels of a dot matrix as rects: runs along a row, merged down equal columns."""
+    if len(rows) != FONT_ROWS or any(len(row) != FONT_COLS for row in rows):
+        raise ValueError(f"a letter is {FONT_ROWS} rows of {FONT_COLS}: {rows!r}")
+    pixel_w, pixel_h = CELL_W / FONT_COLS, CELL_H / FONT_ROWS
+    open_runs: dict[tuple[int, int], int] = {}  # (first column, end column) -> first row
+    spans: list[tuple[int, int, int, int]] = []  # first column, end column, first row, end row
+    for r in range(FONT_ROWS + 1):
+        runs: set[tuple[int, int]] = set()
+        if r < FONT_ROWS:
+            c = 0
+            while c < FONT_COLS:
+                if rows[r][c] != "#":
+                    c += 1
+                    continue
+                start = c
+                while c < FONT_COLS and rows[r][c] == "#":
+                    c += 1
+                runs.add((start, c))
+        for run in [run for run in open_runs if run not in runs]:
+            spans.append((run[0], run[1], open_runs.pop(run), r))
+        for run in runs:
+            open_runs.setdefault(run, r)
+    spans.sort(key=lambda s: (s[2], s[0]))
+    return [
+        (c0 * pixel_w, CELL_H - r1 * pixel_h, c1 * pixel_w, CELL_H - r0 * pixel_h)
+        for c0, c1, r0, r1 in spans
+    ]
+
 
 def write_glyph(path: Path, name: str, rects: list[Rect]) -> tuple[int, int]:
     """One OBJ per glyph: deduplicated vertices, one uv, one normal, two triangles per rect."""
@@ -106,8 +169,14 @@ def main(argv: list[str]) -> int:
     nv, nf = write_glyph(OUT / "digit_m.obj", "digit_m", M_RECTS)
     total_faces += nf
     print(f"digit_m.obj: {nv} vertices, {nf} triangles")
+    for letter, rows in LETTERS.items():
+        nv, nf = write_glyph(OUT / f"letter_{letter}.obj", f"letter_{letter}", matrix_rects(rows))
+        total_faces += nf
+        print(f"letter_{letter}.obj: {nv} vertices, {nf} triangles")
+    glyphs = len(DIGITS) + 1 + len(LETTERS)
     print(
-        f"{OUT.relative_to(ASSETS.parent)}: 11 glyphs, {total_faces} triangles, advance {ADVANCE}"
+        f"{OUT.relative_to(ASSETS.parent)}: {glyphs} glyphs, {total_faces} triangles, "
+        f"advance {ADVANCE}"
     )
     return 0
 

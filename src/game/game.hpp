@@ -23,17 +23,23 @@
 
 namespace game {
 
-/** Running until a collision; GameOver until a restart. */
+/**
+ * Where the run is: Menu with a fresh run loaded behind it, Running until a collision or a pause,
+ * Paused with everything frozen, GameOver until a retry or the way back to the menu.
+ */
 enum class GameState : std::uint8_t {
+    Menu,
     Running,
+    Paused,
     GameOver,
 };
 
 /**
  * The whole runner: owns the meshes, kit, chunk library, generator, track, player, HUD and camera.
  * Per fixed step: update(dt, input); per frame: render(renderer, alpha), with `alpha` the part of
- * the next step already elapsed. A run ends on a collision and restarts with the next seed on
- * `restart`. Prints the seed line and the game-over line on std::cout.
+ * the next step already elapsed. Starts on the menu; a run ends on a collision and the next one
+ * takes the next seed. Keeps the best distance, which main loads and saves. Prints the seed line
+ * and the game-over line on std::cout.
  */
 class Game {
 public:
@@ -42,6 +48,9 @@ public:
     static constexpr float kMaxStep{0.3F}; // m per collision sub-step
     static constexpr math::Vec3 kRunningClearColor{math::Vec3(0.16F, 0.17F, 0.20F)};
     static constexpr math::Vec3 kGameOverClearColor{math::Vec3(0.30F, 0.12F, 0.12F)};
+    static constexpr math::Vec3 kMenuClearColor{math::Vec3(0.10F, 0.13F, 0.20F)};
+    static constexpr math::Vec3 kPausedClearColor{math::Vec3(0.10F, 0.10F, 0.12F)};
+    static constexpr float kScreenDim{0.35F};   // scene brightness behind a screen's text
     static constexpr float kCameraHeight{2.5F}; // eye y
     static constexpr float kCameraBack{4.5F};   // eye z offset behind the player
     static constexpr float kLookAtHeight{1.1F}; // target y
@@ -51,9 +60,9 @@ public:
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
 
     /**
-     * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt) and starts the
-     * first run with `seed`. Prints the reason and returns nullopt on failure. Needs a current GL
-     * context.
+     * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt), loads the first
+     * run with `seed` and shows the menu over it. Prints the reason and returns nullopt on
+     * failure. Needs a current GL context.
      */
     [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
                                                     std::uint32_t seed = kDefaultSeed);
@@ -76,15 +85,21 @@ public:
     void applyTuning(const GameTuning& tuning);
 
     /**
-     * Advances the run by one step of `deltaTime` seconds: player input, speed from the difficulty
-     * curve, the move split into sub-steps of at most kMaxStep with a collision test after each,
-     * then the camera. Keeps the feet and the camera it started from, so render() and camera() can
-     * blend from them. Handles restart and the inspect toggle in any state. Never allocates.
+     * One step of `deltaTime` seconds in the current state, at most one transition per call.
+     * Menu: `confirm` starts the loaded run, `back` asks to quit. Running: `pause` pauses, else
+     * the run advances: player input, speed from the difficulty curve, the move split into
+     * sub-steps of at most kMaxStep with a collision test after each, then the camera. Paused:
+     * `confirm` resumes, `back` goes to the menu. GameOver: `confirm` retries with the next seed,
+     * `back` goes to the menu. The inspect toggle works in any state, and `back` leaves the
+     * orbit walk. Keeps the feet and the camera it started from, so render() and camera() can
+     * blend from them. Never allocates.
      */
     void update(float deltaTime, const Input& input);
     /**
-     * Submits chunks, player, HUD and the inspector's overlay. The player and the companion stand
-     * at the feet blended by `alpha`: 0 where the last step started, 1 where it ended.
+     * Submits chunks, player, the distance and score (not on the menu), the state's screen (not
+     * while inspecting) and the inspector's overlay. Behind a screen the scene is dimmed to
+     * kScreenDim so the text reads. The player and the companion stand at the feet blended by
+     * `alpha`: 0 where the last step started, 1 where it ended.
      */
     void render(engine::Renderer& renderer, float alpha = 1.0F) const;
 
@@ -113,12 +128,23 @@ public:
     void setGhost(bool ghost) noexcept;
     [[nodiscard]] bool ghost() const noexcept;
 
-    /** Reseeds the generator, refills the track, resets the player and prints the seed line. */
+    /** Loads a run with `seed` (the seed line is printed) and switches to Running. */
     void startRun(std::uint32_t seed);
-    /** Switches to GameOver and prints the game-over line; a no-op when already over. */
+    /**
+     * Switches a run in progress (Running or Paused) to GameOver, raises the best distance when
+     * the run beat it and prints the game-over line; a no-op in any other state.
+     */
     void endRun();
     /** startRun with the current seed + 1. */
     void restart();
+
+    /** Best distance of any finished run, whole m; main loads it and saves it when it grows. */
+    void setBestDistance(int meters) noexcept;
+    [[nodiscard]] int bestDistance() const noexcept;
+    /** True when the run that just ended set bestDistance(); cleared by the next start. */
+    [[nodiscard]] bool newBest() const noexcept;
+    /** True once `back` was pressed on the menu; main leaves the loop. */
+    [[nodiscard]] bool quitRequested() const noexcept;
 
 private:
     /** The gather cap: lights past it are dropped. */
@@ -135,6 +161,19 @@ private:
     void settleBlend() noexcept;
     /** Shifts the world by kRebaseDistance toward +z once the player is that far down -z. */
     void rebaseIfFar() noexcept;
+    /**
+     * Reseeds the generator, refills the track, resets the player, the rigs, the run's counters
+     * and the blend, leaves the orbit walk and prints the seed line. The state is the caller's.
+     */
+    void loadRun(std::uint32_t seed);
+    /** Loads a fresh run with the next seed and shows the menu over it. */
+    void enterMenu();
+    /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
+    void advanceRun(float deltaTime, const PlayInput& input);
+    /** distance() in whole metres, clamped to [0, Hud::kMaxValue]. */
+    [[nodiscard]] int wholeMeters() const noexcept;
+    /** The background, and so the fog, of `state`. */
+    [[nodiscard]] static math::Vec3 clearColorOf(GameState state) noexcept;
 
     MeshRegistry meshes_;
     ChunkLibrary chunkLibrary_;
@@ -152,7 +191,7 @@ private:
     Track track_;
     Player player_;
     engine::Camera camera_;
-    GameState state_{GameState::Running};
+    GameState state_{GameState::Menu};
     DifficultyTuning difficultyTuning_;
     Inspector inspector_;
     math::Vec3 previousFeet_{};     // player position when the last step started, m
@@ -160,6 +199,9 @@ private:
     float speed_{difficultyTuning_.baseSpeed};
     float runTime_{0.0F};
     float rebasedMeters_{0.0F}; // m shifted so far this run; distance() adds it
+    int bestDistance_{0};       // whole m, the best finished run
+    bool newBest_{false};       // the run that just ended raised bestDistance_
+    bool quitRequested_{false};
     bool ghost_{false};
 };
 

@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 
 namespace game {
@@ -29,7 +30,19 @@ std::optional<Hud> Hud::load(const std::filesystem::path& assetRoot) {
         return std::nullopt; // loadObj printed the reason
     }
 
-    return Hud{std::move(digitMeshes), engine::Mesh(*mMeshData)};
+    std::vector<engine::Mesh> letterMeshes;
+    letterMeshes.reserve(kLetterCount);
+    for (std::size_t i = 0; i < kLetterCount; ++i) {
+        const char letter = static_cast<char>('a' + static_cast<char>(i));
+        std::optional<engine::MeshData> mesh =
+            engine::loadObj(assetRoot / (std::string("hud/letter_") + letter + ".obj"));
+        if (!mesh) {
+            return std::nullopt; // loadObj printed the reason
+        }
+        letterMeshes.emplace_back(std::move(*mesh));
+    }
+
+    return Hud{std::move(digitMeshes), engine::Mesh(*mMeshData), std::move(letterMeshes)};
 }
 
 void Hud::drawDistance(engine::Renderer& renderer, float meters) const {
@@ -46,6 +59,30 @@ void Hud::drawScore(engine::Renderer& renderer, int score) const {
     const std::size_t numDigits = digitsOf(score, digits);
 
     drawGlyphs(renderer, std::span(digits).first(numDigits), 1, false);
+}
+
+void Hud::drawText(engine::Renderer& renderer, std::string_view text, math::Vec2 center,
+                   float height) const {
+    text = text.substr(0, kMaxTextLength);
+    const math::Mat4 glyphScale = math::scale(math::Vec3(height, height, 1.0F));
+    const float left = center.x - (0.5F * textWidth(text.size(), height));
+    const float bottom = center.y - (0.5F * height);
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const engine::Mesh* mesh = glyphMesh(text[i]);
+        if (mesh == nullptr) {
+            continue; // a gap one advance wide
+        }
+        const float x = left + (static_cast<float>(i) * kAdvanceShare * height);
+        renderer.submitHud(*mesh, math::translate(math::Vec3(x, bottom, 0.0F)) * glyphScale);
+    }
+}
+
+float Hud::textWidth(std::size_t length, float height) noexcept {
+    if (length == 0) {
+        return 0.0F;
+    }
+    // Every glyph but the last takes a whole advance; the last only its cell.
+    return ((static_cast<float>(length - 1) * kAdvanceShare) + kGlyphCellWidth) * height;
 }
 
 std::size_t Hud::layout(float canvasWidth, std::span<const int> digits,
@@ -77,8 +114,20 @@ std::size_t Hud::digitsOf(int value, std::array<int, kMaxDigits>& out) noexcept 
     return count;
 }
 
-Hud::Hud(std::vector<engine::Mesh> digitMeshes, engine::Mesh mMesh)
-    : digitMeshes_{std::move(digitMeshes)}, mMesh_{std::move(mMesh)} {}
+Hud::Hud(std::vector<engine::Mesh> digitMeshes, engine::Mesh mMesh,
+         std::vector<engine::Mesh> letterMeshes)
+    : digitMeshes_{std::move(digitMeshes)}, mMesh_{std::move(mMesh)},
+      letterMeshes_{std::move(letterMeshes)} {}
+
+const engine::Mesh* Hud::glyphMesh(char glyph) const noexcept {
+    if (glyph >= '0' && glyph <= '9') {
+        return &digitMeshes_[static_cast<std::size_t>(glyph - '0')];
+    }
+    if (glyph >= 'A' && glyph <= 'Z') {
+        return &letterMeshes_[static_cast<std::size_t>(glyph - 'A')];
+    }
+    return nullptr;
+}
 
 void Hud::drawGlyphs(engine::Renderer& renderer, std::span<const int> digits, int row,
                      bool withUnit) const noexcept {

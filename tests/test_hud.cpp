@@ -22,7 +22,9 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 using fakegl::g;
@@ -37,11 +39,50 @@ const std::map<std::string, std::size_t> kTriangles{
     {"digit_4", 8},  {"digit_5", 10}, {"digit_6", 12}, {"digit_7", 6},
     {"digit_8", 14}, {"digit_9", 12}, {"digit_m", 8},
 };
+
+// The capitals for the M4.7 screens, a 5 x 7 dot matrix in the same cell.
+const std::map<std::string, std::size_t> kLetterTriangles{
+    {"letter_a", 12}, {"letter_b", 14}, {"letter_c", 10}, {"letter_d", 8},  {"letter_e", 10},
+    {"letter_f", 8},  {"letter_g", 12}, {"letter_h", 10}, {"letter_i", 6},  {"letter_j", 8},
+    {"letter_k", 18}, {"letter_l", 4},  {"letter_m", 14}, {"letter_n", 14}, {"letter_o", 8},
+    {"letter_p", 10}, {"letter_q", 14}, {"letter_r", 16}, {"letter_s", 10}, {"letter_t", 4},
+    {"letter_u", 6},  {"letter_v", 10}, {"letter_w", 14}, {"letter_x", 18}, {"letter_y", 10},
+    {"letter_z", 14},
+};
 // NOLINTEND(bugprone-throwing-static-initialization)
 
 // palette.png is 8 x 6 swatches, `white` at column 4, row 2 (tools/kitgen.py).
 constexpr float kWhiteU = (4.0F + 0.5F) / 8.0F;
 constexpr float kWhiteV = 1.0F - ((2.0F + 0.5F) / 6.0F);
+
+// What every glyph file promises the HUD pass: `triangles` of them, flat in the XY plane, inside
+// the 0.6 x 1 cell, facing +Z, on the white swatch, counter-clockwise.
+void checkGlyph(const fs::path& dir, const std::string& name, std::size_t triangles) {
+    INFO(name);
+    const std::optional<engine::MeshData> loaded = engine::loadObj(dir / (name + ".obj"));
+    REQUIRE(loaded.has_value());
+    const engine::MeshData mesh = loaded.value_or(engine::MeshData{});
+    CHECK(mesh.triangleCount() == triangles);
+
+    for (const engine::Vertex& v : mesh.vertices) {
+        CHECK(v.position.z == 0.0F); // flat, in the XY plane
+        CHECK(v.position.x >= 0.0F); // cell: 0.6 wide, 1 high, origin bottom-left
+        CHECK(v.position.x <= 0.6F + 1e-5F);
+        CHECK(v.position.y >= 0.0F);
+        CHECK(v.position.y <= 1.0F + 1e-5F);
+        CHECK(v.normal == math::Vec3(0.0F, 0.0F, 1.0F)); // faces the ortho viewer
+        CHECK_THAT(v.uv.x, Catch::Matchers::WithinAbs(static_cast<double>(kWhiteU), 1e-4));
+        CHECK_THAT(v.uv.y, Catch::Matchers::WithinAbs(static_cast<double>(kWhiteV), 1e-4));
+    }
+    // Counter-clockwise seen from +Z: the z of the edge cross product is positive, so the
+    // glyphs survive back-face culling in the HUD pass.
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const math::Vec3 a = mesh.vertices[mesh.indices[i]].position;
+        const math::Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
+        const math::Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
+        CHECK(math::cross(b - a, c - a).z > 0.0F);
+    }
+}
 
 } // namespace
 
@@ -50,30 +91,7 @@ TEST_CASE("The HUD glyphs are flat, white, counter-clockwise and inside their ce
           "[game][hud][assets]") {
     const fs::path dir = fs::path(platform::fs::assetRoot()) / "hud";
     for (const auto& [name, triangles] : kTriangles) {
-        INFO(name);
-        const std::optional<engine::MeshData> loaded = engine::loadObj(dir / (name + ".obj"));
-        REQUIRE(loaded.has_value());
-        const engine::MeshData mesh = loaded.value_or(engine::MeshData{});
-        CHECK(mesh.triangleCount() == triangles);
-
-        for (const engine::Vertex& v : mesh.vertices) {
-            CHECK(v.position.z == 0.0F); // flat, in the XY plane
-            CHECK(v.position.x >= 0.0F); // cell: 0.6 wide, 1 high, origin bottom-left
-            CHECK(v.position.x <= 0.6F + 1e-5F);
-            CHECK(v.position.y >= 0.0F);
-            CHECK(v.position.y <= 1.0F + 1e-5F);
-            CHECK(v.normal == math::Vec3(0.0F, 0.0F, 1.0F)); // faces the ortho viewer
-            CHECK_THAT(v.uv.x, Catch::Matchers::WithinAbs(static_cast<double>(kWhiteU), 1e-4));
-            CHECK_THAT(v.uv.y, Catch::Matchers::WithinAbs(static_cast<double>(kWhiteV), 1e-4));
-        }
-        // Counter-clockwise seen from +Z: the z of the edge cross product is positive, so the
-        // glyphs survive back-face culling in the HUD pass.
-        for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
-            const math::Vec3 a = mesh.vertices[mesh.indices[i]].position;
-            const math::Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
-            const math::Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
-            CHECK(math::cross(b - a, c - a).z > 0.0F);
-        }
+        checkGlyph(dir, name, triangles);
     }
     // Every digit uses the full cell height; 'm' is shorter.
     const engine::MeshData eight =
@@ -84,8 +102,42 @@ TEST_CASE("The HUD glyphs are flat, white, counter-clockwise and inside their ce
     CHECK(m.boundsMax.y < 0.7F);
 }
 
+TEST_CASE("The HUD letters are the 26 capitals, each filling the digit cell",
+          "[game][hud][assets]") {
+    const fs::path dir = fs::path(platform::fs::assetRoot()) / "hud";
+    REQUIRE(kLetterTriangles.size() == 26);
+    for (const auto& [name, triangles] : kLetterTriangles) {
+        checkGlyph(dir, name, triangles);
+
+        // Capitals stand on the baseline and reach the top of the cell, like the digits, so a
+        // line of mixed letters and digits is level. Every one but I touches both sides.
+        const engine::MeshData mesh =
+            engine::loadObj(dir / (name + ".obj")).value_or(engine::MeshData{});
+        INFO(name);
+        CHECK(mesh.boundsMin.y == 0.0F);
+        CHECK_THAT(mesh.boundsMax.y, Catch::Matchers::WithinAbs(1.0, 1e-5));
+        if (name != "letter_i") {
+            CHECK(mesh.boundsMin.x == 0.0F);
+            CHECK_THAT(mesh.boundsMax.x, Catch::Matchers::WithinAbs(0.6, 1e-5));
+        }
+    }
+    // No two letters are the same mesh: a copy-paste slip in the font table.
+    std::map<std::string, std::string> seen;
+    for (const auto& [name, triangles] : kLetterTriangles) {
+        const engine::MeshData mesh =
+            engine::loadObj(dir / (name + ".obj")).value_or(engine::MeshData{});
+        std::string key;
+        for (const engine::Vertex& v : mesh.vertices) {
+            key += std::to_string(v.position.x) + "," + std::to_string(v.position.y) + ";";
+        }
+        const auto [where, fresh] = seen.emplace(key, name);
+        INFO(name << " against " << where->second);
+        CHECK(fresh);
+    }
+}
+
 // ------------------------------------------------------------------ Hud::load
-TEST_CASE("Hud::load reads the eleven glyphs", "[game][hud][assets]") {
+TEST_CASE("Hud::load reads the digits, the m and the letters", "[game][hud][assets]") {
     fakegl::install();
     CHECK(Hud::load(platform::fs::assetRoot()).has_value());
     CHECK_FALSE(Hud::load(fs::path(platform::fs::assetRoot()) / "does_not_exist").has_value());
@@ -278,5 +330,108 @@ TEST_CASE("Hud::drawScore draws digits only, under the distance", "[game][hud][a
                    Catch::Matchers::WithinAbs(0.0, 1e-3));
         // The score's two glyphs are a different mesh pair from an 'm' + digit: both are digits,
         // so the score row never submits the 'm' mesh (checked through the element count above).
+    }
+}
+
+// ------------------------------------------------------------------ M4.7: centred text
+TEST_CASE("Hud::textWidth: every glyph an advance wide but the last, which is a cell",
+          "[game][hud]") {
+    STATIC_CHECK(Hud::kAdvanceShare == 0.8F);
+    STATIC_CHECK(Hud::kAdvance == Hud::kAdvanceShare * Hud::kGlyphHeight); // the meter's spacing
+    STATIC_CHECK(Hud::kLetterCount == 26);
+    STATIC_CHECK(Hud::kMaxTextLength >= 16); // "BEST 999999999 M"
+
+    CHECK(Hud::textWidth(0, 10.0F) == 0.0F);
+    CHECK_THAT(Hud::textWidth(1, 10.0F), Catch::Matchers::WithinAbs(6.0, 1e-5));
+    CHECK_THAT(Hud::textWidth(2, 10.0F), Catch::Matchers::WithinAbs(14.0, 1e-5));
+    CHECK_THAT(Hud::textWidth(5, 10.0F), Catch::Matchers::WithinAbs(38.0, 1e-5));
+    CHECK_THAT(Hud::textWidth(5, 5.0F), Catch::Matchers::WithinAbs(19.0, 1e-5)); // scales
+    CHECK(Hud::textWidth(3, 0.0F) == 0.0F);
+}
+
+TEST_CASE("Hud::drawText centres capitals and digits on a point", "[game][hud][assets]") {
+    fakegl::install();
+    engine::Renderer renderer = makeRenderer();
+    const std::optional<Hud> loaded = Hud::load(platform::fs::assetRoot());
+    REQUIRE(loaded.has_value());
+    const Hud& hud = *loaded; // NOLINT(bugprone-unchecked-optional-access): REQUIRE above
+
+    // The glyphs one drawText call submits, left to right: (x, y, scale) of each model matrix.
+    struct Placed {
+        float x;
+        float y;
+        float scale;
+    };
+    const auto draw = [&](std::string_view text, math::Vec2 center, float height) {
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, engine::Camera{});
+        hud.drawText(renderer, text, center, height);
+        const int submitted = renderer.endFrame().hudElements;
+        std::vector<Placed> placed;
+        for (const math::Mat4& m : g.modelMatrices) {
+            placed.push_back(Placed{.x = m.m[12], .y = m.m[13], .scale = m.m[0]});
+            CHECK(m.m[5] == m.m[0]); // uniform in x and y
+        }
+        std::ranges::sort(placed, {}, &Placed::x);
+        REQUIRE(std::cmp_equal(placed.size(), submitted));
+        return placed;
+    };
+    const math::Vec2 center(80.0F, 40.0F);
+
+    SECTION("one glyph: its cell is centred on the point") {
+        const std::vector<Placed> placed = draw("A", center, 10.0F);
+        REQUIRE(placed.size() == 1);
+        CHECK_THAT(placed[0].x, Catch::Matchers::WithinAbs(80.0 - 3.0, 1e-4)); // half a 6-wide cell
+        CHECK_THAT(placed[0].y, Catch::Matchers::WithinAbs(40.0 - 5.0, 1e-4)); // half the height
+        CHECK(placed[0].scale == 10.0F);
+    }
+    SECTION("a word: one advance apart, the whole width centred") {
+        const std::vector<Placed> placed = draw("42RUN", center, 10.0F);
+        REQUIRE(placed.size() == 5);
+        const float width = Hud::textWidth(5, 10.0F);
+        CHECK_THAT(placed.front().x,
+                   Catch::Matchers::WithinAbs(static_cast<double>(80.0F - (0.5F * width)), 1e-4));
+        CHECK_THAT(placed.back().x + 6.0F,
+                   Catch::Matchers::WithinAbs(static_cast<double>(80.0F + (0.5F * width)), 1e-4));
+        for (std::size_t i = 1; i < placed.size(); ++i) {
+            CHECK_THAT(placed[i].x - placed[i - 1].x, Catch::Matchers::WithinAbs(8.0, 1e-4));
+            CHECK(placed[i].y == placed[0].y);
+        }
+    }
+    SECTION("a space leaves a gap one advance wide and draws nothing") {
+        const std::vector<Placed> placed = draw("A B", center, 10.0F);
+        REQUIRE(placed.size() == 2);
+        CHECK_THAT(placed[1].x - placed[0].x, Catch::Matchers::WithinAbs(16.0, 1e-4));
+        // Still centred as three characters.
+        CHECK_THAT(placed[0].x,
+                   Catch::Matchers::WithinAbs(
+                       static_cast<double>(80.0F - (0.5F * Hud::textWidth(3, 10.0F))), 1e-4));
+    }
+    SECTION("anything without a glyph is a gap: lower case, punctuation") {
+        CHECK(draw("a-b.c!m", center, 10.0F).empty());
+        CHECK(draw("", center, 10.0F).empty());
+        CHECK(draw("   ", center, 10.0F).empty());
+        CHECK(draw("A:Z 0-9", center, 10.0F).size() == 4);
+    }
+    SECTION("every capital and every digit has a glyph") {
+        CHECK(draw("ABCDEFGHIJKLM", center, 4.0F).size() == 13);
+        CHECK(draw("NOPQRSTUVWXYZ", center, 4.0F).size() == 13);
+        CHECK(draw("0123456789", center, 4.0F).size() == 10);
+    }
+    SECTION("a line longer than kMaxTextLength is cut, and centred as the cut line") {
+        const std::string longLine(Hud::kMaxTextLength + 10, 'X');
+        const std::vector<Placed> placed = draw(longLine, center, 4.0F);
+        REQUIRE(placed.size() == Hud::kMaxTextLength);
+        const float width = Hud::textWidth(Hud::kMaxTextLength, 4.0F);
+        CHECK_THAT(placed.front().x,
+                   Catch::Matchers::WithinAbs(static_cast<double>(80.0F - (0.5F * width)), 1e-3));
+    }
+    SECTION("letters and digits of one line share the baseline and the size") {
+        const std::vector<Placed> placed = draw("BEST 1234 M", center, 6.0F);
+        REQUIRE(placed.size() == 9);
+        for (const Placed& glyph : placed) {
+            CHECK(glyph.y == placed[0].y);
+            CHECK(glyph.scale == 6.0F);
+        }
     }
 }

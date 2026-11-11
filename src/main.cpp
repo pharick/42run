@@ -1,3 +1,4 @@
+#include "app/best_distance.hpp"
 #include "app/frame_reporter.hpp"
 #include "app/options.hpp"
 #include "engine/file_watch.hpp"
@@ -6,6 +7,7 @@
 #include "engine/gl/gl.hpp"
 #include "engine/renderer.hpp"
 #include "game/game.hpp"
+#include "platform/fs/fs.hpp"
 #include "platform/platform.hpp"
 
 #include <cmath>
@@ -23,10 +25,11 @@
 namespace {
 
 /**
- * One frame of game input from the platform's keys and mouse. Space and Enter fill both the play
- * and the inspect half; the game reads the half its mode wants. The arrows add orbit at
- * Inspector::kKeySpeed over `deltaTime` seconds, a left-button drag at kMouseSpeed per point, and
- * each wheel notch zooms by kZoomPerNotch.
+ * One frame of game input from the platform's keys and mouse. A key fills every set it has a
+ * meaning in (Escape is pause and back, Space is jump, confirm and the wireframe toggle); the
+ * game reads the set its state wants. The arrows add orbit at Inspector::kKeySpeed over
+ * `deltaTime` seconds, a left-button drag at kMouseSpeed per point, and each wheel notch zooms
+ * by kZoomPerNotch.
  */
 game::Input mapInput(const platform::InputState& in, float deltaTime) {
     using platform::Key;
@@ -38,12 +41,17 @@ game::Input mapInput(const platform::InputState& in, float deltaTime) {
     const float keyStep = game::Inspector::kKeySpeed * deltaTime;
     const float drag = in.mouse.leftButtonDown ? game::Inspector::kMouseSpeed : 0.0F;
     return game::Input{
+        .menu =
+            {
+                .confirm = pressed(Key::Enter) || pressed(Key::Space),
+                .back = pressed(Key::Escape),
+            },
         .play =
             {
                 .left = pressed(Key::Left),
                 .right = pressed(Key::Right),
                 .jump = pressed(Key::Space),
-                .restart = pressed(Key::R) || pressed(Key::Enter),
+                .pause = pressed(Key::Escape),
             },
         .inspect =
             {
@@ -66,6 +74,31 @@ void reloadTuningIfChanged(engine::FileWatch& watch, game::Game& game) {
         }
         game.applyTuning(*loadedTuning);
         std::cout << "main: tuning reloaded from " << watch.path().string() << "\n";
+    }
+}
+
+/**
+ * Where the best distance is kept: best.txt next to the executable. Empty when the executable's
+ * path is unknown; the game then runs without a stored best.
+ */
+std::filesystem::path bestDistancePath() {
+    // TODO(M5.1): inside the bundle on macOS; move to Application Support with the packaging.
+    const std::string executable = platform::fs::executablePath();
+    if (executable.empty()) {
+        return {}; // executablePath printed the reason
+    }
+    return std::filesystem::path(executable).parent_path() / "best.txt";
+}
+
+/** Writes the game's best distance to `path` once it has grown past `saved`, and updates `saved`.
+ */
+void saveBestIfGrown(const std::filesystem::path& path, const game::Game& game, int& saved) {
+    if (game.bestDistance() <= saved) {
+        return;
+    }
+    saved = game.bestDistance(); // also after a failed write: one diagnostic, not one per frame
+    if (!path.empty()) {
+        (void)app::saveBestDistance(path, saved); // it printed the reason
     }
 }
 
@@ -137,6 +170,10 @@ int run(int argc, char** argv) {
         std::cout << "game: ghost mode, collisions off\n";
     }
 
+    const std::filesystem::path bestPath = bestDistancePath();
+    int savedBest = bestPath.empty() ? 0 : app::loadBestDistance(bestPath);
+    game->setBestDistance(savedBest);
+
     engine::FrameTimer frameTimer(platform->now(), options.maxFrames);
     app::FrameReporter frameReporter(platform->now());
     platform::InputState platformInput{};
@@ -144,14 +181,12 @@ int run(int argc, char** argv) {
     engine::FileWatch tuningWatch(tuningPath); // the asset file or --tuning: a save reloads either
     game::Input pendingInput{};
 
-    while (!platform->shouldClose() && !frameTimer.frameLimitReached()) {
+    // Escape on the menu ends the loop through the game; the close button through the platform.
+    while (!platform->shouldClose() && !frameTimer.frameLimitReached() && !game->quitRequested()) {
         const float deltaTime = frameTimer.tick(platform->now());
         reloadTuningIfChanged(tuningWatch, *game);
 
         platform->pollEvents(platformInput);
-        if (platformInput.pressed[keyIndex(platform::Key::Escape)]) {
-            break;
-        }
 
         pendingInput = game::mergeInput(pendingInput, mapInput(platformInput, deltaTime));
 
@@ -159,6 +194,7 @@ int run(int argc, char** argv) {
             game->update(fixedStep.stepSeconds(), pendingInput);
             pendingInput = game::Input{};
         }
+        saveBestIfGrown(bestPath, *game, savedBest);
 
         const platform::Dimension framebufferSize = platform->framebufferSize();
         renderer->beginFrame(framebufferSize.width, framebufferSize.height,

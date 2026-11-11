@@ -1,6 +1,7 @@
 #include "game/game.hpp"
 
 #include "engine/math/transform.hpp"
+#include "game/screens.hpp"
 
 #include <algorithm>
 #include <array>
@@ -137,59 +138,61 @@ void Game::update(float deltaTime, const Input& input) {
     }
 
     if (inspector_.active()) {
+        if (input.menu.back) {
+            inspector_.leave(); // Escape goes one level up: out of the walk, the state as it was
+            return;
+        }
         inspector_.update(input.inspect, track_.chunks());
         return;
     }
 
+    // One state per step: the press that starts or resumes a run is not also its first jump.
     switch (state_) {
-    case GameState::Running: {
-        runTime_ += deltaTime;
-        player_.update(deltaTime, input.play);
-
-        speed_ = difficultyTuning_.speedAt(distance());
-        const float advance = speed_ * deltaTime;
-        const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
-        for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
-            player_.moveForward(advance / static_cast<float>(steps));
-            track_.update(player_.z(), generator_);
-            obstacles_.fill(track_.chunks(), speed_, difficultyTuning_.progressAt(distance()),
-                            difficultyTuning_.densityAt(distance()));
-            collectibles_.fill(track_.chunks(), obstacles_);
-            player_.setGround(track_.floorAt(player_.z()));
-            const Aabb playerBox = player_.box();
-            collectibles_.collect(playerBox);
-            const Obstacle* obstacle = obstacles_.hit(playerBox);
-            if (!ghost_ && obstacle != nullptr) {
-                endRun();
-            }
+    case GameState::Menu: {
+        companionRig_.update(deltaTime, 0.0F, player_.x());
+        if (input.menu.confirm) {
+            state_ = GameState::Running;
+        } else if (input.menu.back) {
+            quitRequested_ = true;
         }
-        characterRig_.update(deltaTime, advance, player_.state());
-        companionRig_.update(deltaTime, advance, player_.x());
-        obstacles_.tick(player_.z());
-        collectibles_.tick(deltaTime, player_.z());
-
-        rebaseIfFar();
-
-        camera_ = chaseCamera();
+    } break;
+    case GameState::Running: {
+        if (input.play.pause) {
+            state_ = GameState::Paused;
+        } else {
+            advanceRun(deltaTime, input.play);
+        }
+    } break;
+    case GameState::Paused: {
+        if (input.menu.confirm) {
+            state_ = GameState::Running;
+        } else if (input.menu.back) {
+            enterMenu();
+        }
     } break;
     case GameState::GameOver: {
         // The player is frozen, but the companion still chases the lane and bobs
         companionRig_.update(deltaTime, 0.0F, player_.x());
-        if (input.play.restart) {
+        if (input.menu.confirm) {
             restart();
+        } else if (input.menu.back) {
+            enterMenu();
         }
     } break;
     }
 }
 
 void Game::render(engine::Renderer& renderer, float alpha) const {
-    renderer.setClearColor(state_ == GameState::Running ? kRunningClearColor : kGameOverClearColor);
+    renderer.setClearColor(clearColorOf(state_));
     if (!inspector_.active()) {
         renderer.setFog(kFogStart, kFogEnd);
     } else {
         renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
     }
 
+    // A screen's white text needs a dark scene under it; the run and the orbit walk see it lit.
+    const bool screenShown = state_ != GameState::Running && !inspector_.active();
+    const float dim = screenShown ? kScreenDim : 1.0F;
     std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
     std::size_t brightnessZoneCount{0};
 
@@ -223,7 +226,7 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
         }
 
         brightnessZones[brightnessZoneCount++] = {
-            .zStart = chunk.zStart, .zEnd = chunk.zEnd(), .value = chunk.lightLevel};
+            .zStart = chunk.zStart, .zEnd = chunk.zEnd(), .value = chunk.lightLevel * dim};
     }
 
     renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
@@ -259,8 +262,25 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
     collectibles_.submitPops(renderer, meshes_);
 
     // Render HUD
-    hud_.drawDistance(renderer, distance());
-    hud_.drawScore(renderer, collectibles_.score());
+    if (state_ != GameState::Menu) {
+        hud_.drawDistance(renderer, distance());
+        hud_.drawScore(renderer, collectibles_.score());
+    }
+    if (!inspector_.active()) { // the orbit walk looks at the scene, not at a screen
+        switch (state_) {
+        case GameState::Menu:
+            screens::drawMenu(renderer, hud_, bestDistance_);
+            break;
+        case GameState::Paused:
+            screens::drawPause(renderer, hud_);
+            break;
+        case GameState::GameOver:
+            screens::drawGameOver(renderer, hud_, wholeMeters(), bestDistance_, newBest_);
+            break;
+        case GameState::Running:
+            break;
+        }
+    }
 
     inspector_.render(renderer, player_.box(), obstacles_);
 }
@@ -328,6 +348,11 @@ bool Game::ghost() const noexcept {
 }
 
 void Game::startRun(std::uint32_t seed) {
+    loadRun(seed);
+    state_ = GameState::Running;
+}
+
+void Game::loadRun(std::uint32_t seed) {
     inspector_.leave();
     generator_.reset(seed);
     track_.reset(generator_);
@@ -342,23 +367,97 @@ void Game::startRun(std::uint32_t seed) {
     companionRig_.reset(player_.x());
     runTime_ = 0.0F;
     speed_ = difficultyTuning_.baseSpeed;
-    state_ = GameState::Running;
     camera_ = chaseCamera();
     rebasedMeters_ = 0.0F;
+    newBest_ = false;
     settleBlend(); // the player jumped back to the start line: nothing to blend from
 }
 
 void Game::endRun() {
-    if (state_ == GameState::GameOver) {
+    if (state_ != GameState::Running && state_ != GameState::Paused) {
         return;
     }
-    std::cout << "game: over after " << static_cast<int>(distance()) << " m, seed "
-              << generator_.seed() << " (R or Enter to restart)\n";
+    const int meters = wholeMeters();
+    newBest_ = meters > bestDistance_;
+    bestDistance_ = std::max(bestDistance_, meters);
+    std::cout << "game: over after " << meters << " m, seed " << generator_.seed()
+              << " (Enter to retry)\n";
     state_ = GameState::GameOver;
 }
 
 void Game::restart() {
     startRun(generator_.seed() + 1);
+}
+
+void Game::setBestDistance(int meters) noexcept {
+    bestDistance_ = std::clamp(meters, 0, Hud::kMaxValue);
+}
+
+int Game::bestDistance() const noexcept {
+    return bestDistance_;
+}
+
+bool Game::newBest() const noexcept {
+    return newBest_;
+}
+
+bool Game::quitRequested() const noexcept {
+    return quitRequested_;
+}
+
+void Game::enterMenu() {
+    loadRun(generator_.seed() + 1);
+    state_ = GameState::Menu;
+}
+
+void Game::advanceRun(float deltaTime, const PlayInput& input) {
+    runTime_ += deltaTime;
+    player_.update(deltaTime, input);
+
+    speed_ = difficultyTuning_.speedAt(distance());
+    const float advance = speed_ * deltaTime;
+    const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
+    for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
+        player_.moveForward(advance / static_cast<float>(steps));
+        track_.update(player_.z(), generator_);
+        obstacles_.fill(track_.chunks(), speed_, difficultyTuning_.progressAt(distance()),
+                        difficultyTuning_.densityAt(distance()));
+        collectibles_.fill(track_.chunks(), obstacles_);
+        player_.setGround(track_.floorAt(player_.z()));
+        const Aabb playerBox = player_.box();
+        collectibles_.collect(playerBox);
+        const Obstacle* obstacle = obstacles_.hit(playerBox);
+        if (!ghost_ && obstacle != nullptr) {
+            endRun();
+        }
+    }
+    characterRig_.update(deltaTime, advance, player_.state());
+    companionRig_.update(deltaTime, advance, player_.x());
+    obstacles_.tick(player_.z());
+    collectibles_.tick(deltaTime, player_.z());
+
+    rebaseIfFar();
+
+    camera_ = chaseCamera();
+}
+
+int Game::wholeMeters() const noexcept {
+    // Clamp as a float first: a value past INT_MAX must not reach the int conversion.
+    return static_cast<int>(std::clamp(distance(), 0.0F, static_cast<float>(Hud::kMaxValue)));
+}
+
+math::Vec3 Game::clearColorOf(GameState state) noexcept {
+    switch (state) {
+    case GameState::Menu:
+        return kMenuClearColor;
+    case GameState::Paused:
+        return kPausedClearColor;
+    case GameState::GameOver:
+        return kGameOverClearColor;
+    case GameState::Running:
+        break;
+    }
+    return kRunningClearColor;
 }
 
 engine::Camera Game::chaseCamera() const noexcept {
@@ -399,7 +498,7 @@ Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
       collectibles_{collectibles}, obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
       generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
       difficultyTuning_{tuning.difficulty} {
-    startRun(seed);
+    loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 
 } // namespace game

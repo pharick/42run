@@ -952,7 +952,28 @@ One screenshot per item in `docs/progress/`.
 > flight (private, 0.15 s). The "no jitter after 30 minutes" check is by construction, the
 > player never being more than 480 m from zero; nobody sat through a 30 minute run.
 - [ ] **M4.6 Post-process** (FBO, full-screen triangle, vignette, grade, optional outline).
-- [ ] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
+- [x] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
+> **2026-11-11 note (M4.7):** `GameState` is `Menu, Running, Paused, GameOver`; the game starts
+> on the menu with the first run already loaded behind it, so confirm only flips the state and
+> `--seed N` still plays seed N. One rule for Escape: one level up (inspect, then pause, then
+> menu, then quit through `Game::quitRequested()`; main no longer reads the key). The switch in
+> `update` handles one state per step and main's pending input is cleared after the first step,
+> so one press is one transition even on a six-step frame, and the Space that starts or resumes
+> is not also a jump. Input: `PlayInput` lost `restart` and gained `pause`; `MenuInput{confirm,
+> back}` is new; the R key is no longer mapped. The inspector stays a mode on top of the state,
+> not a fifth enum value: inspecting a game-over spot is a real combination and an enum value
+> would need a return-state variable anyway. Text: `tools/digits.py` also writes 26 capitals on
+> a 5 x 7 dot matrix into the digit cell (`assets/hud/letter_a..z.obj`), `Hud::drawText` centres
+> a line of capitals and digits, and `game/screens.{hpp,cpp}` holds the three screens and their
+> strings so game.cpp does not grow. Behind a screen the scene's brightness zones are scaled by
+> `Game::kScreenDim` (0.35): white text on the pale floor was unreadable, and emissive swatches
+> stay bright; the clear color also changes per state. Best distance: whole metres, raised in
+> `endRun` only (a run abandoned from pause is no record), kept in `Game` as a number; main
+> loads `best.txt` next to the executable through `app/best_distance` and saves when it grows.
+> `Game` itself never touches the disk. On macOS the file will sit inside the bundle after
+> M5.1 (`TODO(M5.1)` in main.cpp). The implementation was written by Claude on request
+> ("finish this step for me") from the user's headers. Checked by eye: the menu only; pause and
+> game over are covered by tests of what they submit, not by a look at the window.
 - [ ] **M4.8 Slide** (Down → 0.8 m AABB for 0.5 s; `duct` overhead obstacle via `kitgen.py`).
 - [ ] **M4.9 Sound** (optional; behind `Platform::playSound`, or miniaudio declared in README).
 

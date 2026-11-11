@@ -16,15 +16,16 @@ colored cubes on a checkered track. Next: M3, the art integration (the 42 Bangko
 | --- | --- |
 | Left / Right | change lane (one lane per press, also mid-air) |
 | Space | jump (1.25 m, about 0.6 s; clears anything up to 1.05 m) |
-| R / Enter | restart after a game over (the next run uses `seed + 1`) |
+| Enter / Space | start from the menu, resume from pause, retry after a game over (the next run uses `seed + 1`) |
+| Escape | one level up: pause the run, then back to the menu, then quit; also leaves inspect |
 | F1 | inspect: pause and orbit the slot under the player; F1 again resumes |
 | in inspect: drag / arrows, wheel | orbit the slot, zoom |
 | in inspect: Enter, Space | next slot along the ring, collider wireframes on or off |
-| Escape | quit |
 
 Speed ramps from 8 to 16 m/s over the first 600 m. Obstacles are spawned at run time in patterns
 that always leave a lane open, none in the first 30 m and more of them as you go;
-the meter in the top-right counts metres. Every run prints `game: seed N`; `42run --seed N` replays
+the meter in the top-right counts metres. The best distance of a finished run is kept in
+`best.txt` next to the executable and shown on the menu and the game-over screen. Every run prints `game: seed N`; `42run --seed N` replays
 it exactly, `--frames N` exits after N frames (used by the CI smoke test), `--help` lists the flags.
 Every number that shapes a run, and the obstacle patterns themselves, live in `assets/tuning.txt`;
 the game reloads it on every save, and `--tuning FILE` points it at another file.
@@ -47,7 +48,7 @@ or the presets directly:
 cmake --preset <preset>            # macos-debug | windows-debug | linux-debug (+ -release variants)
 cmake --build --preset <preset>
 ctest --preset <preset>            # Catch2 tests
-./build/<preset>/bin/42run         # Escape or the close button exits
+./build/<preset>/bin/42run         # Escape on the menu or the close button exits
 ```
 
 | OS | Toolchain to install | Notes |

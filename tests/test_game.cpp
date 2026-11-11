@@ -20,6 +20,7 @@
 #include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
+#include "game/screens.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
 #include "platform/fs/fs.hpp"
@@ -64,17 +65,14 @@ using fakegl::g;
 // ------------------------------------------------------------------ helpers
 constexpr float kDt = 1.0F / 60.0F;
 
-// Game and Renderer are move-only without default constructors, so no value_or: abort on the
-// failure path instead of leaving an unchecked optional access for clang-tidy to flag.
-Game makeGame() {
-    std::optional<Game> game = Game::create(platform::fs::assetRoot());
-    if (!game) {
-        std::abort();
-    }
-    return std::move(*game);
-}
+// The key that starts, resumes and retries, and the one that pauses and goes back.
+constexpr Input kConfirm{.menu = {.confirm = true}};
+constexpr Input kEscape{.menu = {.back = true}, .play = {.pause = true}};
 
-Game makeGame(std::uint32_t seed) {
+// A game as Game::create leaves it: on the menu, the first run loaded behind it. Game and
+// Renderer are move-only without default constructors, so no value_or: abort on the failure
+// path instead of leaving an unchecked optional access for clang-tidy to flag.
+Game makeMenuGame(std::uint32_t seed = Game::kDefaultSeed) {
     std::optional<Game> game = Game::create(platform::fs::assetRoot(), seed);
     if (!game) {
         std::abort();
@@ -82,12 +80,31 @@ Game makeGame(std::uint32_t seed) {
     return std::move(*game);
 }
 
+// The run of `game` started from the menu, as the player's Enter does: a zero-length step, so
+// nothing has moved yet.
+Game started(Game game) {
+    game.update(0.0F, kConfirm);
+    if (game.state() != GameState::Running) {
+        std::abort();
+    }
+    return game;
+}
+
+// A game with its first run under way: what every test of the run itself starts from.
+Game makeGame() {
+    return started(makeMenuGame());
+}
+
+Game makeGame(std::uint32_t seed) {
+    return started(makeMenuGame(seed));
+}
+
 Game makeGame(std::uint32_t seed, const game::GameTuning& tuning) {
     std::optional<Game> game = Game::create(platform::fs::assetRoot(), seed, tuning);
     if (!game) {
         std::abort();
     }
-    return std::move(*game);
+    return started(std::move(*game));
 }
 
 // The asset root's tuning.txt: what Game::create(assetRoot, seed) loads. Since M3.7e the
@@ -99,6 +116,15 @@ game::GameTuning shippedTuning() {
         std::abort();
     }
     return *tuning;
+}
+
+// How many characters of `text` Hud::drawText has a mesh for: capitals and digits.
+int glyphsOf(std::string_view text) {
+    int count = 0;
+    for (const char c : text) {
+        count += (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? 1 : 0;
+    }
+    return count;
 }
 
 Renderer makeRenderer() {
@@ -251,7 +277,7 @@ TEST_CASE("Game restarts only from game over via input, always via restart()", "
     REQUIRE(midRun > 0.0F);
 
     SECTION("a stray restart press mid-run is ignored") {
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         CHECK(game.state() == GameState::Running);
         CHECK_THAT(game.runTime(),
                    Catch::Matchers::WithinAbs(static_cast<double>(midRun + kDt), 1e-6));
@@ -259,7 +285,7 @@ TEST_CASE("Game restarts only from game over via input, always via restart()", "
     SECTION("restart input in game over starts a fresh run") {
         game.endRun();
         advance(game, 10); // sitting on the game-over screen
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         CHECK(game.state() == GameState::Running);
         // The restart frame itself may or may not count; the next ones must.
         CHECK(game.runTime() <= kDt + 1e-6F);
@@ -409,7 +435,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
 
         game.endRun();
         game.update(kDt,
-                    Input{.play = {.restart = true}}); // startRun: the player is back in lane 0...
+                    Input{.menu = {.confirm = true}}); // startRun: the player is back in lane 0...
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
@@ -449,7 +475,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(std::fabs(leftRun.at(2, 1)) > 0.01F);                     // and not zero
 
         game.endRun();
-        game.update(kDt, Input{.play = {.restart = true}}); // startRun resets the rig
+        game.update(kDt, Input{.menu = {.confirm = true}}); // startRun resets the rig
         const auto [leftNew, rightNew] = legs();
         CHECK(std::fabs(leftNew.at(2, 1)) < 1e-6F); // phase 0: vertical
         CHECK(std::fabs(rightNew.at(2, 1)) < 1e-6F);
@@ -530,7 +556,7 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
         advance(game, 60);
         CHECK(game.player().z() == frozenZ);
 
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         CHECK(game.player().z() <= 0.0F);
         CHECK(game.player().z() > -1.0F);
         CHECK(backZ(game.track()) == 0.0F);
@@ -650,7 +676,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
         const std::uint32_t first = game.seed();
         advance(game, 600);
         game.endRun();
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         // Run k of a session uses seed + k: a pure function of the first seed, independent of
         // how far the previous run got, so a whole session replays from one number.
         CHECK(game.seed() == first + 1);
@@ -662,7 +688,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
         // even though it never ran, and lays out the same track.
         Game twin = makeGame(first);
         twin.endRun();
-        twin.update(kDt, Input{.play = {.restart = true}});
+        twin.update(kDt, Input{.menu = {.confirm = true}});
         CHECK(twin.seed() == game.seed());
         for (std::size_t i = 0; i < game.track().chunks().size(); ++i) {
             const game::ChunkPrefab* mine = game.track().chunks()[i].prefab;
@@ -950,7 +976,7 @@ TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game
 
     SECTION("nothing advances, whatever the play input") {
         advance(game, 120, Input{.play = {.left = true, .jump = true}});
-        advance(game, 120, Input{.play = {.right = true, .restart = true}});
+        advance(game, 120, Input{.menu = {.confirm = true}, .play = {.right = true}});
         CHECK(game.state() == GameState::Running);
         CHECK(game.distance() == distance);
         CHECK(game.runTime() == runTime);
@@ -1033,11 +1059,11 @@ TEST_CASE("Game over ignores everything but restart and the inspect toggle", "[g
         CHECK(game.inspector().active());
         CHECK(game.state() == GameState::GameOver);
         const std::size_t slot = game.inspector().slot();
-        game.update(kDt, Input{.play = {.restart = true}, .inspect = {.nextSlot = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}, .inspect = {.nextSlot = true}});
         CHECK(game.state() == GameState::GameOver);
         CHECK(game.inspector().slot() == (slot + 1) % game::Track::kChunkCount);
         game.update(kDt, Input{.toggleInspect = true});
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         CHECK(game.state() == GameState::Running);
     }
     SECTION("endRun twice is one game over") {
@@ -1073,7 +1099,7 @@ TEST_CASE("The clear color tells the state apart", "[game][assets]") {
     const math::Vec3 over = g.lastClearColor;
     CHECK_FALSE(over == running);
 
-    game.update(kDt, Input{.play = {.restart = true}});
+    game.update(kDt, Input{.menu = {.confirm = true}});
     renderer.beginFrame(1280, 720, game.camera());
     game.render(renderer);
     (void)renderer.endFrame();
@@ -1141,7 +1167,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     while (game.state() == GameState::Running) {
         frame(Input{});
     }
-    frame(Input{.play = {.restart = true}});
+    frame(Input{.menu = {.confirm = true}});
     REQUIRE(game.state() == GameState::Running);
 
     const std::size_t before = g_allocations;
@@ -1155,7 +1181,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
             game.endRun(); // a run that survived a minute still has to restart cleanly
         }
         frame(Input{});
-        frame(Input{.play = {.restart = true}});
+        frame(Input{.menu = {.confirm = true}});
     }
     const std::size_t allocations = g_allocations - before;
 
@@ -1206,12 +1232,17 @@ TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
           g.drawVaos[g.drawVaos.size() - 2 - scoreDigits]); // '6' != '1'
 
     game.endRun();
-    // The final distance and score stay on game over.
-    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits));
+    // The final distance and score stay on game over, under the M4.7 screen: its heading and
+    // prompts, the distance again, and NEW BEST for the first finished run.
+    const int screen = glyphsOf(game::screens::kGameOver) + glyphsOf("16 M") +
+                       glyphsOf(game::screens::kNewBest) + glyphsOf(game::screens::kRetryPrompt) +
+                       glyphsOf(game::screens::kMenuPrompt);
+    REQUIRE(static_cast<int>(game.distance()) == 16);
+    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits) + screen);
     advance(game, 60);
-    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits));
+    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits) + screen);
 
-    game.update(kDt, Input{.play = {.restart = true}});
+    game.update(kDt, Input{.menu = {.confirm = true}});
     CHECK(game.distance() < 1.0F);
     CHECK(game.score() == 0);
     CHECK(hudGlyphs() == 3); // back to "0 m" and "0"
@@ -1294,7 +1325,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         game.endRun();
         advance(game, 10);
         CHECK(game.score() == lastScore);
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         CHECK(game.score() == 0);
     }
     SECTION("an item is never collected twice: the pool count only ever drops by what was scored") {
@@ -1352,7 +1383,7 @@ TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][as
     const float frozen = game.speed();
     advance(game, 30);
     CHECK(game.speed() == frozen);
-    game.update(kDt, Input{.play = {.restart = true}});
+    game.update(kDt, Input{.menu = {.confirm = true}});
     CHECK(game.speed() == curve.baseSpeed);
 }
 
@@ -1385,7 +1416,7 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
     }
     SECTION("restart keeps ghost mode: it is a session setting, not run state") {
         game.endRun();
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         CHECK(game.ghost());
         advance(game, 60 * 60);
         CHECK(game.state() == GameState::Running);
@@ -1616,7 +1647,7 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
         advance(game, 10); // game over ignores the frames, as before
         CHECK(game.state() == GameState::GameOver);
 
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         REQUIRE(game.state() == GameState::Running);
         CHECK(game.speed() == 3.0F);
         REQUIRE(game.obstacles().liveCount() > 0);
@@ -1921,7 +1952,7 @@ TEST_CASE("Game has nothing to blend across a restart, game over or the orbit wa
     SECTION("the restart key from game over does the same within its step") {
         game.endRun();
         advance(game, 3);
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         REQUIRE(game.state() == GameState::Running);
         CHECK(settled());
         CHECK_THAT(game.camera(0.0F).position.z,
@@ -2171,10 +2202,459 @@ TEST_CASE("A restart after a rebase starts from zero again", "[game][assets][reb
     }
     SECTION("the restart key from game over does the same") {
         game.endRun();
-        game.update(kDt, Input{.play = {.restart = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}});
         REQUIRE(game.state() == GameState::Running);
         CHECK(game.distance() == 0.0F);
         CHECK(game.speed() == curveBase);
         CHECK(nearestLive(game) >= game::SpawnTuning{}.openingMeters);
+    }
+}
+
+// ------------------------------------------------------------------ M4.7: menu, pause, game over
+namespace {
+
+// Everything a paused or waiting game must leave alone.
+struct Frozen {
+    float distance;
+    float runTime;
+    float speed;
+    math::Vec3 player;
+    int lane;
+    int score;
+    std::size_t obstacles;
+    std::size_t pickups;
+    math::Vec3 eye;
+    std::uint32_t seed;
+
+    friend bool operator==(const Frozen&, const Frozen&) = default;
+};
+
+Frozen freeze(const Game& game) {
+    return Frozen{.distance = game.distance(),
+                  .runTime = game.runTime(),
+                  .speed = game.speed(),
+                  .player = game.player().position(),
+                  .lane = game.player().lane(),
+                  .score = game.score(),
+                  .obstacles = game.obstacles().liveCount(),
+                  .pickups = game.collectibles().liveCount(),
+                  .eye = game.camera().position,
+                  .seed = game.seed()};
+}
+
+// What the meter in the corner submits for `game`: the distance digits, the 'm', the score.
+int meterGlyphs(const Game& game) {
+    std::array<int, Hud::kMaxDigits> digits{};
+    return static_cast<int>(Hud::digitsOf(static_cast<int>(game.distance()), digits)) + 1 +
+           static_cast<int>(Hud::digitsOf(game.score(), digits));
+}
+
+} // namespace
+
+TEST_CASE("Game starts on the menu with the first run loaded behind it", "[game][assets][states]") {
+    fakegl::install();
+    Game game = makeMenuGame(7);
+    CHECK(game.state() == GameState::Menu);
+    CHECK(game.seed() == 7);
+    CHECK(game.distance() == 0.0F);
+    CHECK(game.runTime() == 0.0F);
+    CHECK(game.bestDistance() == 0);
+    CHECK_FALSE(game.newBest());
+    CHECK_FALSE(game.quitRequested());
+    CHECK(game.obstacles().liveCount() > 0); // the run is laid out, only not started
+    const Frozen loaded = freeze(game);
+
+    SECTION("nothing runs while the menu is up, whatever the play input") {
+        advance(game, 120, Input{.play = {.left = true, .jump = true}});
+        advance(game, 120, Input{.play = {.right = true, .pause = true}});
+        CHECK(game.state() == GameState::Menu);
+        CHECK(freeze(game) == loaded);
+        CHECK(game.player().state() == PlayerState::Grounded);
+        CHECK_FALSE(game.quitRequested()); // pause is not back
+    }
+    SECTION("confirm starts that very run, and the press is not its first move") {
+        // Space is confirm and jump at once, as main maps it.
+        game.update(kDt, Input{.menu = {.confirm = true}, .play = {.right = true, .jump = true}});
+        CHECK(game.state() == GameState::Running);
+        CHECK(freeze(game) == loaded); // same seed, nothing moved yet
+        CHECK(game.player().state() == PlayerState::Grounded);
+
+        game.update(kDt, Input{});
+        CHECK(game.distance() > 0.0F);
+        CHECK(game.runTime() == kDt);
+        CHECK(game.seed() == 7);
+    }
+    SECTION("back asks to quit and changes nothing else") {
+        game.update(kDt, kEscape);
+        CHECK(game.quitRequested());
+        CHECK(game.state() == GameState::Menu);
+        CHECK(freeze(game) == loaded);
+    }
+    SECTION("confirm wins over back in one step") {
+        game.update(kDt, Input{.menu = {.confirm = true, .back = true}});
+        CHECK(game.state() == GameState::Running);
+        CHECK_FALSE(game.quitRequested());
+    }
+}
+
+TEST_CASE("Pause freezes the run until confirm resumes it", "[game][assets][states]") {
+    fakegl::install();
+    Game game = makeGame(7);
+    advance(game, 45, Input{});
+    game.update(kDt, Input{.play = {.jump = true}}); // paused in mid-air: the hard case
+    advance(game, 5);
+    REQUIRE(game.state() == GameState::Running);
+    REQUIRE(game.player().state() == PlayerState::Airborne);
+    const Frozen running = freeze(game);
+    const float verticalSpeed = game.player().verticalSpeed();
+
+    game.update(kDt, kEscape);
+    REQUIRE(game.state() == GameState::Paused);
+    CHECK(freeze(game) == running); // the step that pauses does not advance
+
+    SECTION("nothing moves, whatever the play input, and the camera is still at any alpha") {
+        advance(game, 240, Input{.play = {.left = true, .jump = true}});
+        advance(game, 240, Input{.play = {.right = true, .pause = true}});
+        CHECK(game.state() == GameState::Paused);
+        CHECK(freeze(game) == running);
+        CHECK(game.player().verticalSpeed() == verticalSpeed);
+        CHECK(game.player().state() == PlayerState::Airborne);
+        CHECK(game.camera(0.0F).position == game.camera(1.0F).position);
+        CHECK(game.camera(0.5F).target == game.camera(1.0F).target);
+    }
+    SECTION("confirm resumes where it stopped, and the press is not a move") {
+        game.update(kDt, Input{.menu = {.confirm = true}, .play = {.left = true, .jump = true}});
+        CHECK(game.state() == GameState::Running);
+        CHECK(freeze(game) == running);
+
+        game.update(kDt, Input{});
+        CHECK(game.distance() > running.distance);
+        CHECK_THAT(game.runTime(),
+                   Catch::Matchers::WithinAbs(static_cast<double>(running.runTime + kDt), 1e-6));
+        CHECK(game.player().lane() == running.lane);
+        CHECK(game.seed() == running.seed);
+    }
+    SECTION("back goes to the menu with the next run loaded; the abandoned one is no record") {
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Menu);
+        CHECK_FALSE(game.quitRequested());
+        CHECK(game.seed() == running.seed + 1);
+        CHECK(game.distance() == 0.0F);
+        CHECK(game.runTime() == 0.0F);
+        CHECK(game.player().state() == PlayerState::Grounded);
+        CHECK(game.bestDistance() == 0);
+        CHECK_FALSE(game.newBest());
+
+        game.update(kDt, kConfirm);
+        CHECK(game.state() == GameState::Running);
+        CHECK(game.seed() == running.seed + 1); // the run the menu showed, not one after it
+    }
+    SECTION("endRun ends a paused run too") {
+        game.endRun();
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.bestDistance() == static_cast<int>(running.distance));
+    }
+}
+
+TEST_CASE("One press is one transition: Escape climbs a level per step", "[game][assets][states]") {
+    fakegl::install();
+    Game game = makeGame(7);
+    advance(game, 30);
+
+    SECTION("three presses from a run: paused, menu, quit") {
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Paused);
+        CHECK_FALSE(game.quitRequested());
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Menu);
+        CHECK_FALSE(game.quitRequested());
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Menu);
+        CHECK(game.quitRequested());
+    }
+    SECTION("a slow frame runs six steps on one press and still only pauses") {
+        // Main's loop: the pending input goes to the first step and is cleared for the rest.
+        Input pending = game::mergeInput(Input{}, kEscape);
+        for (int step = 0; step < 6; ++step) {
+            game.update(kDt, pending);
+            pending = Input{};
+        }
+        CHECK(game.state() == GameState::Paused);
+        CHECK_FALSE(game.quitRequested());
+    }
+    SECTION("Enter on a slow frame resumes once and does not run on into anything else") {
+        game.update(kDt, kEscape);
+        Input pending = game::mergeInput(Input{}, kConfirm);
+        const float before = game.distance();
+        for (int step = 0; step < 6; ++step) {
+            game.update(kDt, pending);
+            pending = Input{};
+        }
+        CHECK(game.state() == GameState::Running);
+        CHECK(game.distance() > before); // five of the six steps ran
+    }
+    SECTION("Escape in the orbit walk leaves the walk and nothing more") {
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE(game.inspector().active());
+        const float before = game.distance();
+        game.update(kDt, kEscape);
+        CHECK_FALSE(game.inspector().active());
+        CHECK(game.state() == GameState::Running); // not paused: one level up
+        CHECK(game.distance() == before);
+        CHECK_FALSE(game.quitRequested());
+
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Paused);
+    }
+    SECTION("the orbit walk works over the menu and over a pause, and Enter there is no start") {
+        game.update(kDt, kEscape);
+        REQUIRE(game.state() == GameState::Paused);
+        game.update(kDt, Input{.toggleInspect = true});
+        CHECK(game.inspector().active());
+        advance(game, 10, kConfirm); // Enter is the next slot while inspecting
+        CHECK(game.state() == GameState::Paused);
+        game.update(kDt, Input{.toggleInspect = true});
+        CHECK_FALSE(game.inspector().active());
+        CHECK(game.state() == GameState::Paused);
+    }
+}
+
+TEST_CASE("Game over: confirm retries with the next seed, back returns to the menu",
+          "[game][assets][states]") {
+    fakegl::install();
+    Game game = makeGame(7);
+    advance(game, 30);
+    game.endRun();
+    REQUIRE(game.state() == GameState::GameOver);
+    const float reached = game.distance();
+
+    SECTION("left, right, jump and pause mean nothing") {
+        advance(game, 60, Input{.play = {.left = true, .jump = true, .pause = true}});
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.distance() == reached);
+        CHECK(game.seed() == 7);
+    }
+    SECTION("confirm starts the next seed at once") {
+        game.update(kDt, kConfirm);
+        CHECK(game.state() == GameState::Running);
+        CHECK(game.seed() == 8);
+        CHECK(game.distance() == 0.0F);
+        CHECK_FALSE(game.newBest());
+    }
+    SECTION("back loads the next seed behind the menu; confirm then starts that one") {
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Menu);
+        CHECK(game.seed() == 8);
+        CHECK(game.distance() == 0.0F);
+        CHECK_FALSE(game.quitRequested());
+        CHECK(game.bestDistance() == static_cast<int>(reached)); // the finished run counts
+
+        game.update(kDt, kConfirm);
+        CHECK(game.state() == GameState::Running);
+        CHECK(game.seed() == 8);
+    }
+    SECTION("endRun again is a no-op") {
+        const int best = game.bestDistance();
+        game.endRun();
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.bestDistance() == best);
+    }
+}
+
+TEST_CASE("The best distance rises on game over only, in whole metres", "[game][assets][states]") {
+    fakegl::install();
+    Game game = makeGame(7);
+    game.setGhost(true);
+    advance(game, 120);
+    const int reached = static_cast<int>(game.distance());
+    REQUIRE(reached > 5);
+    CHECK(game.bestDistance() == 0); // not while the run is on
+    CHECK_FALSE(game.newBest());
+
+    SECTION("the first finished run is a new best") {
+        game.endRun();
+        CHECK(game.bestDistance() == reached);
+        CHECK(game.newBest());
+
+        SECTION("a shorter run after it leaves the best and is no record") {
+            game.update(kDt, kConfirm);
+            CHECK_FALSE(game.newBest()); // cleared by the start
+            CHECK(game.bestDistance() == reached);
+            advance(game, 30);
+            game.endRun();
+            CHECK(game.bestDistance() == reached);
+            CHECK_FALSE(game.newBest());
+        }
+        SECTION("a longer run raises it") {
+            game.update(kDt, kConfirm);
+            advance(game, 240);
+            const int farther = static_cast<int>(game.distance());
+            REQUIRE(farther > reached);
+            game.endRun();
+            CHECK(game.bestDistance() == farther);
+            CHECK(game.newBest());
+        }
+        SECTION("the best outlives the way back through the menu") {
+            game.update(kDt, kEscape);
+            game.update(kDt, kConfirm);
+            CHECK(game.state() == GameState::Running);
+            CHECK(game.bestDistance() == reached);
+        }
+    }
+    SECTION("a run that only equals the best in whole metres is no record") {
+        game.setBestDistance(reached);
+        game.endRun();
+        CHECK(game.bestDistance() == reached);
+        CHECK_FALSE(game.newBest());
+    }
+    SECTION("a best loaded by main is what a run has to beat") {
+        game.setBestDistance(reached + 1);
+        game.endRun();
+        CHECK(game.bestDistance() == reached + 1);
+        CHECK_FALSE(game.newBest());
+    }
+    SECTION("setBestDistance clamps to what the HUD shows") {
+        game.setBestDistance(-5);
+        CHECK(game.bestDistance() == 0);
+        game.setBestDistance(2'000'000'000);
+        CHECK(game.bestDistance() == Hud::kMaxValue);
+    }
+    SECTION("endRun on the menu is a no-op: there is no run to end") {
+        Game waiting = makeMenuGame(7);
+        waiting.endRun();
+        CHECK(waiting.state() == GameState::Menu);
+        CHECK(waiting.bestDistance() == 0);
+        CHECK_FALSE(waiting.newBest());
+    }
+}
+
+TEST_CASE("Each state draws its screen over its own background", "[game][assets][states]") {
+    namespace screens = game::screens;
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeMenuGame(7);
+    // Two frames: render() names the state's clear color and the next beginFrame clears with it.
+    const auto frame = [&] {
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        return renderer.endFrame();
+    };
+    const int menuText = glyphsOf(screens::kTitle) + glyphsOf(screens::kStartPrompt) +
+                         glyphsOf(screens::kQuitPrompt);
+    const int pauseText = glyphsOf(screens::kPaused) + glyphsOf(screens::kResumePrompt) +
+                          glyphsOf(screens::kMenuPrompt);
+    const int overText = glyphsOf(screens::kGameOver) + glyphsOf(screens::kRetryPrompt) +
+                         glyphsOf(screens::kMenuPrompt);
+
+    SECTION("menu: the title and prompts, no meter, the best once there is one") {
+        const FrameStats first = frame();
+        CHECK(first.hudElements == menuText);
+        CHECK(first.submitted > 9); // the loaded run is the backdrop
+        CHECK(g.lastClearColor == Game::kMenuClearColor);
+        CHECK(g.lastFogColor == Game::kMenuClearColor);
+
+        game.setBestDistance(1234);
+        CHECK(frame().hudElements == menuText + glyphsOf("BEST 1234 M"));
+    }
+    SECTION("running: the meter alone") {
+        game.update(kDt, kConfirm);
+        CHECK(frame().hudElements == meterGlyphs(game));
+        CHECK(g.lastClearColor == Game::kRunningClearColor);
+    }
+    SECTION("paused: the meter and the pause screen") {
+        game.update(kDt, kConfirm);
+        advance(game, 30);
+        game.update(kDt, kEscape);
+        REQUIRE(game.state() == GameState::Paused);
+        CHECK(frame().hudElements == meterGlyphs(game) + pauseText);
+        CHECK(g.lastClearColor == Game::kPausedClearColor);
+    }
+    SECTION("game over with a record: the distance and NEW BEST") {
+        game.update(kDt, kConfirm);
+        advance(game, 30);
+        game.endRun();
+        REQUIRE(game.newBest());
+        const int meters = static_cast<int>(game.distance());
+        CHECK(frame().hudElements == meterGlyphs(game) + overText +
+                                         glyphsOf(std::to_string(meters) + " M") +
+                                         glyphsOf(screens::kNewBest));
+        CHECK(g.lastClearColor == Game::kGameOverClearColor);
+    }
+    SECTION("game over without one: the distance and the best to beat") {
+        game.setBestDistance(5000);
+        game.update(kDt, kConfirm);
+        advance(game, 30);
+        game.endRun();
+        REQUIRE_FALSE(game.newBest());
+        const int meters = static_cast<int>(game.distance());
+        CHECK(frame().hudElements == meterGlyphs(game) + overText +
+                                         glyphsOf(std::to_string(meters) + " M") +
+                                         glyphsOf("BEST 5000 M"));
+    }
+    SECTION("the orbit walk hides the screen and keeps the meter") {
+        game.update(kDt, kConfirm);
+        advance(game, 30);
+        game.update(kDt, kEscape);
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE(game.inspector().active());
+        CHECK(frame().hudElements == meterGlyphs(game));
+        CHECK(g.lastClearColor == Game::kPausedClearColor); // the state's tint stays
+    }
+    SECTION("the scene is dimmed behind a screen, and lit for the run and the orbit walk") {
+        STATIC_CHECK(Game::kScreenDim > 0.0F);
+        STATIC_CHECK(Game::kScreenDim < 1.0F);
+        // Every slot's zone carries its light level times the dim: z of the uploaded triple.
+        const auto dimOfEveryZone = [&] {
+            (void)frame();
+            REQUIRE(g.brightnessZoneUpload == game::Track::kChunkCount);
+            float dim = -1.0F;
+            for (std::size_t i = 0; i < g.brightnessZoneUpload; ++i) {
+                const math::Vec3 zone = g.brightnessZones[i];
+                const game::PlacedChunk* slot = game.track().chunkAt(zone.x);
+                REQUIRE(slot != nullptr);
+                const float ratio = zone.z / slot->lightLevel;
+                if (dim >= 0.0F && std::fabs(ratio - dim) > 1e-5F) {
+                    return -2.0F; // the slots disagree
+                }
+                dim = ratio;
+            }
+            return dim;
+        };
+        const auto about = [](float value, float expected) {
+            return std::fabs(value - expected) < 1e-5F;
+        };
+        CHECK(about(dimOfEveryZone(), Game::kScreenDim)); // menu
+        game.update(kDt, kConfirm);
+        CHECK(about(dimOfEveryZone(), 1.0F)); // running
+        advance(game, 30);
+        game.update(kDt, kEscape);
+        CHECK(about(dimOfEveryZone(), Game::kScreenDim)); // paused
+        game.update(kDt, Input{.toggleInspect = true});
+        CHECK(about(dimOfEveryZone(), 1.0F)); // the orbit walk: no screen, full light
+        game.update(kDt, Input{.toggleInspect = true});
+        game.endRun();
+        CHECK(about(dimOfEveryZone(), Game::kScreenDim)); // game over
+    }
+    SECTION("no state's frame allocates in the game") {
+        const auto renderAllocations = [&] {
+            renderer.beginFrame(1280, 720, game.camera());
+            const std::size_t before = g_allocations;
+            game.render(renderer);
+            const std::size_t allocations = g_allocations - before;
+            (void)renderer.endFrame();
+            return allocations;
+        };
+        (void)frame(); // the first frame may grow the draw lists
+        game.setBestDistance(77);
+        CHECK(renderAllocations() == 0); // menu
+        game.update(kDt, kConfirm);
+        advance(game, 30);
+        game.update(kDt, kEscape);
+        CHECK(renderAllocations() == 0); // paused
+        game.endRun();
+        CHECK(renderAllocations() == 0); // game over
     }
 }
