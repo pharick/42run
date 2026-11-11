@@ -7,6 +7,7 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -49,8 +50,10 @@ void write(const fs::path& path, std::string_view text) {
     REQUIRE(out.good());
 }
 
+// The file as text: saveBestDistance writes in text mode, so on Windows the newline is CR LF on
+// disk and this read gives it back as the one '\n' the checks compare against.
 std::string read(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary);
+    std::ifstream in(path);
     return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
@@ -77,6 +80,9 @@ TEST_CASE("saveBestDistance then loadBestDistance gives the number back", "[app]
     SECTION("the file is the number and a newline, nothing else") {
         REQUIRE(saveBestDistance(dir.file(), 1234));
         CHECK(read(dir.file()) == "1234\n");
+        // On disk that is 5 bytes, or 6 where the platform's text newline is CR LF.
+        const std::uintmax_t bytes = fs::file_size(dir.file());
+        CHECK((bytes == 5 || bytes == 6));
     }
     SECTION("a shorter number replaces a longer one whole") {
         REQUIRE(saveBestDistance(dir.file(), 123456));
