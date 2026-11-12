@@ -47,6 +47,12 @@ inline constexpr GLint kLocInverseViewProjection = 15;
 inline constexpr GLint kLocSkyZenith = 16;
 inline constexpr GLint kLocSkyHorizon = 17;
 inline constexpr GLint kLocSkyGround = 18;
+// post.frag (M4.6).
+inline constexpr GLint kLocScene = 19;
+inline constexpr GLint kLocVignette = 20;
+inline constexpr GLint kLocSaturation = 21;
+inline constexpr GLint kLocContrast = 22;
+inline constexpr GLint kLocTint = 23;
 
 struct State {
     GLuint nextId{1};
@@ -55,6 +61,26 @@ struct State {
     std::set<GLuint> liveVaos;
     std::set<GLuint> liveBuffers;
     std::set<GLuint> liveTextures;
+    std::set<GLuint> liveFramebuffers; // M4.6: the scene's off-screen target
+    GLuint boundFramebuffer{0};        // 0 is the window
+    // The post pass (M4.6): the second DrawArrays of a frame, the only one drawn to the window.
+    int postDraws{0};              // DrawArrays calls with the window bound
+    int postDrawsWithDepthTest{0}; // of those, drawn with the depth test on
+    int postDrawsBeforeScene{0};   // of those, before any DrawElements of the frame
+    GLuint postProgram{0};         // the program current at the last of them
+    int drawsToWindow{0};          // DrawElements with the window bound: wireframes and HUD
+    int drawsToTarget{0};          // DrawElements with a framebuffer bound: the lit list
+    int overlayDrawsBeforePost{0}; // DrawElements to the window before the frame's post draw
+    int postDrawsThisFrame{0};     // post draws since the last Clear
+    int drawsToTargetThisFrame{0}; // DrawElements into a framebuffer since the last Clear
+    int clearsOfWindow{0};         // Clear calls with the window bound
+    int clearsOfTarget{0};         // Clear calls with a framebuffer bound
+    math::Vec3 lastTint;           // the last uTint upload
+    // The last uVignette, uSaturation and uContrast uploads; -1 until the first. Plain fields,
+    // not a growing list: the allocation tests count what a frame allocates.
+    float lastVignette{-1.0F};
+    float lastSaturation{-1.0F};
+    float lastContrast{-1.0F};
     std::set<GLuint> liveShaders;
     std::set<GLuint> livePrograms;
     int drawCalls{0};             // DrawElements calls: the three lists
@@ -152,7 +178,7 @@ inline void APIENTRY fakeDeleteProgram(GLuint program) {
     g.livePrograms.erase(program);
 }
 inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 19> kUniforms{{
+    constexpr std::array<std::pair<const char*, GLint>, 24> kUniforms{{
         {"uPalette", kLocPalette},
         {"uEmissiveLightMask", kLocEmissiveLightMask},
         {"uViewProjectionMatrix", kLocViewProjection},
@@ -172,6 +198,11 @@ inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* n
         {"uSkyZenith", kLocSkyZenith},
         {"uSkyHorizon", kLocSkyHorizon},
         {"uSkyGround", kLocSkyGround},
+        {"uScene", kLocScene},
+        {"uVignette", kLocVignette},
+        {"uSaturation", kLocSaturation},
+        {"uContrast", kLocContrast},
+        {"uTint", kLocTint},
     }};
     for (const auto& [uniform, location] : kUniforms) {
         if (std::strcmp(uniform, name) == 0) {
@@ -189,7 +220,16 @@ inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
     }
 }
 inline void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
-    g.floats.emplace_back(location, v0);
+    // The post pass's three settings are kept apart, so `floats` stays the objects program's.
+    if (location == kLocVignette) {
+        g.lastVignette = v0;
+    } else if (location == kLocSaturation) {
+        g.lastSaturation = v0;
+    } else if (location == kLocContrast) {
+        g.lastContrast = v0;
+    } else {
+        g.floats.emplace_back(location, v0);
+    }
 }
 inline void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
     if (location == kLocCameraPosition) {
@@ -206,6 +246,9 @@ inline void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLflo
     }
     if (location == kLocSkyGround) {
         g.lastSkyGround = math::Vec3(v0, v1, v2);
+    }
+    if (location == kLocTint) {
+        g.lastTint = math::Vec3(v0, v1, v2);
     }
 }
 inline void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value) {
@@ -254,6 +297,22 @@ inline void APIENTRY fakeGenTextures(GLsizei n, GLuint* textures) {
 inline void APIENTRY fakeDeleteTextures(GLsizei n, const GLuint* textures) {
     deleteIds(n, textures, g.liveTextures);
 }
+// --- framebuffer stand-ins (M4.6): every framebuffer is complete.
+inline void APIENTRY fakeGenFramebuffers(GLsizei n, GLuint* framebuffers) {
+    genIds(n, framebuffers, g.liveFramebuffers);
+}
+inline void APIENTRY fakeDeleteFramebuffers(GLsizei n, const GLuint* framebuffers) {
+    deleteIds(n, framebuffers, g.liveFramebuffers);
+}
+inline void APIENTRY fakeBindFramebuffer(GLenum /*target*/, GLuint framebuffer) {
+    g.boundFramebuffer = framebuffer;
+}
+inline void APIENTRY fakeFramebufferTexture2D(GLenum /*target*/, GLenum /*attachment*/,
+                                              GLenum /*textarget*/, GLuint /*texture*/,
+                                              GLint /*level*/) {}
+inline GLenum APIENTRY fakeCheckFramebufferStatus(GLenum /*target*/) {
+    return GL_FRAMEBUFFER_COMPLETE;
+}
 inline void APIENTRY fakeActiveTexture(GLenum /*unit*/) {}
 inline void APIENTRY fakeBindTexture(GLenum /*target*/, GLuint /*texture*/) {}
 inline void APIENTRY fakePixelStorei(GLenum /*pname*/, GLint /*param*/) {}
@@ -293,10 +352,26 @@ inline void APIENTRY fakeDrawElements(GLenum /*mode*/, GLsizei /*count*/, GLenum
     ++g.drawCalls;
     ++g.drawsThisFrame;
     g.drawVaos.push_back(g.boundVao);
+    if (g.boundFramebuffer == 0) {
+        ++g.drawsToWindow;
+        g.overlayDrawsBeforePost += g.postDrawsThisFrame == 0 ? 1 : 0;
+    } else {
+        ++g.drawsToTarget;
+        ++g.drawsToTargetThisFrame;
+    }
 }
-// The sky's full-screen triangle is the only DrawArrays: counted apart, so drawCalls and
-// drawVaos stay what the three submit lists drew.
+// The two full-screen triangles are the only DrawArrays: the sky into the target and the post
+// pass onto the window. Counted apart, so drawCalls and drawVaos stay what the three submit
+// lists drew.
 inline void APIENTRY fakeDrawArrays(GLenum /*mode*/, GLint /*first*/, GLsizei /*count*/) {
+    if (g.boundFramebuffer == 0) { // the post pass: the scene's picture onto the window
+        ++g.postDraws;
+        ++g.postDrawsThisFrame;
+        g.postDrawsWithDepthTest += g.depthTest ? 1 : 0;
+        g.postDrawsBeforeScene += g.drawsToTargetThisFrame == 0 ? 1 : 0;
+        g.postProgram = g.currentProgram;
+        return;
+    }
     ++g.skyDraws;
     g.skyDrawsWithDepthTest += g.depthTest ? 1 : 0;
     g.skyDrawsAfterScene += g.drawsThisFrame > 0 ? 1 : 0;
@@ -311,6 +386,9 @@ inline void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat /*
 }
 inline void APIENTRY fakeClear(GLbitfield /*mask*/) {
     g.drawsThisFrame = 0; // beginFrame: a new frame's draws start here
+    g.drawsToTargetThisFrame = 0;
+    g.postDrawsThisFrame = 0;
+    (g.boundFramebuffer == 0 ? g.clearsOfWindow : g.clearsOfTarget) += 1;
 }
 inline void APIENTRY fakeEnable(GLenum cap) {
     if (cap == GL_DEPTH_TEST) {
@@ -350,11 +428,13 @@ inline void install() {
     gl::ActiveTexture = &fakeActiveTexture;
     gl::AttachShader = &fakeAttachShader;
     gl::BindBuffer = &fakeBindBuffer;
+    gl::BindFramebuffer = &fakeBindFramebuffer;
     gl::BindTexture = &fakeBindTexture;
     gl::BindVertexArray = &fakeBindVertexArray;
     gl::BlendFunc = &fakeBlendFunc;
     gl::BufferData = &fakeBufferData;
     gl::Clear = &fakeClear;
+    gl::CheckFramebufferStatus = &fakeCheckFramebufferStatus;
     gl::ClearColor = &fakeClearColor;
     gl::CompileShader = &fakeCompileShader;
     gl::CreateProgram = &fakeCreateProgram;
@@ -362,6 +442,7 @@ inline void install() {
     gl::DeleteBuffers = &fakeDeleteBuffers;
     gl::DeleteProgram = &fakeDeleteProgram;
     gl::DeleteShader = &fakeDeleteShader;
+    gl::DeleteFramebuffers = &fakeDeleteFramebuffers;
     gl::DeleteTextures = &fakeDeleteTextures;
     gl::DeleteVertexArrays = &fakeDeleteVertexArrays;
     gl::DepthMask = &fakeDepthMask;
@@ -372,6 +453,8 @@ inline void install() {
     gl::Enable = &fakeEnable;
     gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
     gl::GenBuffers = &fakeGenBuffers;
+    gl::FramebufferTexture2D = &fakeFramebufferTexture2D;
+    gl::GenFramebuffers = &fakeGenFramebuffers;
     gl::GenTextures = &fakeGenTextures;
     gl::GenVertexArrays = &fakeGenVertexArrays;
     gl::GetError = &fakeGetError;

@@ -22,6 +22,12 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
         return std::nullopt; // ShaderProgram::load printed the reason
     }
 
+    std::optional<ShaderProgram> postShaderProgram =
+        ShaderProgram::load(assetRoot / "shaders/post.vert", assetRoot / "shaders/post.frag");
+    if (!postShaderProgram) {
+        return std::nullopt; // ShaderProgram::load printed the reason
+    }
+
     const std::optional<Image> paletteImage = loadBmp(assetRoot / "images/palette.bmp");
     if (!paletteImage) {
         return std::nullopt; // loadBmp printed the reason
@@ -36,12 +42,24 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
     Texture emissiveLightMask(*emissiveLightMaskImage);
 
     return Renderer{std::move(*objectsShaderProgram), std::move(*skyShaderProgram),
-                    std::move(paletteTexture), std::move(emissiveLightMask)};
+                    std::move(*postShaderProgram), std::move(paletteTexture),
+                    std::move(emissiveLightMask)};
 }
 
 void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera) {
     objectsShaderProgram_.reloadIfChanged();
     skyShaderProgram_.reloadIfChanged();
+    postShaderProgram_.reloadIfChanged();
+
+    // make or remake the target
+    if (!sceneTarget_ || sceneTarget_->width() != framebufferWidth ||
+        sceneTarget_->height() != framebufferHeight) {
+        sceneTarget_ = RenderTarget::create(framebufferWidth, framebufferHeight);
+    }
+
+    if (sceneTarget_) {
+        sceneTarget_->bind();
+    }
 
     GL_CHECK(gl::Viewport(0, 0, framebufferWidth, framebufferHeight));
 
@@ -94,7 +112,17 @@ void Renderer::setFog(float start, float end) noexcept {
     fogEnd_ = end;
 }
 
+void Renderer::setPost(const PostSettings& post) noexcept {
+    postSettings_ = post;
+}
+
 FrameStats Renderer::endFrame() {
+    if (!sceneTarget_) {
+        return lastFrameStats_;
+    }
+    const RenderTarget& target = *sceneTarget_;
+    target.bind();
+
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
     skyShaderProgram_.use();
     skyShaderProgram_.setMat4(
@@ -154,18 +182,31 @@ FrameStats Renderer::endFrame() {
     GL_CHECK(gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
     GL_CHECK(gl::DepthMask(GL_FALSE));
     drawList(drawList_, IndexRange::Blended, boundVao);
-    GL_CHECK(gl::DepthMask(GL_TRUE));
     GL_CHECK(gl::Disable(GL_BLEND));
+
+    RenderTarget::bindDefault();
+    GL_CHECK(gl::Disable(GL_DEPTH_TEST));
+    postShaderProgram_.use();
+    GL_CHECK(gl::ActiveTexture(GL_TEXTURE2));
+    GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, target.colorTexture()));
+    postShaderProgram_.setInt("uScene", 2);
+    postShaderProgram_.setFloat("uVignette", postSettings_.vignette);
+    postShaderProgram_.setFloat("uSaturation", postSettings_.saturation);
+    postShaderProgram_.setFloat("uContrast", postSettings_.contrast);
+    postShaderProgram_.setVec3("uTint", postSettings_.tint);
+    GL_CHECK(gl::BindVertexArray(fullScreenTriangleMesh_.vao()));
+    GL_CHECK(gl::DrawArrays(GL_TRIANGLES, 0, 3));
+    boundVao = 0;
 
     // Wireframe meshes are drawn with no depth test, no culling and no brightness zones,
     // lighting or fog, so they are always visible on top of the scene.
+    objectsShaderProgram_.use();
     objectsShaderProgram_.setInt("uBrightnessZoneCount", 0);
     objectsShaderProgram_.setInt("uPointLightCount", 0);
     objectsShaderProgram_.setFloat("uFogStart", kNoFog);
     objectsShaderProgram_.setFloat("uFogEnd", kNoFog);
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
     GL_CHECK(gl::Disable(GL_CULL_FACE));
-    GL_CHECK(gl::Disable(GL_DEPTH_TEST));
 
     drawList(wireframeList_, IndexRange::All, boundVao);
 
@@ -178,8 +219,9 @@ FrameStats Renderer::endFrame() {
 
     drawList(hudList_, IndexRange::All, boundVao);
 
-    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::BindVertexArray(0));
+    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
+    GL_CHECK(gl::DepthMask(GL_TRUE));
 
     return lastFrameStats_;
 }
@@ -201,9 +243,11 @@ void Renderer::setLight(const DirectionalLight& light) noexcept {
 }
 
 Renderer::Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
-                   Texture paletteTexture, Texture emissiveLightMask)
+                   ShaderProgram postShaderProgram, Texture paletteTexture,
+                   Texture emissiveLightMask)
     : objectsShaderProgram_{std::move(objectsShaderProgram)},
-      skyShaderProgram_{std::move(skyShaderProgram)}, paletteTexture_{std::move(paletteTexture)},
+      skyShaderProgram_{std::move(skyShaderProgram)},
+      postShaderProgram_{std::move(postShaderProgram)}, paletteTexture_{std::move(paletteTexture)},
       emissiveLightMask_{std::move(emissiveLightMask)} {
     drawList_.reserve(kDefaultDrawListCapacity);
     wireframeList_.reserve(kDefaultDrawListCapacity);

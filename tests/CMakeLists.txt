@@ -61,6 +61,9 @@ run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)
 # frame setup, sorting by VAO, uniform frequency, stats.
 run_add_test(test_renderer test_renderer.cpp ASSETS LIBS platform)
 
+# M4.6: RenderTarget through a scripted fake GL table (attachments, completeness, ownership).
+run_add_test(test_render_target test_render_target.cpp)
+
 # M2.1: FrameTimer (pure arithmetic over clock readings).
 run_add_test(test_frame_timer test_frame_timer.cpp)
 

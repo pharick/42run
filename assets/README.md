@@ -143,7 +143,10 @@ float facing = max(dot(normalize(vN), normalize(uCameraPosition - vWorldPos)), 0
 float alpha  = mix(mask.g, 0.85, pow(1.0 - facing, 3.0));
 fragColor = vec4(mix(col, uFogColor, 1.0 - visibility), alpha);
 ```
-That is `objects.vert` / `objects.frag`, the program for everything submitted. Alpha only counts in
+That is `objects.vert` / `objects.frag`, the program for everything submitted. Since M4.6 the
+scene is drawn into an off-screen target and reaches the window through a third program,
+`post.vert` / `post.frag`: saturation, contrast, tint and a vignette over the finished picture, set
+by `engine::PostSettings`. The HUD is drawn after it and is not graded. Alpha only counts in
 the glass pass (M4.12): after every opaque index range is drawn, the renderer turns blending on and
 depth writes off and draws the blended tail of each mesh that has one. The sky (M4.11) is a
 second program, `sky.vert` / `sky.frag`, drawn first as one full-screen triangle with the depth

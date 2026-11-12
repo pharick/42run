@@ -56,6 +56,8 @@ public:
     static constexpr float kFogStart{35.0F};    // m from the eye
     static constexpr float kFogEnd{75.0F};      // m, under kFarPlane
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
+    static constexpr engine::PostSettings kPost{
+        .vignette = 0.6F, .saturation = 1.35F, .contrast = 1.15F};
 
     /**
      * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt), loads the first

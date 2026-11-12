@@ -2138,6 +2138,74 @@ TEST_CASE("A run without lit obstacles uploads the chunks' lights and nothing el
     }
 }
 
+// ------------------------------------------------------------------ M4.6: the post pass
+TEST_CASE("A game frame goes through the off-screen target and one post pass", "[game][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(31);
+    advance(game, 30);
+
+    constexpr int kFrames = 5;
+    for (int i = 0; i < kFrames; ++i) {
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        advance(game, 1);
+    }
+    // One target for the five frames, cleared each time; the window itself is never cleared.
+    CHECK(g.liveFramebuffers.size() == 1);
+    CHECK(g.clearsOfTarget == kFrames);
+    CHECK(g.clearsOfWindow == 0);
+    CHECK(g.boundFramebuffer == 0);
+    // The sky and the scene into the target, then one post triangle per frame onto the window.
+    CHECK(g.skyDraws == kFrames);
+    CHECK(g.postDraws == kFrames);
+    CHECK(g.postDrawsWithDepthTest == 0);
+    CHECK(g.postDrawsBeforeScene == 0);
+    CHECK(g.drawsToTarget > 0);
+    // The HUD (the distance and the score) is drawn onto the window, after the post pass: the
+    // digits are not graded or vignetted with the scene.
+    CHECK(g.drawsToWindow > 0);
+    CHECK(g.overlayDrawsBeforePost == 0);
+    CHECK(g.drawsToWindow + g.drawsToTarget == g.drawCalls);
+
+    SECTION("the game's own look: a soft vignette, a little more color and contrast, no tint") {
+        // Game::kPost: first numbers, not yet tuned by play.
+        CHECK(g.lastVignette == Game::kPost.vignette);
+        CHECK(g.lastSaturation == Game::kPost.saturation);
+        CHECK(g.lastContrast == Game::kPost.contrast);
+        CHECK(g.lastTint == Game::kPost.tint);
+        STATIC_CHECK(Game::kPost.vignette > 0.0F); // there is a look to see
+        STATIC_CHECK(Game::kPost.tint == math::Vec3(1.0F, 1.0F, 1.0F));
+        // A look, not an effect: mild enough that the palette still reads as the palette.
+        STATIC_CHECK(Game::kPost.vignette <= 0.6F);
+        STATIC_CHECK(Game::kPost.saturation >= 1.0F);
+        STATIC_CHECK(Game::kPost.saturation <= 1.5F);
+        STATIC_CHECK(Game::kPost.contrast >= 1.0F);
+        STATIC_CHECK(Game::kPost.contrast <= 1.3F);
+    }
+    SECTION("the inspect mode shows the true palette: no vignette, no grade") {
+        const auto frame = [&] {
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+        };
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE(game.inspector().active());
+        frame();
+        CHECK(g.lastVignette == 0.0F);
+        CHECK(g.lastSaturation == 1.0F);
+        CHECK(g.lastContrast == 1.0F);
+        CHECK(g.lastTint == math::Vec3(1.0F, 1.0F, 1.0F));
+
+        game.update(kDt, Input{.toggleInspect = true}); // and the look is back with the run
+        REQUIRE_FALSE(game.inspector().active());
+        frame();
+        CHECK(g.lastVignette == Game::kPost.vignette);
+        CHECK(g.lastSaturation == Game::kPost.saturation);
+    }
+}
+
 // ------------------------------------------------------------------ M4.2: the blend between steps
 TEST_CASE("Game blends the feet and the chase camera between the last two steps",
           "[game][assets][step]") {

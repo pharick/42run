@@ -216,8 +216,10 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
 
     if (!inspector_.active()) {
         renderer.setFog(kFogStart, kFogEnd);
+        renderer.setPost(kPost);
     } else {
         renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
+        renderer.setPost({});
     }
 
     // A screen's white text needs a dark scene under it; the run and the orbit walk see it lit.

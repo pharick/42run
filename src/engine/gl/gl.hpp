@@ -10,16 +10,19 @@
     X(ActiveTexture, PFNGLACTIVETEXTUREPROC)                                                       \
     X(AttachShader, PFNGLATTACHSHADERPROC)                                                         \
     X(BindBuffer, PFNGLBINDBUFFERPROC)                                                             \
+    X(BindFramebuffer, PFNGLBINDFRAMEBUFFERPROC)                                                   \
     X(BindTexture, PFNGLBINDTEXTUREPROC)                                                           \
     X(BindVertexArray, PFNGLBINDVERTEXARRAYPROC)                                                   \
     X(BlendFunc, PFNGLBLENDFUNCPROC)                                                               \
     X(BufferData, PFNGLBUFFERDATAPROC)                                                             \
+    X(CheckFramebufferStatus, PFNGLCHECKFRAMEBUFFERSTATUSPROC)                                     \
     X(Clear, PFNGLCLEARPROC)                                                                       \
     X(ClearColor, PFNGLCLEARCOLORPROC)                                                             \
     X(CompileShader, PFNGLCOMPILESHADERPROC)                                                       \
     X(CreateProgram, PFNGLCREATEPROGRAMPROC)                                                       \
     X(CreateShader, PFNGLCREATESHADERPROC)                                                         \
     X(DeleteBuffers, PFNGLDELETEBUFFERSPROC)                                                       \
+    X(DeleteFramebuffers, PFNGLDELETEFRAMEBUFFERSPROC)                                             \
     X(DeleteProgram, PFNGLDELETEPROGRAMPROC)                                                       \
     X(DeleteShader, PFNGLDELETESHADERPROC)                                                         \
     X(DeleteTextures, PFNGLDELETETEXTURESPROC)                                                     \
@@ -31,7 +34,9 @@
     X(DrawElements, PFNGLDRAWELEMENTSPROC)                                                         \
     X(Enable, PFNGLENABLEPROC)                                                                     \
     X(EnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC)                                   \
+    X(FramebufferTexture2D, PFNGLFRAMEBUFFERTEXTURE2DPROC)                                         \
     X(GenBuffers, PFNGLGENBUFFERSPROC)                                                             \
+    X(GenFramebuffers, PFNGLGENFRAMEBUFFERSPROC)                                                   \
     X(GenTextures, PFNGLGENTEXTURESPROC)                                                           \
     X(GenVertexArrays, PFNGLGENVERTEXARRAYSPROC)                                                   \
     X(GetError, PFNGLGETERRORPROC)                                                                 \

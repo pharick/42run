@@ -9,8 +9,8 @@ Status: **M3 is in, M4 is under way.** The game plays on the 42 Bangkok kit: twe
 a rigged runner with a cat beside it, coins, obstacle patterns read from a tuning file, lamps and
 screens that light the rooms. M4 so far: distance fog, a fixed 120 Hz step, origin rebasing, menu,
 pause and game-over screens with a best distance, daylight per room, a gradient sky with a day
-cycle, and transparent glass. Still open: the M3.8 art pass, then the slide, instancing, a shadow
-map and post-processing. The last tag is `v0.2-mandatory`: every mandatory element of the subject,
+cycle, transparent glass, and a post-process pass with a vignette and a color grade. Still open:
+the M3.8 art pass, then the slide, instancing and a shadow map. The last tag is `v0.2-mandatory`: every mandatory element of the subject,
 on colored cubes. The milestones and their "done when" checks are in [PLAN.md](PLAN.md); the
 subject checklist with the feature behind each line is its appendix.
 

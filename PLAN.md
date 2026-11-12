@@ -17,8 +17,8 @@ and scaffolds glue only.
   in patterns from `assets/tuning.txt`, lamps and screens as point lights, on scenery and on
   obstacles alike. Open: M3.8.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, the menu, pause and
-  game-over screens, daylight per room, the gradient sky with a day cycle, and blended glass.
-  Open: M4.3, M4.4, M4.6, M4.8, M4.9, M4.11b.
+  game-over screens, daylight per room, the gradient sky with a day cycle, blended glass, and
+  a post-process pass. Open: M4.3, M4.4, M4.8, M4.9, M4.11b.
 - **M5** has not started.
 - 37 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -40,10 +40,9 @@ In this order. Each line is the short form; the full entry sits under its milest
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
 3. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
 4. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-5. **M4.6 Post-process** (yours). One framebuffer around the sky, opaque and glass passes.
-6. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-7. **M4.9 Sound** (optional).
-8. **M5 Packaging**, then the evaluation README.
+5. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+6. **M4.9 Sound** (optional).
+7. **M5 Packaging**, then the evaluation README.
 
 Why this order: the slide finishes the obstacle taxonomy, and the art pass after it is where
 the pattern set gets tuned by play. Instancing comes before shadows
@@ -81,7 +80,7 @@ Tick the boxes as you go; add a dated note under a milestone when you deviate fr
 | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | Language / standard      | C++20, `-Wall -Wextra -Werror` (`/W4 /WX` on MSVC); Objective-C++ for the macOS backend only                                      | Warnings-as-errors keeps three compilers honest                                       |
 | Graphics API             | OpenGL **4.1 core** on all three OSes                                                                                             | macOS ceiling, satisfies the subject's ≥ 4.0; no compute, no `glDebugMessageCallback` |
-| GL function loading      | Hand-written loader (`engine/gl/gl.hpp`: an X-macro table of the 49 entry points in use) fed by each backend's `glGetProcAddress` | Keeps the "direct OpenGL" rule unambiguous; no glad/GLEW                              |
+| GL function loading      | Hand-written loader (`engine/gl/gl.hpp`: an X-macro table of the 54 entry points in use) fed by each backend's `glGetProcAddress` | Keeps the "direct OpenGL" rule unambiguous; no glad/GLEW                              |
 | Window / input / context | Native OS APIs, written by you: Cocoa + NSOpenGLContext, Win32 + WGL, Xlib + GLX; Wayland + EGL optional later                    | No window library at all; real OS code, strong portfolio material                     |
 | Build                    | CMake ≥ 3.25 + `CMakePresets.json`, system libraries only (no FetchContent)                                                       | One command per OS, works in CI                                                       |
 | Math                     | Own `vec2/vec3/vec4/mat4` header, column-major, unit-tested                                                                       | Subject requires own matrices; tests catch the transpose bug early                    |
@@ -1181,9 +1180,32 @@ pooling, interleaved vs separate vertex buffers.
 > score, and on a blend swept across the shift. Not pinned by a test: the z of a pop in
 > flight (private, 0.15 s). The "no jitter after 30 minutes" check is by construction, the
 > player never being more than 480 m from zero; nobody sat through a 30 minute run.
-- [ ] **M4.6 Post-process** (FBO, full-screen triangle, vignette, grade, optional outline).
+- [x] **M4.6 Post-process** (FBO, full-screen triangle, vignette, grade, optional outline).
       The framebuffer wraps the sky, opaque and glass passes; the wireframes and the HUD are
       drawn after the resolve. `engine::fullScreenTriangle()` already carries uv 0..2 for it.
+> **2026-11-12 note (M4.6):** done out of the planned order, at the user's request, before the
+> slide, instancing and shadows.
+> - `engine::RenderTarget`: a framebuffer over an RGBA8 color texture and a 24-bit depth
+>   texture, both clamped at the edge, depth sampled nearest. A depth texture and not a
+>   renderbuffer, so the outline can read it later with no engine change. Five new GL entry
+>   points, 54 in the table.
+> - The frame is two parts. `beginFrame` makes the target, or remakes it at a new size, binds
+>   and clears it. `endFrame` draws the sky and the lit list into it, then onto the window:
+>   one triangle through `post.vert` / `post.frag`, then the wireframes and the HUD, which
+>   the pass does not touch. The scene texture sits on unit 2; units 0 and 1 stay the palette
+>   and the mask for the HUD.
+> - `PostSettings` (vignette, saturation, contrast, tint) with neutral defaults, set through
+>   `Renderer::setPost`. `post.frag` gives each uniform the same default as its initialiser.
+>   `Game::kPost` is the game's look, 0.6 / 1.35 / 1.15; the inspect mode resets to neutral, so
+>   the art pass sees the true palette.
+> - Behavior change: a 0 x 0 framebuffer (a minimised window) used to draw a frame at aspect
+>   1. There is no target of that size, so that frame now draws nothing and prints nothing.
+> - Checked on the driver (OpenGL 4.1 Metal) with a scratch program: the target is complete,
+>   the defaults reproduce the input exactly, and each effect matches the CPU within 0.002.
+> - The first numbers, 0.35 / 1.15 / 1.05, were measurably there and invisible to the eye. A
+>   rebuild per try is the wrong loop for a look: `post.*` keys in `tuning.txt` are the next
+>   small step if the look is to be tuned by play.
+> - Not done: the outline. It needs only `post.frag` and the depth texture on a second unit.
 - [x] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
 > **2026-11-11 note (M4.7):** `GameState` is `Menu, Running, Paused, GameOver`; the game starts
 > on the menu with the first run already loaded behind it, so confirm only flips the state and

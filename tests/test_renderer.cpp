@@ -27,6 +27,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <set>
@@ -88,11 +90,28 @@ constexpr GLint kLocInverseViewProjection = 15;
 constexpr GLint kLocSkyZenith = 16;
 constexpr GLint kLocSkyHorizon = 17;
 constexpr GLint kLocSkyGround = 18;
+// post.frag (M4.6).
+constexpr GLint kLocScene = 19;
+constexpr GLint kLocVignette = 20;
+constexpr GLint kLocSaturation = 21;
+constexpr GLint kLocContrast = 22;
+constexpr GLint kLocTint = 23;
 
 // True for the three sky colors: recorded apart, so `vec3s` stays the objects program's.
 constexpr bool isSkyColor(GLint location) {
     return location >= kLocSkyZenith && location <= kLocSkyGround;
 }
+// True for the post pass's settings (M4.6), recorded apart for the same reason.
+constexpr bool isPostSetting(GLint location) {
+    return location >= kLocVignette && location <= kLocTint;
+}
+
+// One upload of a post setting: a float, or the tint's three.
+struct PostUpload {
+    GLint location;
+    std::array<float, 3> value; // a float setting fills the first
+    GLuint program;             // current when it was uploaded
+};
 
 struct DrawCall {
     GLuint vao;
@@ -104,16 +123,21 @@ struct DrawCall {
     bool depthMask;     // depth writes on when it was drawn
     bool depthTest;     // GL_DEPTH_TEST enabled when it was drawn
     bool cullFace;      // GL_CULL_FACE enabled when it was drawn
+    GLuint framebuffer; // bound when it was drawn; 0 is the window
+    GLuint program;     // current when it was drawn
 };
 
-// One DrawArrays call: the sky's full-screen triangle.
+// One DrawArrays call: a full-screen triangle, the sky's into the target or the post pass's
+// onto the window.
 struct SkyDraw {
     GLuint vao;
     GLuint program;
     GLint first;
     GLsizei count;
     GLenum mode;
-    bool depthTest; // GL_DEPTH_TEST enabled when it was drawn
+    bool depthTest;     // GL_DEPTH_TEST enabled when it was drawn
+    bool blend;         // GL_BLEND enabled when it was drawn
+    GLuint framebuffer; // bound when it was drawn; 0 is the window
 };
 
 struct FakeGl {
@@ -123,14 +147,19 @@ struct FakeGl {
     std::set<GLuint> livePrograms;
     // Texture path.
     std::set<GLuint> liveTextures;
+    // Framebuffer path (M4.6): the scene's off-screen target.
+    std::set<GLuint> liveFramebuffers;
+    GLuint boundFramebuffer{0}; // 0 is the window
     GLenum activeUnit{GL_TEXTURE0};
     GLuint boundTexture{0};
     std::vector<std::pair<GLenum, GLuint>> textureBinds; // (active unit, texture)
     // Mesh path.
     GLuint boundVao{0};
-    std::vector<GLuint> vaoBinds;  // every BindVertexArray argument, 0 included
-    std::vector<DrawCall> draws;   // DrawElements: the three submit lists
-    std::vector<SkyDraw> skyDraws; // DrawArrays: the sky
+    std::vector<GLuint> vaoBinds;          // every BindVertexArray argument, 0 included
+    std::vector<DrawCall> draws;           // DrawElements: the three submit lists
+    std::vector<SkyDraw> skyDraws;         // DrawArrays into a framebuffer: the sky
+    std::vector<SkyDraw> postDraws;        // DrawArrays onto the window: the post pass (M4.6)
+    std::vector<GLuint> clearFramebuffers; // the framebuffer bound at each Clear
     // Frame setup.
     std::vector<std::array<GLint, 4>> viewports;
     std::vector<std::array<float, 4>> clearColors;
@@ -146,6 +175,7 @@ struct FakeGl {
     std::vector<std::pair<GLint, std::array<float, 3>>> skyColors; // the sky program's three
     std::vector<std::pair<GLint, int>> ints;
     std::vector<std::pair<GLint, float>> floats;
+    std::vector<PostUpload> postUploads; // the post pass's settings, in call order
     std::vector<std::pair<GLint, std::vector<std::array<float, 3>>>> vec3Arrays;
     std::vector<std::pair<GLint, std::vector<std::array<float, 4>>>> vec4Arrays;
     // Everything above that endFrame touches, as one ordered trace for sequencing checks.
@@ -223,6 +253,11 @@ GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
         {"uSkyZenith", kLocSkyZenith},
         {"uSkyHorizon", kLocSkyHorizon},
         {"uSkyGround", kLocSkyGround},
+        {"uScene", kLocScene},
+        {"uVignette", kLocVignette},
+        {"uSaturation", kLocSaturation},
+        {"uContrast", kLocContrast},
+        {"uTint", kLocTint},
     };
     const auto it = kLocations.find(name);
     return it == kLocations.end() ? -1 : it->second;
@@ -232,12 +267,22 @@ void APIENTRY fakeUniform1i(GLint location, GLint v0) {
     g.trace.emplace_back("Uniform1i " + std::to_string(location));
 }
 void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
-    g.floats.emplace_back(location, v0);
+    if (isPostSetting(location)) {
+        g.postUploads.push_back(
+            {.location = location, .value = {v0, 0.0F, 0.0F}, .program = g.currentProgram});
+    } else {
+        g.floats.emplace_back(location, v0);
+    }
     g.trace.emplace_back("Uniform1f " + std::to_string(location));
 }
 void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
-    (isSkyColor(location) ? g.skyColors : g.vec3s)
-        .emplace_back(location, std::array<float, 3>{v0, v1, v2});
+    if (isPostSetting(location)) {
+        g.postUploads.push_back(
+            {.location = location, .value = {v0, v1, v2}, .program = g.currentProgram});
+    } else {
+        (isSkyColor(location) ? g.skyColors : g.vec3s)
+            .emplace_back(location, std::array<float, 3>{v0, v1, v2});
+    }
     g.trace.emplace_back("Uniform3f " + std::to_string(location));
 }
 void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value) {
@@ -281,6 +326,26 @@ void APIENTRY fakeDeleteTextures(GLsizei n, const GLuint* textures) {
     for (GLsizei i = 0; i < n; ++i) {
         g.liveTextures.erase(textures[i]);
     }
+}
+void APIENTRY fakeGenFramebuffers(GLsizei n, GLuint* framebuffers) {
+    for (GLsizei i = 0; i < n; ++i) {
+        framebuffers[i] = g.nextId++;
+        g.liveFramebuffers.insert(framebuffers[i]);
+    }
+}
+void APIENTRY fakeDeleteFramebuffers(GLsizei n, const GLuint* framebuffers) {
+    for (GLsizei i = 0; i < n; ++i) {
+        g.liveFramebuffers.erase(framebuffers[i]);
+    }
+}
+void APIENTRY fakeBindFramebuffer(GLenum /*target*/, GLuint framebuffer) {
+    g.boundFramebuffer = framebuffer;
+    g.trace.emplace_back("BindFramebuffer " + std::to_string(framebuffer));
+}
+void APIENTRY fakeFramebufferTexture2D(GLenum /*target*/, GLenum /*attachment*/,
+                                       GLenum /*textarget*/, GLuint /*texture*/, GLint /*level*/) {}
+GLenum APIENTRY fakeCheckFramebufferStatus(GLenum /*target*/) {
+    return GL_FRAMEBUFFER_COMPLETE;
 }
 void APIENTRY fakeActiveTexture(GLenum unit) {
     g.activeUnit = unit;
@@ -328,16 +393,21 @@ void APIENTRY fakeDrawElements(GLenum mode, GLsizei count, GLenum type, const vo
                        .blend = g.enabled.contains(GL_BLEND),
                        .depthMask = g.depthMask,
                        .depthTest = g.enabled.contains(GL_DEPTH_TEST),
-                       .cullFace = g.enabled.contains(GL_CULL_FACE)});
+                       .cullFace = g.enabled.contains(GL_CULL_FACE),
+                       .framebuffer = g.boundFramebuffer,
+                       .program = g.currentProgram});
     g.trace.emplace_back("DrawElements " + std::to_string(g.boundVao));
 }
 void APIENTRY fakeDrawArrays(GLenum mode, GLint first, GLsizei count) {
-    g.skyDraws.push_back({.vao = g.boundVao,
-                          .program = g.currentProgram,
-                          .first = first,
-                          .count = count,
-                          .mode = mode,
-                          .depthTest = g.enabled.contains(GL_DEPTH_TEST)});
+    (g.boundFramebuffer == 0 ? g.postDraws : g.skyDraws)
+        .push_back({.vao = g.boundVao,
+                    .program = g.currentProgram,
+                    .first = first,
+                    .count = count,
+                    .mode = mode,
+                    .depthTest = g.enabled.contains(GL_DEPTH_TEST),
+                    .blend = g.enabled.contains(GL_BLEND),
+                    .framebuffer = g.boundFramebuffer});
     g.trace.emplace_back("DrawArrays " + std::to_string(g.boundVao));
 }
 void APIENTRY fakeDeleteBuffers(GLsizei /*n*/, const GLuint* /*buffers*/) {}
@@ -354,6 +424,7 @@ void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat a) {
 }
 void APIENTRY fakeClear(GLbitfield mask) {
     g.clears.push_back(mask);
+    g.clearFramebuffers.push_back(g.boundFramebuffer);
     g.clearsWithDepthMaskOff += g.depthMask ? 0 : 1;
     g.trace.emplace_back("Clear");
 }
@@ -404,6 +475,11 @@ void installFakeGl() {
     gl::UniformMatrix4fv = &fakeUniformMatrix4fv;
     gl::GenTextures = &fakeGenTextures;
     gl::DeleteTextures = &fakeDeleteTextures;
+    gl::GenFramebuffers = &fakeGenFramebuffers;
+    gl::DeleteFramebuffers = &fakeDeleteFramebuffers;
+    gl::BindFramebuffer = &fakeBindFramebuffer;
+    gl::FramebufferTexture2D = &fakeFramebufferTexture2D;
+    gl::CheckFramebufferStatus = &fakeCheckFramebufferStatus;
     gl::ActiveTexture = &fakeActiveTexture;
     gl::BindTexture = &fakeBindTexture;
     gl::PixelStorei = &fakePixelStorei;
@@ -495,13 +571,19 @@ std::vector<Mat4> uploadsAt(GLint location) {
     return out;
 }
 
-// The VAO binds of the three submit lists: every BindVertexArray of the frame but the sky's
-// own pair (its triangle, then 0), which opens endFrame.
+// The VAO binds of the three submit lists: every BindVertexArray of the frame but those of the
+// renderer's own triangle: the sky's pair (the triangle, then 0), which opens endFrame, and the
+// post pass's bind of it between the lit list and the overlays.
 std::vector<GLuint> listVaoBinds() {
     std::vector<GLuint> out = g.vaoBinds;
-    if (!g.skyDraws.empty() && out.size() >= 2 && out[0] == g.skyDraws.front().vao && out[1] == 0) {
+    if (g.skyDraws.empty()) {
+        return out;
+    }
+    const GLuint triangle = g.skyDraws.front().vao;
+    if (out.size() >= 2 && out[0] == triangle && out[1] == 0) {
         out.erase(out.begin(), out.begin() + 2);
     }
+    std::erase(out, triangle);
     return out;
 }
 
@@ -523,6 +605,9 @@ void clearRecording() {
     g.vaoBinds.clear();
     g.draws.clear();
     g.skyDraws.clear();
+    g.postDraws.clear();
+    g.postUploads.clear();
+    g.clearFramebuffers.clear();
     g.mat4s.clear();
     g.vec3s.clear();
     g.skyColors.clear();
@@ -553,7 +638,7 @@ static_assert(std::is_nothrow_move_constructible_v<Renderer>);
 static_assert(std::is_nothrow_move_assignable_v<Renderer>);
 
 // ------------------------------------------------------------------ create
-TEST_CASE("Renderer::create loads both shader programs, the palette and the emissive mask",
+TEST_CASE("Renderer::create loads the three shader programs, the palette and the emissive mask",
           "[engine][renderer][assets]") {
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
@@ -561,8 +646,9 @@ TEST_CASE("Renderer::create loads both shader programs, the palette and the emis
     SECTION("from the real asset root") {
         const std::optional<Renderer> renderer = Renderer::create(root);
         CHECK(renderer.has_value());
-        CHECK(g.livePrograms.size() == 2); // objects + sky
+        CHECK(g.livePrograms.size() == 3); // objects + sky + post
         CHECK(g.liveTextures.size() == 2); // palette + emissive light mask
+        CHECK(g.liveFramebuffers.empty()); // the target waits for the first frame's size
     }
     SECTION("fails cleanly when the assets are missing") {
         const std::optional<Renderer> renderer = Renderer::create(root / "does_not_exist");
@@ -576,8 +662,9 @@ TEST_CASE("Renderer::create loads both shader programs, the palette and the emis
         const TempDir dir;
         fs::create_directories(dir.path() / "shaders");
         fs::create_directories(dir.path() / "images");
-        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
-                                 "shaders/sky.frag", "images/palette.bmp"}) {
+        for (const char* file :
+             {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+              "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag", "images/palette.bmp"}) {
             fs::copy_file(root / file, dir.path() / file);
         }
 
@@ -602,6 +689,24 @@ TEST_CASE("Renderer::create loads both shader programs, the palette and the emis
         const std::optional<Renderer> renderer = Renderer::create(dir.path());
         CHECK_FALSE(renderer.has_value());
         CHECK(err.str().find("sky.") != std::string::npos);
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("fails cleanly when only the post shaders are missing, naming one") {
+        // The objects and sky programs are linked before the post pair is found missing.
+        const TempDir dir;
+        fs::create_directories(dir.path() / "shaders");
+        fs::create_directories(dir.path() / "images");
+        for (const char* file :
+             {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+              "shaders/sky.frag", "images/palette.bmp", "images/emissive_light_mask.bmp"}) {
+            fs::copy_file(root / file, dir.path() / file);
+        }
+
+        const CaptureStderr err;
+        const std::optional<Renderer> renderer = Renderer::create(dir.path());
+        CHECK_FALSE(renderer.has_value());
+        CHECK(err.str().find("post.") != std::string::npos);
         CHECK(g.livePrograms.empty());
         CHECK(g.liveTextures.empty());
     }
@@ -650,15 +755,17 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
         REQUIRE(vp.size() == 2); // the camera for the world, then the HUD canvas
         CHECK(approxEq(s.camera.viewProjection(1600.0F / 900.0F), vp[0].m));
     }
-    SECTION("a zero-height framebuffer (minimised window) falls back to aspect 1") {
+    SECTION("a 0 x 0 framebuffer (minimised window) draws nothing and keeps the aspect sane") {
+        // M4.6: there is no target of that size to draw into, so the frame is skipped whole.
         s.renderer.beginFrame(0, 0, s.camera);
-        (void)s.renderer.endFrame();
-        const std::vector<Mat4> vp = uploadsAt(kLocViewProjection);
-        REQUIRE(vp.size() == 2);
-        for (const float x : vp[0].m) {
-            CHECK_FALSE(std::isnan(x));
-        }
-        CHECK(approxEq(s.camera.viewProjection(1.0F), vp[0].m));
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+        CHECK(stats.drawCalls == 0);
+        CHECK(g.draws.empty());
+        CHECK(g.skyDraws.empty());
+        CHECK(g.postDraws.empty());
+        CHECK(uploadsAt(kLocViewProjection).empty());
+        CHECK(s.renderer.hudWidth() == Renderer::kHudHeight); // aspect 1, not a division by 0
     }
 }
 
@@ -726,7 +833,9 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         CHECK(firstModel < firstDraw);
     }
     SECTION("per-frame uniforms and both textures are set once, after use()") {
-        CHECK(countTrace("UseProgram") == 2); // the sky program, then the objects program
+        // The sky program, the objects program, the post program, and the objects program again
+        // for the overlays.
+        CHECK(countTrace("UseProgram") == 4);
         CHECK(uploadsAt(kLocViewProjection).size() == 2); // world camera + HUD canvas
         // Three vec3s: the light direction, the eye for the fog and the fog color.
         REQUIRE(g.vec3s.size() == 3);
@@ -739,19 +848,20 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         // The palette on unit 0 and the emissive light mask on unit 1: each sampler uniform
         // names its unit and each unit holds a different texture.
         // The two samplers once each; the zone and light counts twice each (the solids, then 0
-        // for the overlays).
-        REQUIRE(g.ints.size() == 6);
+        // for the overlays); and the post pass's scene sampler.
+        REQUIRE(g.ints.size() == 7);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocPalette, 0}) == 1);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocEmissiveLightMask, 1}) == 1);
-        REQUIRE(g.textureBinds.size() == 2);
+        // What a unit holds when the frame ends is its last bind: the target's two textures are
+        // bound once when it is made, on whichever unit was active.
         const auto onUnit = [](GLenum unit) {
-            return std::ranges::find_if(g.textureBinds,
+            return std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
                                         [unit](const auto& bind) { return bind.first == unit; });
         };
         const auto palette = onUnit(GL_TEXTURE0);
         const auto mask = onUnit(GL_TEXTURE1);
-        REQUIRE(palette != g.textureBinds.end());
-        REQUIRE(mask != g.textureBinds.end());
+        REQUIRE(palette != g.textureBinds.rend());
+        REQUIRE(mask != g.textureBinds.rend());
         CHECK(palette->second != mask->second);
         CHECK(g.liveTextures.contains(palette->second));
         CHECK(g.liveTextures.contains(mask->second));
@@ -769,7 +879,7 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         CHECK(skyDrawAt < objectsUseAt);
         CHECK(objectsUseAt <
               std::ranges::find(g.trace, "Uniform1i " + std::to_string(kLocPalette)));
-        CHECK(objectsUseAt < std::ranges::find(g.trace, "BindTexture"));
+        CHECK(std::find(objectsUseAt, g.trace.end(), "BindTexture") != g.trace.end());
     }
 }
 
@@ -944,7 +1054,7 @@ TEST_CASE("submitWireframe draws after the solids as lines with culling off, the
     REQUIRE(depthOff != g.trace.end());
     CHECK(depthOff < wireDraw);
     CHECK(g.enabled.contains(GL_DEPTH_TEST));
-    CHECK(g.trace.back() == "BindVertexArray 0");
+    CHECK(g.boundVao == 0); // no VAO left bound for the next frame
 
     SECTION("the wireframe list is per frame too") {
         s.renderer.beginFrame(1280, 720, s.camera);
@@ -1019,7 +1129,7 @@ TEST_CASE("submitHud draws last, in canvas space, with depth testing off",
         CHECK_FALSE(depthOn);
         CHECK(g.enabled.contains(GL_DEPTH_TEST)); // restored by the end of the frame
         CHECK(g.enabled.contains(GL_CULL_FACE));
-        CHECK(g.trace.back() == "BindVertexArray 0");
+        CHECK(g.boundVao == 0);
     }
     SECTION("the HUD list is per frame") {
         s.renderer.beginFrame(1600, 900, s.camera);
@@ -1287,8 +1397,8 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         CHECK(depthOn < firstListDraw); // the solids are depth-tested again
         CHECK(skyDraw < objectsUse);
         CHECK(objectsUse < firstListDraw);
-        // Two programs, each current for its own pass.
-        REQUIRE(g.livePrograms.size() == 2);
+        // Three programs, each current for its own pass.
+        REQUIRE(g.livePrograms.size() == 3);
         CHECK(g.livePrograms.contains(g.skyDraws.front().program));
         CHECK(g.currentProgram != g.skyDraws.front().program); // the objects program drew last
     }
@@ -1359,15 +1469,13 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         REQUIRE(horizon != g.skyColors.end());
         CHECK(horizon->second == std::array<float, 3>{0.1F, 0.0F, 0.0F});
     }
-    SECTION("a minimised window uploads a finite inverse, not NaNs") {
+    SECTION("a minimised window draws no sky: no inverse of a degenerate projection goes up") {
         g.mat4s.clear();
+        g.skyDraws.clear();
         s.renderer.beginFrame(0, 0, s.camera);
         (void)s.renderer.endFrame();
-        const std::vector<Mat4> inverses = uploadsAt(kLocInverseViewProjection);
-        REQUIRE(inverses.size() == 1);
-        for (const float x : inverses[0].m) {
-            CHECK(std::isfinite(x));
-        }
+        CHECK(uploadsAt(kLocInverseViewProjection).empty());
+        CHECK(g.skyDraws.empty());
     }
 }
 
@@ -1499,7 +1607,7 @@ TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blen
             CHECK(d.count == 9);
             CHECK(d.offset == 0);
             CHECK_FALSE(d.blend);
-            CHECK(d.depthMask);
+            CHECK_FALSE(d.depthTest); // nothing is tested or written: the mask does not matter
         }
     }
 
@@ -1521,5 +1629,312 @@ TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blen
         for (std::size_t i = 0; i < g.draws.size(); ++i) {
             CHECK(g.draws[i].blend == (i % 4 == 1));
         }
+    }
+}
+
+// ------------------------------------------------------------------ M4.6: the post pass
+TEST_CASE("The scene goes into an off-screen target and reaches the window through the post pass",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    REQUIRE(g.liveFramebuffers.empty()); // made by the first beginFrame, at its size
+
+    s.renderer.beginFrame(1600, 900, s.camera);
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    s.renderer.submitWireframe(s.b, Mat4::identity());
+    s.renderer.submitHud(s.b, Mat4::identity());
+    const FrameStats stats = s.renderer.endFrame();
+    REQUIRE(g.liveFramebuffers.size() == 1);
+    const GLuint target = *g.liveFramebuffers.begin();
+    REQUIRE(g.draws.size() == 3); // the lit mesh, the wireframe, the glyph
+    REQUIRE(g.skyDraws.size() == 1);
+    REQUIRE(g.postDraws.size() == 1);
+
+    SECTION("the clear, the sky and the lit list go to the target") {
+        REQUIRE(g.clearFramebuffers.size() == 1);
+        CHECK(g.clearFramebuffers.front() == target); // or last frame's depth is still in it
+        CHECK(g.skyDraws.front().framebuffer == target);
+        CHECK(g.draws[0].framebuffer == target);
+        CHECK(g.draws[0].vao == s.a.vao());
+    }
+    SECTION("the post pass is one triangle onto the window, with its own program") {
+        const SkyDraw& post = g.postDraws.front();
+        CHECK(post.framebuffer == 0);
+        CHECK(post.mode == GL_TRIANGLES);
+        CHECK(post.first == 0);
+        CHECK(post.count == 3);
+        // The renderer's own full-screen triangle, bound for the draw: in a core profile a
+        // DrawArrays with no VAO draws nothing.
+        CHECK(post.vao != 0);
+        CHECK(post.vao == g.skyDraws.front().vao);
+        // A third program: not the sky's and not the one the meshes are drawn with.
+        CHECK(g.livePrograms.contains(post.program));
+        CHECK(post.program != g.skyDraws.front().program);
+        CHECK(post.program != g.draws[0].program);
+        // The window's depth buffer is never cleared any more: the pass must not be tested
+        // against it. And the picture replaces what is there, it is not blended over it.
+        CHECK_FALSE(post.depthTest);
+        CHECK_FALSE(post.blend);
+    }
+    SECTION("the post shader samples the scene's color texture on a unit of its own") {
+        // Units 0 and 1 are the palette and the mask, and the HUD still needs them afterwards.
+        const auto sampler = std::ranges::find_if(
+            g.ints, [](const auto& upload) { return upload.first == kLocScene; });
+        REQUIRE(sampler != g.ints.end());
+        CHECK(sampler->second >= 2);
+        const GLenum unit = GL_TEXTURE0 + static_cast<GLenum>(sampler->second);
+        const auto bind = std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                               [unit](const auto& b) { return b.first == unit; });
+        REQUIRE(bind != g.textureBinds.rend());
+        CHECK(g.liveTextures.contains(bind->second));
+        // Not one of the two the meshes use: what the palette and mask units hold at the end.
+        for (const GLenum meshUnit : {GLenum{GL_TEXTURE0}, GLenum{GL_TEXTURE1}}) {
+            const auto held =
+                std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                     [meshUnit](const auto& b) { return b.first == meshUnit; });
+            REQUIRE(held != g.textureBinds.rend());
+            CHECK(held->second != bind->second);
+        }
+        CHECK(g.liveTextures.size() == 4); // palette, mask, the target's color and depth
+    }
+    SECTION("the overlays are drawn onto the window after it, by the objects program") {
+        for (const std::size_t i : {std::size_t{1}, std::size_t{2}}) {
+            INFO("draw " << i);
+            CHECK(g.draws[i].framebuffer == 0);
+            CHECK(g.draws[i].vao == s.b.vao());
+            CHECK(g.draws[i].program == g.draws[0].program); // not the post program
+            CHECK_FALSE(g.draws[i].depthTest);
+            CHECK_FALSE(g.draws[i].blend);
+        }
+    }
+    SECTION("the order: target, clear, sky, lit list, window, post triangle, overlays") {
+        const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
+        const auto after = [](const auto& from, const std::string& entry) {
+            return std::find(from + 1, g.trace.end(), entry);
+        };
+        const std::string triangle = "DrawArrays " + std::to_string(g.skyDraws.front().vao);
+        const auto bindTarget = at("BindFramebuffer " + std::to_string(target));
+        const auto clear = at("Clear");
+        const auto sky = at(triangle);
+        const auto lit = at("DrawElements " + std::to_string(s.a.vao()));
+        const auto bindWindow = after(lit, "BindFramebuffer 0");
+        const auto post = after(sky, triangle);
+        const auto overlay = at("DrawElements " + std::to_string(s.b.vao()));
+        for (const auto& it : {bindTarget, clear, sky, lit, bindWindow, post, overlay}) {
+            REQUIRE(it != g.trace.end());
+        }
+        CHECK(bindTarget < clear);
+        CHECK(clear < sky);
+        CHECK(sky < lit);
+        CHECK(lit < bindWindow);
+        CHECK(bindWindow < post);
+        CHECK(post < overlay);
+    }
+    SECTION("the frame ends on the window, with the counters of the three lists only") {
+        CHECK(g.boundFramebuffer == 0);
+        CHECK(stats.drawCalls == 3); // neither full-screen triangle is one of the lists
+        CHECK(stats.submitted == 1);
+        CHECK(stats.wireframes == 1);
+        CHECK(stats.hudElements == 1);
+        CHECK(g.enabled.contains(GL_DEPTH_TEST));
+        CHECK(g.depthMask);
+        CHECK_FALSE(g.enabled.contains(GL_BLEND));
+    }
+    SECTION("an overlay that shares the last lit mesh still gets its VAO bound") {
+        // drawList skips a bind when the VAO is the one it bound last. The post pass binds the
+        // triangle behind its back, so the cache must not survive it.
+        clearRecording();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitHud(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+        REQUIRE(g.draws.size() == 2);
+        CHECK(g.draws[0].vao == s.a.vao());
+        CHECK(g.draws[1].vao == s.a.vao()); // not the full-screen triangle
+        CHECK(g.draws[1].framebuffer == 0);
+    }
+}
+
+TEST_CASE("The off-screen target follows the framebuffer size", "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const auto frame = [&](int width, int height) {
+        s.renderer.beginFrame(width, height, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        return s.renderer.endFrame();
+    };
+
+    (void)frame(1600, 900);
+    REQUIRE(g.liveFramebuffers.size() == 1);
+    const GLuint first = *g.liveFramebuffers.begin();
+    const std::set<GLuint> firstTextures = g.liveTextures;
+    REQUIRE(firstTextures.size() == 4);
+
+    SECTION("frames of one size share one target") {
+        for (int i = 0; i < 5; ++i) {
+            (void)frame(1600, 900);
+        }
+        CHECK(g.liveFramebuffers == std::set<GLuint>{first});
+        CHECK(g.liveTextures == firstTextures);
+    }
+    SECTION("a new size makes a new target and releases the old one") {
+        // A resize, or the window moving to a display with another pixel density.
+        (void)frame(3200, 1800);
+        REQUIRE(g.liveFramebuffers.size() == 1);
+        CHECK(*g.liveFramebuffers.begin() != first);
+        CHECK(g.liveTextures.size() == 4); // two new ones for the two released
+        CHECK(g.liveTextures != firstTextures);
+        // And the scene of that frame went into the new one.
+        CHECK(g.draws.back().framebuffer == *g.liveFramebuffers.begin());
+        CHECK(g.clearFramebuffers.back() == *g.liveFramebuffers.begin());
+    }
+    SECTION("a 0 x 0 frame draws nothing, prints nothing, and the next frame is whole") {
+        clearRecording();
+        const CaptureStderr err;
+        for (int i = 0; i < 3; ++i) {
+            const FrameStats minimised = frame(0, 0);
+            CHECK(minimised.drawCalls == 0);
+            CHECK(minimised.submitted == 1); // counted, never drawn, and gone by the next frame
+        }
+        CHECK(g.draws.empty());
+        CHECK(g.skyDraws.empty());
+        CHECK(g.postDraws.empty());
+        CHECK(g.liveFramebuffers.empty()); // no target of no size
+        CHECK(err.str().empty());          // a minimised window is not an error
+        CHECK(g.boundFramebuffer == 0);
+
+        const FrameStats restored = frame(1600, 900);
+        CHECK(restored.submitted == 1); // the three skipped submits did not pile up
+        CHECK(restored.drawCalls == 1);
+        CHECK(g.draws.size() == 1);
+        CHECK(g.postDraws.size() == 1);
+        CHECK(g.liveFramebuffers.size() == 1);
+    }
+    SECTION("destroying the renderer releases the target with everything else") {
+        {
+            Scene other = makeScene();
+            other.renderer.beginFrame(800, 600, other.camera);
+            (void)other.renderer.endFrame();
+            CHECK(g.liveFramebuffers.size() == 2);
+        }
+        CHECK(g.liveFramebuffers == std::set<GLuint>{first});
+    }
+}
+
+TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults",
+          "[engine][renderer][assets]") {
+    // The fake GL resolves any name it knows; the real driver only the uniforms the shader
+    // declares. A renamed uniform would upload to location -1 and change nothing, silently.
+    const fs::path root = platform::fs::assetRoot();
+    std::ifstream in(root / "shaders" / "post.frag");
+    const std::string frag((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE_FALSE(frag.empty());
+    CHECK(frag.find("uniform sampler2D uScene;") != std::string::npos);
+    // Each setting's initialiser is the struct's default, so a renderer that uploads nothing
+    // still shows the scene unchanged.
+    STATIC_CHECK(engine::PostSettings{}.vignette == 0.0F);
+    STATIC_CHECK(engine::PostSettings{}.saturation == 1.0F);
+    STATIC_CHECK(engine::PostSettings{}.contrast == 1.0F);
+    STATIC_CHECK(engine::PostSettings{}.tint == v3(1.0F, 1.0F, 1.0F));
+    CHECK(frag.find("uniform float uVignette = 0.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uSaturation = 1.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uContrast = 1.0;") != std::string::npos);
+    CHECK(frag.find("uniform vec3 uTint = vec3(1.0);") != std::string::npos);
+    // The glass pass leaves alpha below 1 in the scene texture: the window gets alpha 1.
+    CHECK(frag.find(", 1.0);") != std::string::npos);
+
+    std::ifstream vin(root / "shaders" / "post.vert");
+    const std::string vert((std::istreambuf_iterator<char>(vin)), std::istreambuf_iterator<char>());
+    // The triangle's uv is Mesh's third attribute, as in every mesh.
+    STATIC_CHECK(Mesh::kUvLocation == 2);
+    CHECK(vert.find("layout(location = 2) in vec2 aUv;") != std::string::npos);
+    CHECK(vert.find("layout(location = 0) in vec3 aPos;") != std::string::npos);
+}
+
+TEST_CASE("setPost: the settings reach the post shader every frame, neutral by default",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const auto frame = [&] {
+        clearRecording();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitHud(s.b, Mat4::identity());
+        (void)s.renderer.endFrame();
+    };
+    // The one upload of `location` this frame.
+    const auto uploaded = [](GLint location) {
+        std::array<float, 3> value{-1.0F, -1.0F, -1.0F};
+        int count = 0;
+        for (const PostUpload& u : g.postUploads) {
+            if (u.location == location) {
+                value = u.value;
+                ++count;
+            }
+        }
+        CHECK(count == 1);
+        return value;
+    };
+
+    SECTION("the defaults change nothing: the scene reaches the window as it was drawn") {
+        STATIC_CHECK(engine::PostSettings{}.vignette == 0.0F);
+        STATIC_CHECK(engine::PostSettings{}.saturation == 1.0F);
+        STATIC_CHECK(engine::PostSettings{}.contrast == 1.0F);
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.0F);
+        CHECK(uploaded(kLocSaturation)[0] == 1.0F);
+        CHECK(uploaded(kLocContrast)[0] == 1.0F);
+        CHECK(uploaded(kLocTint) == std::array<float, 3>{1.0F, 1.0F, 1.0F});
+    }
+    SECTION("what setPost was given is what goes up") {
+        s.renderer.setPost({.vignette = 0.35F,
+                            .saturation = 1.15F,
+                            .contrast = 1.1F,
+                            .tint = v3(1.0F, 0.95F, 0.9F)});
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.35F);
+        CHECK(uploaded(kLocSaturation)[0] == 1.15F);
+        CHECK(uploaded(kLocContrast)[0] == 1.1F);
+        CHECK(uploaded(kLocTint) == std::array<float, 3>{1.0F, 0.95F, 0.9F});
+    }
+    SECTION("they are uploaded to the post program, before its draw") {
+        s.renderer.setPost({.vignette = 0.5F});
+        frame();
+        REQUIRE(g.postDraws.size() == 1);
+        REQUIRE(g.postUploads.size() == 4);
+        for (const PostUpload& u : g.postUploads) {
+            // glUniform goes to the current program: with another one current, a setting
+            // would land on a mesh uniform that happens to share the location.
+            CHECK(u.program == g.postDraws.front().program);
+        }
+        const auto vignette =
+            std::ranges::find(g.trace, "Uniform1f " + std::to_string(kLocVignette));
+        const auto triangle = "DrawArrays " + std::to_string(g.postDraws.front().vao);
+        const auto sky = std::ranges::find(g.trace, triangle);
+        REQUIRE(sky != g.trace.end());
+        const auto post = std::find(sky + 1, g.trace.end(), triangle);
+        REQUIRE(vignette != g.trace.end());
+        REQUIRE(post != g.trace.end());
+        CHECK(vignette < post);
+    }
+    SECTION("the settings are read every frame, and stay until changed") {
+        s.renderer.setPost({.vignette = 0.8F});
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.8F);
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.8F);
+        s.renderer.setPost(engine::PostSettings{});
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.0F);
+    }
+    SECTION("the meshes' own uniforms are untouched by them") {
+        s.renderer.setPost({.vignette = 1.0F, .saturation = 0.0F, .contrast = 2.0F});
+        frame();
+        // The objects program's floats are still only the fog's: twice each, scene and overlays.
+        CHECK(g.floats.size() == 4);
+        for (const auto& [location, value] : g.floats) {
+            CHECK((location == kLocFogStart || location == kLocFogEnd));
+        }
+        CHECK(g.vec3s.size() == 3); // light direction, eye, fog color
     }
 }

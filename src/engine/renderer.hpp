@@ -6,6 +6,7 @@
 #include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
 #include "engine/primitives.hpp"
+#include "engine/render_target.hpp"
 #include "engine/shader.hpp"
 #include "engine/texture.hpp"
 
@@ -50,12 +51,22 @@ struct Sky {
     math::Vec3 ground;  // below the horizon
 };
 
+/** What the post pass does to the finished scene; the defaults change nothing. */
+struct PostSettings {
+    float vignette{0.0F};                          // 0 no vignette, 1 corners black
+    float saturation{1.0F};                        // 0 gray, 1 unchanged
+    float contrast{1.0F};                          // 1 unchanged, pivots on mid gray
+    math::Vec3 tint{math::Vec3(1.0F, 1.0F, 1.0F)}; // multiplied in last, linear rgb
+};
+
 /**
- * Draws one frame: the full-screen sky triangle, then three submit lists. The lit meshes, sorted
- * by VAO, take two passes: every opaque index range, then the blended tails with blending on and
- * depth writes off. Debug wireframes and HUD glyphs, on a virtual canvas kHudHeight units high,
- * follow. Per frame: beginFrame, submit*, endFrame. Submitted meshes are referenced, not copied,
- * and must outlive endFrame. Needs a current GL context.
+ * Draws one frame in two parts. Into an off-screen target the size of the window: the
+ * full-screen sky triangle, then the lit meshes sorted by VAO in two passes, every opaque index
+ * range and then the blended tails with blending on and depth writes off. Onto the window: that
+ * picture through the post shader, then debug wireframes and HUD glyphs on a virtual canvas
+ * kHudHeight units high, which the post pass does not touch. Per frame: beginFrame, submit*,
+ * endFrame. Submitted meshes are referenced, not copied, and must outlive endFrame. Needs a
+ * current GL context.
  */
 class Renderer {
 public:
@@ -70,8 +81,8 @@ public:
     enum class IndexRange : std::uint8_t { All, Opaque, Blended };
 
     /**
-     * Loads the objects and sky shaders, palette and emissive light mask from `assetRoot`; prints
-     * the reason and returns nullopt on failure.
+     * Loads the objects, sky and post shaders, the palette and the emissive light mask from
+     * `assetRoot`; prints the reason and returns nullopt on failure.
      */
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
@@ -84,8 +95,10 @@ public:
     ~Renderer() = default;
 
     /**
-     * Starts a frame: hot-reloads the shaders if changed, sets the viewport, clears with the
-     * clear color, takes the view-projection from `camera` and empties the three lists.
+     * Starts a frame: hot-reloads the shaders if changed, makes the off-screen target or
+     * remakes it at a new size, binds and clears it, takes the view-projection from `camera` and
+     * empties the three lists. A 0 x 0 framebuffer (a minimised window) gets no target, and that
+     * frame's endFrame draws nothing.
      */
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
     /** Queues a lit mesh for endFrame; `mesh` must stay alive until then. */
@@ -112,7 +125,12 @@ public:
      * linear in between.
      */
     void setFog(float start, float end) noexcept;
-    /** Draws the sky, then the three lists in order, and returns this frame's counters. */
+    /** The post settings the next endFrame applies. */
+    void setPost(const PostSettings& post) noexcept;
+    /**
+     * Draws the sky and the lit list into the target, the target through the post shader onto
+     * the window, then the wireframe and HUD lists on top; returns this frame's counters.
+     */
     FrameStats endFrame();
 
     [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
@@ -131,7 +149,7 @@ private:
     };
 
     Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
-             Texture paletteTexture, Texture emissiveLightMask);
+             ShaderProgram postShaderProgram, Texture paletteTexture, Texture emissiveLightMask);
 
     /**
      * Draws `range` of each item with the current program, rebinding the VAO only when it
@@ -141,6 +159,9 @@ private:
 
     ShaderProgram objectsShaderProgram_;
     ShaderProgram skyShaderProgram_;
+    ShaderProgram postShaderProgram_;
+    /** The scene's off-screen target; empty before the first beginFrame and at 0 x 0. */
+    std::optional<RenderTarget> sceneTarget_;
     Mesh fullScreenTriangleMesh_{engine::fullScreenTriangle()};
     Texture paletteTexture_;
     /** Palette layout: red is 1 where the swatch is unlit, green is the swatch's opacity. */
@@ -157,8 +178,9 @@ private:
     std::size_t pointLightCount_{0};
     math::Vec3 cameraPosition_{}; // eye of the last beginFrame, m
     Sky sky_; // the sky for the next endFrame, drawn behind everything and fogged toward
-    float fogStart_{kNoFog}; // m
-    float fogEnd_{kNoFog};   // m
+    PostSettings postSettings_; // the post-processing settings for the next endFrame
+    float fogStart_{kNoFog};    // m
+    float fogEnd_{kNoFog};      // m
     float aspectRatio_{1.0F};
 };
 
