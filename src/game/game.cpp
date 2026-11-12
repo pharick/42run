@@ -478,9 +478,10 @@ math::Vec3 Game::skyTintOf(GameState state) noexcept {
         return math::Vec3(0.5F, 0.5F, 0.5F); // gray for menu and paused
     case GameState::GameOver:
         return math::Vec3(0.5F, 0.2F, 0.2F); // red for game over
-    case GameState::Running:
-        return math::Vec3(1.0F, 1.0F, 1.0F); // clear for running
+    default:
+        break;
     }
+    return math::Vec3(1.0F, 1.0F, 1.0F); // clear for running
 }
 
 engine::Camera Game::chaseCamera() const noexcept {
