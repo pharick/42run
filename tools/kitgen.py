@@ -403,7 +403,8 @@ def build_kit():
     m.add(box(-1, 2.3, -0.1, 1, 3.0, 0.1, "cream"))
     m.add(box(-1, 0.9, -0.1, -0.85, 2.3, 0.1, "cream"))
     m.add(box(0.85, 0.9, -0.1, 1, 2.3, 0.1, "cream"))
-    m.add(box(-0.85, 0.9, -0.02, 0.85, 2.3, 0.02, "screen_glow"))  # glass
+    # The pane is glass (M4.12): blended over the sky behind the wall, not a glowing panel.
+    m.add(box(-0.85, 0.9, -0.02, 0.85, 2.3, 0.02, "glass"))
     m.add(box(-0.85, 0.9, -0.06, 0.85, 0.95, 0.06, "charcoal"))  # frame
     m.add(box(-0.85, 2.25, -0.06, 0.85, 2.3, 0.06, "charcoal"))
     m.add(box(-0.85, 0.9, -0.06, -0.8, 2.3, 0.06, "charcoal"))

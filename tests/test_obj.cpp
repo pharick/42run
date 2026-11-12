@@ -403,7 +403,7 @@ TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
         CHECK(files >= 80); // 80 since the campus kit (M3.10)
     }
 
-    SECTION("the blended tail is the glass faces, in the five meshes that have them") {
+    SECTION("the blended tail is the glass faces, in the six meshes that have them") {
         // tools/kitgen.py writes the faces of an OPACITY swatch last, after `usemtl glass`. The
         // glass swatch sits at column 2, row 4 of the 8 x 6 palette: uv (0.3125, 0.25).
         const Vec2 glassUv = v2(0.3125F, 0.25F);
@@ -429,14 +429,12 @@ TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
                 blended[entry.path().stem().string()] = m.blendedIndexCount;
             }
         }
-        // One pane (a box, 12 triangles) in the wall and in the railing, two flaps in the gate
-        // (the obstacle and its speed_gate scenery twin), and the skybridge roof's six arched
-        // panels, each a quad seen from below and one above (24 triangles).
-        const std::map<std::string, std::size_t> expected{{"bridge_roof", 72},
-                                                          {"railing", 36},
-                                                          {"speed_gate", 72},
-                                                          {"turnstile", 72},
-                                                          {"wall_glass", 36}};
+        // One pane (a box, 12 triangles) in the glass wall, the window wall and the railing, two
+        // flaps in the gate (the obstacle and its speed_gate scenery twin), and the skybridge
+        // roof's six arched panels, each a quad seen from below and one above (24 triangles).
+        const std::map<std::string, std::size_t> expected{{"bridge_roof", 72}, {"railing", 36},
+                                                          {"speed_gate", 72},  {"turnstile", 72},
+                                                          {"wall_glass", 36},  {"wall_window", 36}};
         CHECK(blended == expected);
     }
 

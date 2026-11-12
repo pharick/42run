@@ -37,8 +37,9 @@ uv run tools/blender_render.py all # blender_kit_sheet.png, blender_chunk_*.png,
 * **The official 42 logo**: traced into eight convex pieces (`LOGO_42` in `tools/kit_concept.py`) and extruded
   onto `pillar_42`, the hoodie, the `sign` and the `banner_stand`. The HUD digits and capitals
   (`tools/digits.py`) are redrawn in its style on a 3 x 5 grid of square and 45-degree half cells.
-* **Glass**: `bridge_roof` and `speed_gate` join `wall_glass`, `railing` and `turnstile` as meshes
-  with a blended tail (see Palette below).
+* **Glass**: `bridge_roof`, `speed_gate` and the pane of `wall_window` join `wall_glass`,
+  `railing` and `turnstile` as meshes with a blended tail (see Palette below). The window pane
+  was an emissive panel before; it now shows the sky behind the wall.
 
 ## What was new in v0.2 (from the concept board)
 
@@ -113,8 +114,8 @@ channels, one fact each:
 
 Repainting one PNG by hand leaves the other stale.
 
-**Blended faces come last.** A mesh that uses a swatch from `OPACITY` (`wall_glass`, `railing`,
-`turnstile`, `speed_gate`, `bridge_roof`) writes its opaque faces first, then one `usemtl glass` line, then the blended faces. The
+**Blended faces come last.** A mesh that uses a swatch from `OPACITY` (`wall_glass`, `wall_window`,
+`railing`, `turnstile`, `speed_gate`, `bridge_roof`) writes its opaque faces first, then one `usemtl glass` line, then the blended faces. The
 mesh is two index ranges: the opaque one is drawn with everything else, the blended one afterwards, over
 it. `palette.mtl` gives `glass` a `d 0.3` so Blender previews it; the game reads the mask, not the `.mtl`.
 
