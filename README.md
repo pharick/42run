@@ -5,10 +5,14 @@ hand-written platform layer: Cocoa on macOS, Win32 on Windows, X11/GLX on Linux.
 glad or GLEW: the window, the GL context, input, timing and the GL function loader are all in this
 repository.
 
-Status: **M2 complete** (`v0.2-mandatory`): every mandatory element of the subject works with
-colored cubes on a checkered track. Next: M3, the art integration (the 42 Bangkok kit in
-`assets/models/` replaces the cubes). The milestones and their "done when" checks are in
-[PLAN.md](PLAN.md); the subject checklist with the feature behind each line is its appendix.
+Status: **M3 is in, M4 is under way.** The game plays on the 42 Bangkok kit: nine chunk prefabs,
+a rigged runner with a cat beside it, coins, obstacle patterns read from a tuning file, lamps and
+screens that light the rooms. M4 so far: distance fog, a fixed 120 Hz step, origin rebasing, menu,
+pause and game-over screens with a best distance, daylight per room, a gradient sky with a day
+cycle, and transparent glass. Still open: the M3.8 art pass, then the slide, instancing, a shadow
+map and post-processing. The last tag is `v0.2-mandatory`: every mandatory element of the subject,
+on colored cubes. The milestones and their "done when" checks are in [PLAN.md](PLAN.md); the
+subject checklist with the feature behind each line is its appendix.
 
 ## Play
 
@@ -78,12 +82,13 @@ Python tooling (ruff, pyright) and the C++ formatting (clang-format ≥ 21).
 src/platform/   platform.hpp + one backend per OS (cocoa/, win32/, x11/, stub/), fs/ asset root
 src/engine/     portable rendering + math (OpenGL 4.1 core only, no OS calls)
 src/game/       the runner: pure logic + draw submission
+src/app/        the executable's own logic: command line, stats line, best.txt (sees engine only)
 src/main.cpp    the only file that sees all three layers
 assets/         42 Bangkok kit v0.2 (OBJ meshes, palette, chunk prefabs)
 tools/          Python kit generators (uv run ...)
 tests/          Catch2 (vendored amalgamation in third_party/catch2)
 third_party/    Khronos GL/KHR spec headers, Catch2 (test-only)
-docs/progress/  one screenshot per milestone
+docs/progress/  screenshots by milestone: m0 to m2, and the m4 menu; none yet of M3 or of a run in M4
 ```
 
 Dependencies point one way: game → engine → platform → OS. `game/` and `engine/` never include an

@@ -167,12 +167,14 @@ A fixed-step accumulator is an M4 refinement; a clamped variable step is enough 
 - Post-build copy of `assets/` next to the binary (into the bundle on macOS).
 - Presets: `macos-debug`, `macos-release`, `windows-debug`, `windows-release`, `linux-debug`,
   `linux-asan`, `linux-release`, `linux-wayland`; build presets with the same names.
-- `enable_testing()` + `add_test` per test; `--frames N --screenshot file.bmp` flag so Linux
-  CI runs the game under `xvfb-run` (llvmpipe) and diffs the frame.
+- `enable_testing()` + `add_test` per test; a `--frames N` flag so Linux CI runs the game
+  under `xvfb-run` (llvmpipe). A `--screenshot file.bmp` flag and a frame diff were planned
+  here and never built: the smoke test only checks that the frames draw and the exit code is 0.
 
 **CI**: matrix ubuntu / windows / macos — checkout, `cmake --preset`, `cmake --build --preset`,
 `ctest --preset`. Linux installs `libx11-dev libgl1-mesa-dev xvfb`. Linux job also runs the
-game for 10 frames under `xvfb-run` and uploads the screenshot.
+game for 3 frames under `xvfb-run`; a separate lint job runs ruff, pyright, the two asset
+checks and clang-format.
 
 **Daily workflow**: develop on the Mac, build Linux in the NixOS VM (X11/Wayland check, ASan),
 build Windows on a VM or cluster machine before each milestone gate.
@@ -740,7 +742,8 @@ chunk prefabs are the track. No new engine features.
 > loaded and never picked live in `tests/fixtures/chunks/`. `tools/json2chunk.py` writes and
 > checks both directories; `run_add_test` hands every test the absolute path as
 > `RUN_FIXTURE_DIR`, read through `tests/support/fixtures.hpp`. `assets/chunks/` holds the nine
-> kit chunks only (832 placements). A build directory from before keeps stale copies of the
+> kit chunks only (832 placements then; 829 since M3.7d took three lanterns out of the view on
+> 2026-11-09). A build directory from before keeps stale copies of the
 > three files next to its binaries until `run_assets` is re-run after deleting them.
 > **2026-11-07 note (asset generators):** `kitgen.py` reproduces the checked-in `kit.json`
 > byte for byte again: an obstacle's `lanes` and `context` are arguments of its `register(...)`
@@ -1138,8 +1141,9 @@ accumulator + render interpolation.
 
 **Debugging toolkit**: macOS — Xcode Capture GPU Workload, Instruments. Windows — RenderDoc,
 VS graphics diagnostics. Linux — RenderDoc, apitrace, `MESA_DEBUG=1`, `LIBGL_DEBUG=verbose`,
-ASan/UBSan (`linux-asan`). Everywhere — `GL_CHECK`, shader hot reload, F1 AABB overlay, seeded
-run log, `--screenshot <file>`.
+ASan/UBSan (`linux-asan`). Everywhere — `GL_CHECK`, shader and tuning hot reload, F1 inspect
+(the run pauses, the camera orbits one slot, collider wireframes on or off), the seeded run log
+with `--seed N` to replay it, `--ghost` to run through obstacles, the stats line.
 
 ## Appendix — subject checklist (42run v4.0) for the M2.10 gate
 
@@ -1148,9 +1152,9 @@ Mandatory elements:
 - [x] A set with a cool perspective — `Camera` + `math::perspective` (M1.2/M1.6), runner camera at `(0, 2.5, z+3)` looking down the track (M2.2)
 - [x] A set that moves forward to give an impression of movement — the player's z advances at `speed(distance)`, the `Track` ring recycles chunks ahead (M2.3, M2.9)
 - [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
-- [ ] A set inspired by the architectural elements of the campus — **M3**: the 42 Bangkok kit (46 meshes, 8 prefabs) is in `assets/` and loads; M2 plays on `box` + floor tiles only
-- [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); the rig replaces the box in M3.3
-- [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB test of the player box against the spawned obstacles (`ObstacleField::hit`), `endRun()` on a hit, R/Enter restarts (M2.6, M2.7, M3.6)
+- [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 46 meshes and nine chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
+- [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); a rigged runner in place of the box since M3.3
+- [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB test of the player box against the spawned obstacles (`ObstacleField::hit`), `endRun()` on a hit, Enter or Space retries (M2.6, M2.7, M3.6, M4.7)
 - [x] A distance meter — `Hud::drawDistance`, seven-segment glyphs in an orthographic pass (M2.8)
 
 Technical constraints:
@@ -1158,7 +1162,7 @@ Technical constraints:
 - [x] Binary is called `42run`, produced by a compilation mechanism (Makefile-like) — CMake presets plus a `Makefile` wrapper (`make`, `make test`, `make run`, `make re`)
 - [x] Modern OpenGL ≥ 4.0 with shaders — 4.1 core profile on all three OSes, `#version 410 core` (M0, M1.3)
 - [x] Meshes created or loaded by own code — own OBJ parser (`engine/obj.*`), procedural unit cube and HUD glyphs (M1.5, M2.6, M2.8)
-- [x] Own shaders — `assets/shaders/mesh.vert|frag`, Lambert + toon ramp, hot reload (M1.3, M1.8)
+- [x] Own shaders — `assets/shaders/objects.vert|frag` (Lambert + toon ramp, point lights, fog, glass alpha) and `sky.vert|frag`, hot reload (M1.3, M1.8, M3.7, M4.1, M4.11, M4.12)
 - [x] OpenGL API used directly, no library on top of it — own function loader (`engine/gl/`), every call through it, no glad/GLEW (M1.1)
 - [x] Own transformation matrices — `math::Mat4`, `translate/rotate/scale/perspective/orthographic/lookAt/inverse` (M1.2)
 - [x] Windowing/events library only (here: none — native OS APIs) — Cocoa, Win32, X11/GLX backends in `src/platform/` (M0)

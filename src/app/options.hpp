@@ -23,7 +23,7 @@ inline constexpr std::string_view kUsage =
     "  --frames N     render N frames, then exit (smoke tests)\n"
     "  --seed N       chunk generator seed (printed at start; reuse to replay)\n"
     "  --tuning FILE  tuning file instead of assets/tuning.txt (either reloads on save)\n"
-    "  --ghost        run through obstacles (collisions off; F1 still shows them)\n";
+    "  --ghost        run through obstacles (collisions off; F1 inspect still outlines them)\n";
 
 /** Either the options or the diagnostic, never both; the caller prints `error` then kUsage. */
 struct OptionsParseResult {
@@ -32,8 +32,8 @@ struct OptionsParseResult {
 };
 
 /**
- * Parses argv[1..]: "--frames N", "--seed N", "--help". Unknown arguments and missing or
- * non-numeric values fail. Never prints.
+ * Parses argv[1..]: "--frames N", "--seed N", "--tuning FILE", "--ghost", "--help". Unknown
+ * arguments and missing or non-numeric values fail. Never prints.
  */
 [[nodiscard]] OptionsParseResult parseArgs(std::span<const char* const> args);
 
