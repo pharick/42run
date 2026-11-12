@@ -16,7 +16,7 @@ wide, and its corners and diagonals are half cells cut at 45 degrees. Every glyp
     V  all but the top wedge (L + J)    v  the top wedge only (a point hanging down)
     H  all but the bottom wedge (F + 7) A  the bottom wedge only (a point standing up)
 
-so the "4" and the "2" of the font are the logo's own shapes. Full cells merge into rects.
+so the font's "4" is the logo's own shape. Full cells merge into rects.
 
 Run:  uv run tools/digits.py            # writes assets/hud/*.obj
 """
@@ -59,19 +59,21 @@ CELL_TRIS: dict[str, tuple[Tri, ...]] = {
     "H": (((0, 1), _C, (1, 1)), ((0, 0), _C, (0, 1)), ((1, 0), (1, 1), _C)),
 }
 
-# Top row first. The 4 and the 2 are the logo's: a 45-degree stroke into a bar and a stem, and
-# a top bar cut at its left end that falls diagonally into a foot cut at its right end.
+# Top row first. The 4 is the logo's: a 45-degree stroke into a bar and a stem. The 2 keeps the
+# logo's diagonal but takes the cut corners of 0, 3 and 8 (the logo's cut ends read as notches
+# at 3 cells wide). An outer corner is cut by the half cell that keeps the inside: J top-left,
+# L top-right, 7 bottom-left, F bottom-right.
 DIGITS: dict[str, tuple[str, ...]] = {
     "0": ("J#L", "#.#", "#.#", "#.#", "7#F"),
     "1": ("J#.", ".#.", ".#.", ".#.", ".#."),
-    "2": ("F##", "..#", ".JF", "JF.", "##J"),
-    "3": ("F#L", "..#", ".##", "..#", "J#F"),
+    "2": ("J#L", "..#", ".JF", "JF.", "###"),
+    "3": ("J#L", "..#", ".##", "..#", "7#F"),
     "4": (".JF", "JF.", "###", "..#", "..#"),
-    "5": ("###", "#..", "##L", "..#", "J#F"),
+    "5": ("###", "#..", "##L", "..#", "7#F"),
     "6": ("J##", "#..", "##L", "#.#", "7#F"),
     "7": ("###", "..#", ".JF", ".#.", ".#."),
     "8": ("J#L", "#.#", "###", "#.#", "7#F"),
-    "9": ("J#L", "#.#", "7##", "..#", "J#F"),
+    "9": ("J#L", "#.#", "7##", "..#", "7#F"),
 }
 
 # The meter's unit: a lower-case m, three rows (0.6 of the cell height), the middle stroke a V.

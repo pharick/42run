@@ -940,7 +940,7 @@ chunk prefabs are the track. No new engine features.
 > pieces (`LOGO_42`, `logo_42()` in `tools/kit_concept.py`) and extruded onto `pillar_42`, the
 > hoodie, the `sign` and the `banner_stand`, replacing the box-built 42. `tools/digits.py` redraws
 > the HUD digits and capitals in the logo's style: a 3 x 5 grid of 0.2 cells, each full, empty or
-> a 45-degree half (the font's 4 and 2 are the logo's shapes), so strokes are 0.2 thick instead of
+> a 45-degree half (the font's 4 is the logo's shape), so strokes are 0.2 thick instead of
 > 0.14. Same 0.6 x 1 cell and origin, so the HUD layout is unchanged. Kit: 7340 triangles.
 
 Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
