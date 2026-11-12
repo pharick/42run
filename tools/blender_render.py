@@ -177,14 +177,9 @@ def render(path):
 
 # ---------------------------------------------------------------- character helpers (same math the game will use)
 def player(root_M, stride=35, cat=True):
-    at = KIT["char_torso"]["attach"]
+    # The v3 runner in the game's M4.15a motion: straight limbs, the arms opposite the legs.
+    runner(root_M, dict(thigh_l=-stride, thigh_r=stride, arm_l=stride, arm_r=-stride))
     root_M = root_M @ RY(180)  # parts are modelled facing +Z; the runner faces -Z (down the track)
-    place("char_torso", root_M)
-    place("char_head", root_M @ T(*at["neck"]))
-    place("char_arm", root_M @ T(*at["shoulder_l"]) @ RX(stride))
-    place("char_arm", root_M @ T(*at["shoulder_r"]) @ RX(-stride))
-    place("char_leg", root_M @ T(*at["hip_l"]) @ RX(-stride))
-    place("char_leg", root_M @ T(*at["hip_r"]) @ RX(stride))
     if cat:
         cat_root = root_M @ T(-0.65, -0.8, 0.1)
         ca = KIT["cat_body"]["attach"]

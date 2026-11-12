@@ -13,35 +13,78 @@
 
 namespace game {
 
-/** The torso's five sockets, model space, m; read from kit.txt attach lines. */
+/**
+ * The runner's ten sockets, each in its parent's model space, m; read from kit.txt attach lines.
+ */
 struct CharacterSkeleton {
-    math::Vec3 neck;
-    math::Vec3 shoulderLeft;
-    math::Vec3 shoulderRight;
-    math::Vec3 hipLeft;
-    math::Vec3 hipRight;
+    math::Vec3 waist;         // on the pelvis
+    math::Vec3 hipLeft;       // on the pelvis
+    math::Vec3 hipRight;      // on the pelvis
+    math::Vec3 neck;          // on the chest
+    math::Vec3 shoulderLeft;  // on the chest
+    math::Vec3 shoulderRight; // on the chest
+    math::Vec3 elbow;         // on the upper arm
+    math::Vec3 wrist;         // on the forearm
+    math::Vec3 knee;          // on the thigh
+    math::Vec3 ankle;         // on the shin
 
     /**
-     * Reads char_torso's neck, shoulder_l/r and hip_l/r sockets. Prints the reason and returns
-     * nullopt if one is missing.
+     * Reads the sockets of runner_pelvis, runner_chest, runner_upper_arm, runner_forearm,
+     * runner_thigh and runner_shin. Prints which one is missing and returns nullopt.
      */
     [[nodiscard]] static std::optional<CharacterSkeleton> fromKit(const Kit& kit);
 };
 
-/** The six-part runner: a distance-driven walk cycle and a jump pose, posed around a feet point. */
+/** One side's joint angles, radians about x unless noted; all zero hangs straight down. */
+struct SidePose {
+    float upperArm{0.0F};  // positive swings back
+    float armSpread{0.0F}; // about z, positive away from the body
+    float elbow{0.0F};     // negative bends
+    float thigh{0.0F};     // positive swings back
+    float knee{0.0F};      // positive bends
+    float foot{0.0F};      // positive points the toe down
+};
+
+/** A whole-body pose as joint angles, radians; all zero stands straight with the soles at y = 0. */
+struct CharacterPose {
+    float lift{0.0F};   // m, hips above kRootHeight
+    float pelvis{0.0F}; // positive leans forward
+    float chest{0.0F};  // positive leans forward
+    float twist{0.0F};  // about y, the chest against the pelvis
+    float head{0.0F};   // positive nods down
+    SidePose left;
+    SidePose right;
+};
+
+/** Returns `a` at t = 0 and `b` at t = 1, every field blended linearly. */
+[[nodiscard]] CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noexcept;
+
+/**
+ * The fifteen-part runner: a distance-driven walk cycle and a jump pose,
+ * posed around a feet point.
+ */
 class CharacterRig {
 public:
     /** A rig part; also the index into pose() and Game's part mesh table. */
     enum class Part : std::uint8_t {
-        Torso,
+        Pelvis,
+        Chest,
         Head,
-        ArmLeft,
-        ArmRight,
-        LegLeft,
-        LegRight,
+        UpperArmLeft,
+        ForearmLeft,
+        HandLeft,
+        UpperArmRight,
+        ForearmRight,
+        HandRight,
+        ThighLeft,
+        ShinLeft,
+        FootLeft,
+        ThighRight,
+        ShinRight,
+        FootRight,
     };
 
-    static constexpr std::size_t kPartCount{6};
+    static constexpr std::size_t kPartCount{15};
     static constexpr float kRootHeight{0.8F};               // m, hips above the feet
     static constexpr float kStrideLength{1.6F};             // m per full cycle
     static constexpr float kLegSwing{math::radians(35.0F)}; // radians, amplitude
@@ -56,6 +99,10 @@ public:
     [[nodiscard]] static std::optional<CharacterRig> create(const Kit& kit);
     /** The part meshes, indexed by Part. */
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
+    /**
+     * The joint angles of this frame: the run cycle blended toward the jump pose by jumpWeight().
+     */
+    [[nodiscard]] CharacterPose joints() const noexcept;
 
     /**
      * Advances the cycle by `distanceDelta` m when grounded and blends toward the jump pose when
@@ -66,9 +113,12 @@ public:
     void reset() noexcept;
 
     /**
-     * Model matrices for the six parts, indexed by Part, with the feet at `feet` (world, m),
-     * facing -z; never allocates.
+     * Model matrices for the fifteen parts posed by `joints`, indexed by Part, with the feet at
+     * `feet` (world, m), facing -z; never allocates.
      */
+    [[nodiscard]] std::array<math::Mat4, kPartCount>
+    pose(math::Vec3 feet, const CharacterPose& joints) const noexcept;
+    /** pose(feet, joints()). */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(math::Vec3 feet) const noexcept;
     /** Returns the current phase of the walk cycle, in radians. */
     [[nodiscard]] float phase() const noexcept;

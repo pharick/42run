@@ -886,64 +886,6 @@
       "instanced": true,
       "notes": "Rare collectible; pivot = centre."
     },
-    "char_head": {
-      "file": "models/char_head.obj",
-      "category": "character",
-      "verts": 56,
-      "tris": 84,
-      "size": [0.38, 0.42, 0.5],
-      "bounds_min": [-0.19, 0.0, -0.3],
-      "bounds_max": [0.19, 0.42, 0.2],
-      "collider": null,
-      "attach": {},
-      "instanced": false,
-      "notes": "Pivot = neck (bottom). Bun at the back."
-    },
-    "char_torso": {
-      "file": "models/char_torso.obj",
-      "category": "character",
-      "verts": 100,
-      "tris": 172,
-      "size": [0.5, 0.64, 0.42],
-      "bounds_min": [-0.25, 0.0, -0.24],
-      "bounds_max": [0.25, 0.64, 0.18],
-      "collider": null,
-      "attach": {
-        "neck": [0, 0.64, 0],
-        "shoulder_l": [-0.31, 0.52, 0],
-        "shoulder_r": [0.31, 0.52, 0],
-        "hip_l": [-0.13, 0, 0],
-        "hip_r": [0.13, 0, 0]
-      },
-      "instanced": false,
-      "notes": "Root part. Place at y=0.80 (leg length) for the standing pose."
-    },
-    "char_arm": {
-      "file": "models/char_arm.obj",
-      "category": "character",
-      "verts": 24,
-      "tris": 36,
-      "size": [0.17, 0.64, 0.18],
-      "bounds_min": [-0.085, -0.64, -0.09],
-      "bounds_max": [0.085, 0.0, 0.09],
-      "collider": null,
-      "attach": {},
-      "instanced": false,
-      "notes": "Pivot = shoulder; hangs down -Y."
-    },
-    "char_leg": {
-      "file": "models/char_leg.obj",
-      "category": "character",
-      "verts": 40,
-      "tris": 60,
-      "size": [0.245, 0.8, 0.31],
-      "bounds_min": [-0.13, -0.8, -0.115],
-      "bounds_max": [0.115, 0.0, 0.195],
-      "collider": null,
-      "attach": {},
-      "instanced": false,
-      "notes": "Pivot = hip. Leg length 0.80 m => torso root at y=0.80."
-    },
     "cat_body": {
       "file": "models/cat_body.obj",
       "category": "character",

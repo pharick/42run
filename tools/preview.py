@@ -233,16 +233,29 @@ def chunk_scene(kit):
         put("coin", T(-2, 1.0, z) @ RY(i * 30))
     for i, z in enumerate((-18, -19, -20)):
         put("coin", T(0, 1.0, z) @ RY(i * 30))
-    # character, mid-stride, lane 0
-    root = T(0, 0.78, -2)
-    put("char_torso", root)
-    at = kit["assets"]["char_torso"]["attach"]
-    put("char_head", root @ T(*at["neck"]))
+    # character, mid-stride, lane 0: the v3 runner's hierarchy (assets/README.md), straight limbs
+    assets = kit["assets"]
+
+    def at(part, socket):
+        return T(*assets[part]["attach"][socket])
+
     sw = 35
-    put("char_arm", root @ T(*at["shoulder_l"]) @ RX(sw))
-    put("char_arm", root @ T(*at["shoulder_r"]) @ RX(-sw))
-    put("char_leg", root @ T(*at["hip_l"]) @ RX(-sw))
-    put("char_leg", root @ T(*at["hip_r"]) @ RX(sw))
+    pelvis = T(0, 0.80, -2) @ RY(180)  # modelled facing +Z; the runner faces down the track
+    chest = pelvis @ at("runner_pelvis", "waist")
+    put("runner_pelvis", pelvis)
+    put("runner_chest", chest)
+    put("runner_head", chest @ at("runner_chest", "neck"))
+    for side, sign in (("l", 1), ("r", -1)):
+        upper = chest @ at("runner_chest", "shoulder_" + side) @ RX(sign * sw)
+        fore = upper @ at("runner_upper_arm", "elbow")
+        put("runner_upper_arm", upper)
+        put("runner_forearm", fore)
+        put("runner_hand", fore @ at("runner_forearm", "wrist"))
+        thigh = pelvis @ at("runner_pelvis", "hip_" + side) @ RX(-sign * sw)
+        shin = thigh @ at("runner_thigh", "knee")
+        put("runner_thigh", thigh)
+        put("runner_shin", shin)
+        put("runner_foot", shin @ at("runner_shin", "ankle"))
 
     fog = (6, 30, (0.16, 0.17, 0.2))
     # gameplay camera (behind + above the runner)

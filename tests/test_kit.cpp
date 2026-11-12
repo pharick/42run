@@ -285,13 +285,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     CaptureStderr capture;
     REQUIRE(kit.load(root / "kit.txt"));
     CHECK(capture.str().empty());
-    CHECK(kit.assets().size() == 89);
+    CHECK(kit.assets().size() == 85);
 
     std::set<std::string> names;
     int triangles = 0;
     for (const KitAsset& a : kit.assets()) {
         INFO(a.name);
-        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 89
+        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 85
         names.insert(a.name);
         triangles += a.triangles;
         CHECK(a.triangles > 0);
@@ -301,8 +301,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(a.boundsMax.z >= a.boundsMin.z);
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
-    CHECK(names.size() == 89);
-    CHECK(triangles == 9780); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(names.size() == 85);
+    CHECK(triangles == 9428); // tools/json2kit.py's total, the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;
@@ -363,8 +363,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the sockets the M3.3 character rig hangs parts from") {
-        // char_torso's five, cat_body's two, and the runner v3's ten (M4.15).
-        CHECK(kit.attachments().size() == 17);
+        // cat_body's two and the runner v3's ten (M4.15). The v2 runner's five went with its
+        // four meshes when the rig moved over (M4.15a).
+        CHECK(kit.attachments().size() == 12);
+        for (const char* gone : {"char_torso", "char_head", "char_arm", "char_leg"}) {
+            INFO(gone);
+            CHECK(kit.find(gone) == nullptr);
+        }
     }
 
     SECTION("the runner v3 parts stand on their sockets (M4.15)") {
@@ -477,28 +482,35 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
             CHECK(kit.attach(a.asset, a.point) == a.offset);
         }
 
-        // char_torso: the neck sits on the top face, shoulders and hips are mirror pairs.
-        const KitAsset* torso = kit.find("char_torso");
-        REQUIRE(torso != nullptr);
-        CHECK(kit.attach("char_torso", "neck") == math::Vec3(0.0F, torso->boundsMax.y, 0.0F));
-        CHECK(kit.attach("char_torso", "shoulder_l") == math::Vec3(-0.31F, 0.52F, 0.0F));
-        CHECK(kit.attach("char_torso", "shoulder_r") == math::Vec3(0.31F, 0.52F, 0.0F));
-        CHECK(kit.attach("char_torso", "hip_l") == math::Vec3(-0.13F, 0.0F, 0.0F));
-        CHECK(kit.attach("char_torso", "hip_r") == math::Vec3(0.13F, 0.0F, 0.0F));
-        CHECK(torso->boundsMin.y == 0.0F); // so the legs hang from the torso's base
+        // The runner's root: the hips at the pelvis' own height, a mirror pair, and the waist
+        // on its top face.
+        const KitAsset* pelvis = kit.find("runner_pelvis");
+        REQUIRE(pelvis != nullptr);
+        CHECK(kit.attach("runner_pelvis", "waist") == math::Vec3(0.0F, pelvis->boundsMax.y, 0.0F));
+        CHECK(kit.attach("runner_pelvis", "hip_l") == math::Vec3(-0.1F, 0.0F, 0.0F));
+        CHECK(kit.attach("runner_pelvis", "hip_r") == math::Vec3(0.1F, 0.0F, 0.0F));
+        CHECK(kit.attach("runner_chest", "shoulder_l") == math::Vec3(-0.25F, 0.37F, 0.0F));
+        CHECK(kit.attach("runner_chest", "shoulder_r") == math::Vec3(0.25F, 0.37F, 0.0F));
 
-        // The limb meshes are modelled hanging from their pivot: bounds end at y = 0.
-        for (const char* limb : {"char_arm", "char_leg"}) {
+        // The limb meshes are modelled hanging from their pivot, with a dome around it: the
+        // bounds reach a little above y = 0 and well below it, and the socket is inside them.
+        for (const auto& [limb, socket] :
+             {std::pair{"runner_upper_arm", "elbow"}, std::pair{"runner_forearm", "wrist"},
+              std::pair{"runner_thigh", "knee"}, std::pair{"runner_shin", "ankle"}}) {
+            INFO(limb);
             const KitAsset* part = kit.find(limb);
             REQUIRE(part != nullptr);
-            CHECK(part->boundsMax.y == 0.0F);
-            CHECK(part->boundsMin.y < -0.6F);
+            CHECK(part->boundsMax.y > 0.0F);
+            CHECK(part->boundsMax.y < 0.12F);
+            const float end = kit.attach(limb, socket).value_or(math::Vec3()).y;
+            CHECK(end < -0.2F);
+            CHECK(end > part->boundsMin.y);
         }
 
         // cat_body: head forward (+z), tail back.
         CHECK(kit.attach("cat_body", "neck") == math::Vec3(0.0F, 0.32F, 0.2F));
         CHECK(kit.attach("cat_body", "tail") == math::Vec3(0.0F, 0.3F, -0.26F));
-        CHECK_FALSE(kit.attach("char_head", "neck").has_value()); // the child has no sockets
+        CHECK_FALSE(kit.attach("runner_head", "neck").has_value()); // the child has no sockets
     }
 }
 

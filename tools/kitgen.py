@@ -672,68 +672,6 @@ def build_kit():
         notes="Spans two lanes. Not an obstacle: patterns are one-lane pieces (M3.7e); place it off the lanes.",
     )
 
-    # ---------------- CHARACTER (rigid parts, pivot at joint) ----------------
-    # Proportions: total ~1.7 m, slightly big head (stylized).  All parts face +Z.
-    m = Mesh()
-    m.add(box(-0.18, 0, -0.17, 0.18, 0.34, 0.17, "skin"))  # head: pivot at neck (bottom)
-    m.add(box(-0.19, 0.22, -0.18, 0.19, 0.36, 0.18, "hair"))  # hair cap
-    m.add(box(-0.19, 0.16, -0.18, 0.19, 0.24, 0.0, "hair"))  # hair back
-    m.add(box(-0.1, 0.17, 0.17, -0.05, 0.21, 0.18, "hair"))  # eyes
-    m.add(box(0.05, 0.17, 0.17, 0.1, 0.21, 0.18, "hair"))
-    register(
-        "char_head",
-        "character",
-        m,
-        instanced=False,
-        notes="Pivot = neck. Attach at torso.attach.neck.",
-    )
-
-    m = Mesh()
-    m.add(box(-0.24, 0, -0.14, 0.24, 0.58, 0.14, "shirt"))  # torso: pivot at hip centre
-    m.add(box(-0.1, 0.5, 0.14, 0.1, 0.58, 0.15, "white"))  # collar/42 badge
-    m.add(box(-0.06, 0.28, 0.14, 0.06, 0.4, 0.15, "white"))
-    m.add(box(-0.08, 0, -0.14, 0.08, 0.6, 0.14, "shirt"))
-    m.add(box(-0.1, 0.58, -0.08, 0.1, 0.64, 0.08, "skin"))  # neck
-    register(
-        "char_torso",
-        "character",
-        m,
-        instanced=False,
-        attach=dict(
-            neck=[0, 0.64, 0],
-            shoulder_l=[-0.3, 0.52, 0],
-            shoulder_r=[0.3, 0.52, 0],
-            hip_l=[-0.13, 0, 0],
-            hip_r=[0.13, 0, 0],
-        ),
-        notes="Root part. Place at y=0.78 (leg length) for the standing pose.",
-    )
-
-    m = Mesh()
-    m.add(
-        box(-0.075, -0.3, -0.08, 0.075, 0, 0.08, "shirt")
-    )  # sleeve: pivot at shoulder, hangs down -Y
-    m.add(box(-0.065, -0.52, -0.07, 0.065, -0.3, 0.07, "skin"))  # forearm
-    m.add(box(-0.075, -0.6, -0.08, 0.075, -0.52, 0.08, "skin"))  # hand
-    register(
-        "char_arm",
-        "character",
-        m,
-        instanced=False,
-        notes="Pivot = shoulder. Mirror in X for the left arm (or just reuse; it's symmetric).",
-    )
-
-    m = Mesh()
-    m.add(box(-0.1, -0.72, -0.1, 0.1, 0, 0.1, "pants"))  # leg: pivot at hip, hangs -Y
-    m.add(box(-0.1, -0.78, -0.1, 0.1, -0.66, 0.16, "shoes"))  # shoe
-    register(
-        "char_leg",
-        "character",
-        m,
-        instanced=False,
-        notes="Pivot = hip. Leg length 0.78 m => torso root at y=0.78 when standing.",
-    )
-
     # ---------------- COLLECTIBLE ----------------
     m = Mesh()
     m.add(prism(8, 0.3, 0.06, "coin", rot=math.pi / 8).transformed(T(0, -0.03, 0) @ RX(90)))

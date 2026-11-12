@@ -39,6 +39,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <set>
 #include <span>
@@ -176,14 +177,16 @@ math::Vec3 translationOf(const math::Mat4& m) {
     return math::Vec3(m.at(0, 3), m.at(1, 3), m.at(2, 3));
 }
 
-// The draws standing on the player's feet: within the character's width in x, at its z, and at
-// least kRootHeight up. Floor tiles and lane obstacles never qualify; the six rig parts always do.
+// The draws standing on the player's feet: every pivot in a box around the runner's body, 0.4 m
+// to each side, a stride before and behind, from just above the floor to above the head. Floor
+// tiles and lane obstacles sit on the floor and never qualify, and the cat stands 0.65 m to the
+// left; the fifteen rig parts always do (the lowest pivot is an ankle, 8.5 cm up).
 std::vector<Draw> drawsAtFeet(math::Vec3 feet) {
     std::vector<Draw> out;
     for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
         const math::Vec3 t = translationOf(g.modelMatrices[i]);
-        if (std::fabs(t.x - feet.x) < 0.32F && std::fabs(t.z - feet.z) < 1e-3F &&
-            t.y >= feet.y + CharacterRig::kRootHeight - 1e-3F) {
+        if (std::fabs(t.x - feet.x) < 0.4F && std::fabs(t.z - feet.z) < 0.75F &&
+            t.y >= feet.y + 0.05F && t.y <= feet.y + 1.7F) {
             out.push_back({.matrix = g.modelMatrices[i], .vao = g.drawVaos[i]});
         }
     }
@@ -329,55 +332,68 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     constGame.render(renderer);
     const FrameStats stats = renderer.endFrame();
 
-    // The kit chunks' placements plus the character's six parts; every mesh switch is one VAO bind.
-    CHECK(stats.submitted >= 2 + 6);
+    // The kit chunks' placements plus the character's fifteen parts; every mesh switch is one VAO
+    // bind.
+    CHECK(stats.submitted >= 2 + 15);
     CHECK(stats.hudElements == 3); // "0 m" and the score "0"
     // One draw per item, and a second one for each mesh with a blended tail (M4.12): the run
     // opens in the entrance chunk, behind glass walls.
     CHECK(stats.blendedDraws > 0);
     CHECK(stats.drawCalls == stats.submitted + stats.blendedDraws + stats.hudElements);
-    CHECK(stats.vaoBinds >= 4 + 2 + 2); // the character's four meshes, two tiles, two HUD glyphs
+    CHECK(stats.vaoBinds >= 9 + 2 + 2); // the character's nine meshes, two tiles, two HUD glyphs
     CHECK(stats.vaoBinds <= stats.drawCalls);
     CHECK(g.drawCalls == stats.drawCalls);
     CHECK(game.runTime() == before);
     CHECK(game.state() == GameState::Running);
 
-    SECTION("six draws are the character, hung from the player's feet") {
-        // The renderer sorts draws by mesh, so the parts are found by where they stand: the torso
-        // pivot is the hips, kRootHeight above the feet plus the bob of the stride, at the
-        // player's x and z; the other five parts hang from the torso's sockets.
+    SECTION("fifteen draws are the character, hung from the player's feet") {
+        // The renderer sorts draws by mesh, so the parts are found by where they stand: the
+        // pelvis pivot is the hips, kRootHeight above the feet plus the bob of the stride, at
+        // the player's x and z; the other fourteen hang from it, socket by socket
+        // (test_character walks that tree).
         const math::Vec3 feet = game.player().position();
         REQUIRE(g.modelMatrices.size() == g.drawVaos.size()); // one upload per draw
         const std::vector<Draw> parts = drawsAtFeet(feet);
-        REQUIRE(parts.size() == 6);
-        const Draw* torso = findPart(
+        REQUIRE(parts.size() == CharacterRig::kPartCount);
+        const Draw* pelvis = findPart(
             parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F), CharacterRig::kBob);
-        REQUIRE(torso != nullptr);
-        const math::Vec3 hips = translationOf(torso->matrix);
+        REQUIRE(pelvis != nullptr);
+        const math::Vec3 hips = translationOf(pelvis->matrix);
         CHECK(hips.y <= feet.y + CharacterRig::kRootHeight + CharacterRig::kBob + 1e-5F);
 
         // Facing -z: the model's +z axis points down the track, +x is mirrored.
-        CHECK_THAT(torso->matrix.at(2, 2), Catch::Matchers::WithinAbs(-1.0, 1e-5));
-        CHECK_THAT(torso->matrix.at(0, 0), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+        CHECK_THAT(pelvis->matrix.at(2, 2), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+        CHECK_THAT(pelvis->matrix.at(0, 0), Catch::Matchers::WithinAbs(-1.0, 1e-5));
 
-        const Draw* head = findPart(parts, hips + math::Vec3(0.0F, 0.64F, 0.0F));
-        const Draw* armL = findPart(parts, hips + math::Vec3(0.31F, 0.52F, 0.0F)); // mirrored
-        const Draw* armR = findPart(parts, hips + math::Vec3(-0.31F, 0.52F, 0.0F));
-        const Draw* legL = findPart(parts, hips + math::Vec3(0.13F, 0.0F, 0.0F));
-        const Draw* legR = findPart(parts, hips + math::Vec3(-0.13F, 0.0F, 0.0F));
+        // The sockets of assets/kit.txt: the chest on the waist, the thighs on the hips (the
+        // turn mirrors x), the head and the shoulders on the chest.
+        const math::Vec3 waist = hips + math::Vec3(0.0F, 0.12F, 0.0F);
+        const Draw* chest = findPart(parts, waist);
+        const Draw* head = findPart(parts, waist + math::Vec3(0.0F, 0.52F, 0.0F));
+        const Draw* armL = findPart(parts, waist + math::Vec3(0.25F, 0.37F, 0.0F));
+        const Draw* armR = findPart(parts, waist + math::Vec3(-0.25F, 0.37F, 0.0F));
+        const Draw* legL = findPart(parts, hips + math::Vec3(0.1F, 0.0F, 0.0F));
+        const Draw* legR = findPart(parts, hips + math::Vec3(-0.1F, 0.0F, 0.0F));
+        REQUIRE(chest != nullptr);
         REQUIRE(head != nullptr);
         REQUIRE(armL != nullptr);
         REQUIRE(armR != nullptr);
         REQUIRE(legL != nullptr);
         REQUIRE(legR != nullptr);
 
-        // Four meshes for six parts: both arms share char_arm and both legs char_leg.
+        // Nine meshes for fifteen parts: the pelvis, the chest and the head once, and the six
+        // limb meshes twice each, left and right.
         CHECK(armL->vao == armR->vao);
         CHECK(legL->vao == legR->vao);
-        CHECK(torso->vao != head->vao);
-        CHECK(head->vao != armL->vao);
-        CHECK(armL->vao != legL->vao);
-        CHECK(torso->vao != legL->vao);
+        std::map<GLuint, int> uses;
+        for (const Draw& d : parts) {
+            ++uses[d.vao];
+        }
+        CHECK(uses.size() == 9);
+        CHECK(uses[pelvis->vao] == 1);
+        CHECK(uses[chest->vao] == 1);
+        CHECK(uses[head->vao] == 1);
+        CHECK(std::ranges::count_if(uses, [](const auto& use) { return use.second == 2; }) == 6);
     }
     SECTION("the character follows the player into the right lane and up into a jump") {
         game.update(kDt, Input{.play = {.right = true, .jump = true}});
@@ -392,7 +408,8 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         (void)renderer.endFrame();
         const math::Vec3 feet = game.player().position();
         const std::vector<Draw> parts = drawsAtFeet(feet);
-        CHECK(parts.size() == 6); // in the lane and up in the air, not on the floor at x = 0
+        // In the lane and up in the air, not on the floor at x = 0.
+        CHECK(parts.size() == CharacterRig::kPartCount);
         CHECK(findPart(parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F),
                        CharacterRig::kBob) != nullptr);
     }
@@ -415,7 +432,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(head->vao != tail->vao);
         CHECK(body->vao != tail->vao);
         // Nothing of the cat stands in the character's footprint.
-        CHECK(drawsAtFeet(feet).size() == 6);
+        CHECK(drawsAtFeet(feet).size() == CharacterRig::kPartCount);
     }
     SECTION("the cat arrives in the new lane after the player, and snaps there on a restart") {
         for (int i = 0; i < 6; ++i) { // 0.1 s of moving right
@@ -461,7 +478,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
               nullptr); // ...and so is the cat
     }
     SECTION("the legs swing while running and hang straight after a restart") {
-        // Over ten frames at 8 m/s the phase is well into the stride: rotateX tilts the legs'
+        // Over ten frames at 8 m/s the phase is well into the stride: rotateX tilts the thighs'
         // y axis, by the same angle in opposite directions.
         const auto legs = [&]() {
             g.modelMatrices.clear();
@@ -471,13 +488,13 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             const std::vector<Draw> parts = drawsAtFeet(feet);
-            const Draw* torso =
+            const Draw* pelvis =
                 findPart(parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F),
                          CharacterRig::kBob);
-            REQUIRE(torso != nullptr);
-            const math::Vec3 hips = translationOf(torso->matrix);
-            const Draw* legL = findPart(parts, hips + math::Vec3(0.13F, 0.0F, 0.0F));
-            const Draw* legR = findPart(parts, hips + math::Vec3(-0.13F, 0.0F, 0.0F));
+            REQUIRE(pelvis != nullptr);
+            const math::Vec3 hips = translationOf(pelvis->matrix);
+            const Draw* legL = findPart(parts, hips + math::Vec3(0.1F, 0.0F, 0.0F));
+            const Draw* legR = findPart(parts, hips + math::Vec3(-0.1F, 0.0F, 0.0F));
             REQUIRE(legL != nullptr);
             REQUIRE(legR != nullptr);
             return std::pair{legL->matrix, legR->matrix};

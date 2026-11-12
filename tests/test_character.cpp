@@ -1,8 +1,10 @@
-// M3.3: the character rig - sockets from kit.txt, a distance-driven walk cycle, the jump pose
-// blend and the six part matrices. Pure math, no GL.
+// M3.3, M4.15a: the character rig - sockets from kit.txt, a pose as joint angles, the tree
+// that turns a pose into fifteen part matrices, a distance-driven walk cycle and the jump blend.
+// Pure math, no GL.
 
 #include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
+#include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "game/character.hpp"
 #include "game/kit.hpp"
@@ -21,16 +23,21 @@
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fs = std::filesystem;
 using Catch::Matchers::WithinAbs;
+using game::CharacterPose;
 using game::CharacterRig;
 using game::CharacterSkeleton;
 using game::Kit;
 using game::PlayerState;
+using game::SidePose;
 using Part = game::CharacterRig::Part;
+using Matrices = std::array<math::Mat4, CharacterRig::kPartCount>;
 
 namespace {
 
@@ -45,62 +52,168 @@ Catch::Matchers::WithinAbsMatcher within(float want, double eps = kEps) {
     return WithinAbs(static_cast<double>(want), eps);
 }
 
-// The char_torso sockets as assets/kit.txt declares them (tools/json2kit.py from kit.json).
+// The runner's sockets as assets/kit.txt declares them (tools/kit_runner.py through kit.json).
 constexpr CharacterSkeleton kSkeleton{
-    .neck = math::Vec3(0.0F, 0.64F, 0.0F),
-    .shoulderLeft = math::Vec3(-0.31F, 0.52F, 0.0F),
-    .shoulderRight = math::Vec3(0.31F, 0.52F, 0.0F),
-    .hipLeft = math::Vec3(-0.13F, 0.0F, 0.0F),
-    .hipRight = math::Vec3(0.13F, 0.0F, 0.0F),
+    .waist = math::Vec3(0.0F, 0.12F, 0.0F),
+    .hipLeft = math::Vec3(-0.1F, 0.0F, 0.0F),
+    .hipRight = math::Vec3(0.1F, 0.0F, 0.0F),
+    .neck = math::Vec3(0.0F, 0.52F, 0.0F),
+    .shoulderLeft = math::Vec3(-0.25F, 0.37F, 0.0F),
+    .shoulderRight = math::Vec3(0.25F, 0.37F, 0.0F),
+    .elbow = math::Vec3(0.0F, -0.27F, 0.0F),
+    .wrist = math::Vec3(0.0F, -0.23F, 0.0F),
+    .knee = math::Vec3(0.0F, -0.375F, 0.0F),
+    .ankle = math::Vec3(0.0F, -0.34F, 0.0F),
 };
-constexpr float kArmLength = 0.64F; // char_arm: pivot at the shoulder, hangs to y = -0.64
-constexpr float kLegLength = 0.8F;  // char_leg: pivot at the hip, hangs to y = -0.8
+constexpr float kSole = 0.085F;    // runner_foot: the sole is this far under the ankle
+constexpr float kToe = 0.2F;       // runner_foot: the toe is this far in front of it (+z)
+constexpr float kThigh = 0.375F;   // hip to knee
+constexpr float kShin = 0.34F;     // knee to ankle
+constexpr float kUpperArm = 0.27F; // shoulder to elbow
+constexpr float kForearm = 0.23F;  // elbow to wrist
+constexpr math::Vec3 kOrigin{math::Vec3(0.0F, 0.0F, 0.0F)};
 
-const math::Mat4& part(const std::array<math::Mat4, CharacterRig::kPartCount>& m, Part p) {
+const math::Mat4& part(const Matrices& m, Part p) {
     return m.at(static_cast<std::size_t>(p));
 }
 
-// Where a part's own origin (its pivot) lands in the world.
-math::Vec3 pivot(const std::array<math::Mat4, CharacterRig::kPartCount>& m, Part p) {
-    return math::transformPoint(part(m, p), math::Vec3(0.0F, 0.0F, 0.0F));
+// Where a part's own origin (its pivot, the joint it turns about) lands in the world.
+math::Vec3 pivot(const Matrices& m, Part p) {
+    return math::transformPoint(part(m, p), kOrigin);
 }
 
-// Where a limb's far end lands: the arm's hand or the leg's foot.
-math::Vec3 tip(const std::array<math::Mat4, CharacterRig::kPartCount>& m, Part p, float length) {
-    return math::transformPoint(part(m, p), math::Vec3(0.0F, -length, 0.0F));
+// Where a point of a part's own mesh lands in the world.
+math::Vec3 pointOf(const Matrices& m, Part p, math::Vec3 local) {
+    return math::transformPoint(part(m, p), local);
 }
 
-void checkVec(math::Vec3 got, math::Vec3 want) {
-    CHECK_THAT(got.x, within(want.x));
-    CHECK_THAT(got.y, within(want.y));
-    CHECK_THAT(got.z, within(want.z));
+void checkVec(math::Vec3 got, math::Vec3 want, double eps = kEps) {
+    CHECK_THAT(got.x, within(want.x, eps));
+    CHECK_THAT(got.y, within(want.y, eps));
+    CHECK_THAT(got.z, within(want.z, eps));
 }
 
-constexpr std::string_view kTorsoLine =
-    "asset char_torso models/char_torso.obj 180 -0.25 0 -0.24 0.25 0.64 0.18 none\n";
+// Every field of a pose in declaration order: seventeen floats. A field added to either struct
+// changes the size and stops the build here, before a test can forget it.
+constexpr std::size_t kPoseFields = 17;
+static_assert(sizeof(SidePose) == 6 * sizeof(float));
+static_assert(sizeof(CharacterPose) == kPoseFields * sizeof(float));
+std::array<float, kPoseFields> fieldsOf(const CharacterPose& p) {
+    return {p.lift,          p.pelvis,         p.chest,           p.twist,       p.head,
+            p.left.upperArm, p.left.armSpread, p.left.elbow,      p.left.thigh,  p.left.knee,
+            p.left.foot,     p.right.upperArm, p.right.armSpread, p.right.elbow, p.right.thigh,
+            p.right.knee,    p.right.foot};
+}
 
-// The one line fromKit prints when a torso socket is missing.
-constexpr std::string_view kSocketsMessage =
-    "game: char_torso needs neck, shoulder_l/r and hip_l/r attach lines\n";
+constexpr float deg(float degrees) {
+    return math::radians(degrees);
+}
 
-// kSkeleton as attach lines, to follow kTorsoLine.
-constexpr std::string_view kSocketLines = "attach char_torso neck 0 0.64 0\n"
-                                          "attach char_torso shoulder_l -0.31 0.52 0\n"
-                                          "attach char_torso shoulder_r 0.31 0.52 0\n"
-                                          "attach char_torso hip_l -0.13 0 0\n"
-                                          "attach char_torso hip_r 0.13 0 0\n";
-// The other three part assets. A filler first, so that no part sits at kit position 0 by luck.
-constexpr std::string_view kFillerLine = "asset crate models/crate.obj 12 0 0 0 1 1 1 none\n";
-constexpr std::string_view kHeadLine = "asset char_head models/char_head.obj 84 0 0 0 1 1 1 none\n";
-constexpr std::string_view kArmLine = "asset char_arm models/char_arm.obj 36 0 0 0 1 1 1 none\n";
-constexpr std::string_view kLegLine = "asset char_leg models/char_leg.obj 60 0 0 0 1 1 1 none\n";
+// The reference poses of tools/blender_render.py (RUNNER_POSES), degrees there, radians here.
+constexpr CharacterPose kRunPose{
+    .lift = 0.06F,
+    .pelvis = deg(8.0F),
+    .chest = deg(14.0F),
+    .twist = deg(10.0F),
+    .head = deg(-12.0F),
+    .left = {.upperArm = deg(45.0F),
+             .armSpread = deg(10.0F),
+             .elbow = deg(-60.0F),
+             .thigh = deg(-70.0F),
+             .knee = deg(85.0F),
+             .foot = deg(-10.0F)},
+    .right = {.upperArm = deg(-50.0F),
+              .armSpread = deg(10.0F),
+              .elbow = deg(-85.0F),
+              .thigh = deg(28.0F),
+              .knee = deg(65.0F),
+              .foot = deg(30.0F)},
+};
+constexpr CharacterPose kJumpPose{
+    .lift = 0.2F,
+    .pelvis = deg(-5.0F),
+    .chest = deg(12.0F),
+    .head = deg(-8.0F),
+    .left = {.upperArm = deg(-40.0F),
+             .armSpread = deg(35.0F),
+             .elbow = deg(-70.0F),
+             .thigh = deg(-80.0F),
+             .knee = deg(110.0F),
+             .foot = deg(25.0F)},
+    .right = {.upperArm = deg(-30.0F),
+              .armSpread = deg(35.0F),
+              .elbow = deg(-70.0F),
+              .thigh = deg(-55.0F),
+              .knee = deg(120.0F),
+              .foot = deg(30.0F)},
+};
+constexpr CharacterPose kSlidePose{
+    .lift = -0.48F,
+    .pelvis = deg(-50.0F),
+    .chest = deg(28.0F),
+    .head = deg(10.0F),
+    .left = {.upperArm = deg(-30.0F),
+             .armSpread = deg(30.0F),
+             .elbow = deg(-30.0F),
+             .thigh = deg(-40.0F),
+             .knee = deg(8.0F),
+             .foot = deg(-15.0F)},
+    .right = {.upperArm = deg(50.0F),
+              .armSpread = deg(30.0F),
+              .elbow = deg(-20.0F),
+              .thigh = deg(35.0F),
+              .knee = deg(125.0F),
+              .foot = deg(10.0F)},
+};
 
-// The smallest kit a rig can be built from: positions crate 0, torso 1, head 2, arm 3, leg 4.
-std::string rigKitText() {
-    std::string text;
-    for (const std::string_view line :
-         {kFillerLine, kTorsoLine, kSocketLines, kHeadLine, kArmLine, kLegLine}) {
-        text += line;
+// The nine part assets with their sockets. A filler first, so that no part sits at kit position
+// 0 by luck: crate 0, pelvis 1, chest 2, head 3, upper arm 4, forearm 5, hand 6, thigh 7,
+// shin 8, foot 9. The bounds are not read by the rig.
+struct AssetLines {
+    std::string_view name;
+    std::string_view sockets; // its attach lines
+};
+constexpr std::array<AssetLines, 9> kRunnerAssets{{
+    {.name = "runner_pelvis",
+     .sockets = "attach runner_pelvis waist 0 0.12 0\n"
+                "attach runner_pelvis hip_l -0.1 0 0\n"
+                "attach runner_pelvis hip_r 0.1 0 0\n"},
+    {.name = "runner_chest",
+     .sockets = "attach runner_chest neck 0 0.52 0\n"
+                "attach runner_chest shoulder_l -0.25 0.37 0\n"
+                "attach runner_chest shoulder_r 0.25 0.37 0\n"},
+    {.name = "runner_head", .sockets = ""},
+    {.name = "runner_upper_arm", .sockets = "attach runner_upper_arm elbow 0 -0.27 0\n"},
+    {.name = "runner_forearm", .sockets = "attach runner_forearm wrist 0 -0.23 0\n"},
+    {.name = "runner_hand", .sockets = ""},
+    {.name = "runner_thigh", .sockets = "attach runner_thigh knee 0 -0.375 0\n"},
+    {.name = "runner_shin", .sockets = "attach runner_shin ankle 0 -0.34 0\n"},
+    {.name = "runner_foot", .sockets = ""},
+}};
+
+std::string assetLine(std::string_view name) {
+    return "asset " + std::string(name) + " models/" + std::string(name) +
+           ".obj 12 0 0 0 1 1 1 none\n";
+}
+
+// The smallest kit a rig can be built from. `withoutSocket` drops the attach line that holds
+// that text, `withoutAsset` a whole asset with its sockets.
+std::string rigKitText(std::string_view withoutSocket = "", std::string_view withoutAsset = "") {
+    std::string text = assetLine("crate");
+    for (const AssetLines& asset : kRunnerAssets) {
+        if (asset.name == withoutAsset) {
+            continue;
+        }
+        text += assetLine(asset.name);
+        std::string_view rest = asset.sockets;
+        while (!rest.empty()) {
+            const std::size_t end = rest.find('\n') + 1;
+            const std::string_view line = rest.substr(0, end);
+            if (withoutSocket.empty() || line.find(withoutSocket) == std::string_view::npos) {
+                text += line;
+            }
+            rest.remove_prefix(end);
+        }
     }
     return text;
 }
@@ -120,69 +233,142 @@ CharacterRig makeRig() {
     return *rig;
 }
 
+// Each part with the part it hangs from and the socket between them. The pelvis is the root.
+struct Bone {
+    Part child{Part::Pelvis};
+    Part parent{Part::Pelvis};
+    math::Vec3 socket;
+};
+constexpr std::array<Bone, 14> kBones{{
+    {.child = Part::Chest, .parent = Part::Pelvis, .socket = kSkeleton.waist},
+    {.child = Part::Head, .parent = Part::Chest, .socket = kSkeleton.neck},
+    {.child = Part::UpperArmLeft, .parent = Part::Chest, .socket = kSkeleton.shoulderLeft},
+    {.child = Part::ForearmLeft, .parent = Part::UpperArmLeft, .socket = kSkeleton.elbow},
+    {.child = Part::HandLeft, .parent = Part::ForearmLeft, .socket = kSkeleton.wrist},
+    {.child = Part::UpperArmRight, .parent = Part::Chest, .socket = kSkeleton.shoulderRight},
+    {.child = Part::ForearmRight, .parent = Part::UpperArmRight, .socket = kSkeleton.elbow},
+    {.child = Part::HandRight, .parent = Part::ForearmRight, .socket = kSkeleton.wrist},
+    {.child = Part::ThighLeft, .parent = Part::Pelvis, .socket = kSkeleton.hipLeft},
+    {.child = Part::ShinLeft, .parent = Part::ThighLeft, .socket = kSkeleton.knee},
+    {.child = Part::FootLeft, .parent = Part::ShinLeft, .socket = kSkeleton.ankle},
+    {.child = Part::ThighRight, .parent = Part::Pelvis, .socket = kSkeleton.hipRight},
+    {.child = Part::ShinRight, .parent = Part::ThighRight, .socket = kSkeleton.knee},
+    {.child = Part::FootRight, .parent = Part::ShinRight, .socket = kSkeleton.ankle},
+}};
+
+// A pose with one thing set and the rest at rest. Spelled as functions and not as partial
+// designated initializers: `left` and `right` have no initializer of their own, and clang warns
+// when a designated list leaves such a member out.
+CharacterPose leftSide(const SidePose& side) {
+    CharacterPose pose;
+    pose.left = side;
+    return pose;
+}
+CharacterPose rightSide(const SidePose& side) {
+    CharacterPose pose;
+    pose.right = side;
+    return pose;
+}
+CharacterPose bothSides(const SidePose& left, const SidePose& right) {
+    CharacterPose pose;
+    pose.left = left;
+    pose.right = right;
+    return pose;
+}
+CharacterPose spine(float CharacterPose::* field, float value) {
+    CharacterPose pose;
+    pose.*field = value;
+    return pose;
+}
+
+// The parts whose matrix differs between two sets.
+std::set<Part> movedParts(const Matrices& a, const Matrices& b) {
+    std::set<Part> out;
+    for (std::size_t i = 0; i < CharacterRig::kPartCount; ++i) {
+        if (!(a.at(i) == b.at(i))) {
+            out.insert(static_cast<Part>(i));
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 // ------------------------------------------------------------------ CharacterRig::create
-TEST_CASE("CharacterRig::create resolves the sockets and the six part meshes from the kit",
+TEST_CASE("CharacterRig::create resolves the sockets and the fifteen part meshes from the kit",
           "[game][character]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
 
-    SECTION("the part meshes are the kit positions, indexed by Part; arms and legs share one") {
+    SECTION("the part meshes are the kit positions, indexed by Part; left and right share one") {
+        STATIC_CHECK(CharacterRig::kPartCount == 15);
         REQUIRE(kit.load(tmp.write("rig.txt", rigKitText())));
         const std::optional<CharacterRig> rig = CharacterRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
         if (rig) {
             const std::array<game::AssetId, CharacterRig::kPartCount>& meshes = rig->meshes();
-            CHECK(meshes.at(static_cast<std::size_t>(Part::Torso)) == 1);
-            CHECK(meshes.at(static_cast<std::size_t>(Part::Head)) == 2);
-            CHECK(meshes.at(static_cast<std::size_t>(Part::ArmLeft)) == 3);
-            CHECK(meshes.at(static_cast<std::size_t>(Part::ArmRight)) == 3);
-            CHECK(meshes.at(static_cast<std::size_t>(Part::LegLeft)) == 4);
-            CHECK(meshes.at(static_cast<std::size_t>(Part::LegRight)) == 4);
-            // The sockets came through: the head sits on the neck.
-            checkVec(pivot(rig->pose(math::Vec3(0.0F, 0.0F, 0.0F)), Part::Head),
-                     math::Vec3(0.0F, CharacterRig::kRootHeight + kSkeleton.neck.y, 0.0F));
+            const auto meshOf = [&](Part p) { return meshes.at(static_cast<std::size_t>(p)); };
+            CHECK(meshOf(Part::Pelvis) == 1);
+            CHECK(meshOf(Part::Chest) == 2);
+            CHECK(meshOf(Part::Head) == 3);
+            CHECK(meshOf(Part::UpperArmLeft) == 4);
+            CHECK(meshOf(Part::ForearmLeft) == 5);
+            CHECK(meshOf(Part::HandLeft) == 6);
+            CHECK(meshOf(Part::UpperArmRight) == 4);
+            CHECK(meshOf(Part::ForearmRight) == 5);
+            CHECK(meshOf(Part::HandRight) == 6);
+            CHECK(meshOf(Part::ThighLeft) == 7);
+            CHECK(meshOf(Part::ShinLeft) == 8);
+            CHECK(meshOf(Part::FootLeft) == 9);
+            CHECK(meshOf(Part::ThighRight) == 7);
+            CHECK(meshOf(Part::ShinRight) == 8);
+            CHECK(meshOf(Part::FootRight) == 9);
+            // The sockets came through: the head sits on the neck, on the chest, on the waist.
+            checkVec(pivot(rig->pose(kOrigin), Part::Head),
+                     math::Vec3(0.0F,
+                                CharacterRig::kRootHeight + kSkeleton.waist.y + kSkeleton.neck.y,
+                                0.0F));
         }
     }
-    SECTION("a missing socket: nullopt and a reason on stderr") {
-        std::string text{kFillerLine};
-        text += kTorsoLine; // no attach lines
-        text += kHeadLine;
-        text += kArmLine;
-        text += kLegLine;
-        REQUIRE(kit.load(tmp.write("bare.txt", text)));
+    SECTION("a missing socket: nullopt and one line that names it") {
+        REQUIRE(kit.load(tmp.write("kneeless.txt", rigKitText(" knee "))));
         CHECK_FALSE(CharacterRig::create(kit).has_value());
-        CHECK(capture.str() == kSocketsMessage); // fromKit's line, and nothing added to it
+        // fromKit's line, and nothing added to it.
+        CHECK(capture.str() == "game: runner_thigh has no 'knee' attach line\n");
     }
     SECTION("a missing part asset: nullopt and the reason names it") {
-        std::string text{kTorsoLine};
-        text += kSocketLines;
-        text += kHeadLine;
-        text += kArmLine; // no char_leg
-        REQUIRE(kit.load(tmp.write("legless.txt", text)));
+        REQUIRE(kit.load(tmp.write("handless.txt", rigKitText("", "runner_hand"))));
         CHECK_FALSE(CharacterRig::create(kit).has_value());
         // Kit::resolve's line, and nothing added to it.
-        CHECK(capture.str() == "game: kit has no asset called 'char_leg' for the character\n");
+        CHECK(capture.str() == "game: kit has no asset called 'runner_hand' for the character\n");
     }
-    SECTION("the real kit builds a rig") {
+    SECTION("the real kit builds a rig of nine meshes") {
         REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
         const std::optional<CharacterRig> rig = CharacterRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
         if (rig) {
-            const game::KitAsset* torso = kit.find("char_torso");
-            REQUIRE(torso != nullptr);
-            CHECK(rig->meshes().at(static_cast<std::size_t>(Part::Torso)) ==
-                  (torso != nullptr ? torso->index : 0));
+            const game::KitAsset* pelvis = kit.find("runner_pelvis");
+            const game::KitAsset* foot = kit.find("runner_foot");
+            REQUIRE(pelvis != nullptr);
+            REQUIRE(foot != nullptr);
+            const auto meshOf = [&](Part p) {
+                return rig->meshes().at(static_cast<std::size_t>(p));
+            };
+            CHECK(meshOf(Part::Pelvis) == (pelvis != nullptr ? pelvis->index : 0));
+            CHECK(meshOf(Part::FootLeft) == (foot != nullptr ? foot->index : 0));
+            CHECK(meshOf(Part::FootRight) == meshOf(Part::FootLeft));
+            const std::set<game::AssetId> distinct(rig->meshes().begin(), rig->meshes().end());
+            CHECK(distinct.size() == 9);
         }
     }
 }
 
 // ------------------------------------------------------------------ CharacterSkeleton
-TEST_CASE("CharacterSkeleton::fromKit reads the five torso sockets", "[game][character][assets]") {
+TEST_CASE("CharacterSkeleton::fromKit reads the ten sockets of the runner",
+          "[game][character][assets]") {
     Kit kit;
     CaptureStderr capture;
     REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
@@ -191,94 +377,209 @@ TEST_CASE("CharacterSkeleton::fromKit reads the five torso sockets", "[game][cha
     REQUIRE(loaded.has_value());
     const CharacterSkeleton skeleton =
         loaded.value_or(CharacterSkeleton{}); // value_or: tidy cannot see REQUIRE
+    CHECK(skeleton.waist == kSkeleton.waist);
+    CHECK(skeleton.hipLeft == kSkeleton.hipLeft);
+    CHECK(skeleton.hipRight == kSkeleton.hipRight);
     CHECK(skeleton.neck == kSkeleton.neck);
     CHECK(skeleton.shoulderLeft == kSkeleton.shoulderLeft);
     CHECK(skeleton.shoulderRight == kSkeleton.shoulderRight);
-    CHECK(skeleton.hipLeft == kSkeleton.hipLeft);
-    CHECK(skeleton.hipRight == kSkeleton.hipRight);
+    CHECK(skeleton.elbow == kSkeleton.elbow);
+    CHECK(skeleton.wrist == kSkeleton.wrist);
+    CHECK(skeleton.knee == kSkeleton.knee);
+    CHECK(skeleton.ankle == kSkeleton.ankle);
     CHECK(capture.str().empty()); // silent on success
 
     // Left is -x in model space; the mirror pairs are exact.
     CHECK(skeleton.shoulderLeft.x == -skeleton.shoulderRight.x);
     CHECK(skeleton.hipLeft.x == -skeleton.hipRight.x);
     CHECK(skeleton.shoulderLeft.x < 0.0F);
+
+    SECTION("the leg adds up to the hip height: a straight leg puts the sole on the floor") {
+        // Hip to knee, knee to ankle, ankle to the lowest point of the foot's mesh.
+        const game::KitAsset* foot = kit.find("runner_foot");
+        REQUIRE(foot != nullptr);
+        const float sole = foot != nullptr ? foot->boundsMin.y : 0.0F;
+        CHECK_THAT(sole, within(-kSole));
+        CHECK_THAT(-(skeleton.knee.y + skeleton.ankle.y + sole),
+                   within(CharacterRig::kRootHeight, 1e-4));
+    }
 }
 
-TEST_CASE("CharacterSkeleton::fromKit says what the torso needs when a socket is missing",
-          "[game][character]") {
+TEST_CASE("CharacterSkeleton::fromKit names each socket that is missing", "[game][character]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
 
-    SECTION("a kit that was never loaded") {
+    SECTION("a kit that was never loaded: all ten, one line each, in the struct's order") {
         CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
-        CHECK(capture.str() == kSocketsMessage);
+        CHECK(capture.str() == "game: runner_pelvis has no 'waist' attach line\n"
+                               "game: runner_pelvis has no 'hip_l' attach line\n"
+                               "game: runner_pelvis has no 'hip_r' attach line\n"
+                               "game: runner_chest has no 'neck' attach line\n"
+                               "game: runner_chest has no 'shoulder_l' attach line\n"
+                               "game: runner_chest has no 'shoulder_r' attach line\n"
+                               "game: runner_upper_arm has no 'elbow' attach line\n"
+                               "game: runner_forearm has no 'wrist' attach line\n"
+                               "game: runner_thigh has no 'knee' attach line\n"
+                               "game: runner_shin has no 'ankle' attach line\n");
     }
-    SECTION("the torso without any attach lines") {
-        REQUIRE(kit.load(tmp.write("plain.txt", kTorsoLine)));
+    SECTION("each socket alone") {
+        const auto [dropped, message] = GENERATE(table<std::string_view, std::string_view>({
+            {" waist ", "game: runner_pelvis has no 'waist' attach line\n"},
+            {" hip_l ", "game: runner_pelvis has no 'hip_l' attach line\n"},
+            {" hip_r ", "game: runner_pelvis has no 'hip_r' attach line\n"},
+            {" neck ", "game: runner_chest has no 'neck' attach line\n"},
+            {" shoulder_l ", "game: runner_chest has no 'shoulder_l' attach line\n"},
+            {" shoulder_r ", "game: runner_chest has no 'shoulder_r' attach line\n"},
+            {" elbow ", "game: runner_upper_arm has no 'elbow' attach line\n"},
+            {" wrist ", "game: runner_forearm has no 'wrist' attach line\n"},
+            {" knee ", "game: runner_thigh has no 'knee' attach line\n"},
+            {" ankle ", "game: runner_shin has no 'ankle' attach line\n"},
+        }));
+        REQUIRE(kit.load(tmp.write("one.txt", rigKitText(dropped))));
         CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
-        CHECK(capture.str() == kSocketsMessage);
+        CHECK(capture.str() == message);
     }
-    SECTION("four of the five sockets") {
-        const std::string text = std::string(kTorsoLine) + "attach char_torso neck 0 0.64 0\n" +
-                                 "attach char_torso shoulder_l -0.31 0.52 0\n" +
-                                 "attach char_torso shoulder_r 0.31 0.52 0\n" +
-                                 "attach char_torso hip_l -0.13 0 0\n";
-        REQUIRE(kit.load(tmp.write("four.txt", text)));
+    SECTION("a socket on the wrong asset does not count") {
+        // The knee belongs to the thigh: the same name on the shin is another socket.
+        const std::string text =
+            rigKitText(" knee ") + assetLine("spare") + "attach spare knee 0 -0.375 0\n";
+        REQUIRE(kit.load(tmp.write("wrong.txt", text)));
         CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
-        CHECK(capture.str() == kSocketsMessage); // one line, whichever socket it is
+        CHECK(capture.str() == "game: runner_thigh has no 'knee' attach line\n");
     }
-    SECTION("all five, on the torso") {
-        const std::string text = std::string(kTorsoLine) + "attach char_torso neck 0 0.64 0\n" +
-                                 "attach char_torso shoulder_l -0.31 0.52 0\n" +
-                                 "attach char_torso shoulder_r 0.31 0.52 0\n" +
-                                 "attach char_torso hip_l -0.13 0 0\n" +
-                                 "attach char_torso hip_r 0.13 0 0\n";
-        REQUIRE(kit.load(tmp.write("five.txt", text)));
+    SECTION("all ten: the skeleton, and silence") {
+        REQUIRE(kit.load(tmp.write("ten.txt", rigKitText())));
         const std::optional<CharacterSkeleton> s = CharacterSkeleton::fromKit(kit);
         REQUIRE(s.has_value());
-        CHECK(s.value_or(CharacterSkeleton{}).hipRight == math::Vec3(0.13F, 0.0F, 0.0F));
-        CHECK(capture.str().empty()); // silent on success
+        CHECK(s.value_or(CharacterSkeleton{}).ankle == kSkeleton.ankle);
+        CHECK(s.value_or(CharacterSkeleton{}).shoulderRight == kSkeleton.shoulderRight);
+        CHECK(capture.str().empty());
+    }
+}
+
+// ------------------------------------------------------------------ poses as data
+TEST_CASE("lerp blends every field of a pose", "[game][character]") {
+    // Two poses with seventeen different values each, so a field copied from the wrong side or
+    // left out shows.
+    CharacterPose a;
+    CharacterPose b;
+    {
+        std::array<float*, kPoseFields> fa{
+            &a.lift,          &a.pelvis,         &a.chest,           &a.twist,       &a.head,
+            &a.left.upperArm, &a.left.armSpread, &a.left.elbow,      &a.left.thigh,  &a.left.knee,
+            &a.left.foot,     &a.right.upperArm, &a.right.armSpread, &a.right.elbow, &a.right.thigh,
+            &a.right.knee,    &a.right.foot};
+        std::array<float*, kPoseFields> fb{
+            &b.lift,          &b.pelvis,         &b.chest,           &b.twist,       &b.head,
+            &b.left.upperArm, &b.left.armSpread, &b.left.elbow,      &b.left.thigh,  &b.left.knee,
+            &b.left.foot,     &b.right.upperArm, &b.right.armSpread, &b.right.elbow, &b.right.thigh,
+            &b.right.knee,    &b.right.foot};
+        for (std::size_t i = 0; i < kPoseFields; ++i) {
+            *fa.at(i) = 0.1F * static_cast<float>(i + 1);
+            *fb.at(i) = -1.0F - (0.25F * static_cast<float>(i));
+        }
+    }
+    const std::array<float, kPoseFields> from = fieldsOf(a);
+    const std::array<float, kPoseFields> to = fieldsOf(b);
+
+    SECTION("the ends are the two poses") {
+        CHECK(fieldsOf(lerp(a, b, 0.0F)) == from);
+        CHECK(fieldsOf(lerp(a, b, 1.0F)) == to);
+    }
+    SECTION("in between, each field is on the line between its two values") {
+        for (const float t : {0.25F, 0.5F, 0.9F}) {
+            const std::array<float, kPoseFields> mid = fieldsOf(lerp(a, b, t));
+            for (std::size_t i = 0; i < kPoseFields; ++i) {
+                INFO("field " << i << " at t = " << t);
+                CHECK_THAT(mid.at(i), within(from.at(i) + ((to.at(i) - from.at(i)) * t)));
+            }
+        }
+    }
+    SECTION("a pose blended with itself is itself, and the default pose is all zero") {
+        CHECK(fieldsOf(lerp(kRunPose, kRunPose, 0.37F)) == fieldsOf(kRunPose));
+        CHECK(fieldsOf(CharacterPose{}) == std::array<float, kPoseFields>{});
     }
 }
 
 // ------------------------------------------------------------------ the standing pose
-TEST_CASE("CharacterRig::pose hangs every part from its socket", "[game][character]") {
+TEST_CASE("The all-zero pose stands straight with both soles on the floor", "[game][character]") {
     const CharacterRig rig = makeRig();
-    REQUIRE(rig.phase() == 0.0F);
-    REQUIRE(rig.jumpWeight() == 0.0F);
-
     const math::Vec3 feet(2.0F, 1.0F, -30.0F); // right lane, on a raised chunk
-    const auto m = rig.pose(feet);
+    const Matrices m = rig.pose(feet, CharacterPose{});
     const math::Vec3 hips = feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F);
 
-    SECTION("the torso stands kRootHeight above the feet and faces -z") {
-        checkVec(pivot(m, Part::Torso), hips);
+    SECTION("the pelvis stands kRootHeight above the feet and faces -z") {
+        checkVec(pivot(m, Part::Pelvis), hips);
         // The meshes are modelled facing +z; the runner travels toward -z.
-        const math::Vec3 forward =
-            math::transformDirection(part(m, Part::Torso), math::Vec3(0.0F, 0.0F, 1.0F));
-        checkVec(forward, math::Vec3(0.0F, 0.0F, -1.0F));
-        const math::Vec3 up =
-            math::transformDirection(part(m, Part::Torso), math::Vec3(0.0F, 1.0F, 0.0F));
-        checkVec(up, math::Vec3(0.0F, 1.0F, 0.0F));
+        checkVec(math::transformDirection(part(m, Part::Pelvis), math::Vec3(0.0F, 0.0F, 1.0F)),
+                 math::Vec3(0.0F, 0.0F, -1.0F));
+        checkVec(math::transformDirection(part(m, Part::Pelvis), math::Vec3(0.0F, 1.0F, 0.0F)),
+                 math::Vec3(0.0F, 1.0F, 0.0F));
     }
-    SECTION("the head sits on the neck socket") {
-        checkVec(pivot(m, Part::Head), hips + kSkeleton.neck);
+    SECTION("the spine: chest on the waist, head on the neck") {
+        checkVec(pivot(m, Part::Chest), hips + kSkeleton.waist);
+        checkVec(pivot(m, Part::Head), hips + kSkeleton.waist + kSkeleton.neck);
     }
-    SECTION("arms hang from the shoulders, legs from the hips; the yaw swaps left and right") {
+    SECTION("the arms hang from the shoulders; the turn swaps left and right") {
         // After the 180-degree turn the model's left (-x) is the world's +x.
-        checkVec(pivot(m, Part::ArmLeft), hips + math::Vec3(0.31F, 0.52F, 0.0F));
-        checkVec(pivot(m, Part::ArmRight), hips + math::Vec3(-0.31F, 0.52F, 0.0F));
-        checkVec(pivot(m, Part::LegLeft), hips + math::Vec3(0.13F, 0.0F, 0.0F));
-        checkVec(pivot(m, Part::LegRight), hips + math::Vec3(-0.13F, 0.0F, 0.0F));
+        const math::Vec3 shoulderL = hips + kSkeleton.waist + math::Vec3(0.25F, 0.37F, 0.0F);
+        const math::Vec3 shoulderR = hips + kSkeleton.waist + math::Vec3(-0.25F, 0.37F, 0.0F);
+        checkVec(pivot(m, Part::UpperArmLeft), shoulderL);
+        checkVec(pivot(m, Part::UpperArmRight), shoulderR);
+        checkVec(pivot(m, Part::ForearmLeft), shoulderL - math::Vec3(0.0F, kUpperArm, 0.0F));
+        checkVec(pivot(m, Part::ForearmRight), shoulderR - math::Vec3(0.0F, kUpperArm, 0.0F));
+        checkVec(pivot(m, Part::HandLeft),
+                 shoulderL - math::Vec3(0.0F, kUpperArm + kForearm, 0.0F));
+        checkVec(pivot(m, Part::HandRight),
+                 shoulderR - math::Vec3(0.0F, kUpperArm + kForearm, 0.0F));
     }
-    SECTION("at phase 0 the limbs hang straight: the feet touch the floor at `feet`.y") {
-        checkVec(tip(m, Part::LegLeft, kLegLength), feet + math::Vec3(0.13F, 0.0F, 0.0F));
-        checkVec(tip(m, Part::LegRight, kLegLength), feet + math::Vec3(-0.13F, 0.0F, 0.0F));
-        CHECK_THAT(tip(m, Part::ArmLeft, kArmLength).y, within(hips.y + 0.52F - 0.64F));
+    SECTION("the legs hang from the hips, and the soles touch the floor at `feet`.y") {
+        const math::Vec3 hipL = hips + math::Vec3(0.1F, 0.0F, 0.0F);
+        const math::Vec3 hipR = hips + math::Vec3(-0.1F, 0.0F, 0.0F);
+        checkVec(pivot(m, Part::ThighLeft), hipL);
+        checkVec(pivot(m, Part::ThighRight), hipR);
+        checkVec(pivot(m, Part::ShinLeft), hipL - math::Vec3(0.0F, kThigh, 0.0F));
+        checkVec(pivot(m, Part::ShinRight), hipR - math::Vec3(0.0F, kThigh, 0.0F));
+        checkVec(pivot(m, Part::FootLeft), hipL - math::Vec3(0.0F, kThigh + kShin, 0.0F));
+        checkVec(pivot(m, Part::FootRight), hipR - math::Vec3(0.0F, kThigh + kShin, 0.0F));
+        // The done-when of M4.15a: y = 0 within 1 cm. It is exact to the float.
+        const math::Vec3 sole(0.0F, -kSole, 0.0F);
+        CHECK_THAT(pointOf(m, Part::FootLeft, sole).y, within(feet.y, 1e-5));
+        CHECK_THAT(pointOf(m, Part::FootRight, sole).y, within(feet.y, 1e-5));
+        // The toes point down the track.
+        CHECK(pointOf(m, Part::FootLeft, math::Vec3(0.0F, 0.0F, kToe)).z < feet.z - 0.19F);
+    }
+    SECTION("pose(feet) with no step taken is the same picture") {
+        REQUIRE(rig.phase() == 0.0F);
+        REQUIRE(rig.jumpWeight() == 0.0F);
+        CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
+        CHECK(rig.pose(feet) == m);
+    }
+}
+
+// ------------------------------------------------------------------ the tree
+TEST_CASE("Every pose keeps the joints closed and the parts rigid", "[game][character]") {
+    const CharacterRig rig = makeRig();
+    const math::Vec3 feet(-2.0F, 0.5F, -77.0F);
+    const auto [name, joints] = GENERATE(table<std::string_view, CharacterPose>({
+        {"rest", CharacterPose{}},
+        {"run", kRunPose},
+        {"jump", kJumpPose},
+        {"slide", kSlidePose},
+    }));
+    INFO("pose: " << name);
+    const Matrices m = rig.pose(feet, joints);
+
+    SECTION("a child's pivot sits on its parent's socket, whatever the angles") {
+        for (const Bone& bone : kBones) {
+            INFO("part " << static_cast<int>(bone.child));
+            checkVec(pivot(m, bone.child), pointOf(m, bone.parent, bone.socket), 1e-4);
+        }
     }
     SECTION("every part is a rigid transform: unit axes stay unit and orthogonal") {
         for (std::size_t i = 0; i < CharacterRig::kPartCount; ++i) {
+            INFO("part " << i);
             const math::Mat4& p = m.at(i);
             const math::Vec3 x = math::transformDirection(p, math::Vec3(1.0F, 0.0F, 0.0F));
             const math::Vec3 y = math::transformDirection(p, math::Vec3(0.0F, 1.0F, 0.0F));
@@ -288,8 +589,155 @@ TEST_CASE("CharacterRig::pose hangs every part from its socket", "[game][charact
             CHECK_THAT(math::dot(z, z), within(1.0));
             CHECK_THAT(math::dot(x, y), within(0.0));
             CHECK_THAT(math::dot(y, z), within(0.0));
+            // Right-handed still: a mirrored part would be drawn inside out and culled.
+            CHECK_THAT(math::dot(math::cross(x, y), z), within(1.0));
             CHECK(p.at(3, 3) == 1.0F);
         }
+    }
+    SECTION("the pelvis is at the feet plus the root height plus the lift") {
+        checkVec(pivot(m, Part::Pelvis),
+                 feet + math::Vec3(0.0F, CharacterRig::kRootHeight + joints.lift, 0.0F));
+    }
+}
+
+TEST_CASE("Each joint turns the way its comment says", "[game][character]") {
+    // The runner faces -z: forward is -z, backward +z. Left is the world's +x after the turn.
+    const CharacterRig rig = makeRig();
+    const Matrices rest = rig.pose(kOrigin, CharacterPose{});
+    const float angle = deg(30.0F);
+
+    SECTION("thigh: positive swings the leg back") {
+        const Matrices m = rig.pose(kOrigin, leftSide({.thigh = angle}));
+        const math::Vec3 hip = pivot(m, Part::ThighLeft);
+        const math::Vec3 knee = pivot(m, Part::ShinLeft);
+        checkVec(knee - hip, math::Vec3(0.0F, -kThigh * std::cos(angle), kThigh * std::sin(angle)));
+        CHECK(pivot(m, Part::FootLeft).z > knee.z); // the straight leg goes on behind the knee
+    }
+    SECTION("knee: positive folds the shin back under the thigh") {
+        const Matrices m = rig.pose(kOrigin, rightSide({.knee = deg(90.0F)}));
+        checkVec(pivot(m, Part::FootRight) - pivot(m, Part::ShinRight),
+                 math::Vec3(0.0F, 0.0F, kShin));
+        CHECK(pivot(m, Part::ShinRight) == pivot(rest, Part::ShinRight)); // the knee stays put
+    }
+    SECTION("foot: positive points the toe down") {
+        const Matrices m = rig.pose(kOrigin, leftSide({.foot = angle}));
+        const math::Vec3 toe(0.0F, 0.0F, kToe);
+        CHECK(pointOf(m, Part::FootLeft, toe).y < pointOf(rest, Part::FootLeft, toe).y - 0.05F);
+        CHECK(pivot(m, Part::FootLeft) == pivot(rest, Part::FootLeft));
+    }
+    SECTION("upper arm: positive swings the arm back") {
+        const Matrices m = rig.pose(kOrigin, rightSide({.upperArm = angle}));
+        checkVec(pivot(m, Part::ForearmRight) - pivot(m, Part::UpperArmRight),
+                 math::Vec3(0.0F, -kUpperArm * std::cos(angle), kUpperArm * std::sin(angle)));
+    }
+    SECTION("elbow: negative bends, and brings the hand forward") {
+        const Matrices m = rig.pose(kOrigin, leftSide({.elbow = deg(-90.0F)}));
+        checkVec(pivot(m, Part::HandLeft) - pivot(m, Part::ForearmLeft),
+                 math::Vec3(0.0F, 0.0F, -kForearm));
+    }
+    SECTION("arm spread: positive lifts each arm away from the body, mirrored") {
+        const Matrices m = rig.pose(kOrigin, bothSides({.armSpread = angle}, {.armSpread = angle}));
+        const math::Vec3 left = pivot(m, Part::ForearmLeft) - pivot(m, Part::UpperArmLeft);
+        const math::Vec3 right = pivot(m, Part::ForearmRight) - pivot(m, Part::UpperArmRight);
+        // The left arm is on the world's +x side, so away from the body is +x for it.
+        checkVec(left, math::Vec3(kUpperArm * std::sin(angle), -kUpperArm * std::cos(angle), 0.0F));
+        checkVec(right,
+                 math::Vec3(-kUpperArm * std::sin(angle), -kUpperArm * std::cos(angle), 0.0F));
+    }
+    SECTION("spread first, then swing: a spread arm still swings straight back") {
+        const Matrices m =
+            rig.pose(kOrigin, rightSide({.upperArm = deg(90.0F), .armSpread = angle}));
+        // Swung to the horizontal about its own x axis, the arm points back whatever the spread.
+        checkVec(pivot(m, Part::ForearmRight) - pivot(m, Part::UpperArmRight),
+                 math::Vec3(0.0F, 0.0F, kUpperArm));
+    }
+    SECTION("pelvis: positive leans the body forward, legs and all") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::pelvis, angle));
+        const math::Vec3 hips = pivot(m, Part::Pelvis);
+        CHECK(hips == pivot(rest, Part::Pelvis)); // it turns about the hips
+        checkVec(pivot(m, Part::Chest) - hips, math::Vec3(0.0F, kSkeleton.waist.y * std::cos(angle),
+                                                          -kSkeleton.waist.y * std::sin(angle)));
+        CHECK(pivot(m, Part::ShinLeft).z > hips.z + 0.1F); // the legs swing back with it
+    }
+    SECTION("chest: positive leans it forward over the waist, and the pelvis stays") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::chest, angle));
+        checkVec(pivot(m, Part::Head) - pivot(m, Part::Chest),
+                 math::Vec3(0.0F, kSkeleton.neck.y * std::cos(angle),
+                            -kSkeleton.neck.y * std::sin(angle)));
+    }
+    SECTION("twist: about the spine, so the head stays and the shoulders trade depth") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::twist, angle));
+        CHECK_THAT(pivot(m, Part::Head).x, within(0.0));
+        CHECK_THAT(pivot(m, Part::Head).z, within(0.0));
+        const float depth = 0.25F * std::sin(angle);
+        CHECK_THAT(pivot(m, Part::UpperArmRight).z, within(depth));
+        CHECK_THAT(pivot(m, Part::UpperArmLeft).z, within(-depth));
+        CHECK_THAT(pivot(m, Part::UpperArmLeft).y, within(pivot(rest, Part::UpperArmLeft).y));
+    }
+    SECTION("twist first, then lean: a twisted chest leans along its own front") {
+        CharacterPose leanAndTwist;
+        leanAndTwist.chest = angle;
+        leanAndTwist.twist = deg(90.0F);
+        const Matrices m = rig.pose(kOrigin, leanAndTwist);
+        // Twisted a quarter turn, the chest's front is the world's x axis: the lean moves the
+        // neck sideways, not down the track.
+        const math::Vec3 neck = pivot(m, Part::Head) - pivot(m, Part::Chest);
+        CHECK_THAT(neck.z, within(0.0));
+        CHECK_THAT(std::abs(neck.x), within(kSkeleton.neck.y * std::sin(angle)));
+    }
+    SECTION("head: positive nods down") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::head, angle));
+        const math::Vec3 gaze =
+            math::transformDirection(part(m, Part::Head), math::Vec3(0.0F, 0.0F, 1.0F));
+        checkVec(gaze, math::Vec3(0.0F, -std::sin(angle), -std::cos(angle)));
+    }
+    SECTION("lift raises the hips and everything with them") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::lift, 0.25F));
+        for (std::size_t i = 0; i < CharacterRig::kPartCount; ++i) {
+            const auto p = static_cast<Part>(i);
+            checkVec(pivot(m, p), pivot(rest, p) + math::Vec3(0.0F, 0.25F, 0.0F));
+        }
+    }
+}
+
+TEST_CASE("A joint moves the parts below it and no other", "[game][character]") {
+    const CharacterRig rig = makeRig();
+    const Matrices rest = rig.pose(kOrigin, CharacterPose{});
+    const float angle = deg(20.0F);
+    using Parts = std::set<Part>;
+    const Parts armL{Part::UpperArmLeft, Part::ForearmLeft, Part::HandLeft};
+    const Parts armR{Part::UpperArmRight, Part::ForearmRight, Part::HandRight};
+    const Parts legL{Part::ThighLeft, Part::ShinLeft, Part::FootLeft};
+    const Parts legR{Part::ThighRight, Part::ShinRight, Part::FootRight};
+    const auto moved = [&](const CharacterPose& joints) {
+        return movedParts(rest, rig.pose(kOrigin, joints));
+    };
+
+    SECTION("the legs") {
+        CHECK(moved(leftSide({.thigh = angle})) == legL);
+        CHECK(moved(leftSide({.knee = angle})) == Parts{Part::ShinLeft, Part::FootLeft});
+        CHECK(moved(leftSide({.foot = angle})) == Parts{Part::FootLeft});
+        CHECK(moved(rightSide({.thigh = angle})) == legR);
+        CHECK(moved(rightSide({.knee = angle})) == Parts{Part::ShinRight, Part::FootRight});
+        CHECK(moved(rightSide({.foot = angle})) == Parts{Part::FootRight});
+    }
+    SECTION("the arms") {
+        CHECK(moved(leftSide({.upperArm = angle})) == armL);
+        CHECK(moved(leftSide({.armSpread = angle})) == armL);
+        CHECK(moved(leftSide({.elbow = angle})) == Parts{Part::ForearmLeft, Part::HandLeft});
+        CHECK(moved(rightSide({.upperArm = angle})) == armR);
+        CHECK(moved(rightSide({.armSpread = angle})) == armR);
+        CHECK(moved(rightSide({.elbow = angle})) == Parts{Part::ForearmRight, Part::HandRight});
+    }
+    SECTION("the spine") {
+        Parts upper{Part::Chest, Part::Head};
+        upper.insert(armL.begin(), armL.end());
+        upper.insert(armR.begin(), armR.end());
+        CHECK(moved(spine(&CharacterPose::head, angle)) == Parts{Part::Head});
+        CHECK(moved(spine(&CharacterPose::chest, angle)) == upper);
+        CHECK(moved(spine(&CharacterPose::twist, angle)) == upper);
+        CHECK(moved(spine(&CharacterPose::pelvis, angle)).size() == CharacterRig::kPartCount);
+        CHECK(moved(spine(&CharacterPose::lift, 0.1F)).size() == CharacterRig::kPartCount);
     }
 }
 
@@ -350,31 +798,43 @@ TEST_CASE("The limbs swing with the phase: legs opposite each other, arms opposi
     const math::Vec3 hips(0.0F, CharacterRig::kRootHeight, 0.0F);
 
     rig.update(0.0F, CharacterRig::kStrideLength / 4.0F, PlayerState::Grounded); // phase π/2
-    const auto m = rig.pose(feet);
+    const CharacterPose joints = rig.joints();
+    const Matrices m = rig.pose(feet);
 
-    const float legReach = kLegLength * std::sin(CharacterRig::kLegSwing);
-    const float armReach = kArmLength * std::sin(CharacterRig::kArmSwing);
-    const float dzLegL = tip(m, Part::LegLeft, kLegLength).z - pivot(m, Part::LegLeft).z;
-    const float dzLegR = tip(m, Part::LegRight, kLegLength).z - pivot(m, Part::LegRight).z;
-    const float dzArmL = tip(m, Part::ArmLeft, kArmLength).z - pivot(m, Part::ArmLeft).z;
-    const float dzArmR = tip(m, Part::ArmRight, kArmLength).z - pivot(m, Part::ArmRight).z;
-
-    SECTION("full amplitude at the quarter cycle, in z only") {
-        CHECK_THAT(std::abs(dzLegL), within(legReach));
-        CHECK_THAT(std::abs(dzLegR), within(legReach));
-        CHECK_THAT(std::abs(dzArmL), within(armReach));
-        CHECK_THAT(std::abs(dzArmR), within(armReach));
-        CHECK_THAT(tip(m, Part::LegLeft, kLegLength).x, within(0.13)); // no sideways
+    SECTION("full amplitude at the quarter cycle: thighs and upper arms, nothing else yet") {
+        // M4.15a keeps the v2 motion on the new skeleton: straight limbs on one sine.
+        CharacterPose want;
+        want.lift = CharacterRig::kBob;
+        want.left.thigh = CharacterRig::kLegSwing;
+        want.right.thigh = -CharacterRig::kLegSwing;
+        want.left.upperArm = -CharacterRig::kArmSwing;
+        want.right.upperArm = CharacterRig::kArmSwing;
+        const std::array<float, kPoseFields> got = fieldsOf(joints);
+        const std::array<float, kPoseFields> expected = fieldsOf(want);
+        for (std::size_t i = 0; i < kPoseFields; ++i) {
+            INFO("field " << i);
+            CHECK_THAT(got.at(i), within(expected.at(i)));
+        }
     }
-    SECTION("mirror pairs") {
-        CHECK_THAT(dzLegL, within(-dzLegR));
-        CHECK_THAT(dzArmL, within(-dzArmR));
-        CHECK((dzArmL > 0.0F) != (dzLegL > 0.0F)); // left arm against left leg
+    SECTION("pose(feet) is the tree walked with joints()") {
+        CHECK(m == rig.pose(feet, joints));
+    }
+    SECTION("mirror pairs: left leg against right leg, and against the left arm") {
+        CHECK(joints.left.thigh == -joints.right.thigh);
+        CHECK(joints.left.upperArm == -joints.right.upperArm);
+        CHECK((joints.left.upperArm > 0.0F) != (joints.left.thigh > 0.0F));
+        // In the world: the left knee is behind the hips, the right one in front.
+        CHECK(pivot(m, Part::ShinLeft).z > 0.1F);
+        CHECK_THAT(pivot(m, Part::ShinLeft).z, within(-pivot(m, Part::ShinRight).z));
+        CHECK_THAT(pivot(m, Part::ForearmLeft).z, within(-pivot(m, Part::ForearmRight).z));
+        CHECK(pivot(m, Part::ForearmLeft).z < 0.0F);
     }
     SECTION("the swinging foot lifts off the floor, the body bobs up") {
-        const float lift = kLegLength * (1.0F - std::cos(CharacterRig::kLegSwing));
-        CHECK_THAT(tip(m, Part::LegLeft, kLegLength).y, within(CharacterRig::kBob + lift));
-        CHECK_THAT(pivot(m, Part::Torso).y, within(hips.y + CharacterRig::kBob));
+        const float leg = kThigh + kShin + kSole;
+        const float rise = leg * (1.0F - std::cos(CharacterRig::kLegSwing));
+        CHECK_THAT(pointOf(m, Part::FootLeft, math::Vec3(0.0F, -kSole, 0.0F)).y,
+                   within(CharacterRig::kBob + rise));
+        CHECK_THAT(pivot(m, Part::Pelvis).y, within(hips.y + CharacterRig::kBob));
     }
     SECTION("the bob is upward only and vanishes when the legs pass") {
         float lowest = 10.0F;
@@ -382,7 +842,7 @@ TEST_CASE("The limbs swing with the phase: legs opposite each other, arms opposi
         CharacterRig sweep = makeRig();
         for (int i = 0; i < 200; ++i) {
             sweep.update(0.0F, CharacterRig::kStrideLength / 100.0F, PlayerState::Grounded);
-            const float y = pivot(sweep.pose(feet), Part::Torso).y;
+            const float y = pivot(sweep.pose(feet), Part::Pelvis).y;
             lowest = std::min(lowest, y);
             highest = std::max(highest, y);
         }
@@ -390,7 +850,7 @@ TEST_CASE("The limbs swing with the phase: legs opposite each other, arms opposi
         CHECK_THAT(highest, within(hips.y + CharacterRig::kBob, 1e-4));
         sweep.reset();
         sweep.update(0.0F, CharacterRig::kStrideLength / 2.0F, PlayerState::Grounded); // π
-        CHECK_THAT(pivot(sweep.pose(feet), Part::Torso).y, within(hips.y, 1e-6));
+        CHECK_THAT(pivot(sweep.pose(feet), Part::Pelvis).y, within(hips.y, 1e-6));
     }
 }
 
@@ -420,30 +880,27 @@ TEST_CASE("CharacterRig blends into the jump pose in the air and back on the gro
         }
         CHECK(frames == 4); // ceil(60 / 15)
     }
-    SECTION("at weight 1 the limbs hang straight whatever the phase") {
+    SECTION("at weight 1 every joint is straight whatever the phase: the rest pose") {
         rig.update(1.0F, 0.0F, PlayerState::Airborne);
-        const auto m = rig.pose(feet);
-        checkVec(tip(m, Part::LegLeft, kLegLength),
-                 pivot(m, Part::LegLeft) - math::Vec3(0.0F, kLegLength, 0.0F));
-        checkVec(tip(m, Part::ArmRight, kArmLength),
-                 pivot(m, Part::ArmRight) - math::Vec3(0.0F, kArmLength, 0.0F));
+        CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
+        CHECK(rig.pose(feet) == rig.pose(feet, CharacterPose{}));
     }
-    SECTION("half way the swing is half the run amplitude") {
-        const float full = tip(rig.pose(feet), Part::LegLeft, kLegLength).z;
+    SECTION("half way every angle is half the run's, the bob too") {
+        const CharacterPose run = rig.joints();
         rig.update(0.5F / CharacterRig::kPoseBlend, 0.0F, PlayerState::Airborne);
-        const auto m = rig.pose(feet);
-        const float half = tip(m, Part::LegLeft, kLegLength).z;
-        const float pivotZ = pivot(m, Part::LegLeft).z;
-        // rotateX(θ/2) is not half the z reach, so compare the angles instead.
-        const float angleFull = std::asin(std::abs(full - pivotZ) / kLegLength);
-        const float angleHalf = std::asin(std::abs(half - pivotZ) / kLegLength);
-        CHECK_THAT(angleHalf, within(angleFull / 2.0F, 1e-4));
+        const CharacterPose half = rig.joints();
+        CHECK_THAT(half.left.thigh, within(run.left.thigh / 2.0F));
+        CHECK_THAT(half.right.thigh, within(run.right.thigh / 2.0F));
+        CHECK_THAT(half.left.upperArm, within(run.left.upperArm / 2.0F));
+        CHECK_THAT(half.right.upperArm, within(run.right.upperArm / 2.0F));
+        CHECK_THAT(half.lift, within(run.lift / 2.0F));
     }
     SECTION("the feet stay at `feet` while airborne: the jump height comes from the player") {
         rig.update(1.0F, 0.0F, PlayerState::Airborne);
         const math::Vec3 up(0.0F, 0.7F, -40.0F);
-        checkVec(pivot(rig.pose(up), Part::Torso),
-                 up + math::Vec3(0.0F, CharacterRig::kRootHeight + CharacterRig::kBob, 0.0F));
+        const Matrices m = rig.pose(up);
+        checkVec(pivot(m, Part::Pelvis), up + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F));
+        CHECK_THAT(pointOf(m, Part::FootLeft, math::Vec3(0.0F, -kSole, 0.0F)).y, within(up.y));
     }
 }
 
@@ -457,11 +914,11 @@ TEST_CASE("CharacterRig::reset returns to phase 0 and the run pose", "[game][cha
     rig.reset();
     CHECK(rig.phase() == 0.0F);
     CHECK(rig.jumpWeight() == 0.0F);
-    CHECK(rig.pose(math::Vec3(0.0F, 0.0F, 0.0F)) == makeRig().pose(math::Vec3(0.0F, 0.0F, 0.0F)));
+    CHECK(rig.pose(kOrigin) == makeRig().pose(kOrigin));
 }
 
 // ------------------------------------------------------------------ per frame cost
-TEST_CASE("CharacterRig::update and pose never allocate", "[game][character]") {
+TEST_CASE("CharacterRig::update, joints, pose and lerp never allocate", "[game][character]") {
     CharacterRig rig = makeRig();
     const math::Vec3 feet(-2.0F, 0.0F, -12.0F);
 
@@ -469,8 +926,11 @@ TEST_CASE("CharacterRig::update and pose never allocate", "[game][character]") {
     for (int i = 0; i < 600; ++i) {
         rig.update(1.0F / 60.0F, 0.15F,
                    i % 90 < 30 ? PlayerState::Airborne : PlayerState::Grounded);
-        const auto m = rig.pose(feet);
+        const CharacterPose joints = rig.joints();
+        const Matrices m = rig.pose(feet);
+        const Matrices bent = rig.pose(feet, lerp(joints, kRunPose, 0.5F));
         CHECK(m.at(0).at(3, 3) == 1.0F);
+        CHECK(bent.at(14).at(3, 3) == 1.0F);
     }
     CHECK(g_allocations == before);
 }

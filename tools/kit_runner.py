@@ -2,8 +2,8 @@
 The runner v3: a nine-part, fifteen-instance character from the concept sheet (docs/42run_concept.png).
 Imported by kitgen.build_kit() after the campus kit.
 
-The v2 runner (`char_torso`, `char_head`, `char_arm`, `char_leg`) stays in the kit untouched, so the
-game keeps drawing it until the rig moves to these parts (PLAN.md, M4.15). Every part is modelled
+It replaced the four-part v2 runner (`char_torso`, `char_head`, `char_arm`, `char_leg`) when the
+game's rig moved to these parts (PLAN.md, M4.15a). Every part is modelled
 facing +Z with its pivot at the joint it turns about; each end that meets another part is a low-poly
 dome centred on the shared pivot, so a bent elbow or knee stays closed at any angle.
 
