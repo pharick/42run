@@ -1911,13 +1911,14 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
 // ------------------------------------------------------------------ M3.7c: point lights
 namespace {
 
-// A lamp or screen placed in the ring: where it is in the world and how far down the track it
-// sits from the player.
+// A lamp or screen in the scene, placed by a chunk or standing on a spawned obstacle (M3.13):
+// where it is in the world and how far down the track it sits from the player.
 struct Lamp {
     math::Vec3 position;
     math::Vec3 color;
     float radius{0.0F};
     float dz{0.0F};
+    bool onObstacle{false};
 };
 
 bool sameSpot(math::Vec3 a, math::Vec3 b) {
@@ -1925,8 +1926,8 @@ bool sameSpot(math::Vec3 a, math::Vec3 b) {
            std::fabs(a.z - b.z) < 1e-3F;
 }
 
-// Every placement of a lit asset in the ring, through the placement's own transform, nearest to
-// the player first.
+// Every lit asset in the scene, nearest to the player first: the placements in the ring through
+// their own transform, and the live obstacles through theirs.
 std::vector<Lamp> lampsInRing(const Game& game) {
     std::vector<Lamp> out;
     const float playerZ = game.player().position().z;
@@ -1949,8 +1950,85 @@ std::vector<Lamp> lampsInRing(const Game& game) {
                            .dz = std::fabs(world.z - playerZ)});
         }
     }
+    for (const Obstacle& o : game.obstacles().items()) {
+        const game::KitAsset* asset = game.obstacles().specOf(o).asset;
+        if (!o.live || !asset->light) {
+            continue; // a retired pool entry keeps its old position: it must not shine
+        }
+        const game::KitLight light = asset->light.value_or(game::KitLight{});
+        const math::Vec3 world =
+            math::transformPoint(game::ObstacleField::transformOf(o), light.offset);
+        out.push_back({.position = world,
+                       .color = light.color,
+                       .radius = light.radius,
+                       .dz = std::fabs(world.z - playerZ),
+                       .onObstacle = true});
+    }
     std::ranges::sort(out, {}, &Lamp::dz);
     return out;
+}
+
+// One frame through `renderer`, then the uploaded lights against lampsInRing: the nearest
+// kMaxPointLights of them, each at its spot with its color and reach.
+void drawAndCheckLights(Renderer& renderer, const Game& game) {
+    renderer.beginFrame(1280, 720, game.camera());
+    game.render(renderer);
+    (void)renderer.endFrame();
+
+    const std::vector<Lamp> lamps = lampsInRing(game);
+    const std::size_t kept = std::min(lamps.size(), Renderer::kMaxPointLights);
+    REQUIRE(g.pointLightUpload == kept);
+    for (std::size_t i = 0; i < kept; ++i) {
+        const math::Vec4 p = g.pointLightPositions[i];
+        const auto lamp = std::ranges::find_if(
+            lamps, [&](const Lamp& l) { return sameSpot(l.position, math::Vec3(p.x, p.y, p.z)); });
+        REQUIRE(lamp != lamps.end());
+        CHECK(lamp->radius == p.w);
+        CHECK(lamp->color == g.pointLightColors[i]);
+        if (kept < lamps.size()) {
+            // Nothing kept sits farther from the player than the nearest one dropped.
+            CHECK(lamp->dz <= lamps[kept].dz + 1e-3F);
+        }
+    }
+}
+
+// True when the last frame uploaded a light at `spot`.
+bool uploadedAt(math::Vec3 spot) {
+    for (std::size_t i = 0; i < g.pointLightUpload; ++i) {
+        const math::Vec4 p = g.pointLightPositions[i];
+        if (sameSpot(spot, math::Vec3(p.x, p.y, p.z))) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The shipped tuning with one single-row pattern at full density: `row` on every free metre the
+// gap allows.
+game::GameTuning onlyPattern(std::string_view row) {
+    game::GameTuning tuning = shippedTuning();
+    game::Pattern single{.rowCount = 1, .weight = 1, .gapSeconds = 0.6F};
+    if (!game::parsePatternRow(row, single.rows[0])) {
+        std::abort();
+    }
+    tuning.spawn.patterns = game::PatternSet{};
+    tuning.spawn.patterns.items[0] = single;
+    tuning.spawn.patterns.count = 1;
+    tuning.difficulty.obstacleDensityStart = 1.0F;
+    tuning.difficulty.obstacleDensityEnd = 1.0F;
+    return tuning;
+}
+
+// The nearest live lit obstacle ahead of the player, or null.
+const Obstacle* nearestLitObstacleAhead(const Game& game) {
+    const Obstacle* nearest = nullptr;
+    for (const Obstacle& o : game.obstacles().items()) {
+        if (o.live && game.obstacles().specOf(o).asset->light && o.position.z < game.player().z() &&
+            (nearest == nullptr || o.position.z > nearest->position.z)) {
+            nearest = &o;
+        }
+    }
+    return nearest;
 }
 
 } // namespace
@@ -1961,33 +2039,8 @@ TEST_CASE("Game::render hands the renderer the lamps and screens in the ring, ne
     Renderer renderer = makeRenderer();
     Game game = makeGame(31);
 
-    const auto frame = [&] {
-        renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
-        (void)renderer.endFrame();
-    };
-    const auto uploadedLampsMatch = [&] {
-        const std::vector<Lamp> lamps = lampsInRing(game);
-        const std::size_t kept = std::min(lamps.size(), Renderer::kMaxPointLights);
-        REQUIRE(g.pointLightUpload == kept);
-        for (std::size_t i = 0; i < kept; ++i) {
-            const math::Vec4 p = g.pointLightPositions[i];
-            const auto lamp = std::ranges::find_if(lamps, [&](const Lamp& l) {
-                return sameSpot(l.position, math::Vec3(p.x, p.y, p.z));
-            });
-            REQUIRE(lamp != lamps.end());
-            CHECK(lamp->radius == p.w);
-            CHECK(lamp->color == g.pointLightColors[i]);
-            if (kept < lamps.size()) {
-                // Nothing kept sits farther from the player than the nearest one dropped.
-                CHECK(lamp->dz <= lamps[kept].dz + 1e-3F);
-            }
-        }
-    };
-
-    frame();
+    drawAndCheckLights(renderer, game);
     CHECK(g.pointLightUpload > 0); // the opening chunks have strip lights
-    uploadedLampsMatch();
     // The count goes up for the solids and back to 0 for the overlay and HUD passes.
     REQUIRE(g.pointLightCounts.size() == 2);
     CHECK(std::cmp_equal(g.pointLightCounts[0], g.pointLightUpload));
@@ -1995,11 +2048,93 @@ TEST_CASE("Game::render hands the renderer the lamps and screens in the ring, ne
 
     SECTION("the list follows the ring through a run and a restart") {
         advance(game, 240);
-        frame();
-        uploadedLampsMatch();
+        drawAndCheckLights(renderer, game);
         game.restart();
-        frame();
-        uploadedLampsMatch();
+        drawAndCheckLights(renderer, game);
+    }
+}
+
+// ------------------------------------------------------------------ M3.13: lights on obstacles
+TEST_CASE("A spawned obstacle with a light shines like a placed one", "[game][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    // Dodges on every metre the gap allows: indoors one in four is the kiosk, the only obstacle
+    // with a `light` line in kit.txt. Ghost mode, so the run goes on through them.
+    Game game = makeGame(31, onlyPattern(".D."));
+    game.setGhost(true);
+
+    // Run until a kiosk stands a few metres ahead: near enough to be among the nearest 64
+    // lights whatever the ring holds.
+    const Obstacle* kiosk = nullptr;
+    for (int step = 0; step < 60 * 120; ++step) { // two minutes at most
+        kiosk = nearestLitObstacleAhead(game);
+        if (kiosk != nullptr && game.player().z() - kiosk->position.z < 6.0F) {
+            break;
+        }
+        game.update(kDt, Input{});
+    }
+    REQUIRE(kiosk != nullptr);
+    REQUIRE(game.player().z() - kiosk->position.z < 6.0F);
+    REQUIRE(game.state() == GameState::Running);
+    const game::KitAsset* asset = game.obstacles().specOf(*kiosk).asset;
+    const game::KitLight light = asset->light.value_or(game::KitLight{});
+    INFO(asset->name << " at z " << kiosk->position.z << ", player at " << game.player().z());
+
+    SECTION("its light is uploaded at the piece's position plus the model-space offset") {
+        drawAndCheckLights(renderer, game);
+        const math::Vec3 spot = kiosk->position + light.offset; // obstacles are not rotated
+        REQUIRE(light.offset != math::Vec3(0.0F, 0.0F, 0.0F));  // or the offset proves nothing
+        CHECK(uploadedAt(spot));
+        CHECK_FALSE(uploadedAt(kiosk->position)); // not at the pivot on the floor
+        // The kit's own numbers: the screen's glow, 1.2 m up and in front of it.
+        CHECK(asset->name == "kiosk");
+        CHECK(light.radius == 2.0F);
+        const std::vector<Lamp> lamps = lampsInRing(game);
+        CHECK(std::ranges::any_of(lamps, &Lamp::onObstacle));
+    }
+    SECTION("a piece behind the player, retired to the pool, stops shining") {
+        const math::Vec3 spot = kiosk->position + light.offset;
+        const float z = kiosk->position.z;
+        for (int step = 0; step < 60 * 20 && kiosk->live; ++step) {
+            game.update(kDt, Input{});
+        }
+        REQUIRE_FALSE(kiosk->live);
+        REQUIRE(kiosk->position.z == z); // the pool entry still holds the old position
+        drawAndCheckLights(renderer, game);
+        CHECK_FALSE(uploadedAt(spot));
+    }
+    SECTION("the lights follow their pieces across an origin rebase") {
+        while (game.distance() < Game::kRebaseDistance + 60.0F) {
+            game.update(kDt, Input{});
+        }
+        REQUIRE(game.player().z() > -Game::kRebaseDistance); // the world did shift back
+        drawAndCheckLights(renderer, game);
+        const Obstacle* ahead = nearestLitObstacleAhead(game);
+        REQUIRE(ahead != nullptr);
+        if (game.player().z() - ahead->position.z < 30.0F) {
+            CHECK(uploadedAt(ahead->position + light.offset));
+        }
+    }
+    SECTION("every frame of a long run uploads exactly the lights in the scene") {
+        for (int round = 0; round < 20; ++round) {
+            advance(game, 120); // two seconds
+            drawAndCheckLights(renderer, game);
+        }
+    }
+}
+
+TEST_CASE("A run without lit obstacles uploads the chunks' lights and nothing else",
+          "[game][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(31, onlyPattern(".j.")); // hops only: no kiosk can spawn
+    game.setGhost(true);
+    for (int round = 0; round < 10; ++round) {
+        advance(game, 120); // two seconds
+        const std::vector<Lamp> lamps = lampsInRing(game);
+        CHECK(std::ranges::none_of(lamps, &Lamp::onObstacle));
+        REQUIRE(game.obstacles().liveCount() > 0);
+        drawAndCheckLights(renderer, game);
     }
 }
 

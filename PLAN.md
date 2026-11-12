@@ -12,10 +12,10 @@ and scaffolds glue only.
 
 - **M0 to M2** are done and tagged `v0.2-mandatory`: three native backends, the GL loader, the
   math, shaders, meshes, textures, and a complete runner on colored cubes.
-- **M3** is done but for one small code step and the art pass. The game plays on the 42
-  Bangkok kit: 80 meshes, 12 chunk prefabs, a rigged runner with a cat, collectibles, obstacles
-  in three classes spawned in patterns from `assets/tuning.txt`, lamps and screens as point
-  lights. Open: M3.8, M3.13.
+- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 80 meshes, 12
+  chunk prefabs, a rigged runner with a cat, collectibles, obstacles in three classes spawned
+  in patterns from `assets/tuning.txt`, lamps and screens as point lights, on scenery and on
+  obstacles alike. Open: M3.8.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, the menu, pause and
   game-over screens, daylight per room, the gradient sky with a day cycle, and blended glass.
   Open: M4.3, M4.4, M4.6, M4.8, M4.9, M4.11b.
@@ -33,22 +33,20 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M3.13 Lights from live obstacles** (yours, small). The kiosk's screen is the first
-   obstacle with a light, and today nothing reads it. Done when it lights the floor.
-2. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-3. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+2. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-4. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-5. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-6. **M4.6 Post-process** (yours). One framebuffer around the sky, opaque and glass passes.
-7. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-8. **M4.9 Sound** (optional).
-9. **M5 Packaging**, then the evaluation README.
+3. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+4. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+5. **M4.6 Post-process** (yours). One framebuffer around the sky, opaque and glass passes.
+6. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+7. **M4.9 Sound** (optional).
+8. **M5 Packaging**, then the evaluation README.
 
-Why this order: M3.13 is small and unblocks data that already ships. The slide finishes the
-obstacle taxonomy, and the art pass after it is where the pattern set gets tuned by play. Instancing comes before shadows
+Why this order: the slide finishes the obstacle taxonomy, and the art pass after it is where
+the pattern set gets tuned by play. Instancing comes before shadows
 and post-process because both multiply the draw calls it removes.
 
 ## How to use this plan with Claude Code
@@ -1097,7 +1095,7 @@ chunk prefabs are the track. No new engine features.
 > (`jDj`), `forced_hop` (`DDj`). By the arithmetic a pattern comes about every 1.2 s at the
 > start, where it was 1.7 s, and every 0.9 s at full speed; the densest ring holds 33 of the
 > pool's 64 pieces. Not yet played: the weights and gaps are a first guess for M3.8 to tune.
-- [ ] **M3.13 Lights from live obstacles** (yours; Claude writes the tests): `kit.txt` gives the
+- [x] **M3.13 Lights from live obstacles** (yours; Claude writes the tests): `kit.txt` gives the
       `kiosk` a `light` line, and nothing reads it. `Game::render` gathers point lights only
       from chunk placements, and a chunk may not place an obstacle, so a spawned kiosk glows
       through the emissive mask and casts no light.
@@ -1108,6 +1106,13 @@ chunk prefabs are the track. No new engine features.
       through the obstacle's model matrix, like a placement's.
       Done when: a kiosk lights the floor in front of it, a frame with more than 64 lights
       still keeps the nearest 64, and a kit with no lit obstacle renders as before.
+> **2026-11-12 note (M3.13):** one helper in `game.cpp`, `gatherLight(asset, model, lights,
+> count)`, used by the chunk placement loop and by `submitObstacles`, so a light is gathered
+> the same way whoever placed the asset. The obstacle pass moved above the nearest-64 cut and
+> `setPointLights`; draw order is the renderer's, so nothing else changed. `test_game` runs a
+> ghost run of dodges until a kiosk stands ahead: its light is uploaded at the position plus
+> the model-space offset, a kiosk retired to the pool goes dark, and the lights follow their
+> pieces across an origin rebase. Not yet seen in a run.
 
 Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
 pooling, interleaved vs separate vertex buffers.

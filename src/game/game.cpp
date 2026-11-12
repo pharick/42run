@@ -35,14 +35,32 @@ void submitItems(engine::Renderer& renderer, const MeshRegistry& meshes,
     }
 }
 
+/**
+ * Appends the point light of `asset`, if it has one, placed by `model`; drops it when
+ * `lights` is full.
+ */
+void gatherLight(const KitAsset& asset, const math::Mat4& model,
+                 std::span<engine::PointLight> lights, std::size_t& count) {
+    if (!asset.light || count >= lights.size()) {
+        return;
+    }
+    lights[count++] = {
+        .position = math::transformPoint(model, asset.light->offset),
+        .color = asset.light->color,
+        .radius = asset.light->radius,
+    };
+}
+
 void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
-                     const ObstacleField& obstacles) {
+                     const ObstacleField& obstacles, std::span<engine::PointLight> lights,
+                     std::size_t& count) {
     for (const Obstacle& obstacle : obstacles.items()) {
         if (!obstacle.live) {
             continue;
         }
         const math::Mat4 transform = ObstacleField::transformOf(obstacle);
         renderer.submitMesh(meshes.mesh(obstacles.specOf(obstacle).asset->index), transform);
+        gatherLight(*obstacles.specOf(obstacle).asset, transform, lights, count);
     }
 }
 
@@ -231,12 +249,7 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
                                            math::scale(math::Vec3(p.scale, p.scale, p.scale));
             renderer.submitMesh(mesh, modelMatrix);
 
-            if (const std::optional<KitLight>& light = p.kitAsset->light;
-                light && pointLightCount < pointLights.size()) {
-                const math::Vec3 worldPos = math::transformPoint(modelMatrix, light->offset);
-                pointLights[pointLightCount++] = {
-                    .position = worldPos, .color = light->color, .radius = light->radius};
-            }
+            gatherLight(*p.kitAsset, modelMatrix, pointLights, pointLightCount);
         }
 
         brightnessZones[brightnessZoneCount++] = {
@@ -246,6 +259,9 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
     }
 
     renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
+
+    // Render obstacles
+    submitObstacles(renderer, meshes_, obstacles_, pointLights, pointLightCount);
 
     const float playerZ = player_.z();
     const std::size_t kept = std::min(pointLightCount, engine::Renderer::kMaxPointLights);
@@ -269,9 +285,6 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
     const std::array<math::Mat4, CompanionRig::kPartCount> companionPose =
         companionRig_.pose(track_.floorAt(companionZ), companionZ);
     submitParts(renderer, meshes_, companionRig_.meshes(), companionPose);
-
-    // Render obstacles
-    submitObstacles(renderer, meshes_, obstacles_);
 
     // Render collectibles
     submitItems(renderer, meshes_, collectibles_);
