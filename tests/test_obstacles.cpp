@@ -260,8 +260,8 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
     const Assets assets;
     const ObstacleField field = assets.field(1);
 
-    SECTION("seven kinds, in kit order, each pointing at its kit asset and its mesh") {
-        REQUIRE(field.specs().size() == 7);
+    SECTION("twelve kinds, in kit order, each pointing at its kit asset and its mesh") {
+        REQUIRE(field.specs().size() == 12);
         REQUIRE(field.specs().size() == assets.kit.obstacles().size());
         for (std::size_t i = 0; i < field.specs().size(); ++i) {
             const ObstacleSpec& s = field.specs()[i];
@@ -281,8 +281,8 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
             CHECK(s.cellKind ==
                   (s.asset->boundsMax.y <= kJumpTop ? CellKind::Jump : CellKind::Dodge));
         }
-        // The stock kit: a 1.25 m jump with 0.2 m of clearance takes the metre-high pieces and
-        // not the stacks.
+        // The stock kit: a 1.25 m jump with 0.2 m of clearance takes the hops and hurdles (M3.9:
+        // 0.5 m and 1.0 m tops) and none of the 1.8 m and taller dodges.
         REQUIRE(specNamed(field, "crate") != nullptr);
         REQUIRE(specNamed(field, "box_stack") != nullptr);
         REQUIRE(specNamed(field, "chair_stack") != nullptr);
@@ -291,7 +291,13 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
         CHECK(specNamed(field, "turnstile")->cellKind == CellKind::Jump);
         CHECK(specNamed(field, "box_stack")->cellKind == CellKind::Dodge);
         CHECK(specNamed(field, "chair_stack")->cellKind == CellKind::Dodge);
-        CHECK(specNamed(field, "low_bar") == nullptr); // scenery since M3.7e
+        REQUIRE(specNamed(field, "cone_bar") != nullptr);
+        REQUIRE(specNamed(field, "menu_board") != nullptr);
+        CHECK(specNamed(field, "cone_bar")->cellKind == CellKind::Jump);
+        CHECK(specNamed(field, "menu_board")->cellKind == CellKind::Dodge);
+        CHECK(specNamed(field, "low_bar") == nullptr);        // scenery since M3.7e
+        CHECK(specNamed(field, "fallen_monitor") == nullptr); // scenery since M3.9
+        CHECK(specNamed(field, "speed_gate") == nullptr);     // the turnstile's scenery twin
     }
     SECTION("a lower jump reclassifies: with a 0.5 m ceiling only the low pieces stay jumpable") {
         const ObstacleField low = assets.field(1, 0.5F);
@@ -303,12 +309,18 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
         CHECK(jumpable > 0);
         CHECK(jumpable < low.specs().size());
     }
-    SECTION("the data fact the outdoor context lives with: every Dodge kind is indoor") {
-        // Outdoor chunks get jump pieces only until the kit gains an any/outdoor dodge asset.
-        for (const ObstacleSpec& s : field.specs()) {
-            if (s.cellKind == CellKind::Dodge) {
-                CHECK(s.context == ObstacleContext::Indoor);
+    SECTION("both contexts have a Jump kind and a Dodge kind (M3.10: menu_board outdoors)") {
+        for (const ObstacleContext where : {ObstacleContext::Indoor, ObstacleContext::Outdoor}) {
+            bool jump = false;
+            bool dodge = false;
+            for (const ObstacleSpec& s : field.specs()) {
+                if (s.context == ObstacleContext::Any || s.context == where) {
+                    jump = jump || s.cellKind == CellKind::Jump;
+                    dodge = dodge || s.cellKind == CellKind::Dodge;
+                }
             }
+            CHECK(jump);
+            CHECK(dodge);
         }
     }
     SECTION("a field starts empty") {
@@ -642,16 +654,22 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
             CHECK((inSlot == 0 || firstMetre + 8 <= LaneOccupancy::kMeters));
         }
     }
-    SECTION("a cell with no kind of its class in the slot's context is dropped, the rest stays") {
+    SECTION("an outdoor slot fills its Dodge cells with the outdoor dodge (M3.10)") {
         const ChunkPrefab bridge = loadResolved(assets.kit, "sky_walk");
         REQUIRE(ObstacleField::contextOf(bridge) == ObstacleContext::Outdoor);
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DJD"})}));
         field.fill(run(bridge, 9), 8.0F, 1.0F, 1.0F);
         REQUIRE(field.liveCount() > 0);
         for (const Obstacle* o : liveItems(field)) {
-            CHECK(o->lane == 0); // no outdoor dodge kind in the kit: the D cells are dropped
-            CHECK(field.specOf(*o).cellKind == CellKind::Jump);
+            const ObstacleSpec& s = field.specOf(*o);
+            INFO(s.asset->name << " in lane " << o->lane);
+            CHECK(s.cellKind == (o->lane == 0 ? CellKind::Jump : CellKind::Dodge));
+            CHECK(s.context != ObstacleContext::Indoor);
+            if (s.cellKind == CellKind::Dodge) {
+                CHECK(s.asset->name == "menu_board"); // the only outdoor dodge so far
+            }
         }
+        CHECK(field.liveCount() % 3 == 0); // whole rows: no cell dropped
     }
 }
 
@@ -847,7 +865,7 @@ TEST_CASE("ObstacleField::fill respects the slot's context and keeps off the ram
           "[game][obstacles][assets]") {
     const Assets assets;
 
-    SECTION("an outdoor chunk never gets an indoor-only kind, an indoor one never the turnstile") {
+    SECTION("an outdoor chunk never gets an indoor-only kind, an indoor one never a street kind") {
         const ChunkPrefab bridge = loadResolved(assets.kit, "sky_walk");
         const ChunkPrefab lab = loadResolved(assets.kit, "desk_area");
         REQUIRE(ObstacleField::contextOf(bridge) == ObstacleContext::Outdoor);
@@ -859,7 +877,6 @@ TEST_CASE("ObstacleField::fill respects the slot's context and keeps off the ram
             const ObstacleSpec& s = out.specOf(*o);
             INFO(s.asset->name);
             CHECK(s.context != ObstacleContext::Indoor);
-            CHECK(s.cellKind == CellKind::Jump); // no outdoor dodge kind in the kit (yet)
         }
         ObstacleField in = assets.field(2);
         in.fill(run(lab, 9), 8.0F, 1.0F, 1.0F);

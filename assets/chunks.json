@@ -7,37 +7,37 @@
       "ceiling_y": 3.0,
       "placements": [
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
@@ -115,37 +115,37 @@
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-5, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [5, 0, -7],
           "rot_y": 0,
           "scale": 1.0
@@ -493,13 +493,13 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -1],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -1],
           "rot_y": 90,
           "scale": 1.0
@@ -517,25 +517,25 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -5],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -5],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -7],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -7],
           "rot_y": 90,
           "scale": 1.0
@@ -553,13 +553,13 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -11],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -11],
           "rot_y": 90,
           "scale": 1.0
@@ -701,6 +701,18 @@
           "pos": [5.2, 0, -9.5],
           "rot_y": -30,
           "scale": 1.0
+        },
+        {
+          "asset": "lounge_bench",
+          "pos": [5.4, 0, -6.5],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "plant_shelf",
+          "pos": [-5.85, 1.9, -10],
+          "rot_y": 90,
+          "scale": 1.0
         }
       ]
     },
@@ -709,217 +721,217 @@
       "ceiling_y": 3.0,
       "placements": [
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-5, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-3, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-1, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [1, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [3, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [5, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-5, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-3, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-1, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [1, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [3, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [5, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-5, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [5, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-5, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-3, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-1, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [1, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [3, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [5, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-5, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [-3, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [-1, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [1, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_cluster",
           "pos": [3, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_cluster",
           "pos": [5, 0, -11],
           "rot_y": 0,
           "scale": 1.0
@@ -1195,13 +1207,13 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -1],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -1],
           "rot_y": 90,
           "scale": 1.0
@@ -1231,13 +1243,13 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -7],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -7],
           "rot_y": 90,
           "scale": 1.0
@@ -1465,25 +1477,25 @@
       "ceiling_y": 3.0,
       "placements": [
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
@@ -1537,25 +1549,25 @@
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
@@ -1807,25 +1819,25 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-4, 0, -1],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [4, 0, -1],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-4, 0, -3],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [4, 0, -3],
           "rot_y": 90,
           "scale": 1.0
@@ -1843,13 +1855,13 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-4, 0, -7],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [4, 0, -7],
           "rot_y": 90,
           "scale": 1.0
@@ -1867,13 +1879,13 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-4, 0, -11],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [4, 0, -11],
           "rot_y": 90,
           "scale": 1.0
@@ -2139,73 +2151,73 @@
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -1],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 0, -3],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -1],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 0, -3],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 1.0, -5],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 1.0, -7],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 1.0, -9],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [-6, 1.0, -11],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 1.0, -5],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 1.0, -7],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 1.0, -9],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "wall",
+          "asset": "wall_accent",
           "pos": [6, 1.0, -11],
           "rot_y": 90,
           "scale": 1.0
@@ -2521,6 +2533,18 @@
           "pos": [3, 4.0, -9],
           "rot_y": 0,
           "scale": 1.0
+        },
+        {
+          "asset": "plant_shelf",
+          "pos": [-5.85, 1.6, -2],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "plant_shelf",
+          "pos": [5.85, 1.6, -2],
+          "rot_y": -90,
+          "scale": 1.0
         }
       ]
     },
@@ -2529,37 +2553,37 @@
       "ceiling_y": 3.0,
       "placements": [
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
@@ -2637,37 +2661,37 @@
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-5, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [-3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [-1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_a",
+          "asset": "floor_stripe",
           "pos": [3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_tile_b",
+          "asset": "floor_stripe",
           "pos": [5, 0, -7],
           "rot_y": 0,
           "scale": 1.0
@@ -3091,6 +3115,18 @@
           "pos": [5.5, 0, -1],
           "rot_y": 0,
           "scale": 1.0
+        },
+        {
+          "asset": "lounge_bench",
+          "pos": [-4.4, 0, -6.2],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "lounge_bench",
+          "pos": [4.4, 0, -2.2],
+          "rot_y": -90,
+          "scale": 1.0
         }
       ]
     },
@@ -3099,292 +3135,532 @@
       "ceiling_y": null,
       "placements": [
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [1, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [3, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-3, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-1, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [1, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [3, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-3, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-1, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [1, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [3, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [1, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [3, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-3, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-1, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [1, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [3, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-3, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [-1, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [1, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "floor_outdoor",
+          "asset": "bridge_floor",
           "pos": [3, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "railing",
+          "asset": "louver_rail",
           "pos": [-3.2, 0, -1],
           "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "railing",
-          "pos": [-3.2, 0, -3],
-          "rot_y": 90,
-          "scale": 1.0
-        },
-        {
-          "asset": "railing",
-          "pos": [-3.2, 0, -5],
-          "rot_y": 90,
-          "scale": 1.0
-        },
-        {
-          "asset": "railing",
-          "pos": [-3.2, 0, -7],
-          "rot_y": 90,
-          "scale": 1.0
-        },
-        {
-          "asset": "railing",
-          "pos": [-3.2, 0, -9],
-          "rot_y": 90,
-          "scale": 1.0
-        },
-        {
-          "asset": "railing",
-          "pos": [-3.2, 0, -11],
-          "rot_y": 90,
-          "scale": 1.0
-        },
-        {
-          "asset": "railing",
+          "asset": "louver_rail",
           "pos": [3.2, 0, -1],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "railing",
+          "asset": "louver_rail",
+          "pos": [-3.2, 0, -3],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "louver_rail",
           "pos": [3.2, 0, -3],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "railing",
+          "asset": "louver_rail",
+          "pos": [-3.2, 0, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "louver_rail",
           "pos": [3.2, 0, -5],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "railing",
+          "asset": "louver_rail",
+          "pos": [-3.2, 0, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "louver_rail",
           "pos": [3.2, 0, -7],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "railing",
+          "asset": "louver_rail",
+          "pos": [-3.2, 0, -9],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "louver_rail",
           "pos": [3.2, 0, -9],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "railing",
+          "asset": "louver_rail",
+          "pos": [-3.2, 0, -11],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "louver_rail",
           "pos": [3.2, 0, -11],
           "rot_y": -90,
           "scale": 1.0
         },
         {
-          "asset": "pillar",
-          "pos": [-3.6, 0, -0.3],
+          "asset": "truss_frame",
+          "pos": [0, 0, -1.5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "pillar",
-          "pos": [-3.6, 0, -11.7],
+          "asset": "truss_frame",
+          "pos": [0, 0, -4.5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "pillar",
-          "pos": [3.6, 0, -0.3],
+          "asset": "truss_frame",
+          "pos": [0, 0, -7.5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "pillar",
-          "pos": [3.6, 0, -11.7],
+          "asset": "truss_frame",
+          "pos": [0, 0, -10.5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [-3, 2.8, -0.3],
+          "asset": "bridge_roof",
+          "pos": [0, 0, -1],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [-1, 2.8, -0.3],
+          "asset": "bridge_roof",
+          "pos": [0, 0, -3],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [1, 2.8, -0.3],
+          "asset": "bridge_roof",
+          "pos": [0, 0, -5],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [3, 2.8, -0.3],
+          "asset": "bridge_roof",
+          "pos": [0, 0, -7],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [-3, 2.8, -11.7],
+          "asset": "bridge_roof",
+          "pos": [0, 0, -9],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [-1, 2.8, -11.7],
+          "asset": "bridge_roof",
+          "pos": [0, 0, -11],
           "rot_y": 0,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [1, 2.8, -11.7],
-          "rot_y": 0,
+          "asset": "rail_track",
+          "pos": [-11, -6, -5],
+          "rot_y": 90,
           "scale": 1.0
         },
         {
-          "asset": "ceiling_beam",
-          "pos": [3, 2.8, -11.7],
-          "rot_y": 0,
+          "asset": "rail_track",
+          "pos": [-9, -6, -5],
+          "rot_y": 90,
           "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-7, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-5, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-3, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-1, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [1, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [3, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [5, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [7, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [9, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [11, -6, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-11, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-9, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-7, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-5, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-3, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [-1, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [1, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [3, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [5, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [7, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [9, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "rail_track",
+          "pos": [11, -6, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, -6, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-6, -6, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-2, -6, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [2, -6, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [6, -6, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, -6, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, -6, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-6, -6, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-2, -6, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [2, -6, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [6, -6, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, -6, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "brick_block",
+          "pos": [-13, -6, -6],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "brick_block",
+          "pos": [13, -6, -6],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "tree",
+          "pos": [-8, -6, -1],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "tree",
+          "pos": [8, -6, -2],
+          "rot_y": 40,
+          "scale": 2.0
+        },
+        {
+          "asset": "tree",
+          "pos": [-9, -6, -11],
+          "rot_y": 70,
+          "scale": 2.0
+        },
+        {
+          "asset": "tree",
+          "pos": [9, -6, -10],
+          "rot_y": 10,
+          "scale": 2.0
         }
       ]
     },
@@ -4003,6 +4279,18 @@
           "pos": [-4.5, 0, -6],
           "rot_y": 90,
           "scale": 1.0
+        },
+        {
+          "asset": "plant_shelf",
+          "pos": [-5.85, 1.7, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "plant_shelf",
+          "pos": [5.85, 1.7, -5],
+          "rot_y": -90,
+          "scale": 1.0
         }
       ]
     },
@@ -4421,6 +4709,1842 @@
         {
           "asset": "plant",
           "pos": [-4.2, 0, -9.5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "brick_block",
+          "pos": [-12, 0, -4],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "brick_block",
+          "pos": [12, 0, -5],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "postbox",
+          "pos": [-4.6, 0, -6.6],
+          "rot_y": 30,
+          "scale": 1.0
+        },
+        {
+          "asset": "tree",
+          "pos": [7.0, 0, -9.5],
+          "rot_y": 15,
+          "scale": 1.3
+        },
+        {
+          "asset": "lounge_bench",
+          "pos": [4.6, 0, -2.5],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-10, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        }
+      ]
+    },
+    "food_arcade": {
+      "tags": ["arcade"],
+      "ceiling_y": 3.0,
+      "placements": [
+        {
+          "asset": "floor_tile_b",
+          "pos": [-5, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-3, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-1, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [1, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [3, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [5, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-5, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-3, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-1, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [1, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [3, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [5, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-5, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-3, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-1, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [1, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [3, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [5, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-5, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-3, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-1, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [1, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [3, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [5, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-5, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-3, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-1, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [1, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [3, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [5, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-5, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [-3, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [-1, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [1, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_a",
+          "pos": [3, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_tile_b",
+          "pos": [5, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [-3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [0, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [-3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [0, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [-3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [0, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "stall_front_a",
+          "pos": [-6, 0, -1],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "stall_front_b",
+          "pos": [-6, 0, -3],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "stall_front_c",
+          "pos": [-6, 0, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "stall_front_a",
+          "pos": [-6, 0, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "stall_front_c",
+          "pos": [-6, 0, -9],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "stall_front_b",
+          "pos": [-6, 0, -11],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "garden_rail",
+          "pos": [4.6, 0, -1],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "garden_rail",
+          "pos": [4.6, 0, -3],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "garden_rail",
+          "pos": [4.6, 0, -5],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "garden_rail",
+          "pos": [4.6, 0, -7],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "garden_rail",
+          "pos": [4.6, 0, -9],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "garden_rail",
+          "pos": [4.6, 0, -11],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "column_white",
+          "pos": [4.0, 0, -2],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "column_white",
+          "pos": [4.0, 0, -6],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "column_white",
+          "pos": [4.0, 0, -10],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [7, 0, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [7, 0, -6],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [7, 0, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "tree",
+          "pos": [7.5, 0, -3],
+          "rot_y": 20,
+          "scale": 1.4
+        },
+        {
+          "asset": "tree",
+          "pos": [8, 0, -9],
+          "rot_y": 65,
+          "scale": 1.4
+        },
+        {
+          "asset": "lounge_bench",
+          "pos": [-4.8, 0, -4],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "postbox",
+          "pos": [-5.2, 0, -10.5],
+          "rot_y": 75,
+          "scale": 1.0
+        },
+        {
+          "asset": "bench",
+          "pos": [-4.8, 0, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "plant",
+          "pos": [-5.4, 0, -1.2],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "plant",
+          "pos": [5.3, 0, -6],
+          "rot_y": 0,
+          "scale": 1.0
+        }
+      ]
+    },
+    "parking": {
+      "tags": ["parking", "outdoor"],
+      "ceiling_y": null,
+      "placements": [
+        {
+          "asset": "floor_asphalt",
+          "pos": [-7, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-5, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-3, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [-1, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [1, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [3, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [5, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [7, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-7, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-5, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-3, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [-1, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [1, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [3, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [5, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [7, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-7, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-5, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-3, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [-1, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [1, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [3, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [5, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [7, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-7, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-5, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-3, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [-1, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [1, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [3, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [5, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [7, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-7, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-5, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-3, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [-1, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [1, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [3, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [5, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [7, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-7, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-5, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [-3, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [-1, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt_line",
+          "pos": [1, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [3, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [5, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_asphalt",
+          "pos": [7, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "carport",
+          "pos": [3.8, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "carport",
+          "pos": [3.8, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "carport",
+          "pos": [3.8, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "carport",
+          "pos": [3.8, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "carport",
+          "pos": [3.8, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "carport",
+          "pos": [3.8, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "car_silver",
+          "pos": [6.2, 0, -1],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "car_red",
+          "pos": [6.2, 0, -5],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "car_silver",
+          "pos": [6.2, 0, -11],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -0.8],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -1.85],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -2.9000000000000004],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -3.95],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -5.0],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -6.05],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -7.1000000000000005],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -8.15],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -9.200000000000001],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "scooter",
+          "pos": [-4.4, 0, -10.250000000000002],
+          "rot_y": 60,
+          "scale": 1.0
+        },
+        {
+          "asset": "brick_block",
+          "pos": [-10, 0, -3],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "brick_block",
+          "pos": [-10, 0, -9],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-8, 0, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-8, 0, -6],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [-8, 0, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "tree",
+          "pos": [-7.5, 0, -6],
+          "rot_y": 30,
+          "scale": 1.4
+        },
+        {
+          "asset": "tree",
+          "pos": [9.5, 0, -8],
+          "rot_y": 0,
+          "scale": 1.4
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -2],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -6],
+          "rot_y": 0,
+          "scale": 2.0
+        },
+        {
+          "asset": "grass_tile",
+          "pos": [10, 0, -10],
+          "rot_y": 0,
+          "scale": 2.0
+        }
+      ]
+    },
+    "gate_lobby": {
+      "tags": ["lobby"],
+      "ceiling_y": 3.0,
+      "placements": [
+        {
+          "asset": "floor_gloss",
+          "pos": [-5, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-3, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-1, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [1, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [3, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [5, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-5, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-3, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-1, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [1, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [3, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [5, 0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-5, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-3, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-1, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [1, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [3, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [5, 0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-5, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-3, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-1, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [1, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [3, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [5, 0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-5, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-3, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-1, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [1, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [3, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [5, 0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-5, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-3, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [-1, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [1, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [3, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "floor_gloss",
+          "pos": [5, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -3],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -7],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-5, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-3, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [-1, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [1, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [3, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_tile",
+          "pos": [5, 3.0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [-3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [0, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [3, 3.0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [-3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [0, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [3, 3.0, -5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [-3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [0, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "ceiling_light",
+          "pos": [3, 3.0, -9],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall",
+          "pos": [-6, 0, -1],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "shutter",
+          "pos": [-6, 0, -3],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall_accent",
+          "pos": [-6, 0, -5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall",
+          "pos": [-6, 0, -7],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "shutter",
+          "pos": [-6, 0, -9],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall",
+          "pos": [-6, 0, -11],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall_glass",
+          "pos": [6, 0, -1],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall_glass",
+          "pos": [6, 0, -3],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall",
+          "pos": [6, 0, -5],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall_accent",
+          "pos": [6, 0, -7],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall_glass",
+          "pos": [6, 0, -9],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "wall_glass",
+          "pos": [6, 0, -11],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "speed_gate",
+          "pos": [-4.4, 0, -6],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "speed_gate",
+          "pos": [4.4, 0, -6],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "pillar_42",
+          "pos": [-4.6, 0, -1],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "pillar_42",
+          "pos": [4.6, 0, -11],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "lounge_bench",
+          "pos": [5.3, 0, -8.5],
+          "rot_y": -90,
+          "scale": 1.0
+        },
+        {
+          "asset": "lounge_bench",
+          "pos": [-5.3, 0, -9.5],
+          "rot_y": 90,
+          "scale": 1.0
+        },
+        {
+          "asset": "exit_sign",
+          "pos": [-4.5, 3.0, -3.5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "exit_sign",
+          "pos": [4.5, 3.0, -3.5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "plant",
+          "pos": [5.4, 0, -2.5],
+          "rot_y": 0,
+          "scale": 1.0
+        },
+        {
+          "asset": "plant",
+          "pos": [-5.4, 0, -4.8],
           "rot_y": 0,
           "scale": 1.0
         }

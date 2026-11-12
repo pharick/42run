@@ -15,7 +15,9 @@ collision (M2.6: bounds, collider kind):
 `file` is relative to assets/ (e.g. models/desk.obj). An `attach` line is one entry of the
 asset's kit.json `attach` map (M3.3: the character rig's sockets, model space) and directly
 follows its asset's line. An `obstacle` line marks an asset of the "obstacles" category as
-spawnable (M3.6) and says where it fits; every obstacle covers one lane (M3.7e). A `light`
+spawnable (M3.6) and says where it fits; every obstacle covers one lane (M3.7e) and sits in an
+M3.9 band: a hop (top 0.5 m, at most 1.0 m deep), a hurdle (top 1.0 m, at most 0.6 m deep) or a
+dodge (top at least 1.8 m); `--check` rejects anything else. A `light`
 line (M3.7c) is the asset's kit.json `light` map: a point light at a model-space offset, its
 color with the intensity folded in, and its reach in metres; it follows the asset's line.
 
@@ -43,6 +45,12 @@ ATTACH_FIELDS = 6  # attach asset point x y z
 OBSTACLE_FIELDS = 3  # obstacle asset context
 LIGHT_FIELDS = 9  # light asset x y z r g b radius
 CONTEXTS = ("any", "indoor", "outdoor")
+# M3.9 obstacle bands: every spawnable obstacle is a hop, a hurdle or a dodge, so it reads at a
+# glance. A top between the hurdle and the dodge band would look jumpable and not be.
+HOP_TOP, HOP_MAX_DEPTH = 0.5, 1.0  # m
+HURDLE_TOP, HURDLE_MAX_DEPTH = 1.0, 0.6  # m
+DODGE_MIN_TOP = 1.8  # m
+BAND_TOLERANCE = 0.01  # m a hop or hurdle top may miss its band by
 SPHERE_RE = re.compile(r"sphere\s+r\s*=\s*([0-9.]+)")
 
 
@@ -96,6 +104,17 @@ def convert() -> int:
     return len(assets)
 
 
+def obstacle_class(top: float, depth: float) -> str | None:
+    """The M3.9 class of an obstacle with this box top and depth (m), or None outside the bands."""
+    if abs(top - HOP_TOP) <= BAND_TOLERANCE and depth <= HOP_MAX_DEPTH:
+        return "hop"
+    if abs(top - HURDLE_TOP) <= BAND_TOLERANCE and depth <= HURDLE_MAX_DEPTH:
+        return "hurdle"
+    if top >= DODGE_MIN_TOP:
+        return "dodge"
+    return None
+
+
 def check() -> tuple[int, int, int, int]:
     """Re-read kit.txt the way the C++ parser will; return (assets, sockets, obstacles, lights)."""
     models = {p.stem for p in (ASSETS / "models").glob("*.obj")}
@@ -105,6 +124,7 @@ def check() -> tuple[int, int, int, int]:
     lights: set[str] = set()
     last_asset = ""
     colliders: dict[str, str] = {}
+    boxes: dict[str, tuple[float, float]] = {}  # name -> (top, depth), m
     for lineno, raw in enumerate(KIT_TXT.read_text().splitlines(), start=1):
         parts = raw.split()
         if not parts or parts[0].startswith("#"):
@@ -122,6 +142,12 @@ def check() -> tuple[int, int, int, int]:
                 raise SystemExit(f"{where}: unknown obstacle context '{context}'")
             if colliders.get(name) != "box":
                 raise SystemExit(f"{where}: obstacle '{name}' needs a box collider")
+            top, depth = boxes[name]
+            if obstacle_class(top, depth) is None:
+                raise SystemExit(
+                    f"{where}: obstacle '{name}' is outside the M3.9 bands (top {top:g} m, "
+                    f"depth {depth:g} m; want a hop 0.5/<=1.0, a hurdle 1.0/<=0.6 or a dodge >=1.8)"
+                )
             obstacles.add(name)
             continue
         if parts[0] == "light":
@@ -178,6 +204,7 @@ def check() -> tuple[int, int, int, int]:
             raise SystemExit(f"{where}: unknown collider kind '{kind}'")
         seen.add(name)
         colliders[name] = kind
+        boxes[name] = (hi[1], hi[2] - lo[2])
         last_asset = name
     missing = models - seen
     if missing:

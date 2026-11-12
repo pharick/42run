@@ -143,10 +143,10 @@ def build_concept_kit():
         light=dict(offset=(0, -0.36, 0), color=(0.7, 0.31, 0.11), radius=4),
     )
 
-    m = Mesh()  # turnstile / flap gate (obstacle, 1 lane)
+    m = Mesh()  # turnstile / speed gate: a hurdle (M3.9), 1.0 m top, 0.6 m deep
     for x0 in (-0.9, 0.55):
-        m.add(box(x0, 0, -0.5, x0 + 0.35, 1.0, 0.5, "slate", top="silver"))
-        m.add(box(x0 + 0.05, 1.0, -0.2, x0 + 0.3, 1.02, 0.2, "teal"))  # LED strip
+        m.add(box(x0, 0, -0.3, x0 + 0.35, 0.98, 0.3, "slate", top="silver"))
+        m.add(box(x0 + 0.05, 0.98, -0.2, x0 + 0.3, 1.0, 0.2, "teal"))  # LED strip
     m.add(box(-0.55, 0.3, -0.02, -0.02, 0.9, 0.02, "glass"))  # flaps (closed)
     m.add(box(0.02, 0.3, -0.02, 0.55, 0.9, 0.02, "glass"))
     m.add(box(-0.55, 0.3, -0.025, 0.55, 0.34, 0.025, "silver"))
@@ -154,37 +154,46 @@ def build_concept_kit():
         "turnstile",
         "obstacles",
         m,
-        collider="box 1.8x1x1",
-        notes="Entrance gate. Jump over (1.0 m) or change lane. Line three across for an 'entrance' chunk with one left open.",
-        context="outdoor",
+        collider="box 1.8x1x0.6",
+        notes="Speed gate. Hurdle (1.0 m): jump over or change lane. Also scenery beside the lanes in gate_lobby.",
+        context="any",
+    )
+    register(
+        "speed_gate",
+        "props",
+        m,
+        collider="box 1.8x1x0.6",
+        notes="The turnstile mesh as scenery (M3.10): a chunk may not place an obstacle, so gate_lobby lines these beside the lanes.",
     )
 
     # ======================================================== OBSTACLES from the board
-    m = Mesh()  # single cardboard box (jump)
-    m.add(box(-0.3, 0, -0.3, 0.3, 0.6, 0.3, "cardboard"))
-    m.add(box(-0.04, 0.6, -0.31, 0.04, 0.605, 0.31, "cardboard_dk"))  # tape
-    m.add(box(-0.04, -0.001, 0.3, 0.04, 0.6, 0.305, "cardboard_dk"))
+    m = Mesh()  # parcel: a hop (M3.9), 0.5 m top
+    m.add(box(-0.35, 0, -0.3, 0.35, 0.495, 0.3, "cardboard"))
+    m.add(box(-0.04, 0.495, -0.31, 0.04, 0.5, 0.31, "cardboard_dk"))  # tape
+    m.add(box(-0.04, -0.001, 0.3, 0.04, 0.495, 0.305, "cardboard_dk"))
     register(
         "box",
         "obstacles",
         m,
-        collider="box 0.6x0.6x0.6",
-        notes="Small box, jump.",
+        collider="box 0.7x0.5x0.6",
+        notes="Hop (0.5 m): a parcel, jump.",
         context="any",
     )
 
-    m = Mesh()  # box stack (too tall - dodge)
+    m = Mesh()  # box stack: a dodge (M3.9), 1.8 m top
     m.add(box(-0.45, 0, -0.45, 0.45, 0.8, 0.45, "cardboard"))
     m.add(box(-0.06, 0.8, -0.46, 0.06, 0.805, 0.46, "cardboard_dk"))
     m.add(box(-0.2, 0.8, -0.35, 0.5, 1.4, 0.35, "cardboard"))
     m.add(box(0.1, 1.4, -0.36, 0.2, 1.405, 0.36, "cardboard_dk"))
     m.add(box(-0.5, 0.8, -0.1, -0.2, 1.1, 0.4, "cardboard"))
+    m.add(box(-0.1, 1.4, -0.3, 0.4, 1.795, 0.25, "cardboard_dk"))
+    m.add(box(0.1, 1.795, -0.31, 0.2, 1.8, 0.26, "cardboard"))  # tape
     register(
         "box_stack",
         "obstacles",
         m,
-        collider="box 1x1.4x0.9",
-        notes="1.4 m - forces a lane change.",
+        collider="box 1x1.8x0.9",
+        notes="Dodge (1.8 m): forces a lane change.",
         context="indoor",
     )
 
@@ -197,9 +206,8 @@ def build_concept_kit():
         "fallen_monitor",
         "obstacles",
         m,
-        collider="box 1x0.6x0.8",
-        notes="Low obstacle, jump.",
-        context="indoor",
+        collider="box 1x0.3x0.8",
+        notes="Scenery since M3.9: at 0.3 m it reads as neither a hop nor a hurdle. Keep it off the lanes.",
     )
 
     # ======================================================== COLLECTIBLES (bonus ideas on the board)

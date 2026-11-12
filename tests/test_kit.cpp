@@ -10,6 +10,7 @@
 #include <catch2/catch_amalgamated.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <filesystem>
 #include <optional>
@@ -283,13 +284,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     CaptureStderr capture;
     REQUIRE(kit.load(root / "kit.txt"));
     CHECK(capture.str().empty());
-    CHECK(kit.assets().size() == 46);
+    CHECK(kit.assets().size() == 80);
 
     std::set<std::string> names;
     int triangles = 0;
     for (const KitAsset& a : kit.assets()) {
         INFO(a.name);
-        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 46
+        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 80
         names.insert(a.name);
         triangles += a.triangles;
         CHECK(a.triangles > 0);
@@ -299,8 +300,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(a.boundsMax.z >= a.boundsMin.z);
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
-    CHECK(names.size() == 46);
-    CHECK(triangles == 3628); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(names.size() == 80);
+    CHECK(triangles == 7308); // tools/json2kit.py's total, the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;
@@ -315,8 +316,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         const KitAsset* box = kit.find("box");
         REQUIRE(box != nullptr);
         CHECK(box->collider == ColliderKind::Box);
-        CHECK(box->boundsMin == math::Vec3(-0.3F, -0.001F, -0.31F));
-        CHECK(box->boundsMax == math::Vec3(0.3F, 0.605F, 0.31F));
+        CHECK(box->boundsMin == math::Vec3(-0.35F, -0.001F, -0.31F));
+        CHECK(box->boundsMax == math::Vec3(0.35F, 0.5F, 0.31F)); // an M3.9 hop
 
         const KitAsset* coin = kit.find("coin");
         REQUIRE(coin != nullptr);
@@ -334,8 +335,9 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the lamps and screens M3.7c lights the rooms with") {
-        // Four lit assets: the strip light, the ring light and the lantern hang from the ceiling
-        // (offset below the pivot), the iMac glows at its screen. Everything else is dark.
+        // Five lit assets: the strip light, the ring light and the lantern hang from the ceiling
+        // (offset below the pivot), the iMac and the kiosk glow at their screens. Everything
+        // else is dark.
         std::set<std::string> lit;
         for (const KitAsset& a : kit.assets()) {
             if (a.light) {
@@ -343,7 +345,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
                 CHECK(a.light->radius > 0.0F);
             }
         }
-        CHECK(lit == std::set<std::string>{"ceiling_light", "imac", "lantern", "ring_light"});
+        CHECK(lit ==
+              std::set<std::string>{"ceiling_light", "imac", "kiosk", "lantern", "ring_light"});
         const KitAsset* strip = kit.find("ceiling_light");
         REQUIRE(strip != nullptr);
         REQUIRE(strip->light.has_value());
@@ -363,9 +366,10 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the obstacles the M3.6 spawner may place") {
-        // Seven kit.json assets with a context, each with a box collider and one lane wide; the
-        // turnstile is outdoor only, office furniture indoor only. The low bar is scenery.
-        REQUIRE(kit.obstacles().size() == 7);
+        // Twelve kit.json assets with a context, each with a box collider and one lane wide;
+        // office and lobby furniture indoor only, street furniture outdoor only. The low bar,
+        // the fallen monitor and the speed_gate twin of the turnstile are scenery.
+        REQUIRE(kit.obstacles().size() == 12);
         std::set<std::string> obstacleNames;
         for (const game::KitObstacle& o : kit.obstacles()) {
             INFO(o.asset);
@@ -374,9 +378,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
             REQUIRE(asset != nullptr);
             CHECK(asset->collider == ColliderKind::Box);
         }
-        CHECK(obstacleNames == std::set<std::string>{"barrier", "box", "box_stack", "chair_stack",
-                                                     "crate", "fallen_monitor", "turnstile"});
+        CHECK(obstacleNames == std::set<std::string>{"banner_stand", "barricade", "barrier", "box",
+                                                     "box_stack", "chair_stack", "cone_bar",
+                                                     "crate", "kiosk", "menu_board", "poufs",
+                                                     "turnstile"});
         CHECK(kit.find("low_bar") != nullptr); // still an asset, no longer spawnable
+        CHECK(kit.find("fallen_monitor") != nullptr);
+        CHECK(kit.find("speed_gate") != nullptr);
         // By value, Outdoor for a missing name so the checks below fail on it (a FAIL followed
         // by a return is unreachable code to MSVC).
         const auto obstacle = [&](std::string_view name) {
@@ -389,18 +397,50 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
                                      .context = game::ObstacleContext::Outdoor};
         };
         CHECK(obstacle("barrier").context == game::ObstacleContext::Any);
-        CHECK(obstacle("turnstile").context == game::ObstacleContext::Outdoor);
+        CHECK(obstacle("turnstile").context == game::ObstacleContext::Any);
         CHECK(obstacle("box_stack").context == game::ObstacleContext::Indoor);
         CHECK(obstacle("chair_stack").context == game::ObstacleContext::Indoor);
-        CHECK(obstacle("fallen_monitor").context == game::ObstacleContext::Indoor);
+        CHECK(obstacle("poufs").context == game::ObstacleContext::Indoor);
+        CHECK(obstacle("kiosk").context == game::ObstacleContext::Indoor);
+        CHECK(obstacle("banner_stand").context == game::ObstacleContext::Indoor);
+        CHECK(obstacle("cone_bar").context == game::ObstacleContext::Outdoor);
+        CHECK(obstacle("barricade").context == game::ObstacleContext::Outdoor);
+        CHECK(obstacle("menu_board").context == game::ObstacleContext::Outdoor);
         CHECK(obstacle("crate").context == game::ObstacleContext::Any);
         CHECK(obstacle("box").context == game::ObstacleContext::Any);
-        // Heights the jump rule will sort: 1 m and under are jumpable at a 1.25 m apex, the two
-        // stacks are not (kit bounds, model space).
-        CHECK(kit.find("crate")->boundsMax.y <= 1.05F);
-        CHECK(kit.find("turnstile")->boundsMax.y <= 1.05F);
-        CHECK(kit.find("box_stack")->boundsMax.y > 1.05F);
-        CHECK(kit.find("chair_stack")->boundsMax.y > 1.05F);
+    }
+
+    SECTION("every obstacle sits in an M3.9 band, so it reads at a glance") {
+        // Hop: top 0.5 m, at most 1.0 m deep. Hurdle: top 1.0 m, at most 0.6 m deep. Dodge: top
+        // at least 1.8 m. Nothing between 1.05 and 1.8 m, where a piece would look jumpable and
+        // not be. tools/json2kit.py --check enforces the same rule on the data.
+        std::set<std::string> hops;
+        std::set<std::string> hurdles;
+        std::set<std::string> dodges;
+        for (const game::KitObstacle& o : kit.obstacles()) {
+            INFO(o.asset);
+            const KitAsset* asset = kit.find(o.asset);
+            REQUIRE(asset != nullptr);
+            const float top = asset->boundsMax.y;
+            const float depth = asset->boundsMax.z - asset->boundsMin.z;
+            if (std::fabs(top - 0.5F) <= 0.01F) {
+                CHECK(depth <= 1.0F);
+                hops.insert(o.asset);
+            } else if (std::fabs(top - 1.0F) <= 0.01F) {
+                CHECK(depth <= 0.6F + 1e-4F);
+                hurdles.insert(o.asset);
+            } else {
+                CHECK(top >= 1.8F);
+                dodges.insert(o.asset);
+            }
+        }
+        CHECK(hops == std::set<std::string>{"box", "cone_bar", "poufs"});
+        CHECK(hurdles == std::set<std::string>{"barricade", "barrier", "crate", "turnstile"});
+        CHECK(dodges == std::set<std::string>{"banner_stand", "box_stack", "chair_stack", "kiosk",
+                                              "menu_board"});
+    }
+
+    SECTION("the sockets, by value") {
         for (const game::KitAttachment& a : kit.attachments()) {
             INFO(a.asset << " " << a.point);
             CHECK(kit.find(a.asset) != nullptr);

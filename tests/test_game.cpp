@@ -1659,12 +1659,13 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
     }
     SECTION("the jump and the jumpable kinds switch together, as if created that way") {
         game::GameTuning high = clear;
-        high.player.jumpHeight = 1.7F; // jump top 1.5 m: the box stack turns Jump, the chairs stay
+        high.player.jumpHeight = 2.1F; // jump top 1.9 m: the 1.8 m stacks and the kiosk turn
+                                       // Jump, the 2 m banner stays a Dodge
         const Game stock = makeGame(1);
         const Game reference = makeGame(1, high);
         Game game = makeGame(1);
         game.applyTuning(high);
-        CHECK(game.player().tuning().jumpHeight == 1.7F);
+        CHECK(game.player().tuning().jumpHeight == 2.1F);
 
         const std::span<const game::ObstacleSpec> kinds = game.obstacles().specs();
         REQUIRE(kinds.size() == reference.obstacles().specs().size());
@@ -1685,8 +1686,8 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
             apex = std::max(apex, game.player().y() - floor);
             game.update(kDt, Input{});
         }
-        CHECK(apex > 1.6F);
-        CHECK(apex < 1.75F);
+        CHECK(apex > 1.95F);
+        CHECK(apex < 2.15F);
     }
     SECTION("the opening and the generator rules wait for the restart") {
         Game game = makeGame(7);

@@ -74,7 +74,7 @@ TEST_CASE("MeshRegistry::load uploads every kit asset in kit order", "[game][reg
             ++i;
         }
         CHECK(registry.triangleCount() == kitTotal);
-        CHECK(registry.triangleCount() == 3628); // tools/json2kit.py's total, see test_kit
+        CHECK(registry.triangleCount() == 7308); // tools/json2kit.py's total, see test_kit
     }
 
     SECTION("a moved registry keeps its meshes and ids") {
@@ -113,13 +113,13 @@ TEST_CASE("MeshRegistry::load on an empty kit is an empty registry", "[game][reg
     CHECK(loaded->triangleCount() == 0);
 }
 
-TEST_CASE("The kit's box bounds are Game::kBoxMeshSize", "[game][registry][assets]") {
-    // Game scales the box mesh from these bounds to Player::kSize; the kit column must agree.
+TEST_CASE("The kit's box is an M3.9 hop", "[game][registry][assets]") {
+    // The parcel is the stock hop: 0.5 m tall (plus a 1 mm tape strip under it), one lane.
     const Kit kit = realKit();
     const game::KitAsset* box = kit.find("box");
     REQUIRE(box != nullptr);
     const math::Vec3 size = box->boundsMax - box->boundsMin;
-    CHECK_THAT(size.x, Catch::Matchers::WithinAbs(0.6, 1e-3));
-    CHECK_THAT(size.y, Catch::Matchers::WithinAbs(0.606, 1e-3));
+    CHECK_THAT(size.x, Catch::Matchers::WithinAbs(0.7, 1e-3));
+    CHECK_THAT(size.y, Catch::Matchers::WithinAbs(0.501, 1e-3));
     CHECK_THAT(size.z, Catch::Matchers::WithinAbs(0.62, 1e-3));
 }

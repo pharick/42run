@@ -87,7 +87,7 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
     const fs::path dir = fs::path(platform::fs::assetRoot()) / "chunks";
     ChunkLibrary lib;
     REQUIRE(lib.loadDirectory(dir));
-    CHECK(lib.chunks().size() == 9);
+    CHECK(lib.chunks().size() == 12);
 
     // Sorted by file name, so a seed means the same sequence on every machine.
     std::vector<std::string> names;
@@ -97,7 +97,7 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
     CHECK(std::ranges::is_sorted(names));
 
     CHECK(lib.withTag("cube").empty());          // the fixtures live under tests/
-    CHECK(lib.withTag("kit").size() == 9);       // every chunk the game ships
+    CHECK(lib.withTag("kit").size() == 12);      // every chunk the game ships
     CHECK(lib.withTag("start").size() == 1);     // entrance: a run opens under open sky
     CHECK(lib.withTag("feature").size() == 1);   // thai_area
     CHECK(lib.withTag("elevation").size() == 2); // stairs and stairs_down

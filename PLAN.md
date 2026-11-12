@@ -895,6 +895,47 @@ chunk prefabs are the track. No new engine features.
 > bottom edge now reaches the floor 0.25 m behind the feet and just under the cat, lane ±2 is 27°
 > off-axis, and the camera still sees a 1 m barrier 10 m ahead over the player's head (5° to
 > spare; 5 m would leave 3.5°). No sway: the camera stays on x = 0.
+- [x] **M3.9 Obstacle taxonomy**: every obstacle reads at a glance as one of four classes with a
+      fixed top: **hop** 0.5 m (at most 1.0 m deep), **hurdle** 1.0 m (at most 0.6 m deep),
+      **dodge** at least 1.8 m, **slide** underside 1.1 m (M4.8). No obstacle top in the dead band
+      (1.05, 1.8): it would look jumpable and not be. The jump (apex 1.25 m, 0.6 s) is above a
+      hop for 0.46 s and above a hurdle for 0.27 s, so at 8 m/s the timing window is about 0.37 s
+      over a hop and 0.14 s over a hurdle (`window = T * sqrt(1 - top / apex) - (depth + 0.4) / v`).
+      Asset side (tooling, Claude may write): heights snapped in `kitgen.py`, `json2kit.py --check`
+      rejects an obstacle outside the bands. Game side (yours, later): a class on `ObstacleSpec`
+      and `j`/`J`/`D`/`S` pattern rows; until then hop and hurdle both count as `J`.
+      Done when: `json2kit.py --check` passes with the band rule and every obstacle line in
+      kit.txt is a hop, hurdle or dodge.
+- [x] **M3.10 Campus chunks**: chunks and props from the campus photos (project Library,
+      IMG_6258-6293): `sky_walk` reworked as the orange-truss skybridge over the railway,
+      `food_arcade` (stall fronts, garden rail), `parking` (motorbikes, carport, brick block),
+      `gate_lobby` (speed gates, roller shutters, gloss floor). New obstacles: `cone_bar` and
+      `poufs` (hop), `barricade` (hurdle), `kiosk`, `banner_stand` and `menu_board` (dodge;
+      `menu_board` is the first outdoor dodge). Later candidates: `covered_walkway`,
+      `painted_avenue`, `lift_lobby_42`, `kllc_steps`, `glass_corridor`.
+      Done when: the asset checks pass, every new chunk leaves the lanes clear and renders in
+      `blender_render.py chunks`.
+- [x] **M3.11 Vivid pass**: the nine existing chunks get the campus colours: white gloss floor
+      and light ceiling indoors, teal 42 and saffron accents, greenery, brick outside.
+      Done when: before/after renders in `docs/kit/` show each chunk with at least one accent
+      colour beyond the grey and beige base.
+> **2026-11-12 note (M3.9-M3.11, assets only):** done in the tooling; no game code changed.
+> Heights snapped: `box` 0.6 -> 0.5 m (hop), `crate` 1.0 m deep -> 0.6 m, `turnstile` 1.02 -> 1.0 m
+> and 1.0 -> 0.6 m deep (now `any`), `box_stack` 1.405 -> 1.8 m, `chair_stack` 1.65 -> 1.8 m;
+> `fallen_monitor` (0.3 m) is scenery. New in `tools/kit_campus.py`: obstacles `cone_bar`, `poufs`,
+> `barricade`, `kiosk` (lit screen), `banner_stand`, `menu_board`, and 28 scenery pieces
+> (skybridge truss, roof, deck and parapet, rail track, grass, three stall fronts, garden rail,
+> white column, post box, asphalt, carport, two cars, scooter, brick block, gloss floor,
+> shutter, EXIT sign, stripe and cluster floors, accent wall, lounge bench, plant shelf, and
+> `speed_gate`, the turnstile mesh as scenery because a chunk may not place an obstacle). The
+> kit is 80 assets and 7308 triangles, 12 obstacles: hops `box`/`cone_bar`/`poufs`, hurdles
+> `barrier`/`barricade`/`crate`/`turnstile`, dodges `banner_stand`/`box_stack`/`chair_stack`/`kiosk`/
+> `menu_board`. `food_arcade` is not tagged outdoor: it has a roof, and outdoor means open sky
+> (daylight 1.0), so it draws indoor obstacles. The vivid pass is data: ceilings are light
+> (`ceiling_tile` underside cream), desks white, plain walls are `wall_accent`, teal floor
+> stripes every 6 m, the cluster floor in desk_area. 12 chunks, 1182 placements.
+> Still yours: a class on `ObstacleSpec` and `j`/`J`/`D` pattern rows (hop and hurdle are both
+> `J` until then).
 
 Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
 pooling, interleaved vs separate vertex buffers.

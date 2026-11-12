@@ -466,7 +466,7 @@ def build_kit():
         notes="2 m segment hanging under the ceiling: place at y=2.8 (not 3.0, or it z-fights the ceiling tiles). Instance across the width.",
     )
 
-    m = box(-1, 0, -1, 1, 0.1, 1, "charcoal", bottom="warm_gray")
+    m = box(-1, 0, -1, 1, 0.1, 1, "charcoal", bottom="cream")  # M3.11: a light ceiling
     register(
         "ceiling_tile",
         "architecture",
@@ -503,7 +503,7 @@ def build_kit():
 
     # ---------------- LAB PROPS ----------------
     m = Mesh()  # desk 1.6 x 0.75 x 0.8
-    m.add(box(-0.8, 0.7, -0.4, 0.8, 0.75, 0.4, "wood", top="wood"))
+    m.add(box(-0.8, 0.7, -0.4, 0.8, 0.75, 0.4, "sign_white"))  # M3.11: the cluster's white desks
     m.add(box(-0.78, 0, -0.35, -0.72, 0.7, 0.35, "charcoal"))
     m.add(box(0.72, 0, -0.35, 0.78, 0.7, 0.35, "charcoal"))
     m.add(box(-0.72, 0.1, -0.3, 0.72, 0.16, -0.25, "charcoal"))  # rear brace / cable tray
@@ -598,23 +598,23 @@ def build_kit():
     )
 
     # ---------------- OBSTACLES (fit one lane = 2 m, or span lanes) ----------------
-    m = Mesh()  # crate 1x1x1: body + 12 edge bands
-    m.add(box(-0.5, 0, -0.5, 0.5, 1.0, 0.5, "wood"))
-    b, o = 0.08, 0.51  # band width, band outer extent
-    for x in (-o, o - b):
-        for z in (-o, o - b):
+    m = Mesh()  # crate: a hurdle (M3.9), 1.0 m top, 0.6 m deep: body + 12 edge bands
+    m.add(box(-0.5, 0, -0.29, 0.5, 1.0, 0.29, "wood"))
+    b, ox, oz = 0.08, 0.51, 0.3  # band width, band outer extents
+    for x in (-ox, ox - b):
+        for z in (-oz, oz - b):
             m.add(box(x, 0, z, x + b, 1.0, z + b, "wood_dark"))  # 4 vertical edges
     for y in (0, 1.0 - b):
-        for z in (-o, o - b):
-            m.add(box(-o, y, z, o, y + b, z + b, "wood_dark"))  # 4 edges along X
-        for x in (-o, o - b):
-            m.add(box(x, y, -o, x + b, y + b, o, "wood_dark"))  # 4 edges along Z
+        for z in (-oz, oz - b):
+            m.add(box(-ox, y, z, ox, y + b, z + b, "wood_dark"))  # 4 edges along X
+        for x in (-ox, ox - b):
+            m.add(box(x, y, -oz, x + b, y + b, oz, "wood_dark"))  # 4 edges along Z
     register(
         "crate",
         "obstacles",
         m,
-        collider="box 1x1x1",
-        notes="Jump over. One lane.",
+        collider="box 1x1x0.6",
+        notes="Hurdle (1.0 m): jump over. One lane.",
         context="any",
     )
 
@@ -631,20 +631,20 @@ def build_kit():
         "obstacles",
         m,
         collider="box 1.8x1x0.6",
-        notes="Jump over OR change lane. One lane wide.",
+        notes="Hurdle (1.0 m): jump over or change lane. One lane wide.",
         context="any",
     )
 
-    m = Mesh()  # chair stack (tall: must change lane)
+    m = Mesh()  # chair stack: a dodge (M3.9), 1.8 m top
     chair = KIT["chair"]["mesh"]
     for i in range(3):
-        m.add(chair, T(0, i * 0.35, 0) @ RY(i * 20))
+        m.add(chair, T(0, i * 0.425, 0) @ RY(i * 20))
     register(
         "chair_stack",
         "obstacles",
         m,
-        collider="box 0.6x1.7x0.6",
-        notes="Too tall to jump; forces a lane change.",
+        collider="box 0.7x1.8x0.7",
+        notes="Dodge (1.8 m): too tall to jump, forces a lane change.",
         context="indoor",
     )
 
@@ -739,6 +739,11 @@ def build_kit():
     from kit_concept import build_concept_kit
 
     build_concept_kit()
+
+    # ---------------- M3.9-M3.11: pieces from the campus photos ----------------
+    from kit_campus import build_campus_kit
+
+    build_campus_kit()
 
 
 # --------------------------------------------------------------------------- export

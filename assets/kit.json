@@ -581,14 +581,14 @@
       "category": "obstacles",
       "verts": 64,
       "tris": 156,
-      "size": [1.02, 1.0, 1.02],
-      "bounds_min": [-0.51, 0.0, -0.51],
-      "bounds_max": [0.51, 1.0, 0.51],
-      "collider": "box 1x1x1",
+      "size": [1.02, 1.0, 0.6],
+      "bounds_min": [-0.51, 0.0, -0.3],
+      "bounds_max": [0.51, 1.0, 0.3],
+      "collider": "box 1x1x0.6",
       "context": "any",
       "attach": {},
       "instanced": true,
-      "notes": "Jump over. One lane."
+      "notes": "Hurdle (1.0 m): jump over. One lane."
     },
     "barrier": {
       "file": "models/barrier.obj",
@@ -602,21 +602,21 @@
       "context": "any",
       "attach": {},
       "instanced": true,
-      "notes": "Jump over OR change lane. One lane wide."
+      "notes": "Hurdle (1.0 m): jump over or change lane. One lane wide."
     },
     "chair_stack": {
       "file": "models/chair_stack.obj",
       "category": "obstacles",
       "verts": 156,
       "tris": 240,
-      "size": [0.676, 1.65, 0.676],
+      "size": [0.676, 1.8, 0.676],
       "bounds_min": [-0.338, 0.0, -0.338],
-      "bounds_max": [0.338, 1.65, 0.338],
-      "collider": "box 0.6x1.7x0.6",
+      "bounds_max": [0.338, 1.8, 0.338],
+      "collider": "box 0.7x1.8x0.7",
       "context": "indoor",
       "attach": {},
       "instanced": true,
-      "notes": "Too tall to jump; forces a lane change."
+      "notes": "Dodge (1.8 m): too tall to jump, forces a lane change."
     },
     "low_bar": {
       "file": "models/low_bar.obj",
@@ -784,42 +784,55 @@
       "category": "obstacles",
       "verts": 56,
       "tris": 84,
-      "size": [1.8, 1.02, 1.0],
-      "bounds_min": [-0.9, 0.0, -0.5],
-      "bounds_max": [0.9, 1.02, 0.5],
-      "collider": "box 1.8x1x1",
-      "context": "outdoor",
+      "size": [1.8, 1.0, 0.6],
+      "bounds_min": [-0.9, 0.0, -0.3],
+      "bounds_max": [0.9, 1.0, 0.3],
+      "collider": "box 1.8x1x0.6",
+      "context": "any",
       "attach": {},
       "instanced": true,
-      "notes": "Entrance gate. Jump over (1.0 m) or change lane. Line three across for an 'entrance' chunk with one left open."
+      "notes": "Speed gate. Hurdle (1.0 m): jump over or change lane. Also scenery beside the lanes in gate_lobby."
+    },
+    "speed_gate": {
+      "file": "models/speed_gate.obj",
+      "category": "props",
+      "verts": 56,
+      "tris": 84,
+      "size": [1.8, 1.0, 0.6],
+      "bounds_min": [-0.9, 0.0, -0.3],
+      "bounds_max": [0.9, 1.0, 0.3],
+      "collider": "box 1.8x1x0.6",
+      "attach": {},
+      "instanced": true,
+      "notes": "The turnstile mesh as scenery (M3.10): a chunk may not place an obstacle, so gate_lobby lines these beside the lanes."
     },
     "box": {
       "file": "models/box.obj",
       "category": "obstacles",
       "verts": 24,
       "tris": 36,
-      "size": [0.6, 0.606, 0.62],
-      "bounds_min": [-0.3, -0.001, -0.31],
-      "bounds_max": [0.3, 0.605, 0.31],
-      "collider": "box 0.6x0.6x0.6",
+      "size": [0.7, 0.501, 0.62],
+      "bounds_min": [-0.35, -0.001, -0.31],
+      "bounds_max": [0.35, 0.5, 0.31],
+      "collider": "box 0.7x0.5x0.6",
       "context": "any",
       "attach": {},
       "instanced": true,
-      "notes": "Small box, jump."
+      "notes": "Hop (0.5 m): a parcel, jump."
     },
     "box_stack": {
       "file": "models/box_stack.obj",
       "category": "obstacles",
-      "verts": 40,
-      "tris": 60,
-      "size": [1.0, 1.405, 0.92],
+      "verts": 56,
+      "tris": 84,
+      "size": [1.0, 1.8, 0.92],
       "bounds_min": [-0.5, 0.0, -0.46],
-      "bounds_max": [0.5, 1.405, 0.46],
-      "collider": "box 1x1.4x0.9",
+      "bounds_max": [0.5, 1.8, 0.46],
+      "collider": "box 1x1.8x0.9",
       "context": "indoor",
       "attach": {},
       "instanced": true,
-      "notes": "1.4 m - forces a lane change."
+      "notes": "Dodge (1.8 m): forces a lane change."
     },
     "fallen_monitor": {
       "file": "models/fallen_monitor.obj",
@@ -829,11 +842,10 @@
       "size": [1.14, 0.364, 0.999],
       "bounds_min": [-0.55, -0.061, -0.699],
       "bounds_max": [0.59, 0.303, 0.3],
-      "collider": "box 1x0.6x0.8",
-      "context": "indoor",
+      "collider": "box 1x0.3x0.8",
       "attach": {},
       "instanced": true,
-      "notes": "Low obstacle, jump."
+      "notes": "Scenery since M3.9: at 0.3 m it reads as neither a hop nor a hurdle. Keep it off the lanes."
     },
     "thai_tea": {
       "file": "models/thai_tea.obj",
@@ -973,6 +985,498 @@
       "attach": {},
       "instanced": false,
       "notes": "Pivot = base; wag with Rz(sin(t))."
+    },
+    "cone_bar": {
+      "file": "models/cone_bar.obj",
+      "category": "obstacles",
+      "verts": 116,
+      "tris": 288,
+      "size": [1.66, 0.5, 0.36],
+      "bounds_min": [-0.83, 0.0, -0.18],
+      "bounds_max": [0.83, 0.5, 0.18],
+      "collider": "box 1.66x0.5x0.36",
+      "context": "outdoor",
+      "attach": {},
+      "instanced": true,
+      "notes": "Hop (0.5 m): two cones and a red-white bar, from the campus car park."
+    },
+    "poufs": {
+      "file": "models/poufs.obj",
+      "category": "obstacles",
+      "verts": 80,
+      "tris": 144,
+      "size": [1.4, 0.5, 0.608],
+      "bounds_min": [-0.7, 0.0, -0.304],
+      "bounds_max": [0.7, 0.5, 0.304],
+      "collider": "box 1.4x0.5x0.64",
+      "context": "indoor",
+      "attach": {},
+      "instanced": true,
+      "notes": "Hop (0.5 m): two lounge poufs, orange and teal."
+    },
+    "barricade": {
+      "file": "models/barricade.obj",
+      "category": "obstacles",
+      "verts": 88,
+      "tris": 192,
+      "size": [1.7, 1.004, 0.566],
+      "bounds_min": [-0.85, -0.004, -0.283],
+      "bounds_max": [0.85, 1.0, 0.283],
+      "collider": "box 1.7x1x0.6",
+      "context": "outdoor",
+      "attach": {},
+      "instanced": true,
+      "notes": "Hurdle (1.0 m): red-white road barricade."
+    },
+    "kiosk": {
+      "file": "models/kiosk.obj",
+      "category": "obstacles",
+      "verts": 56,
+      "tris": 84,
+      "size": [0.95, 1.9, 0.68],
+      "bounds_min": [-0.47, 0.0, -0.32],
+      "bounds_max": [0.48, 1.9, 0.36],
+      "collider": "box 0.96x1.9x0.64",
+      "context": "indoor",
+      "light": {
+        "offset": [0.0, 1.2, 0.4],
+        "color": [0.2, 0.35, 0.36],
+        "radius": 2.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "Dodge (1.9 m): coffee kiosk from the campus lobby. Screen faces +Z."
+    },
+    "banner_stand": {
+      "file": "models/banner_stand.obj",
+      "category": "obstacles",
+      "verts": 92,
+      "tris": 156,
+      "size": [0.9, 2.0, 0.24],
+      "bounds_min": [-0.45, 0.0, -0.12],
+      "bounds_max": [0.45, 2.0, 0.12],
+      "collider": "box 0.9x2x0.24",
+      "context": "indoor",
+      "attach": {},
+      "instanced": true,
+      "notes": "Dodge (2.0 m): 42 roll-up banner. Faces +Z."
+    },
+    "menu_board": {
+      "file": "models/menu_board.obj",
+      "category": "obstacles",
+      "verts": 48,
+      "tris": 72,
+      "size": [0.8, 1.826, 0.362],
+      "bounds_min": [-0.4, -0.003, -0.181],
+      "bounds_max": [0.4, 1.823, 0.181],
+      "collider": "box 0.8x1.8x0.64",
+      "context": "outdoor",
+      "attach": {},
+      "instanced": true,
+      "notes": "Dodge (1.8 m): A-frame drinks poster from the food stall arcade. Faces +Z."
+    },
+    "truss_frame": {
+      "file": "models/truss_frame.obj",
+      "category": "architecture",
+      "verts": 104,
+      "tris": 176,
+      "size": [7.47, 4.304, 0.37],
+      "bounds_min": [-3.735, 0.0, -0.185],
+      "bounds_max": [3.735, 4.304, 0.185],
+      "collider": "none (posts at x = \u00b13.55, outside the lanes; the arch is overhead)",
+      "attach": {},
+      "instanced": true,
+      "notes": "Skybridge portal from the railway bridge: place every 3 m along z at x = 0."
+    },
+    "bridge_roof": {
+      "file": "models/bridge_roof.obj",
+      "category": "architecture",
+      "verts": 44,
+      "tris": 48,
+      "size": [7.16, 1.05, 2.0],
+      "bounds_min": [-3.58, 3.24, -1.0],
+      "bounds_max": [3.58, 4.29, 1.0],
+      "collider": null,
+      "envelope": {
+        "part": "ceiling",
+        "open": 1.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "2 m of the skybridge's translucent arched roof; place at x = 0 every 2 m."
+    },
+    "bridge_floor": {
+      "file": "models/bridge_floor.obj",
+      "category": "architecture",
+      "verts": 40,
+      "tris": 60,
+      "size": [2.0, 0.104, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.004, 1.0],
+      "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m steel deck of the skybridge (top at y=0)."
+    },
+    "louver_rail": {
+      "file": "models/louver_rail.obj",
+      "category": "architecture",
+      "verts": 64,
+      "tris": 96,
+      "size": [2.0, 1.15, 0.1],
+      "bounds_min": [-1.0, 0.0, -0.05],
+      "bounds_max": [1.0, 1.15, 0.05],
+      "collider": "box 2x1.15x0.1",
+      "attach": {},
+      "instanced": true,
+      "notes": "Skybridge parapet. Place along the track edges at x = \u00b13.2, rot_y \u00b190."
+    },
+    "rail_track": {
+      "file": "models/rail_track.obj",
+      "category": "props",
+      "verts": 48,
+      "tris": 72,
+      "size": [2.0, 0.3, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.2, 1.0],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m of railway track; lies about 6 m below the skybridge (y = -6)."
+    },
+    "grass_tile": {
+      "file": "models/grass_tile.obj",
+      "category": "props",
+      "verts": 8,
+      "tris": 12,
+      "size": [2.0, 0.1, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.0, 1.0],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m of grass, for verges and the ground below a bridge."
+    },
+    "stall_front_a": {
+      "file": "models/stall_front_a.obj",
+      "category": "architecture",
+      "verts": 62,
+      "tris": 96,
+      "size": [2.0, 3.0, 0.35],
+      "bounds_min": [-1.0, 0.0, -0.1],
+      "bounds_max": [1.0, 3.0, 0.25],
+      "collider": null,
+      "envelope": {
+        "part": "wall",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "Food stall front, same footprint as wall; three sign colours (a, b, c)."
+    },
+    "stall_front_b": {
+      "file": "models/stall_front_b.obj",
+      "category": "architecture",
+      "verts": 62,
+      "tris": 96,
+      "size": [2.0, 3.0, 0.35],
+      "bounds_min": [-1.0, 0.0, -0.1],
+      "bounds_max": [1.0, 3.0, 0.25],
+      "collider": null,
+      "envelope": {
+        "part": "wall",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "Food stall front, same footprint as wall; three sign colours (a, b, c)."
+    },
+    "stall_front_c": {
+      "file": "models/stall_front_c.obj",
+      "category": "architecture",
+      "verts": 62,
+      "tris": 96,
+      "size": [2.0, 3.0, 0.35],
+      "bounds_min": [-1.0, 0.0, -0.1],
+      "bounds_max": [1.0, 3.0, 0.25],
+      "collider": null,
+      "envelope": {
+        "part": "wall",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "Food stall front, same footprint as wall; three sign colours (a, b, c)."
+    },
+    "garden_rail": {
+      "file": "models/garden_rail.obj",
+      "category": "architecture",
+      "verts": 100,
+      "tris": 156,
+      "size": [2.0, 1.0, 0.08],
+      "bounds_min": [-1.0, 0.0, -0.04],
+      "bounds_max": [1.0, 1.0, 0.04],
+      "collider": "box 2x1x0.08",
+      "envelope": {
+        "part": "wall",
+        "open": 1.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "Green garden fence along the open side of the arcade; x = \u00b13.2, rot_y \u00b190."
+    },
+    "column_white": {
+      "file": "models/column_white.obj",
+      "category": "architecture",
+      "verts": 48,
+      "tris": 88,
+      "size": [0.44, 3.0, 0.44],
+      "bounds_min": [-0.22, 0.0, -0.22],
+      "bounds_max": [0.22, 3.0, 0.22],
+      "collider": "box 0.44x3x0.44",
+      "attach": {},
+      "instanced": true,
+      "notes": "Round white arcade column; never in a lane."
+    },
+    "postbox": {
+      "file": "models/postbox.obj",
+      "category": "props",
+      "verts": 40,
+      "tris": 60,
+      "size": [0.44, 1.12, 0.44],
+      "bounds_min": [-0.22, 0.0, -0.22],
+      "bounds_max": [0.22, 1.12, 0.22],
+      "collider": "box 0.44x1.12x0.44",
+      "attach": {},
+      "instanced": true,
+      "notes": "Thai red post box from the painted avenue; scenery, never in a lane."
+    },
+    "floor_asphalt": {
+      "file": "models/floor_asphalt.obj",
+      "category": "architecture",
+      "verts": 8,
+      "tris": 12,
+      "size": [2.0, 0.1, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.0, 1.0],
+      "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m asphalt."
+    },
+    "floor_asphalt_line": {
+      "file": "models/floor_asphalt_line.obj",
+      "category": "architecture",
+      "verts": 16,
+      "tris": 24,
+      "size": [2.0, 0.104, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.004, 1.0],
+      "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m asphalt with a yellow line along z through its centre."
+    },
+    "carport": {
+      "file": "models/carport.obj",
+      "category": "props",
+      "verts": 40,
+      "tris": 60,
+      "size": [4.4, 2.565, 2.0],
+      "bounds_min": [-0.201, 0.0, -1.0],
+      "bounds_max": [4.199, 2.565, 1.0],
+      "collider": "box 4x2.5x2",
+      "attach": {},
+      "instanced": true,
+      "notes": "Car shed bay; its open edge is at local x = 0, place it at x >= 3.6 so it stays off the lanes."
+    },
+    "car_silver": {
+      "file": "models/car_silver.obj",
+      "category": "props",
+      "verts": 160,
+      "tris": 272,
+      "size": [1.82, 1.327, 4.24],
+      "bounds_min": [-0.91, 0.023, -2.12],
+      "bounds_max": [0.91, 1.35, 2.12],
+      "collider": "box 1.7x1.35x4.2",
+      "attach": {},
+      "instanced": true,
+      "notes": "Parked sedan; front at +Z. Scenery beside the lanes only."
+    },
+    "car_red": {
+      "file": "models/car_red.obj",
+      "category": "props",
+      "verts": 160,
+      "tris": 272,
+      "size": [1.82, 1.327, 4.24],
+      "bounds_min": [-0.91, 0.023, -2.12],
+      "bounds_max": [0.91, 1.35, 2.12],
+      "collider": "box 1.7x1.35x4.2",
+      "attach": {},
+      "instanced": true,
+      "notes": "Parked sedan; front at +Z. Scenery beside the lanes only."
+    },
+    "scooter": {
+      "file": "models/scooter.obj",
+      "category": "props",
+      "verts": 96,
+      "tris": 160,
+      "size": [0.7, 1.031, 1.762],
+      "bounds_min": [-0.35, 0.019, -0.881],
+      "bounds_max": [0.35, 1.05, 0.881],
+      "collider": "box 0.7x1.05x1.8",
+      "attach": {},
+      "instanced": true,
+      "notes": "Parked motorbike; a row of them lines the car park. Scenery: 1.05 m tall sits in the M3.9 dead band, never a spawn."
+    },
+    "brick_block": {
+      "file": "models/brick_block.obj",
+      "category": "architecture",
+      "verts": 112,
+      "tris": 168,
+      "size": [6.1, 9.1, 0.75],
+      "bounds_min": [-3.05, 0.0, -0.35],
+      "bounds_max": [3.05, 9.1, 0.4],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Backdrop building in red brick with white floor bands; keep at |x| >= 8."
+    },
+    "floor_gloss": {
+      "file": "models/floor_gloss.obj",
+      "category": "architecture",
+      "verts": 19,
+      "tris": 36,
+      "size": [2.0, 0.102, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.002, 1.0],
+      "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m glossy white lobby tile."
+    },
+    "shutter": {
+      "file": "models/shutter.obj",
+      "category": "architecture",
+      "verts": 120,
+      "tris": 180,
+      "size": [2.0, 3.0, 0.35],
+      "bounds_min": [-1.0, 0.0, -0.1],
+      "bounds_max": [1.0, 3.0, 0.25],
+      "collider": null,
+      "envelope": {
+        "part": "wall",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "Closed roller shutter in a wall panel; faces +Z."
+    },
+    "exit_sign": {
+      "file": "models/exit_sign.obj",
+      "category": "props",
+      "verts": 24,
+      "tris": 36,
+      "size": [0.7, 0.5, 0.09],
+      "bounds_min": [-0.35, -0.5, -0.04],
+      "bounds_max": [0.35, 0.0, 0.05],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "Green EXIT sign; pivot at the ceiling hook, place at y = ceiling height beside the lanes."
+    },
+    "floor_stripe": {
+      "file": "models/floor_stripe.obj",
+      "category": "architecture",
+      "verts": 16,
+      "tris": 24,
+      "size": [2.0, 0.103, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.003, 1.0],
+      "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m floor tile with a teal band across x; a row every few metres reads as speed."
+    },
+    "floor_cluster": {
+      "file": "models/floor_cluster.obj",
+      "category": "architecture",
+      "verts": 56,
+      "tris": 84,
+      "size": [2.0, 0.103, 2.0],
+      "bounds_min": [-1.0, -0.1, -1.0],
+      "bounds_max": [1.0, 0.003, 1.0],
+      "collider": null,
+      "envelope": {
+        "part": "floor",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "2x2 m dark speckled cluster floor (the 'starry' floor under the iMacs)."
+    },
+    "wall_accent": {
+      "file": "models/wall_accent.obj",
+      "category": "architecture",
+      "verts": 48,
+      "tris": 84,
+      "size": [2.0, 3.0, 0.26],
+      "bounds_min": [-1.0, 0.0, -0.13],
+      "bounds_max": [1.0, 3.0, 0.13],
+      "collider": "none (outside track)",
+      "envelope": {
+        "part": "wall",
+        "open": 0.0
+      },
+      "attach": {},
+      "instanced": true,
+      "notes": "Wall panel with a teal dado and a saffron line on both faces; same footprint as wall."
+    },
+    "lounge_bench": {
+      "file": "models/lounge_bench.obj",
+      "category": "props",
+      "verts": 18,
+      "tris": 36,
+      "size": [1.8, 0.85, 0.6],
+      "bounds_min": [-0.9, 0.0, -0.3],
+      "bounds_max": [0.9, 0.85, 0.3],
+      "collider": "box 1.8x0.85x0.6",
+      "attach": {},
+      "instanced": true,
+      "notes": "Orange lounge bench, back at -Z. Beside the lanes only."
+    },
+    "plant_shelf": {
+      "file": "models/plant_shelf.obj",
+      "category": "props",
+      "verts": 88,
+      "tris": 132,
+      "size": [2.02, 0.55, 0.25],
+      "bounds_min": [-1.0, 0.0, -0.1],
+      "bounds_max": [1.02, 0.55, 0.15],
+      "collider": null,
+      "attach": {},
+      "instanced": true,
+      "notes": "2 m shelf of potted plants for a wall at y = 1.6; pivot at the shelf's back-bottom."
     }
   }
 }

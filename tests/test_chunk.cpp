@@ -302,12 +302,13 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         placements += c.placements.size();
     }
 
-    // The eight prefabs from chunks.json and stairs_down derived from stairs. The cube fixtures
-    // live under tests/, where the game never looks.
-    CHECK(names == std::set<std::string>{"desk_area", "entrance", "narrow_corridor", "open_space",
-                                         "sky_walk", "stairs", "stairs_down", "straight",
-                                         "thai_area"});
-    CHECK(placements == 829); // tools/json2chunk.py prints this total (M3.7d: lanterns moved)
+    // The eleven prefabs from chunks.json (M3.10 added food_arcade, gate_lobby and parking)
+    // and stairs_down derived from stairs. The cube fixtures live under tests/, where the game
+    // never looks.
+    CHECK(names == std::set<std::string>{"desk_area", "entrance", "food_arcade", "gate_lobby",
+                                         "narrow_corridor", "open_space", "parking", "sky_walk",
+                                         "stairs", "stairs_down", "straight", "thai_area"});
+    CHECK(placements == 1182); // tools/json2chunk.py prints this total (M3.10, M3.11)
 
     SECTION("a few known facts from chunks.json survive the conversion") {
         const ChunkPrefab stairs = loaded(dir / "stairs.chunk");
@@ -317,7 +318,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         CHECK(stairs.rampZ == -4.0F);
         CHECK(stairs.rampLength == 2.0F);
         CHECK(stairs.ceilingY == 4.0F);
-        CHECK(stairs.placements.size() == 100);
+        CHECK(stairs.placements.size() == 102);
         // The six stair meshes sit at z = -4 and span [-6, -4]: exactly the ramp.
         int stairMeshes = 0;
         for (const Placement& p : stairs.placements) {
@@ -360,7 +361,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         CHECK(sky.exitY == 0.0F);
 
         const ChunkPrefab straight = loaded(dir / "straight.chunk");
-        CHECK(straight.placements.size() == 116);
+        CHECK(straight.placements.size() == 118);
         CHECK_FALSE(straight.hasTag("start")); // indoors: a run does not open here (M4.10)
     }
     SECTION("the daylight factors tools/json2chunk.py measured (M4.10)") {
@@ -378,7 +379,10 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         CHECK(factorOf("desk_area") == 0.37F);
         CHECK(factorOf("open_space") == 0.71F);
         CHECK(factorOf("entrance") == 1.0F);
-        CHECK(factorOf("sky_walk") == 1.0F);
+        CHECK(factorOf("sky_walk") == 1.0F); // the skybridge's roof is translucent
+        CHECK(factorOf("parking") == 1.0F);
+        CHECK(factorOf("gate_lobby") == 0.41F); // glass along one side
+        CHECK(factorOf("food_arcade") == 0.5F); // roofed, open to the garden on one side
 
         // What the generator's start rule needs from the data: a flat chunk tagged start that
         // stands under open sky, and no start chunk that does not.
@@ -433,7 +437,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
             INFO(prefab.name << " blocks " << blockedCells);
             CHECK(occ.allFree());
         }
-        CHECK(kitChunks == 9);
+        CHECK(kitChunks == 12);
     }
     SECTION("every chunk under assets/ is tagged kit") {
         for (const std::string& name : names) {
