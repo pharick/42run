@@ -36,17 +36,24 @@ In this order. Each line is the short form; the full entry sits under its milest
 1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-2. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+2. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+   run's look and the outline become `post.*` keys, so they are tuned with the game running.
+3. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-3. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-4. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-5. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-6. **M4.9 Sound** (optional).
-7. **M5 Packaging**, then the evaluation README.
+4. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+5. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+6. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+7. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
+8. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+9. **M5 Packaging**, then the evaluation README.
 
-Why this order: the slide finishes the obstacle taxonomy, and the
-art pass after it is where the pattern set gets tuned by play. Instancing comes before
-shadows, which double the draw calls it removes.
+Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.14 HUD image** (a painted
+title or icons), **M4.6f Outline from normals** (creases the depth line misses).
+
+Why this order: the slide finishes the obstacle taxonomy. The post keys come before the art
+pass because that pass is where the look and the pattern set get tuned by play. Instancing
+comes before shadows, which double the draw calls it removes. The two small polish steps
+wait until the picture is otherwise final.
 
 ## How to use this plan with Claude Code
 
@@ -1244,6 +1251,27 @@ pooling, interleaved vs separate vertex buffers.
 >   trees, pillars, coins and the runner, none on the floor or at the far end.
 > - Not seen: a run at 16 m/s, and the runner's limbs in motion, where lines inside the
 >   figure may flicker with the threshold. Both go on the art pass list.
+- [ ] **M4.6d Post keys in the tuning file.** `post.vignette`, `post.saturation`,
+      `post.contrast`, `post.outline`, `post.outlineStart` and `post.outlineEnd` in
+      `assets/tuning.txt`, read into a `PostSettings` member of `GameTuning` whose defaults
+      are today's `Game::kPost`. They set the run's look. The two screen looks stay constants
+      in the code and take their outline from the run's. No key for the tint: a run does not
+      use one. As for every key, the file must equal the struct's defaults.
+      **Done when** saving the file with another vignette changes the picture of a running
+      game, with no restart, and a bad value prints one line and keeps the old look.
+> **2026-11-13 note (M4.6d, why):** the first numbers of M4.6 were invisible and the outline
+> went 0.3, then 0.5, each try a rebuild. The file already reloads on save.
+- [ ] **M4.6e Fade between looks.** The change of look is a hard cut on the frame the state
+      changes. `Game` keeps the settings it shows and eases them toward `postOf(state)` over
+      about a quarter of a second, field by field, in `update`, which runs in every state.
+      The inspect mode still snaps to neutral: it is a tool, not a screen.
+      **Done when** pause, resume, game over and retry each blend in and out, and a test
+      sees settings between the two looks on the frames after a change.
+- [ ] **M4.6f Outline from normals** (optional). The depth line misses a crease between two
+      faces at one distance, such as the front edges of a box seen from above. A second
+      color attachment holds the view-space normal, `objects.frag` writes it, and `post.frag`
+      draws a line where neighbors disagree. One new GL entry point, `glDrawBuffers`, and a
+      third texture on the target. Only if the creases are missed in play.
 - [x] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
 > **2026-11-11 note (M4.7):** `GameState` is `Menu, Running, Paused, GameOver`; the game starts
 > on the menu with the first run already loaded behind it, so confirm only flips the state and
@@ -1400,6 +1428,25 @@ pooling, interleaved vs separate vertex buffers.
 > window is bright by day and dark at night until M4.11b puts a skyline there. The menu
 > frame went from 48 to 52 blended draws, so the panes do reach the glass pass; not yet seen
 > in a run.
+- [ ] **M4.13 Multisampled window.** No backend asks for multisampling, so the HUD glyphs'
+      45 degree cuts are stair-stepped. Ask for 4 samples in each pixel format: Cocoa
+      (`NSOpenGLPFASampleBuffers`, `NSOpenGLPFASamples`), WGL (`WGL_SAMPLE_BUFFERS_ARB`,
+      `WGL_SAMPLES_ARB`), GLX (`GLX_SAMPLE_BUFFERS`, `GLX_SAMPLES`), and fall back to none
+      when the format is refused. This smooths what is drawn onto the window: the HUD and the
+      wireframes. The scene lives in the off-screen target and stays as it is. A multisampled
+      target is a separate decision: it needs a resolve blit, and the outline reads depth.
+      **Done when** the glyph diagonals are smooth on all three OSes and a machine without
+      multisampling still opens a window.
+- [ ] **M4.14 HUD image** (optional). One call for a textured quad in the HUD pass, for a
+      painted title or icons. Needs an alpha source, since the BMP loader reads 24 bits: a
+      second BMP as coverage, like the mask, or 32-bit support. Blending on for that draw.
+      Text stays glyph meshes: they are sharp at any size and the font is the logo's grid.
+> **2026-11-13 note (interface as textures, decided against):** asked whether to redo the
+> interface as pictures drawn inside the post pass. No on both halves. The post pass filters
+> one picture; text that changes each frame would need a second target and a composite,
+> which is the HUD pass with one more step, and anything drawn inside the pass would be
+> graded and vignetted. Bitmaps are sharp at one size only. M4.14 is what remains of the
+> idea, and M4.13 fixes the one visible flaw of the meshes.
 > **2026-11-12 note (order, revised):** with M4.10 to M4.12 done, the order of everything
 > still open is the list in "What is next" at the top of this file. The note below is how
 > the three got ahead of the rest.
