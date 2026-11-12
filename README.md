@@ -5,7 +5,7 @@ hand-written platform layer: Cocoa on macOS, Win32 on Windows, X11/GLX on Linux.
 glad or GLEW: the window, the GL context, input, timing and the GL function loader are all in this
 repository.
 
-Status: **M3 is in, M4 is under way.** The game plays on the 42 Bangkok kit: nine chunk prefabs,
+Status: **M3 is in, M4 is under way.** The game plays on the 42 Bangkok kit: twelve chunk prefabs,
 a rigged runner with a cat beside it, coins, obstacle patterns read from a tuning file, lamps and
 screens that light the rooms. M4 so far: distance fog, a fixed 120 Hz step, origin rebasing, menu,
 pause and game-over screens with a best distance, daylight per room, a gradient sky with a day
@@ -84,7 +84,7 @@ src/engine/     portable rendering + math (OpenGL 4.1 core only, no OS calls)
 src/game/       the runner: pure logic + draw submission
 src/app/        the executable's own logic: command line, stats line, best.txt (sees engine only)
 src/main.cpp    the only file that sees all three layers
-assets/         42 Bangkok kit v0.2 (OBJ meshes, palette, chunk prefabs)
+assets/         42 Bangkok kit v0.3 (OBJ meshes, palette, chunk prefabs)
 tools/          Python kit generators (uv run ...)
 tests/          Catch2 (vendored amalgamation in third_party/catch2)
 third_party/    Khronos GL/KHR spec headers, Catch2 (test-only)

@@ -15,6 +15,8 @@ wide, and its corners and diagonals are half cells cut at 45 degrees. Every glyp
     F  upper-left half      7  upper-right half
     V  all but the top wedge (L + J)    v  the top wedge only (a point hanging down)
     H  all but the bottom wedge (F + 7) A  the bottom wedge only (a point standing up)
+    >  all but the left wedge (a notch cut into the left side)
+    <  all but the right wedge (a notch cut into the right side)
 
 so the font's "4" is the logo's own shape. Full cells merge into rects.
 
@@ -57,12 +59,15 @@ CELL_TRIS: dict[str, tuple[Tri, ...]] = {
     "A": (((0, 0), (1, 0), _C),),
     "V": (((0, 0), (1, 0), _C), ((0, 0), _C, (0, 1)), ((1, 0), (1, 1), _C)),
     "H": (((0, 1), _C, (1, 1)), ((0, 0), _C, (0, 1)), ((1, 0), (1, 1), _C)),
+    ">": (((0, 0), (1, 0), _C), ((1, 0), (1, 1), _C), ((0, 1), _C, (1, 1))),
+    "<": (((0, 0), (1, 0), _C), ((0, 0), _C, (0, 1)), ((0, 1), _C, (1, 1))),
 }
 
 # Top row first. The 4 is the logo's: a 45-degree stroke into a bar and a stem. The 2 keeps the
 # logo's diagonal but takes the cut corners of 0, 3 and 8 (the logo's cut ends read as notches
 # at 3 cells wide). An outer corner is cut by the half cell that keeps the inside: J top-left,
-# L top-right, 7 bottom-left, F bottom-right.
+# L top-right, 7 bottom-left, F bottom-right. The 8 is pinched at the waist (> and <): on this
+# grid it would otherwise differ from the 0 by one cell, and 1782 read as 1702 on the menu.
 DIGITS: dict[str, tuple[str, ...]] = {
     "0": ("J#L", "#.#", "#.#", "#.#", "7#F"),
     "1": ("J#.", ".#.", ".#.", ".#.", ".#."),
@@ -72,7 +77,7 @@ DIGITS: dict[str, tuple[str, ...]] = {
     "5": ("###", "#..", "##L", "..#", "7#F"),
     "6": ("J##", "#..", "##L", "#.#", "7#F"),
     "7": ("###", "..#", ".JF", ".#.", ".#."),
-    "8": ("J#L", "#.#", "###", "#.#", "7#F"),
+    "8": ("J#L", "#.#", ">#<", "#.#", "7#F"),
     "9": ("J#L", "#.#", "7##", "..#", "7#F"),
 }
 
@@ -81,7 +86,7 @@ M_ROWS: tuple[str, ...] = ("#V#", "#v#", "#.#")
 
 LETTERS: dict[str, tuple[str, ...]] = {
     "a": ("J#L", "#.#", "###", "#.#", "#.#"),
-    "b": ("##L", "#.#", "###", "#.#", "##F"),
+    "b": ("##L", "#.#", "##<", "#.#", "##F"),  # notched like the 8, flat on the left
     "c": ("J##", "#..", "#..", "#..", "7##"),
     "d": ("##L", "#.#", "#.#", "#.#", "##F"),
     "e": ("###", "#..", "##.", "#..", "###"),
@@ -96,7 +101,7 @@ LETTERS: dict[str, tuple[str, ...]] = {
     "n": ("#.#", "#L#", "#7#", "#.#", "#.#"),
     "o": ("J#L", "#.#", "#.#", "#.#", "7#F"),
     "p": ("##L", "#.#", "##F", "#..", "#.."),
-    "q": ("J#L", "#.#", "#.#", "#.#", "7##"),
+    "q": ("J#L", "#.#", "#.#", "#7#", "7##"),  # a tail in the counter: an O is one cut corner away
     "r": ("##L", "#.#", "##F", "#L.", "#7L"),
     "s": ("J##", "#..", "7#L", "..#", "##F"),
     "t": ("###", ".#.", ".#.", ".#.", ".#."),

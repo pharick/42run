@@ -37,16 +37,16 @@ namespace {
 const std::map<std::string, std::size_t> kTriangles{
     {"digit_0", 12}, {"digit_1", 3},  {"digit_2", 12}, {"digit_3", 14},
     {"digit_4", 8},  {"digit_5", 13}, {"digit_6", 16}, {"digit_7", 8},
-    {"digit_8", 18}, {"digit_9", 17}, {"digit_m", 8},
+    {"digit_8", 24}, {"digit_9", 17}, {"digit_m", 8},
 };
 
 // The capitals for the M4.7 screens, on the same 3 x 5 grid as the digits, in the 42 logo's
 // style: square cells and half cells cut at 45 degrees (tools/digits.py).
 const std::map<std::string, std::size_t> kLetterTriangles{
-    {"letter_a", 14}, {"letter_b", 16}, {"letter_c", 8},  {"letter_d", 10}, {"letter_e", 10},
+    {"letter_a", 14}, {"letter_b", 19}, {"letter_c", 8},  {"letter_d", 10}, {"letter_e", 10},
     {"letter_f", 8},  {"letter_g", 10}, {"letter_h", 10}, {"letter_i", 6},  {"letter_j", 8},
     {"letter_k", 8},  {"letter_l", 4},  {"letter_m", 8},  {"letter_n", 6},  {"letter_o", 12},
-    {"letter_p", 12}, {"letter_q", 11}, {"letter_r", 15}, {"letter_s", 14}, {"letter_t", 4},
+    {"letter_p", 12}, {"letter_q", 12}, {"letter_r", 15}, {"letter_s", 14}, {"letter_t", 4},
     {"letter_u", 8},  {"letter_v", 11}, {"letter_w", 8},  {"letter_x", 20}, {"letter_y", 11},
     {"letter_z", 10},
 };
@@ -85,6 +85,52 @@ void checkGlyph(const fs::path& dir, const std::string& name, std::size_t triang
     }
 }
 
+// The glyph's ink sampled on a kSamples x kSamples grid per font cell (the cell is 3 x 5 of
+// them, 0.2 m square): true where a triangle covers the point. The points sit off the centres,
+// at (0.3, 0.6) of each sample, so none lies on a 45-degree cut and rounding never decides.
+constexpr int kSamples = 10;
+constexpr int kSampleCols = 3 * kSamples;
+constexpr int kSampleRows = 5 * kSamples;
+
+bool covers(const engine::MeshData& mesh, float x, float y) {
+    for (std::size_t i = 0; i + 2 < mesh.indices.size(); i += 3) {
+        const math::Vec3 a = mesh.vertices[mesh.indices[i]].position;
+        const math::Vec3 b = mesh.vertices[mesh.indices[i + 1]].position;
+        const math::Vec3 c = mesh.vertices[mesh.indices[i + 2]].position;
+        const math::Vec3 p(x, y, 0.0F);
+        // Inside a counter-clockwise triangle: on the left of all three edges.
+        if (math::cross(b - a, p - a).z >= 0.0F && math::cross(c - b, p - b).z >= 0.0F &&
+            math::cross(a - c, p - c).z >= 0.0F) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::vector<bool> inkOf(const fs::path& dir, const std::string& name) {
+    const engine::MeshData mesh =
+        engine::loadObj(dir / (name + ".obj")).value_or(engine::MeshData{});
+    std::vector<bool> ink;
+    ink.reserve(static_cast<std::size_t>(kSampleCols) * kSampleRows);
+    const float step = 0.2F / static_cast<float>(kSamples);
+    for (int row = 0; row < kSampleRows; ++row) {
+        for (int col = 0; col < kSampleCols; ++col) {
+            ink.push_back(covers(mesh, (static_cast<float>(col) + 0.3F) * step,
+                                 (static_cast<float>(row) + 0.6F) * step));
+        }
+    }
+    return ink;
+}
+
+// How much two glyphs differ, in font cells: the area inked in one and not in the other.
+float cellsApart(const std::vector<bool>& a, const std::vector<bool>& b) {
+    int differing = 0;
+    for (std::size_t i = 0; i < a.size() && i < b.size(); ++i) {
+        differing += a[i] != b[i] ? 1 : 0;
+    }
+    return static_cast<float>(differing) / static_cast<float>(kSamples * kSamples);
+}
+
 } // namespace
 
 // ------------------------------------------------------------------ the glyph meshes
@@ -101,6 +147,44 @@ TEST_CASE("The HUD glyphs are flat, white, counter-clockwise and inside their ce
     CHECK_THAT(eight.boundsMax.x, Catch::Matchers::WithinAbs(0.6, 1e-5));
     const engine::MeshData m = engine::loadObj(dir / "digit_m.obj").value_or(engine::MeshData{});
     CHECK(m.boundsMax.y < 0.7F);
+}
+
+TEST_CASE("No two digits are near-twins: the meter must read at a glance", "[game][hud][assets]") {
+    // On a 3 x 5 grid with strokes one cell wide, an 8 with a plain bar differs from a 0 by the
+    // single centre cell, and 1782 read as 1702 on the menu. The 8 is pinched at the waist for
+    // that (tools/digits.py); this holds every pair of digits to more than a cell apart.
+    const fs::path dir = fs::path(platform::fs::assetRoot()) / "hud";
+    std::vector<std::vector<bool>> digits;
+    digits.reserve(10);
+    for (int d = 0; d < 10; ++d) {
+        digits.push_back(inkOf(dir, "digit_" + std::to_string(d)));
+    }
+    float closest = 100.0F;
+    for (std::size_t a = 0; a < digits.size(); ++a) {
+        for (std::size_t b = a + 1; b < digits.size(); ++b) {
+            INFO("digit " << a << " against digit " << b);
+            const float apart = cellsApart(digits[a], digits[b]);
+            CHECK(apart >= 1.4F);
+            closest = std::min(closest, apart);
+        }
+    }
+    CHECK(closest < 3.0F); // the measure works: some pair really is close, 0 and 8
+
+    // The sampling itself: a 0 inks 12 of the 15 cells less its four cut corners, half a cell
+    // each, and nothing differs from itself.
+    int inked = 0;
+    for (const bool on : digits[0]) {
+        inked += on ? 1 : 0;
+    }
+    CHECK(std::abs(inked - ((12 - 2) * kSamples * kSamples)) <= 20); // 10 cells, within 2 %
+    CHECK(cellsApart(digits[0], digits[0]) == 0.0F);
+
+    SECTION("the letters that share a screen with their twin stay a cell apart too") {
+        // "ESC TO QUIT" puts an O beside a Q, "BEST 1782 M" a B beside an 8. The Q's tail and
+        // its square corner are half a cell each (0.9 as sampled); the corner alone was 0.5.
+        CHECK(cellsApart(inkOf(dir, "letter_o"), inkOf(dir, "letter_q")) >= 0.75F);
+        CHECK(cellsApart(inkOf(dir, "letter_b"), digits[8]) >= 1.0F);
+    }
 }
 
 TEST_CASE("The HUD letters are the 26 capitals, each filling the digit cell",

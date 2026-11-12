@@ -313,6 +313,14 @@ CONTEXTS = ("any", "indoor", "outdoor")
 ENVELOPE_PARTS = ("floor", "ceiling", "wall")
 
 
+def box_note(collider, lo, hi):
+    """A box collider's note with the size the game uses: the mesh's own bounds, to the
+    centimetre. A hand-typed `box WxHxD` drifts from the mesh; any remark after it is kept."""
+    remark = re.sub(r"^box\s*[\d.x]*\s*", "", collider)
+    size = "x".join(f"{round(float(b - a), 2):g}" for a, b in zip(lo, hi, strict=True))
+    return f"box {size}" + (f" {remark}" if remark else "")
+
+
 def register(
     name,
     category,
@@ -346,6 +354,8 @@ def register(
     ):
         raise ValueError(f"{name}: bad light {light!r}")
     lo, hi = mesh.bounds()
+    if collider is not None and collider.startswith("box"):
+        collider = box_note(collider, lo, hi)
     KIT[name] = dict(
         category=category,
         mesh=mesh,

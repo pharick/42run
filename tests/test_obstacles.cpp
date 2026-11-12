@@ -29,6 +29,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <initializer_list>
 #include <map>
@@ -670,6 +671,40 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
             }
         }
         CHECK(field.liveCount() % 3 == 0); // whole rows: no cell dropped
+    }
+    SECTION("a cell with no kind of its class in the slot's context is dropped, the rest stays") {
+        // The shipped kit has a dodge for every context since M3.10, so the rule needs a kit
+        // without one: the real table minus the line that makes menu_board an obstacle.
+        const fs::path root = platform::fs::assetRoot();
+        std::ifstream in(root / "kit.txt");
+        std::string text;
+        bool removed = false;
+        for (std::string line; std::getline(in, line);) {
+            if (line == "obstacle menu_board outdoor") {
+                removed = true;
+                continue;
+            }
+            text += line + "\n";
+        }
+        REQUIRE(removed);
+        const TempDir tmp;
+        Kit kit;
+        REQUIRE(kit.load(tmp.write("kit.txt", text)));
+
+        const ChunkPrefab bridge = loadResolved(kit, "sky_walk");
+        REQUIRE(ObstacleField::contextOf(bridge) == ObstacleContext::Outdoor);
+        std::optional<ObstacleField> created =
+            ObstacleField::create(kit, tuningWith({pattern({"DJD"})}), kJumpTop, 5);
+        REQUIRE(created.has_value());
+        ObstacleField field = created.value_or(assets.field(5));
+        field.fill(run(bridge, 9), 8.0F, 1.0F, 1.0F);
+        REQUIRE(field.liveCount() > 0);
+        for (const Obstacle* o : liveItems(field)) {
+            INFO(field.specOf(*o).asset->name << " in lane " << o->lane);
+            CHECK(o->lane == 0); // the two D cells of each row found no outdoor dodge
+            CHECK(field.specOf(*o).cellKind == CellKind::Jump);
+            CHECK(field.specOf(*o).context != ObstacleContext::Indoor);
+        }
     }
 }
 
