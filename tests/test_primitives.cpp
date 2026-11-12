@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <set>
+#include <vector>
 
 using fakegl::g;
 
@@ -95,4 +96,49 @@ TEST_CASE("unitCube uploads like any other MeshData", "[engine][primitives]") {
     const engine::Mesh mesh(engine::unitCube());
     CHECK(mesh.indexCount() == 36);
     CHECK(g.liveVaos.contains(mesh.vao()));
+}
+
+// ------------------------------------------------------------------ M4.11: the sky's triangle
+TEST_CASE("fullScreenTriangle covers clip space with one counter-clockwise triangle",
+          "[engine][primitives]") {
+    const engine::MeshData tri = engine::fullScreenTriangle();
+    REQUIRE(tri.vertices.size() == 3);
+    REQUIRE(tri.indices == std::vector<std::uint32_t>{0, 1, 2});
+    CHECK(tri.triangleCount() == 1);
+
+    // Clip space, no matrix: the corners at 3 lie off screen, so the visible part has no seam.
+    const math::Vec3 a = tri.vertices[0].position;
+    const math::Vec3 b = tri.vertices[1].position;
+    const math::Vec3 c = tri.vertices[2].position;
+    CHECK(a == math::Vec3(-1.0F, -1.0F, 0.0F));
+    CHECK(b == math::Vec3(3.0F, -1.0F, 0.0F));
+    CHECK(c == math::Vec3(-1.0F, 3.0F, 0.0F));
+    // Counter-clockwise seen from +z: it survives back-face culling with the default winding.
+    CHECK(math::cross(b - a, c - a).z > 0.0F);
+
+    SECTION("every corner of the screen is inside it") {
+        // Barycentric coordinates of the four screen corners and the centre: all within [0, 1].
+        const float area = math::cross(b - a, c - a).z;
+        for (const math::Vec3 p : {math::Vec3(-1.0F, -1.0F, 0.0F), math::Vec3(1.0F, -1.0F, 0.0F),
+                                   math::Vec3(-1.0F, 1.0F, 0.0F), math::Vec3(1.0F, 1.0F, 0.0F),
+                                   math::Vec3(0.0F, 0.0F, 0.0F)}) {
+            const float wa = math::cross(b - p, c - p).z / area;
+            const float wb = math::cross(c - p, a - p).z / area;
+            const float wc = math::cross(a - p, b - p).z / area;
+            INFO("corner " << p.x << ", " << p.y);
+            CHECK(wa >= -1e-6F);
+            CHECK(wb >= -1e-6F);
+            CHECK(wc >= -1e-6F);
+            CHECK_THAT(wa + wb + wc, Catch::Matchers::WithinAbs(1.0, 1e-5));
+        }
+    }
+    SECTION("the uv runs 0 to 1 across the screen, for a pass that samples a texture") {
+        // uv = (position.xy + 1) / 2 at every vertex, so it is at every pixel: the bottom-left
+        // of the screen is (0, 0) and the top-right (1, 1), with the off-screen corners at 2.
+        for (const engine::Vertex& v : tri.vertices) {
+            CHECK(v.uv.x == (v.position.x + 1.0F) * 0.5F);
+            CHECK(v.uv.y == (v.position.y + 1.0F) * 0.5F);
+            CHECK(v.normal == math::Vec3(0.0F, 0.0F, 1.0F));
+        }
+    }
 }

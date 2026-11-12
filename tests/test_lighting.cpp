@@ -268,10 +268,10 @@ TEST_CASE("spirit_house shows three distinct bands while it rotates",
 }
 
 // ------------------------------------------------------------------ shader contract
-TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") {
+TEST_CASE("the objects shaders agree with lighting.hpp", "[engine][lighting][assets]") {
     const fs::path root = platform::fs::assetRoot();
-    const std::string vert = readText(root / "shaders" / "mesh.vert");
-    const std::string frag = readText(root / "shaders" / "mesh.frag");
+    const std::string vert = readText(root / "shaders" / "objects.vert");
+    const std::string frag = readText(root / "shaders" / "objects.frag");
 
     SECTION("the uniforms main.cpp uploads exist") {
         CHECK(vert.find("uniform mat4 uModelMatrix") != std::string::npos);
@@ -323,7 +323,7 @@ TEST_CASE("mesh shaders agree with lighting.hpp", "[engine][lighting][assets]") 
         CHECK(frag.find("max(uFogEnd - uFogStart,") != std::string::npos);
         CHECK(frag.find("mix(mix(litColor, baseColor, emissive), uFogColor,") != std::string::npos);
     }
-    SECTION("the ramp constants in mesh.frag are the constants in lighting.hpp") {
+    SECTION("the ramp constants in objects.frag are the constants in lighting.hpp") {
         // A weak but cheap drift check: if a threshold or plateau changes in one place only,
         // its declaration disappears from the shader text.
         for (const std::string_view declaration :

@@ -14,6 +14,7 @@
 #include "game/kit.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
+#include "game/sky.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
 
@@ -46,11 +47,7 @@ class Game {
 public:
     static constexpr float kFarPlane{80.0F}; // m
     static constexpr uint32_t kDefaultSeed{42};
-    static constexpr float kMaxStep{0.3F}; // m per collision sub-step
-    static constexpr math::Vec3 kRunningClearColor{math::Vec3(0.16F, 0.17F, 0.20F)};
-    static constexpr math::Vec3 kGameOverClearColor{math::Vec3(0.30F, 0.12F, 0.12F)};
-    static constexpr math::Vec3 kMenuClearColor{math::Vec3(0.10F, 0.13F, 0.20F)};
-    static constexpr math::Vec3 kPausedClearColor{math::Vec3(0.10F, 0.10F, 0.12F)};
+    static constexpr float kMaxStep{0.3F};      // m per collision sub-step
     static constexpr float kScreenDim{0.35F};   // scene brightness behind a screen's text
     static constexpr float kCameraHeight{2.5F}; // eye y
     static constexpr float kCameraBack{4.5F};   // eye z offset behind the player
@@ -146,6 +143,8 @@ public:
     [[nodiscard]] bool newBest() const noexcept;
     /** True once `back` was pressed on the menu; main leaves the loop. */
     [[nodiscard]] bool quitRequested() const noexcept;
+    /** Time of day of the current run, 0 midnight to 1. */
+    [[nodiscard]] float timeOfDay() const noexcept;
 
 private:
     /** The gather cap: lights past it are dropped. */
@@ -173,8 +172,10 @@ private:
     void advanceRun(float deltaTime, const PlayInput& input);
     /** distance() in whole metres, clamped to [0, Hud::kMaxValue]. */
     [[nodiscard]] int wholeMeters() const noexcept;
-    /** The background, and so the fog, of `state`. */
-    [[nodiscard]] static math::Vec3 clearColorOf(GameState state) noexcept;
+    /**
+     * What a screen does to the sky: 1 for a run, darker on the menu and pause, red on game over.
+     */
+    [[nodiscard]] static math::Vec3 skyTintOf(GameState state) noexcept;
 
     MeshRegistry meshes_;
     ChunkLibrary chunkLibrary_;
@@ -194,12 +195,14 @@ private:
     engine::Camera camera_;
     GameState state_{GameState::Menu};
     DifficultyTuning difficultyTuning_;
+    SkyTuning skyTuning_;
     LightTuning lightTuning_;
     Inspector inspector_;
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started
     float speed_{difficultyTuning_.baseSpeed};
     float runTime_{0.0F};
+    float timeOfDay_{0.0F};     // 0 midnight to 1, 0.5 noon
     float rebasedMeters_{0.0F}; // m shifted so far this run; distance() adds it
     int bestDistance_{0};       // whole m, the best finished run
     bool newBest_{false};       // the run that just ended raised bestDistance_

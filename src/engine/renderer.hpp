@@ -5,6 +5,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
+#include "engine/primitives.hpp"
 #include "engine/shader.hpp"
 #include "engine/texture.hpp"
 
@@ -40,11 +41,18 @@ struct PointLight {
     float radius{0.0F};  // m, reach
 };
 
+/** The sky's three colors, linear rgb; the horizon is also the fog color. */
+struct Sky {
+    math::Vec3 zenith;  // straight up
+    math::Vec3 horizon; // at eye level
+    math::Vec3 ground;  // below the horizon
+};
+
 /**
- * Draws one frame from three submit lists: lit meshes (sorted by VAO), debug wireframes and HUD
- * glyphs on a virtual canvas kHudHeight units high. Per frame: beginFrame, submit*, endFrame.
- * Submitted meshes are referenced, not copied, and must outlive endFrame. Needs a current GL
- * context.
+ * Draws one frame from fullscreen sky triangle and three submit lists: lit meshes (sorted by VAO),
+ * debug wireframes and HUD glyphs on a virtual canvas kHudHeight units high. Per frame: beginFrame,
+ * submit*, endFrame. Submitted meshes are referenced, not copied, and must outlive endFrame. Needs
+ * a current GL context.
  */
 class Renderer {
 public:
@@ -56,8 +64,8 @@ public:
     static constexpr float kNoFog{1.0e9F};                // start and end for an unfogged pass
 
     /**
-     * Loads the mesh shaders, palette and emissive light mask from `assetRoot`; prints the
-     * reason and returns nullopt on failure.
+     * Loads the objects and sky shaders, palette and emissive light mask from `assetRoot`; prints
+     * the reason and returns nullopt on failure.
      */
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
@@ -93,7 +101,10 @@ public:
      * kMaxPointLights if there are more. Never allocates.
      */
     void setPointLights(std::span<const PointLight> lights) noexcept;
-    /** Linear fog from the eye: none up to start, the clear color from end on, m. */
+    /**
+     * Linear fog from the eye: none up to start, the sky's horizon color from end on,
+     * linear in between.
+     */
     void setFog(float start, float end) noexcept;
     /** Draws the three lists in order and returns this frame's counters. */
     FrameStats endFrame();
@@ -102,8 +113,8 @@ public:
     /** HUD canvas width in canvas units: kHudHeight * aspect of the last beginFrame. */
     [[nodiscard]] float hudWidth() const noexcept;
 
-    /** The color the next beginFrame clears with. */
-    void setClearColor(const math::Vec3& color) noexcept;
+    /** The sky the next endFrame draws behind everything and fogs toward. */
+    void setSky(const Sky& sky) noexcept;
     void setLight(const DirectionalLight& light) noexcept;
 
 private:
@@ -113,12 +124,15 @@ private:
         math::Mat4 modelMatrix;
     };
 
-    Renderer(ShaderProgram shaderProgram, Texture paletteTexture, Texture emissiveLightMask);
+    Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
+             Texture paletteTexture, Texture emissiveLightMask);
 
     /** Draws `items` with the current program, rebinding the VAO only when it changes. */
     void drawList(std::span<const DrawItem> items, GLuint& boundVao);
 
-    ShaderProgram shaderProgram_;
+    ShaderProgram objectsShaderProgram_;
+    ShaderProgram skyShaderProgram_;
+    Mesh fullScreenTriangleMesh_{engine::fullScreenTriangle()};
     Texture paletteTexture_;
     Texture emissiveLightMask_; // palette layout; red 1 where the swatch is unlit
     math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
@@ -126,15 +140,15 @@ private:
     std::vector<DrawItem> wireframeList_;
     std::vector<DrawItem> hudList_;
     FrameStats lastFrameStats_{};
-    math::Vec3 clearColor_{};
     DirectionalLight light_{kDefaultLight};
     std::array<BrightnessZone, kMaxBrightnessZones> brightnessZones_{};
     std::size_t brightnessZoneCount_{0};
     std::array<PointLight, kMaxPointLights> pointLights_{};
     std::size_t pointLightCount_{0};
     math::Vec3 cameraPosition_{}; // eye of the last beginFrame, m
-    float fogStart_{kNoFog};      // m
-    float fogEnd_{kNoFog};        // m
+    Sky sky_; // the sky for the next endFrame, drawn behind everything and fogged toward
+    float fogStart_{kNoFog}; // m
+    float fogEnd_{kNoFog};   // m
     float aspectRatio_{1.0F};
 };
 

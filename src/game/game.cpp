@@ -128,6 +128,7 @@ void Game::applyTuning(const GameTuning& tuning) {
     obstacles_.setTuning(tuning.spawn);
     obstacles_.setMaxJumpTop(tuning.player.maxJumpTop());
     difficultyTuning_ = tuning.difficulty;
+    skyTuning_ = tuning.sky;
     lightTuning_ = tuning.light;
 }
 
@@ -184,7 +185,17 @@ void Game::update(float deltaTime, const Input& input) {
 }
 
 void Game::render(engine::Renderer& renderer, float alpha) const {
-    renderer.setClearColor(clearColorOf(state_));
+    const bool screenShown = state_ != GameState::Running && !inspector_.active();
+
+    SkyState sky = skyAt(timeOfDay_);
+    if (screenShown) {
+        const math::Vec3 skyTint = skyTintOf(state_);
+        sky.colors.ground *= skyTint;
+        sky.colors.horizon *= skyTint;
+        sky.colors.zenith *= skyTint;
+    }
+    renderer.setSky(sky.colors);
+
     if (!inspector_.active()) {
         renderer.setFog(kFogStart, kFogEnd);
     } else {
@@ -192,13 +203,15 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
     }
 
     // A screen's white text needs a dark scene under it; the run and the orbit walk see it lit.
-    const bool screenShown = state_ != GameState::Running && !inspector_.active();
     const float dim = screenShown ? kScreenDim : 1.0F;
     std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
     std::size_t brightnessZoneCount{0};
 
     std::array<engine::PointLight, kMaxSceneLights> pointLights{};
     std::size_t pointLightCount{0};
+
+    LightTuning lightTuning = lightTuning_;
+    lightTuning.outside *= sky.outside;
 
     // Render chunk placements
     for (const PlacedChunk& chunk : track_.chunks()) {
@@ -229,7 +242,7 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
         brightnessZones[brightnessZoneCount++] = {
             .zStart = chunk.zStart,
             .zEnd = chunk.zEnd(),
-            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning_) * dim};
+            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning) * dim};
     }
 
     renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
@@ -369,6 +382,7 @@ void Game::loadRun(std::uint32_t seed) {
     characterRig_.reset();
     companionRig_.reset(player_.x());
     runTime_ = 0.0F;
+    timeOfDay_ = skyTuning_.startTime;
     speed_ = difficultyTuning_.baseSpeed;
     camera_ = chaseCamera();
     rebasedMeters_ = 0.0F;
@@ -408,6 +422,10 @@ bool Game::quitRequested() const noexcept {
     return quitRequested_;
 }
 
+float Game::timeOfDay() const noexcept {
+    return timeOfDay_;
+}
+
 void Game::enterMenu() {
     loadRun(generator_.seed() + 1);
     state_ = GameState::Menu;
@@ -415,6 +433,10 @@ void Game::enterMenu() {
 
 void Game::advanceRun(float deltaTime, const PlayInput& input) {
     runTime_ += deltaTime;
+    if (skyTuning_.dayLength > 0.0F) {
+        timeOfDay_ += deltaTime / skyTuning_.dayLength;
+        timeOfDay_ -= std::floor(timeOfDay_);
+    }
     player_.update(deltaTime, input);
 
     speed_ = difficultyTuning_.speedAt(distance());
@@ -449,18 +471,16 @@ int Game::wholeMeters() const noexcept {
     return static_cast<int>(std::clamp(distance(), 0.0F, static_cast<float>(Hud::kMaxValue)));
 }
 
-math::Vec3 Game::clearColorOf(GameState state) noexcept {
+math::Vec3 Game::skyTintOf(GameState state) noexcept {
     switch (state) {
     case GameState::Menu:
-        return kMenuClearColor;
     case GameState::Paused:
-        return kPausedClearColor;
+        return math::Vec3(0.5F, 0.5F, 0.5F); // gray for menu and paused
     case GameState::GameOver:
-        return kGameOverClearColor;
+        return math::Vec3(0.5F, 0.2F, 0.2F); // red for game over
     case GameState::Running:
-        break;
+        return math::Vec3(1.0F, 1.0F, 1.0F); // clear for running
     }
-    return kRunningClearColor;
 }
 
 engine::Camera Game::chaseCamera() const noexcept {
@@ -500,7 +520,7 @@ Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
       hud_{std::move(hud)}, characterRig_{characterRig}, companionRig_{companionRig},
       collectibles_{collectibles}, obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
       generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
-      difficultyTuning_{tuning.difficulty}, lightTuning_{tuning.light} {
+      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 

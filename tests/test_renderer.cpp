@@ -1,6 +1,8 @@
 // M1.9: engine::Renderer through a fake GL table. The real shaders and palette from assets/
 // go through the scripted ShaderProgram / Texture paths (compile and link always succeed here),
 // meshes are tiny inline triangles, and the GL calls endFrame issues are recorded in order.
+// M4.11: the frame opens with the sky, a full-screen triangle in its own program. It is the
+// only DrawArrays, so the fake records it apart from the three lists' DrawElements.
 
 #include "engine/camera.hpp"
 #include "engine/gl/gl.hpp"
@@ -65,7 +67,8 @@ struct StringMaker<Mat4> {
 namespace {
 
 // ------------------------------------------------------------------ fake GL
-// Uniform locations the fake driver hands out for the names mesh.vert / mesh.frag declare.
+// Uniform locations the fake driver hands out for the names objects.vert / objects.frag and
+// sky.vert / sky.frag declare; one table for both programs.
 constexpr GLint kLocPalette = 0;
 constexpr GLint kLocViewProjection = 1;
 constexpr GLint kLocLightDirection = 2;
@@ -81,12 +84,31 @@ constexpr GLint kLocCameraPosition = 11;
 constexpr GLint kLocFogColor = 12;
 constexpr GLint kLocFogStart = 13;
 constexpr GLint kLocFogEnd = 14;
+constexpr GLint kLocInverseViewProjection = 15;
+constexpr GLint kLocSkyZenith = 16;
+constexpr GLint kLocSkyHorizon = 17;
+constexpr GLint kLocSkyGround = 18;
+
+// True for the three sky colors: recorded apart, so `vec3s` stays the objects program's.
+constexpr bool isSkyColor(GLint location) {
+    return location >= kLocSkyZenith && location <= kLocSkyGround;
+}
 
 struct DrawCall {
     GLuint vao;
     GLsizei count;
     GLenum mode;
     GLenum type;
+};
+
+// One DrawArrays call: the sky's full-screen triangle.
+struct SkyDraw {
+    GLuint vao;
+    GLuint program;
+    GLint first;
+    GLsizei count;
+    GLenum mode;
+    bool depthTest; // GL_DEPTH_TEST enabled when it was drawn
 };
 
 struct FakeGl {
@@ -101,8 +123,9 @@ struct FakeGl {
     std::vector<std::pair<GLenum, GLuint>> textureBinds; // (active unit, texture)
     // Mesh path.
     GLuint boundVao{0};
-    std::vector<GLuint> vaoBinds; // every BindVertexArray argument, 0 included
-    std::vector<DrawCall> draws;
+    std::vector<GLuint> vaoBinds;  // every BindVertexArray argument, 0 included
+    std::vector<DrawCall> draws;   // DrawElements: the three submit lists
+    std::vector<SkyDraw> skyDraws; // DrawArrays: the sky
     // Frame setup.
     std::vector<std::array<GLint, 4>> viewports;
     std::vector<std::array<float, 4>> clearColors;
@@ -110,7 +133,8 @@ struct FakeGl {
     std::set<GLenum> enabled;
     // Uniform uploads, in call order.
     std::vector<std::pair<GLint, std::array<float, 16>>> mat4s;
-    std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;
+    std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;     // the objects program's
+    std::vector<std::pair<GLint, std::array<float, 3>>> skyColors; // the sky program's three
     std::vector<std::pair<GLint, int>> ints;
     std::vector<std::pair<GLint, float>> floats;
     std::vector<std::pair<GLint, std::vector<std::array<float, 3>>>> vec3Arrays;
@@ -127,7 +151,7 @@ FakeGl g;
 // NOLINTEND(bugprone-throwing-static-initialization)
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
-// --- shader stand-ins: every compile and link succeeds, eleven known uniform names.
+// --- shader stand-ins: every compile and link succeeds, nineteen known uniform names.
 GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
     return g.nextId++;
 }
@@ -186,6 +210,10 @@ GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
         {"uFogColor", kLocFogColor},
         {"uFogStart", kLocFogStart},
         {"uFogEnd", kLocFogEnd},
+        {"uInverseViewProjection", kLocInverseViewProjection},
+        {"uSkyZenith", kLocSkyZenith},
+        {"uSkyHorizon", kLocSkyHorizon},
+        {"uSkyGround", kLocSkyGround},
     };
     const auto it = kLocations.find(name);
     return it == kLocations.end() ? -1 : it->second;
@@ -199,7 +227,8 @@ void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
     g.trace.emplace_back("Uniform1f " + std::to_string(location));
 }
 void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLfloat v2) {
-    g.vec3s.emplace_back(location, std::array<float, 3>{v0, v1, v2});
+    (isSkyColor(location) ? g.skyColors : g.vec3s)
+        .emplace_back(location, std::array<float, 3>{v0, v1, v2});
     g.trace.emplace_back("Uniform3f " + std::to_string(location));
 }
 void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value) {
@@ -285,6 +314,15 @@ void APIENTRY fakeDrawElements(GLenum mode, GLsizei count, GLenum type, const vo
     g.draws.push_back({.vao = g.boundVao, .count = count, .mode = mode, .type = type});
     g.trace.emplace_back("DrawElements " + std::to_string(g.boundVao));
 }
+void APIENTRY fakeDrawArrays(GLenum mode, GLint first, GLsizei count) {
+    g.skyDraws.push_back({.vao = g.boundVao,
+                          .program = g.currentProgram,
+                          .first = first,
+                          .count = count,
+                          .mode = mode,
+                          .depthTest = g.enabled.contains(GL_DEPTH_TEST)});
+    g.trace.emplace_back("DrawArrays " + std::to_string(g.boundVao));
+}
 void APIENTRY fakeDeleteBuffers(GLsizei /*n*/, const GLuint* /*buffers*/) {}
 void APIENTRY fakeDeleteVertexArrays(GLsizei /*n*/, const GLuint* /*arrays*/) {}
 
@@ -354,6 +392,7 @@ void installFakeGl() {
     gl::VertexAttribPointer = &fakeVertexAttribPointer;
     gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
     gl::DrawElements = &fakeDrawElements;
+    gl::DrawArrays = &fakeDrawArrays;
     gl::DeleteBuffers = &fakeDeleteBuffers;
     gl::DeleteVertexArrays = &fakeDeleteVertexArrays;
     gl::Viewport = &fakeViewport;
@@ -421,6 +460,16 @@ std::vector<Mat4> uploadsAt(GLint location) {
     return out;
 }
 
+// The VAO binds of the three submit lists: every BindVertexArray of the frame but the sky's
+// own pair (its triangle, then 0), which opens endFrame.
+std::vector<GLuint> listVaoBinds() {
+    std::vector<GLuint> out = g.vaoBinds;
+    if (!g.skyDraws.empty() && out.size() >= 2 && out[0] == g.skyDraws.front().vao && out[1] == 0) {
+        out.erase(out.begin(), out.begin() + 2);
+    }
+    return out;
+}
+
 std::size_t countTrace(const std::string& prefix) {
     return static_cast<std::size_t>(std::ranges::count_if(
         g.trace, [&](const std::string& s) { return s.starts_with(prefix); }));
@@ -445,8 +494,10 @@ Scene makeScene() {
     g.trace.clear();
     g.vaoBinds.clear();
     g.draws.clear();
+    g.skyDraws.clear();
     g.mat4s.clear();
     g.vec3s.clear();
+    g.skyColors.clear();
     g.ints.clear();
     g.vec3Arrays.clear();
     g.vec4Arrays.clear();
@@ -463,7 +514,7 @@ static_assert(std::is_nothrow_move_constructible_v<Renderer>);
 static_assert(std::is_nothrow_move_assignable_v<Renderer>);
 
 // ------------------------------------------------------------------ create
-TEST_CASE("Renderer::create loads the mesh shaders, the palette and the emissive mask",
+TEST_CASE("Renderer::create loads both shader programs, the palette and the emissive mask",
           "[engine][renderer][assets]") {
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
@@ -471,7 +522,7 @@ TEST_CASE("Renderer::create loads the mesh shaders, the palette and the emissive
     SECTION("from the real asset root") {
         const std::optional<Renderer> renderer = Renderer::create(root);
         CHECK(renderer.has_value());
-        CHECK(g.livePrograms.size() == 1);
+        CHECK(g.livePrograms.size() == 2); // objects + sky
         CHECK(g.liveTextures.size() == 2); // palette + emissive light mask
     }
     SECTION("fails cleanly when the assets are missing") {
@@ -486,7 +537,8 @@ TEST_CASE("Renderer::create loads the mesh shaders, the palette and the emissive
         const TempDir dir;
         fs::create_directories(dir.path() / "shaders");
         fs::create_directories(dir.path() / "images");
-        for (const char* file : {"shaders/mesh.vert", "shaders/mesh.frag", "images/palette.bmp"}) {
+        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+                                 "shaders/sky.frag", "images/palette.bmp"}) {
             fs::copy_file(root / file, dir.path() / file);
         }
 
@@ -494,6 +546,23 @@ TEST_CASE("Renderer::create loads the mesh shaders, the palette and the emissive
         const std::optional<Renderer> renderer = Renderer::create(dir.path());
         CHECK_FALSE(renderer.has_value());
         CHECK(err.str().find("emissive_light_mask.bmp") != std::string::npos);
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("fails cleanly when only the sky shaders are missing, naming one") {
+        // The objects program is linked before the sky pair is found missing: it must go again.
+        const TempDir dir;
+        fs::create_directories(dir.path() / "shaders");
+        fs::create_directories(dir.path() / "images");
+        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag",
+                                 "images/palette.bmp", "images/emissive_light_mask.bmp"}) {
+            fs::copy_file(root / file, dir.path() / file);
+        }
+
+        const CaptureStderr err;
+        const std::optional<Renderer> renderer = Renderer::create(dir.path());
+        CHECK_FALSE(renderer.has_value());
+        CHECK(err.str().find("sky.") != std::string::npos);
         CHECK(g.livePrograms.empty());
         CHECK(g.liveTextures.empty());
     }
@@ -513,8 +582,12 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
     Scene s = makeScene();
     s.camera.position = v3(0, 3, 8);
 
-    SECTION("viewport, clear color, clear, depth test and culling") {
-        s.renderer.setClearColor(v3(0.1F, 0.2F, 0.3F));
+    SECTION("viewport, the horizon as clear color, clear, depth test and culling") {
+        // The sky covers every pixel; the clear color is its horizon, so a frame whose sky
+        // program failed to reload still shows the fog color and not garbage.
+        s.renderer.setSky({.zenith = v3(0.9F, 0.8F, 0.7F),
+                           .horizon = v3(0.1F, 0.2F, 0.3F),
+                           .ground = v3(0.6F, 0.5F, 0.4F)});
         s.renderer.beginFrame(1280, 720, s.camera);
 
         REQUIRE(g.viewports.size() == 1);
@@ -591,7 +664,7 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         }
         CHECK(g.draws[0].count == s.a.indexCount());
         CHECK(g.draws[2].count == s.b.indexCount());
-        CHECK(g.vaoBinds == std::vector<GLuint>{vaoA, vaoB, 0});
+        CHECK(listVaoBinds() == std::vector<GLuint>{vaoA, vaoB, 0});
         CHECK(g.boundVao == 0);
     }
     SECTION("per-draw uniforms follow the sorted order; normal matrices match the models") {
@@ -614,7 +687,7 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         CHECK(firstModel < firstDraw);
     }
     SECTION("per-frame uniforms and both textures are set once, after use()") {
-        CHECK(countTrace("UseProgram") == 1);
+        CHECK(countTrace("UseProgram") == 2); // the sky program, then the objects program
         CHECK(uploadsAt(kLocViewProjection).size() == 2); // world camera + HUD canvas
         // Three vec3s: the light direction, the eye for the fog and the fog color.
         REQUIRE(g.vec3s.size() == 3);
@@ -644,16 +717,24 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         CHECK(g.liveTextures.contains(palette->second));
         CHECK(g.liveTextures.contains(mask->second));
         // use() precedes every uniform upload and the texture bind (beginFrame's setup calls
-        // come first in the trace, which is fine).
+        // come first in the trace, which is fine). The objects program's use() is the second
+        // one, after the sky's draw, and its first uniform follows it.
         const auto useAt = std::ranges::find(g.trace, "UseProgram");
         const auto firstUniform = std::ranges::find_if(
             g.trace, [](const std::string& e) { return e.starts_with("Uniform"); });
         CHECK(useAt < firstUniform);
-        CHECK(useAt < std::ranges::find(g.trace, "BindTexture"));
+        const auto objectsUseAt = std::find(useAt + 1, g.trace.end(), "UseProgram");
+        REQUIRE(objectsUseAt != g.trace.end());
+        const auto skyDrawAt = std::ranges::find_if(
+            g.trace, [](const std::string& e) { return e.starts_with("DrawArrays"); });
+        CHECK(skyDrawAt < objectsUseAt);
+        CHECK(objectsUseAt <
+              std::ranges::find(g.trace, "Uniform1i " + std::to_string(kLocPalette)));
+        CHECK(objectsUseAt < std::ranges::find(g.trace, "BindTexture"));
     }
 }
 
-TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the clear color",
+TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the sky's horizon",
           "[engine][renderer][assets]") {
     installFakeGl();
     Scene s = makeScene();
@@ -697,8 +778,10 @@ TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the c
         CHECK(firstDraw < noFog);
         CHECK(noFog < lineMode);
     }
-    SECTION("the fog color is the clear color, and the eye is the camera's") {
-        s.renderer.setClearColor(v3(0.2F, 0.3F, 0.4F));
+    SECTION("the fog color is the sky's horizon, and the eye is the camera's") {
+        s.renderer.setSky({.zenith = v3(0.9F, 0.8F, 0.7F),
+                           .horizon = v3(0.2F, 0.3F, 0.4F),
+                           .ground = v3(0.6F, 0.5F, 0.4F)});
         s.camera.position = v3(1.0F, 2.5F, -40.0F);
         s.renderer.beginFrame(800, 600, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
@@ -711,7 +794,7 @@ TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the c
         CHECK(find(kLocFogColor)->second == std::array<float, 3>{0.2F, 0.3F, 0.4F});
         CHECK(find(kLocCameraPosition)->second == std::array<float, 3>{1.0F, 2.5F, -40.0F});
     }
-    SECTION("setFog is read every frame, like the clear color") {
+    SECTION("setFog is read every frame, like the sky") {
         s.renderer.setFog(10.0F, 20.0F);
         s.renderer.beginFrame(800, 600, s.camera);
         (void)s.renderer.endFrame();
@@ -736,6 +819,7 @@ TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
         CHECK(stats.drawCalls == 0);
         CHECK(stats.vaoBinds == 0);
         CHECK(g.draws.empty());
+        CHECK(g.skyDraws.size() == 1); // nothing submitted: the sky is still the whole picture
         CHECK(g.clears.size() == 1);
         CHECK(g.boundVao == 0);
     }
@@ -752,9 +836,9 @@ TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
         CHECK(stats.drawCalls == 0);
         CHECK(g.draws.empty());
     }
-    SECTION("the light and clear color are read every frame") {
+    SECTION("the light and the sky are read every frame") {
         s.renderer.setLight({.direction = math::normalize(v3(0, 1, 0))});
-        s.renderer.setClearColor(v3(1, 1, 1));
+        s.renderer.setSky({.zenith = v3(0, 0, 1), .horizon = v3(1, 1, 1), .ground = v3(0, 0, 0)});
         s.renderer.beginFrame(800, 600, s.camera);
         (void)s.renderer.endFrame();
         // The light direction, the eye and the fog color: the light is the first of the three.
@@ -763,7 +847,7 @@ TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
         CHECK(g.vec3s[0].second == std::array<float, 3>{0.0F, 1.0F, 0.0F});
         REQUIRE(g.clearColors.size() == 1);
         CHECK(g.clearColors[0] == std::array<float, 4>{1.0F, 1.0F, 1.0F, 1.0F});
-        CHECK(g.vec3s[2].second == std::array<float, 3>{1.0F, 1.0F, 1.0F}); // fog = clear
+        CHECK(g.vec3s[2].second == std::array<float, 3>{1.0F, 1.0F, 1.0F}); // fog = horizon
     }
     SECTION("two hundred submits of one mesh is one VAO bind") {
         s.renderer.beginFrame(800, 600, s.camera);
@@ -814,9 +898,11 @@ TEST_CASE("submitWireframe draws after the solids as lines with culling off, the
     CHECK(g.enabled.contains(GL_CULL_FACE)); // re-enabled for the next frame
     // The overlay is an x-ray: colliders inside solid geometry (the player's skinned box) must
     // still show, so depth testing is off for the lines and back on afterwards.
-    const auto depthOff = std::ranges::find(g.trace, "Disable " + std::to_string(GL_DEPTH_TEST));
+    // The frame's first Disable(GL_DEPTH_TEST) is the sky's, before the solids: this is the
+    // next one, after the solid draw.
+    const auto depthOff =
+        std::find(solidDraw, g.trace.end(), "Disable " + std::to_string(GL_DEPTH_TEST));
     REQUIRE(depthOff != g.trace.end());
-    CHECK(solidDraw < depthOff);
     CHECK(depthOff < wireDraw);
     CHECK(g.enabled.contains(GL_DEPTH_TEST));
     CHECK(g.trace.back() == "BindVertexArray 0");
@@ -1097,5 +1183,150 @@ TEST_CASE("setPointLights feeds the fragment shader's light arrays for the solid
         CHECK(positions.back() == std::array<float, 4>{0.0F, 3.0F, -63.0F, 5.0F});
         CHECK(vec3UploadAt(kLocPointLightColors).size() == Renderer::kMaxPointLights);
         CHECK(intsAt(kLocPointLightCount) == std::vector<int>{64, 0});
+    }
+}
+
+// ------------------------------------------------------------------ M4.11: the sky pass
+TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth test off",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const engine::Sky sky{
+        .zenith = v3(0.2F, 0.45F, 0.85F),
+        .horizon = v3(0.7F, 0.85F, 0.95F),
+        .ground = v3(0.45F, 0.48F, 0.5F),
+    };
+    s.camera.position = v3(0.0F, 2.5F, 4.5F);
+    s.camera.target = v3(0.0F, 1.1F, -8.0F);
+    s.renderer.setSky(sky);
+    s.renderer.beginFrame(1600, 900, s.camera);
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    s.renderer.submitWireframe(s.b, Mat4::identity());
+    s.renderer.submitHud(s.b, Mat4::identity());
+    const FrameStats stats = s.renderer.endFrame();
+
+    SECTION("one DrawArrays of three vertices, on a mesh of the renderer's own") {
+        REQUIRE(g.skyDraws.size() == 1);
+        const SkyDraw& draw = g.skyDraws.front();
+        CHECK(draw.mode == GL_TRIANGLES);
+        CHECK(draw.first == 0);
+        CHECK(draw.count == 3);
+        CHECK(draw.vao != 0);
+        CHECK(draw.vao != s.a.vao());
+        CHECK(draw.vao != s.b.vao());
+        CHECK_FALSE(draw.depthTest); // behind everything by being first, not by its depth
+        CHECK(g.enabled.contains(GL_CULL_FACE));
+        // The sky is not one of the three lists: the counters are what was submitted.
+        CHECK(stats.drawCalls == 3);
+        CHECK(stats.vaoBinds == 2);
+        CHECK(g.draws.size() == 3);
+    }
+    SECTION("the order: depth off, sky program, its uniforms, the draw, depth on, the scene") {
+        const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
+        const auto after = [](auto from, const std::string& entry) {
+            return std::find(from + 1, g.trace.end(), entry);
+        };
+        const auto depthOff = at("Disable " + std::to_string(GL_DEPTH_TEST));
+        const auto skyUse = at("UseProgram");
+        const auto inverse = at("UniformMatrix4fv " + std::to_string(kLocInverseViewProjection));
+        const auto horizon = at("Uniform3f " + std::to_string(kLocSkyHorizon));
+        const auto skyDraw = at("DrawArrays " + std::to_string(g.skyDraws.front().vao));
+        const auto depthOn = after(skyDraw, "Enable " + std::to_string(GL_DEPTH_TEST));
+        const auto objectsUse = after(skyUse, "UseProgram");
+        const auto firstListDraw = at("DrawElements " + std::to_string(s.a.vao()));
+        for (const auto it :
+             {depthOff, skyUse, inverse, horizon, skyDraw, depthOn, objectsUse, firstListDraw}) {
+            REQUIRE(it != g.trace.end());
+        }
+        CHECK(depthOff < skyDraw);
+        CHECK(skyUse < inverse);
+        CHECK(skyUse < horizon);
+        CHECK(inverse < skyDraw);
+        CHECK(horizon < skyDraw);
+        CHECK(skyDraw < depthOn);
+        CHECK(depthOn < firstListDraw); // the solids are depth-tested again
+        CHECK(skyDraw < objectsUse);
+        CHECK(objectsUse < firstListDraw);
+        // Two programs, each current for its own pass.
+        REQUIRE(g.livePrograms.size() == 2);
+        CHECK(g.livePrograms.contains(g.skyDraws.front().program));
+        CHECK(g.currentProgram != g.skyDraws.front().program); // the objects program drew last
+    }
+    SECTION("the three colors are the sky's, each uploaded once") {
+        REQUIRE(g.skyColors.size() == 3);
+        const auto colorAt = [](GLint location) {
+            const auto it = std::ranges::find_if(
+                g.skyColors, [location](const auto& v) { return v.first == location; });
+            REQUIRE(it != g.skyColors.end());
+            return it->second;
+        };
+        CHECK(colorAt(kLocSkyZenith) == std::array<float, 3>{0.2F, 0.45F, 0.85F});
+        CHECK(colorAt(kLocSkyHorizon) == std::array<float, 3>{0.7F, 0.85F, 0.95F});
+        CHECK(colorAt(kLocSkyGround) == std::array<float, 3>{0.45F, 0.48F, 0.5F});
+    }
+    SECTION("uInverseViewProjection undoes the frame's view-projection") {
+        const std::vector<Mat4> inverses = uploadsAt(kLocInverseViewProjection);
+        REQUIRE(inverses.size() == 1);
+        const Mat4 viewProjection = s.camera.viewProjection(1600.0F / 900.0F);
+        CHECK(approxEq(Mat4::identity(), (viewProjection * inverses[0]).m, 1e-3F));
+        // The same matrix the objects program got: sky and scene share one camera.
+        CHECK(approxEq(viewProjection, uploadsAt(kLocViewProjection)[0].m));
+
+        // What sky.vert does with it: a screen corner on the far plane minus the same corner on
+        // the near plane is the view direction through it. Through the centre that is the
+        // camera's own forward.
+        const auto unproject = [&](float x, float y, float z) {
+            const math::Vec4 world = inverses[0] * math::Vec4(x, y, z, 1.0F);
+            return v3(world.x / world.w, world.y / world.w, world.z / world.w);
+        };
+        const Vec3 ray =
+            math::normalize(unproject(0.0F, 0.0F, 1.0F) - unproject(0.0F, 0.0F, -1.0F));
+        const Vec3 forward = math::normalize(s.camera.target - s.camera.position);
+        CHECK(std::fabs(ray.x - forward.x) < 1e-3F);
+        CHECK(std::fabs(ray.y - forward.y) < 1e-3F);
+        CHECK(std::fabs(ray.z - forward.z) < 1e-3F);
+        // The top of the screen looks higher than the bottom, the right further right.
+        const Vec3 top =
+            math::normalize(unproject(0.0F, 1.0F, 1.0F) - unproject(0.0F, 1.0F, -1.0F));
+        const Vec3 bottom =
+            math::normalize(unproject(0.0F, -1.0F, 1.0F) - unproject(0.0F, -1.0F, -1.0F));
+        const Vec3 right =
+            math::normalize(unproject(1.0F, 0.0F, 1.0F) - unproject(1.0F, 0.0F, -1.0F));
+        CHECK(top.y > forward.y);
+        CHECK(bottom.y < forward.y);
+        CHECK(right.x > forward.x);
+    }
+    SECTION("the fog and the clear color are the horizon: far geometry melts into the sky") {
+        const auto fog =
+            std::ranges::find_if(g.vec3s, [](const auto& v) { return v.first == kLocFogColor; });
+        REQUIRE(fog != g.vec3s.end());
+        CHECK(fog->second == std::array<float, 3>{0.7F, 0.85F, 0.95F});
+        s.renderer.beginFrame(1600, 900, s.camera);
+        REQUIRE_FALSE(g.clearColors.empty());
+        CHECK(g.clearColors.back() == std::array<float, 4>{0.7F, 0.85F, 0.95F, 1.0F});
+    }
+    SECTION("setSky is read every frame, and the sky is drawn on an empty frame too") {
+        s.renderer.setSky(
+            {.zenith = v3(0, 0, 0.1F), .horizon = v3(0.1F, 0, 0), .ground = v3(0, 0, 0)});
+        g.skyColors.clear();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        const FrameStats empty = s.renderer.endFrame();
+        CHECK(empty.drawCalls == 0);
+        CHECK(g.skyDraws.size() == 2);
+        REQUIRE(g.skyColors.size() == 3);
+        const auto horizon = std::ranges::find_if(
+            g.skyColors, [](const auto& v) { return v.first == kLocSkyHorizon; });
+        REQUIRE(horizon != g.skyColors.end());
+        CHECK(horizon->second == std::array<float, 3>{0.1F, 0.0F, 0.0F});
+    }
+    SECTION("a minimised window uploads a finite inverse, not NaNs") {
+        g.mat4s.clear();
+        s.renderer.beginFrame(0, 0, s.camera);
+        (void)s.renderer.endFrame();
+        const std::vector<Mat4> inverses = uploadsAt(kLocInverseViewProjection);
+        REQUIRE(inverses.size() == 1);
+        for (const float x : inverses[0].m) {
+            CHECK(std::isfinite(x));
+        }
     }
 }

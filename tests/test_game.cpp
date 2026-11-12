@@ -22,6 +22,7 @@
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/screens.hpp"
+#include "game/sky.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
 #include "platform/fs/fs.hpp"
@@ -117,6 +118,19 @@ game::GameTuning shippedTuning() {
         std::abort();
     }
     return *tuning;
+}
+
+// The light Game::render uses this frame: `light` with its outside level scaled by the sky's at
+// the game's time of day (M4.10b), in the same two steps so the floats are bit for bit equal.
+game::LightTuning lightAt(const Game& game, game::LightTuning light) {
+    light.outside *= game::skyAt(game.timeOfDay()).outside;
+    return light;
+}
+
+// What a screen's tint did to one sky color: the uploaded color over the untinted one, per
+// channel. (1, 1, 1) is no tint.
+math::Vec3 tintOf(const math::Vec3& uploaded, const math::Vec3& untinted) {
+    return math::Vec3(uploaded.x / untinted.x, uploaded.y / untinted.y, uploaded.z / untinted.z);
 }
 
 // How many characters of `text` Hud::drawText has a mesh for: capitals and digits.
@@ -1075,43 +1089,106 @@ TEST_CASE("Game over ignores everything but restart and the inspect toggle", "[g
     }
 }
 
-TEST_CASE("The clear color tells the state apart", "[game][assets]") {
+TEST_CASE("The sky's tint tells the state apart", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
-    Game game = makeGame(7);
+    Game game = makeMenuGame(7);
+    const auto frame = [&] {
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+    };
+    // The sky as skyAt gives it for the game's clock, before any tint.
+    const auto untinted = [&] { return game::skyAt(game.timeOfDay()).colors; };
+    const auto horizonTint = [&] {
+        frame();
+        return tintOf(g.lastSkyHorizon, untinted().horizon);
+    };
+    const auto isGrey = [](const math::Vec3& tint) {
+        return std::fabs(tint.x - tint.y) < 1e-4F && std::fabs(tint.y - tint.z) < 1e-4F;
+    };
 
-    // render() sets the color the *next* beginFrame clears with, so the first frame still shows
-    // the renderer default; the second one is the game's.
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    (void)renderer.endFrame();
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    (void)renderer.endFrame();
-    const math::Vec3 running = g.lastClearColor;
-    CHECK(running == Game::kRunningClearColor);
+    SECTION("a run sees the sky as it is; all three colors untouched") {
+        game.update(kDt, kConfirm);
+        frame();
+        CHECK(g.lastSkyZenith == untinted().zenith);
+        CHECK(g.lastSkyHorizon == untinted().horizon);
+        CHECK(g.lastSkyGround == untinted().ground);
+    }
+    SECTION("the menu and the pause darken it evenly: the same grey on every color") {
+        const math::Vec3 menu = horizonTint();
+        CHECK(isGrey(menu));
+        CHECK(menu.x < 1.0F);
+        CHECK(menu.x > 0.0F);
+        CHECK(isGrey(tintOf(g.lastSkyZenith, untinted().zenith)));
+        CHECK(isGrey(tintOf(g.lastSkyGround, untinted().ground)));
+        CHECK_THAT(tintOf(g.lastSkyZenith, untinted().zenith).x,
+                   Catch::Matchers::WithinAbs(static_cast<double>(menu.x), 1e-4));
 
-    game.endRun();
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    (void)renderer.endFrame();
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    (void)renderer.endFrame();
-    const math::Vec3 over = g.lastClearColor;
-    CHECK_FALSE(over == running);
+        game.update(kDt, kConfirm);
+        advance(game, 10);
+        game.update(kDt, kEscape);
+        REQUIRE(game.state() == GameState::Paused);
+        const math::Vec3 paused = horizonTint();
+        CHECK(isGrey(paused));
+        CHECK(paused.x < 1.0F);
+    }
+    SECTION("game over turns it red: darker, and red the least") {
+        game.update(kDt, kConfirm);
+        advance(game, 10);
+        game.endRun();
+        const math::Vec3 over = horizonTint();
+        CHECK(over.x < 1.0F);
+        CHECK(over.x > over.y);
+        CHECK(over.x > over.z);
+        CHECK_FALSE(isGrey(over));
 
-    game.update(kDt, Input{.menu = {.confirm = true}});
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    (void)renderer.endFrame();
-    renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
-    (void)renderer.endFrame();
-    CHECK(g.lastClearColor == running);
+        game.update(kDt, kConfirm); // retry: the tint goes with the screen
+        frame();
+        CHECK(g.lastSkyHorizon == untinted().horizon);
+    }
+    SECTION("the orbit walk lifts the tint with the screen, in any state") {
+        game.update(kDt, kConfirm);
+        advance(game, 10);
+        game.endRun();
+        REQUIRE(horizonTint().x < 1.0F);
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE(game.inspector().active());
+        frame();
+        CHECK(g.lastSkyZenith == untinted().zenith);
+        CHECK(g.lastSkyHorizon == untinted().horizon);
+        CHECK(g.lastSkyGround == untinted().ground);
+        game.update(kDt, Input{.toggleInspect = true});
+        CHECK(horizonTint().x < 1.0F); // and back
+    }
+    SECTION("the fog and the clear color are the tinted horizon, whatever the state") {
+        for (int state = 0; state < 3; ++state) {
+            if (state == 1) {
+                game.update(kDt, kConfirm);
+            }
+            if (state == 2) {
+                game.endRun();
+            }
+            frame();
+            CHECK(g.lastFogColor == g.lastSkyHorizon);
+            frame(); // the horizon render() names is what the next beginFrame clears with
+            CHECK(g.lastClearColor == g.lastSkyHorizon);
+        }
+    }
+    SECTION("the sky is drawn once a frame, first, with the depth test off") {
+        game.update(kDt, kConfirm);
+        advance(game, 30);
+        const int before = g.skyDraws;
+        frame();
+        frame();
+        CHECK(g.skyDraws == before + 2);
+        CHECK(g.skyDrawsWithDepthTest == 0);
+        CHECK(g.skyDrawsAfterScene == 0);
+        CHECK(g.depthTest); // on again when the frame ends
+    }
 }
 
-TEST_CASE("Fog: set every frame, saturated before the far plane, the clear color as its color",
+TEST_CASE("Fog: set every frame, saturated before the far plane, the horizon as its color",
           "[game][assets]") {
     STATIC_CHECK(Game::kFogStart > 0.0F);
     STATIC_CHECK(Game::kFogStart < Game::kFogEnd);
@@ -1127,20 +1204,22 @@ TEST_CASE("Fog: set every frame, saturated before the far plane, the clear color
         (void)renderer.endFrame();
     };
     frame();
-    frame(); // the second frame clears with the game's color
+    frame(); // the second frame clears with the game's horizon
     // The solids' pass carries the game's distances, the overlays kNoFog.
     CHECK(g.floats == std::vector<std::pair<GLint, float>>{{fakegl::kLocFogStart, Game::kFogStart},
                                                            {fakegl::kLocFogEnd, Game::kFogEnd},
                                                            {fakegl::kLocFogStart, Renderer::kNoFog},
                                                            {fakegl::kLocFogEnd, Renderer::kNoFog}});
     CHECK(g.lastFogColor == g.lastClearColor);
-    CHECK(g.lastFogColor == Game::kRunningClearColor);
+    CHECK(g.lastFogColor == game::skyAt(game.timeOfDay()).colors.horizon);
     CHECK(g.lastCameraPosition == game.camera().position);
 
+    const math::Vec3 running = g.lastFogColor;
     game.endRun();
     frame();
     frame();
-    CHECK(g.lastFogColor == Game::kGameOverClearColor); // the fog follows the state's color
+    CHECK(g.lastFogColor == g.lastSkyHorizon); // the fog follows the state's tinted horizon
+    CHECK_FALSE(g.lastFogColor == running);
 }
 
 TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][assets]") {
@@ -1714,12 +1793,14 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
     const game::LightTuning light = shippedTuning().light;
 
     // (zStart, zEnd, level) per slot, in z order, from the ring and from the fake driver. The
-    // level is the prefab's daylight factor through daylightLevel: nothing is stored per slot.
+    // level is the prefab's daylight factor through daylightLevel, with the outside level the
+    // sky has at this time of day (M4.10b): nothing is stored per slot.
     const auto expectedWith = [&](const game::LightTuning& tuning) {
+        const game::LightTuning now = lightAt(game, tuning);
         std::vector<math::Vec3> out;
         for (const game::PlacedChunk& c : game.track().chunks()) {
-            out.push_back(math::Vec3(c.zStart, c.zEnd(),
-                                     game::daylightLevel(c.prefab->daylightFactor, tuning)));
+            out.push_back(
+                math::Vec3(c.zStart, c.zEnd(), game::daylightLevel(c.prefab->daylightFactor, now)));
         }
         std::ranges::sort(out, {}, &math::Vec3::x);
         return out;
@@ -1772,9 +1853,8 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
                 levels.insert(g.brightnessZones[i].z);
             }
         }
-        // Closed rooms sit on the floor, glass halls well above it, open sky at 1.
+        // Closed rooms sit on the floor; everything else moves with the sun, never above 1.
         CHECK(levels.contains(light.floor));
-        CHECK(levels.contains(1.0F));
         CHECK(levels.size() >= 4);
         for (const float level : levels) {
             CHECK(level >= light.floor);
@@ -2629,8 +2709,8 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         const FrameStats first = frame();
         CHECK(first.hudElements == menuText);
         CHECK(first.submitted > 9); // the loaded run is the backdrop
-        CHECK(g.lastClearColor == Game::kMenuClearColor);
-        CHECK(g.lastFogColor == Game::kMenuClearColor);
+        CHECK(g.lastClearColor == g.lastSkyHorizon);
+        CHECK(g.lastFogColor == g.lastSkyHorizon);
 
         game.setBestDistance(1234);
         CHECK(frame().hudElements == menuText + glyphsOf("BEST 1234 M"));
@@ -2638,7 +2718,7 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
     SECTION("running: the meter alone") {
         game.update(kDt, kConfirm);
         CHECK(frame().hudElements == meterGlyphs(game));
-        CHECK(g.lastClearColor == Game::kRunningClearColor);
+        CHECK(g.lastClearColor == game::skyAt(game.timeOfDay()).colors.horizon);
     }
     SECTION("paused: the meter and the pause screen") {
         game.update(kDt, kConfirm);
@@ -2646,7 +2726,7 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.update(kDt, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         CHECK(frame().hudElements == meterGlyphs(game) + pauseText);
-        CHECK(g.lastClearColor == Game::kPausedClearColor);
+        CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
     SECTION("game over with a record: the distance and NEW BEST") {
         game.update(kDt, kConfirm);
@@ -2657,7 +2737,7 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         CHECK(frame().hudElements == meterGlyphs(game) + overText +
                                          glyphsOf(std::to_string(meters) + " M") +
                                          glyphsOf(screens::kNewBest));
-        CHECK(g.lastClearColor == Game::kGameOverClearColor);
+        CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
     SECTION("game over without one: the distance and the best to beat") {
         game.setBestDistance(5000);
@@ -2677,7 +2757,8 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
         CHECK(frame().hudElements == meterGlyphs(game));
-        CHECK(g.lastClearColor == Game::kPausedClearColor); // the state's tint stays
+        // No screen, no tint: the walk sees the sky as the run does.
+        CHECK(g.lastSkyHorizon == game::skyAt(game.timeOfDay()).colors.horizon);
     }
     SECTION("the scene is dimmed behind a screen, and lit for the run and the orbit walk") {
         STATIC_CHECK(Game::kScreenDim > 0.0F);
@@ -2691,8 +2772,9 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
                 const math::Vec3 zone = g.brightnessZones[i];
                 const game::PlacedChunk* slot = game.track().chunkAt(zone.x);
                 REQUIRE(slot != nullptr);
-                const float ratio = zone.z / game::daylightLevel(slot->prefab->daylightFactor,
-                                                                 shippedTuning().light);
+                const float ratio =
+                    zone.z / game::daylightLevel(slot->prefab->daylightFactor,
+                                                 lightAt(game, shippedTuning().light));
                 if (dim >= 0.0F && std::fabs(ratio - dim) > 1e-5F) {
                     return -2.0F; // the slots disagree
                 }
@@ -2734,4 +2816,157 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.endRun();
         CHECK(renderAllocations() == 0); // game over
     }
+}
+
+// ------------------------------------------------------------------ M4.10b: the day's clock
+TEST_CASE("The time of day starts with the run and moves only while it runs",
+          "[game][assets][sky]") {
+    fakegl::install();
+    const game::SkyTuning sky = shippedTuning().sky;
+    REQUIRE(sky.dayLength > 0.0F);
+    Game game = makeMenuGame(7);
+    game.setGhost(true);
+    CHECK(game.timeOfDay() == sky.startTime);
+
+    SECTION("the menu holds the clock at the start time") {
+        advance(game, 240);
+        CHECK(game.timeOfDay() == sky.startTime);
+    }
+    SECTION("a run advances it by dt over the day length, step by step") {
+        game.update(kDt, kConfirm);
+        CHECK(game.timeOfDay() == sky.startTime); // the step that starts does not run
+        advance(game, 600);                       // ten seconds
+        CHECK_THAT(game.timeOfDay(),
+                   Catch::Matchers::WithinAbs(
+                       static_cast<double>(sky.startTime + (10.0F / sky.dayLength)), 1e-4));
+        CHECK_THAT(
+            game.timeOfDay(),
+            Catch::Matchers::WithinAbs(
+                static_cast<double>(sky.startTime + (game.runTime() / sky.dayLength)), 1e-4));
+    }
+    SECTION("pause, the orbit walk and game over all stop it") {
+        game.update(kDt, kConfirm);
+        advance(game, 120);
+        const float reached = game.timeOfDay();
+        REQUIRE(reached > sky.startTime);
+
+        game.update(kDt, kEscape);
+        advance(game, 120);
+        CHECK(game.timeOfDay() == reached);
+        game.update(kDt, kConfirm);
+        game.update(kDt, Input{.toggleInspect = true});
+        const float inspecting = game.timeOfDay();
+        advance(game, 120);
+        CHECK(game.timeOfDay() == inspecting);
+        game.update(kDt, Input{.toggleInspect = true});
+        game.endRun();
+        const float over = game.timeOfDay();
+        advance(game, 120);
+        CHECK(game.timeOfDay() == over);
+    }
+    SECTION("every new run starts the day again: retry, restart() and the menu") {
+        game.update(kDt, kConfirm);
+        advance(game, 300);
+        REQUIRE(game.timeOfDay() > sky.startTime);
+        game.endRun();
+        game.update(kDt, kConfirm);
+        CHECK(game.timeOfDay() == sky.startTime);
+
+        advance(game, 300);
+        game.restart();
+        CHECK(game.timeOfDay() == sky.startTime);
+
+        advance(game, 300);
+        game.update(kDt, kEscape);
+        game.update(kDt, kEscape); // paused, then the menu with the next run loaded
+        REQUIRE(game.state() == GameState::Menu);
+        CHECK(game.timeOfDay() == sky.startTime);
+    }
+    SECTION("applyTuning: the day length from the next step, the start time from the next run") {
+        game.update(kDt, kConfirm);
+        game::GameTuning tuning = shippedTuning();
+        tuning.sky = game::SkyTuning{.dayLength = 2.0F, .startTime = 0.9F};
+        game.applyTuning(tuning);
+        CHECK(game.timeOfDay() == sky.startTime); // the run under way keeps its clock...
+        advance(game, 60);                        // ...and runs it at the new pace: half a day
+        float expected = sky.startTime + 0.5F;
+        expected -= std::floor(expected);
+        CHECK_THAT(game.timeOfDay(),
+                   Catch::Matchers::WithinAbs(static_cast<double>(expected), 1e-3));
+        game.restart();
+        CHECK(game.timeOfDay() == 0.9F);
+    }
+    SECTION("the clock wraps at midnight and never leaves [0, 1)") {
+        game::GameTuning tuning = shippedTuning();
+        tuning.sky = game::SkyTuning{.dayLength = 1.5F, .startTime = 0.95F};
+        game.applyTuning(tuning);
+        game.restart();
+        float previous = game.timeOfDay();
+        int wraps = 0;
+        for (int i = 0; i < 600; ++i) { // ten seconds: more than six days
+            game.update(kDt, Input{});
+            const float now = game.timeOfDay();
+            REQUIRE(now >= 0.0F);
+            REQUIRE(now < 1.0F);
+            wraps += now < previous ? 1 : 0;
+            previous = now;
+        }
+        CHECK(wraps >= 6);
+        CHECK(wraps <= 7);
+    }
+    SECTION("a day length of 0 stops the clock") {
+        game::GameTuning tuning = shippedTuning();
+        tuning.sky = game::SkyTuning{.dayLength = 0.0F, .startTime = 0.6F};
+        game.applyTuning(tuning);
+        game.restart();
+        advance(game, 600);
+        CHECK(game.timeOfDay() == 0.6F);
+        CHECK(game.distance() > 50.0F); // the run itself went on
+    }
+}
+
+TEST_CASE("The sky, the fog and the daylight move together through a day", "[game][assets][sky]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    game::GameTuning tuning = shippedTuning();
+    tuning.sky = game::SkyTuning{.dayLength = 12.0F, .startTime = 0.0F}; // a day in 12 s
+    Game game = makeGame(7, tuning);
+    game.setGhost(true);
+
+    float darkestOpenSky = 1.0F;
+    float brightestOpenSky = 0.0F;
+    std::set<int> quarters;
+    for (int tenth = 0; tenth < 120; ++tenth) { // one whole day, sampled ten times a second
+        advance(game, 6);
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+
+        const game::SkyState sky = game::skyAt(game.timeOfDay());
+        INFO("time of day " << game.timeOfDay());
+        // One function call, three consumers: the sky pass, the fog, the zones.
+        REQUIRE(g.lastSkyZenith == sky.colors.zenith);
+        REQUIRE(g.lastSkyHorizon == sky.colors.horizon);
+        REQUIRE(g.lastSkyGround == sky.colors.ground);
+        REQUIRE(g.lastFogColor == sky.colors.horizon);
+
+        const game::LightTuning now = lightAt(game, tuning.light);
+        REQUIRE(now.outside == tuning.light.outside * sky.outside);
+        for (std::size_t i = 0; i < g.brightnessZoneUpload; ++i) {
+            const game::PlacedChunk* slot = game.track().chunkAt(g.brightnessZones[i].x);
+            REQUIRE(slot != nullptr);
+            REQUIRE(g.brightnessZones[i].z ==
+                    game::daylightLevel(slot->prefab->daylightFactor, now));
+            if (slot->prefab->daylightFactor == 1.0F) { // open sky: the outside level itself
+                darkestOpenSky = std::min(darkestOpenSky, g.brightnessZones[i].z);
+                brightestOpenSky = std::max(brightestOpenSky, g.brightnessZones[i].z);
+            }
+        }
+        quarters.insert(static_cast<int>(game.timeOfDay() * 4.0F));
+    }
+    CHECK(quarters == std::set<int>{0, 1, 2, 3}); // night, morning, afternoon, evening
+    // Open sky was seen near its darkest and near its brightest: the scene's light did move.
+    CHECK(darkestOpenSky < 0.4F);
+    CHECK(brightestOpenSky > 0.9F);
+    CHECK(darkestOpenSky >= tuning.light.floor);
 }

@@ -10,4 +10,7 @@ namespace engine {
  */
 [[nodiscard]] MeshData unitCube();
 
+/** One triangle covering the screen in clip space: (-1,-1), (3,-1), (-1,3), counter-clockwise. */
+[[nodiscard]] MeshData fullScreenTriangle();
+
 } // namespace engine

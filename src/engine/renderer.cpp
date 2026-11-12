@@ -2,6 +2,7 @@
 
 #include "engine/bmp.hpp"
 #include "engine/gl/gl.hpp"
+#include "engine/math/transform.hpp"
 
 #include <algorithm>
 #include <utility>
@@ -9,9 +10,15 @@
 namespace engine {
 
 std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot) {
-    std::optional<ShaderProgram> shaderProgram =
-        ShaderProgram::load(assetRoot / "shaders/mesh.vert", assetRoot / "shaders/mesh.frag");
-    if (!shaderProgram) {
+    std::optional<ShaderProgram> objectsShaderProgram =
+        ShaderProgram::load(assetRoot / "shaders/objects.vert", assetRoot / "shaders/objects.frag");
+    if (!objectsShaderProgram) {
+        return std::nullopt; // ShaderProgram::load printed the reason
+    }
+
+    std::optional<ShaderProgram> skyShaderProgram =
+        ShaderProgram::load(assetRoot / "shaders/sky.vert", assetRoot / "shaders/sky.frag");
+    if (!skyShaderProgram) {
         return std::nullopt; // ShaderProgram::load printed the reason
     }
 
@@ -28,16 +35,17 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
     }
     Texture emissiveLightMask(*emissiveLightMaskImage);
 
-    return Renderer{std::move(*shaderProgram), std::move(paletteTexture),
-                    std::move(emissiveLightMask)};
+    return Renderer{std::move(*objectsShaderProgram), std::move(*skyShaderProgram),
+                    std::move(paletteTexture), std::move(emissiveLightMask)};
 }
 
 void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera) {
-    shaderProgram_.reloadIfChanged();
+    objectsShaderProgram_.reloadIfChanged();
+    skyShaderProgram_.reloadIfChanged();
 
     GL_CHECK(gl::Viewport(0, 0, framebufferWidth, framebufferHeight));
 
-    GL_CHECK(gl::ClearColor(clearColor_.x, clearColor_.y, clearColor_.z, 1.0F));
+    GL_CHECK(gl::ClearColor(sky_.horizon.x, sky_.horizon.y, sky_.horizon.z, 1.0F));
     GL_CHECK(gl::Clear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT));
 
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
@@ -87,23 +95,38 @@ void Renderer::setFog(float start, float end) noexcept {
 }
 
 FrameStats Renderer::endFrame() {
-    shaderProgram_.use();
-    shaderProgram_.setInt("uPalette", 0);
-    shaderProgram_.setInt("uEmissiveLightMask", 1);
-    shaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
-    shaderProgram_.setVec3("uLightDirection", light_.direction);
-    shaderProgram_.setVec3("uCameraPosition", cameraPosition_);
-    shaderProgram_.setVec3("uFogColor", clearColor_);
-    shaderProgram_.setFloat("uFogStart", fogStart_);
-    shaderProgram_.setFloat("uFogEnd", fogEnd_);
+    GL_CHECK(gl::Disable(GL_DEPTH_TEST));
+    skyShaderProgram_.use();
+    skyShaderProgram_.setMat4(
+        "uInverseViewProjection",
+        math::inverse(viewProjectionMatrix_).value_or(math::Mat4::identity()));
+    skyShaderProgram_.setVec3("uSkyZenith", sky_.zenith);
+    skyShaderProgram_.setVec3("uSkyHorizon", sky_.horizon);
+    skyShaderProgram_.setVec3("uSkyGround", sky_.ground);
+
+    GL_CHECK(gl::BindVertexArray(fullScreenTriangleMesh_.vao()));
+    GL_CHECK(gl::DrawArrays(GL_TRIANGLES, 0, 3));
+    GL_CHECK(gl::BindVertexArray(0));
+    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
+
+    objectsShaderProgram_.use();
+    objectsShaderProgram_.setInt("uPalette", 0);
+    objectsShaderProgram_.setInt("uEmissiveLightMask", 1);
+    objectsShaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
+    objectsShaderProgram_.setVec3("uLightDirection", light_.direction);
+    objectsShaderProgram_.setVec3("uCameraPosition", cameraPosition_);
+    objectsShaderProgram_.setVec3("uFogColor", sky_.horizon);
+    objectsShaderProgram_.setFloat("uFogStart", fogStart_);
+    objectsShaderProgram_.setFloat("uFogEnd", fogEnd_);
 
     std::array<math::Vec3, kMaxBrightnessZones> brightnessZones{};
     for (std::size_t i = 0; i < brightnessZoneCount_; ++i) {
         brightnessZones[i] = math::Vec3(brightnessZones_[i].zStart, brightnessZones_[i].zEnd,
                                         brightnessZones_[i].value);
     }
-    shaderProgram_.setVec3Array("uBrightnessZones", {brightnessZones.data(), brightnessZoneCount_});
-    shaderProgram_.setInt("uBrightnessZoneCount", static_cast<int>(brightnessZoneCount_));
+    objectsShaderProgram_.setVec3Array("uBrightnessZones",
+                                       {brightnessZones.data(), brightnessZoneCount_});
+    objectsShaderProgram_.setInt("uBrightnessZoneCount", static_cast<int>(brightnessZoneCount_));
 
     std::array<math::Vec4, kMaxPointLights> pointLightPositions{};
     std::array<math::Vec3, kMaxPointLights> pointLightColors{};
@@ -113,10 +136,11 @@ FrameStats Renderer::endFrame() {
             math::Vec4(light.position.x, light.position.y, light.position.z, light.radius);
         pointLightColors[i] = light.color;
     }
-    shaderProgram_.setVec4Array("uPointLightPositions",
-                                {pointLightPositions.data(), pointLightCount_});
-    shaderProgram_.setVec3Array("uPointLightColors", {pointLightColors.data(), pointLightCount_});
-    shaderProgram_.setInt("uPointLightCount", static_cast<int>(pointLightCount_));
+    objectsShaderProgram_.setVec4Array("uPointLightPositions",
+                                       {pointLightPositions.data(), pointLightCount_});
+    objectsShaderProgram_.setVec3Array("uPointLightColors",
+                                       {pointLightColors.data(), pointLightCount_});
+    objectsShaderProgram_.setInt("uPointLightCount", static_cast<int>(pointLightCount_));
 
     paletteTexture_.bind(0);
     emissiveLightMask_.bind(1);
@@ -128,10 +152,10 @@ FrameStats Renderer::endFrame() {
 
     // Wireframe meshes are drawn with no depth test, no culling and no brightness zones,
     // lighting or fog, so they are always visible on top of the scene.
-    shaderProgram_.setInt("uBrightnessZoneCount", 0);
-    shaderProgram_.setInt("uPointLightCount", 0);
-    shaderProgram_.setFloat("uFogStart", kNoFog);
-    shaderProgram_.setFloat("uFogEnd", kNoFog);
+    objectsShaderProgram_.setInt("uBrightnessZoneCount", 0);
+    objectsShaderProgram_.setInt("uPointLightCount", 0);
+    objectsShaderProgram_.setFloat("uFogStart", kNoFog);
+    objectsShaderProgram_.setFloat("uFogEnd", kNoFog);
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
     GL_CHECK(gl::Disable(GL_CULL_FACE));
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
@@ -141,8 +165,9 @@ FrameStats Renderer::endFrame() {
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
 
-    shaderProgram_.setMat4("uViewProjectionMatrix",
-                           math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
+    objectsShaderProgram_.setMat4(
+        "uViewProjectionMatrix",
+        math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
 
     drawList(hudList_, boundVao);
 
@@ -160,16 +185,18 @@ float Renderer::hudWidth() const noexcept {
     return kHudHeight * aspectRatio_;
 }
 
-void Renderer::setClearColor(const math::Vec3& color) noexcept {
-    clearColor_ = color;
+void Renderer::setSky(const Sky& sky) noexcept {
+    sky_ = sky;
 }
 
 void Renderer::setLight(const DirectionalLight& light) noexcept {
     light_ = light;
 }
 
-Renderer::Renderer(ShaderProgram shaderProgram, Texture paletteTexture, Texture emissiveLightMask)
-    : shaderProgram_{std::move(shaderProgram)}, paletteTexture_{std::move(paletteTexture)},
+Renderer::Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
+                   Texture paletteTexture, Texture emissiveLightMask)
+    : objectsShaderProgram_{std::move(objectsShaderProgram)},
+      skyShaderProgram_{std::move(skyShaderProgram)}, paletteTexture_{std::move(paletteTexture)},
       emissiveLightMask_{std::move(emissiveLightMask)} {
     drawList_.reserve(kDefaultDrawListCapacity);
     wireframeList_.reserve(kDefaultDrawListCapacity);
@@ -185,8 +212,8 @@ void Renderer::drawList(std::span<const DrawItem> items, GLuint& boundVao) {
         }
 
         const math::Mat4 normalMatrix = math::normalMatrix(item.modelMatrix);
-        shaderProgram_.setMat4("uModelMatrix", item.modelMatrix);
-        shaderProgram_.setMat4("uNormalMatrix", normalMatrix);
+        objectsShaderProgram_.setMat4("uModelMatrix", item.modelMatrix);
+        objectsShaderProgram_.setMat4("uNormalMatrix", normalMatrix);
 
         GL_CHECK(gl::DrawElements(GL_TRIANGLES, item.mesh->indexCount(), GL_UNSIGNED_INT, nullptr));
         ++lastFrameStats_.drawCalls;

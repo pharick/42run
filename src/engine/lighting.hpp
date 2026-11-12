@@ -21,7 +21,7 @@ inline constexpr float kRampShadow = 0.35F;
 inline constexpr float kRampMid = 0.7F;
 inline constexpr float kRampLit = 1.0F;
 
-/** Mirrors the toon ramp in mesh.frag; `lambert` is the clamped n.l. */
+/** Mirrors the toon ramp in objects.frag; `lambert` is the clamped n.l. */
 [[nodiscard]] constexpr float toonRamp(float lambert) noexcept {
     if (lambert < kRampShadowBelow) {
         return kRampShadow;

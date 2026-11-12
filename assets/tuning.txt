@@ -33,6 +33,12 @@ light.outside 1
 # the least a closed room gets, 0..1
 light.floor 0.15
 
+# --- sky: applies from the next frame
+# 0..1; the start time of the day cycle
+sky.startTime 0.35
+# seconds; the length of a full day
+sky.dayLength 240
+
 # --- spawn: the window applies from the next frame, the opening from the next restart
 # m; nothing spawns nearer the start line than this
 spawn.openingMeters 30

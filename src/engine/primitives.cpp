@@ -28,4 +28,21 @@ MeshData unitCube() {
     return data;
 }
 
+MeshData fullScreenTriangle() {
+    MeshData data;
+    data.vertices = {
+        Vertex{.position = math::Vec3(-1.0F, -1.0F, 0.0F),
+               .normal = math::Vec3(0.0F, 0.0F, 1.0F),
+               .uv = math::Vec2(0.0F, 0.0F)},
+        Vertex{.position = math::Vec3(3.0F, -1.0F, 0.0F),
+               .normal = math::Vec3(0.0F, 0.0F, 1.0F),
+               .uv = math::Vec2(2.0F, 0.0F)},
+        Vertex{.position = math::Vec3(-1.0F, 3.0F, 0.0F),
+               .normal = math::Vec3(0.0F, 0.0F, 1.0F),
+               .uv = math::Vec2(0.0F, 2.0F)},
+    };
+    data.indices = {0, 1, 2};
+    return data;
+}
+
 } // namespace engine

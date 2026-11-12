@@ -7,7 +7,7 @@ uniform vec4 uPointLightPositions[64]; // xyz = world space position, w = radius
 uniform vec3 uPointLightColors[64];    // linear rgb, intensity folded in
 uniform int uPointLightCount;          // number of point lights in the arrays above
 uniform vec3 uCameraPosition;          // world, m; the eye
-uniform vec3 uFogColor;                // the clear color
+uniform vec3 uFogColor;                // the sky's horizon color
 uniform float uFogStart;               // m from the eye; no fog nearer
 uniform float uFogEnd;                 // m from the eye; all fog farther
 

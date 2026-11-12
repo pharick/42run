@@ -129,6 +129,9 @@ run_add_test(test_lanes test_lanes.cpp ASSETS LIBS game platform)
 # pooled pieces, hit/tick/occupancy (pure logic, no GL).
 run_add_test(test_obstacles test_obstacles.cpp ASSETS LIBS game platform)
 
+# M4.11: skyAt - the four keyframes of the day, the blend between them and across midnight.
+run_add_test(test_sky test_sky.cpp LIBS game)
+
 # M4.7: the menu, pause and game-over texts - the strings and rows, metersLine, and what each
 # screen submits (fake GL for the glyph meshes and the HUD pass).
 run_add_test(test_screens test_screens.cpp ASSETS LIBS game platform)

@@ -1,7 +1,8 @@
 // Shared fake GL table for tests that need Mesh, Texture, ShaderProgram or Renderer to run
-// without a context: ids are handed out, every compile and link succeeds, the mesh shader's
-// uniform names resolve, and the things game-level tests ask about are recorded (draw calls,
-// VAO binds, uModelMatrix uploads, the clear color, live object ids for leak checks).
+// without a context: ids are handed out, every compile and link succeeds, the objects and sky
+// shaders' uniform names resolve, and the things game-level tests ask about are recorded (draw
+// calls, VAO binds, uModelMatrix uploads, the sky, the clear color, live object ids for leak
+// checks).
 //
 // Tests that assert on one subsystem's exact GL traffic (test_shader, test_obj, test_bmp,
 // test_renderer) keep their own scripted tables; this one is for everything above the engine.
@@ -25,7 +26,8 @@
 
 namespace fakegl {
 
-// Uniform locations the fake driver hands out for the names mesh.vert / mesh.frag declare.
+// Uniform locations the fake driver hands out for the names objects.vert / objects.frag and
+// sky.vert / sky.frag declare. One table for both programs: the names do not collide.
 inline constexpr GLint kLocPalette = 0;
 inline constexpr GLint kLocViewProjection = 1;
 inline constexpr GLint kLocLightDirection = 2;
@@ -41,6 +43,10 @@ inline constexpr GLint kLocCameraPosition = 11;
 inline constexpr GLint kLocFogColor = 12;
 inline constexpr GLint kLocFogStart = 13;
 inline constexpr GLint kLocFogEnd = 14;
+inline constexpr GLint kLocInverseViewProjection = 15;
+inline constexpr GLint kLocSkyZenith = 16;
+inline constexpr GLint kLocSkyHorizon = 17;
+inline constexpr GLint kLocSkyGround = 18;
 
 struct State {
     GLuint nextId{1};
@@ -51,9 +57,20 @@ struct State {
     std::set<GLuint> liveTextures;
     std::set<GLuint> liveShaders;
     std::set<GLuint> livePrograms;
-    int drawCalls{0};
-    int vaoBinds{0};                                  // non-zero BindVertexArray calls
-    std::vector<GLuint> drawVaos;                     // the VAO bound at each DrawElements
+    int drawCalls{0};             // DrawElements calls: the three lists
+    int vaoBinds{0};              // non-zero BindVertexArray calls
+    std::vector<GLuint> drawVaos; // the VAO bound at each DrawElements
+    // The sky pass (M4.11): one DrawArrays per frame, before every DrawElements, depth test off.
+    bool depthTest{false};                            // GL_DEPTH_TEST as Enable/Disable left it
+    int drawsThisFrame{0};                            // DrawElements since the last Clear
+    int skyDraws{0};                                  // DrawArrays calls
+    int skyDrawsWithDepthTest{0};                     // of those, drawn with the depth test on
+    int skyDrawsAfterScene{0};                        // of those, after a DrawElements of the frame
+    GLuint skyProgram{0};                             // the program current at the last DrawArrays
+    math::Mat4 lastInverseViewProjection;             // the last uInverseViewProjection upload
+    math::Vec3 lastSkyZenith;                         // the last uSkyZenith upload
+    math::Vec3 lastSkyHorizon;                        // the last uSkyHorizon upload
+    math::Vec3 lastSkyGround;                         // the last uSkyGround upload
     std::vector<math::Mat4> modelMatrices;            // every uModelMatrix upload, in draw order
     math::Vec3 lastClearColor;                        // what the last ClearColor set
     std::array<math::Vec3, 16> brightnessZones{};     // the last uBrightnessZones upload
@@ -92,7 +109,7 @@ inline void deleteIds(GLsizei n, const GLuint* ids, std::set<GLuint>& live) {
     }
 }
 
-// --- shader stand-ins: every compile and link succeeds, fifteen known uniform names.
+// --- shader stand-ins: every compile and link succeeds, nineteen known uniform names.
 inline GLuint APIENTRY fakeCreateShader(GLenum /*type*/) {
     const GLuint id = g.nextId++;
     g.liveShaders.insert(id);
@@ -130,7 +147,7 @@ inline void APIENTRY fakeDeleteProgram(GLuint program) {
     g.livePrograms.erase(program);
 }
 inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 15> kUniforms{{
+    constexpr std::array<std::pair<const char*, GLint>, 19> kUniforms{{
         {"uPalette", kLocPalette},
         {"uEmissiveLightMask", kLocEmissiveLightMask},
         {"uViewProjectionMatrix", kLocViewProjection},
@@ -146,6 +163,10 @@ inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* n
         {"uFogColor", kLocFogColor},
         {"uFogStart", kLocFogStart},
         {"uFogEnd", kLocFogEnd},
+        {"uInverseViewProjection", kLocInverseViewProjection},
+        {"uSkyZenith", kLocSkyZenith},
+        {"uSkyHorizon", kLocSkyHorizon},
+        {"uSkyGround", kLocSkyGround},
     }};
     for (const auto& [uniform, location] : kUniforms) {
         if (std::strcmp(uniform, name) == 0) {
@@ -171,6 +192,15 @@ inline void APIENTRY fakeUniform3f(GLint location, GLfloat v0, GLfloat v1, GLflo
     }
     if (location == kLocFogColor) {
         g.lastFogColor = math::Vec3(v0, v1, v2);
+    }
+    if (location == kLocSkyZenith) {
+        g.lastSkyZenith = math::Vec3(v0, v1, v2);
+    }
+    if (location == kLocSkyHorizon) {
+        g.lastSkyHorizon = math::Vec3(v0, v1, v2);
+    }
+    if (location == kLocSkyGround) {
+        g.lastSkyGround = math::Vec3(v0, v1, v2);
     }
 }
 inline void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value) {
@@ -205,6 +235,10 @@ inline void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei /*count*/,
         math::Mat4 m;
         std::copy_n(value, m.m.size(), m.m.begin());
         g.modelMatrices.push_back(m);
+    }
+    if (location == kLocInverseViewProjection) {
+        std::copy_n(value, g.lastInverseViewProjection.m.size(),
+                    g.lastInverseViewProjection.m.begin());
     }
 }
 
@@ -252,11 +286,16 @@ inline void APIENTRY fakeEnableVertexAttribArray(GLuint /*index*/) {}
 inline void APIENTRY fakeDrawElements(GLenum /*mode*/, GLsizei /*count*/, GLenum /*type*/,
                                       const void* /*indices*/) {
     ++g.drawCalls;
+    ++g.drawsThisFrame;
     g.drawVaos.push_back(g.boundVao);
 }
+// The sky's full-screen triangle is the only DrawArrays: counted apart, so drawCalls and
+// drawVaos stay what the three submit lists drew.
 inline void APIENTRY fakeDrawArrays(GLenum /*mode*/, GLint /*first*/, GLsizei /*count*/) {
-    ++g.drawCalls;
-    g.drawVaos.push_back(g.boundVao);
+    ++g.skyDraws;
+    g.skyDrawsWithDepthTest += g.depthTest ? 1 : 0;
+    g.skyDrawsAfterScene += g.drawsThisFrame > 0 ? 1 : 0;
+    g.skyProgram = g.currentProgram;
 }
 
 // --- frame setup stand-ins.
@@ -265,9 +304,19 @@ inline void APIENTRY fakeViewport(GLint /*x*/, GLint /*y*/, GLsizei /*width*/, G
 inline void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat /*a*/) {
     g.lastClearColor = math::Vec3(r, gg, b);
 }
-inline void APIENTRY fakeClear(GLbitfield /*mask*/) {}
-inline void APIENTRY fakeEnable(GLenum /*cap*/) {}
-inline void APIENTRY fakeDisable(GLenum /*cap*/) {}
+inline void APIENTRY fakeClear(GLbitfield /*mask*/) {
+    g.drawsThisFrame = 0; // beginFrame: a new frame's draws start here
+}
+inline void APIENTRY fakeEnable(GLenum cap) {
+    if (cap == GL_DEPTH_TEST) {
+        g.depthTest = true;
+    }
+}
+inline void APIENTRY fakeDisable(GLenum cap) {
+    if (cap == GL_DEPTH_TEST) {
+        g.depthTest = false;
+    }
+}
 inline void APIENTRY fakePolygonMode(GLenum /*face*/, GLenum /*mode*/) {}
 inline const GLubyte* APIENTRY fakeGetString(GLenum /*name*/) {
     static constexpr std::array<GLubyte, 5> kFake{'f', 'a', 'k', 'e', '\0'};

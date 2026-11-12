@@ -16,6 +16,7 @@ add_library(game STATIC
     pattern.cpp
     player.cpp
     screens.cpp
+    sky.cpp
     track.cpp
     tuning.cpp
 )

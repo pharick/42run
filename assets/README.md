@@ -97,11 +97,30 @@ vec3 col  = base * (0.38 + 0.62 * d);
 col *= vBrightness;    // per-vertex room daylight from the track's zones (M3.7b, M4.10)
 col += base * pointLights(vWorldPos, vN); // lamps and screens: `light` lines in kit.txt (M3.7c)
 col = mix(col, base, texture(uEmissiveLightMask, vUV).r); // unlit swatches keep their color
-// M4.1: linear fog by distance from the eye, the clear color as the fog color, applied last so
-// lamps and screens fade too; uFogStart 35 m, uFogEnd 75 m, under the 80 m far plane.
+// M4.1: linear fog by distance from the eye, applied last so lamps and screens fade too;
+// uFogStart 35 m, uFogEnd 75 m, under the 80 m far plane. Since M4.11 uFogColor is the sky's
+// horizon color, so far geometry melts into the sky behind it.
 float visibility = clamp((uFogEnd - length(vWorldPos - uCameraPosition)) / (uFogEnd - uFogStart), 0.0, 1.0);
 fragColor = vec4(mix(col, uFogColor, 1.0 - visibility), 1.0);
 ```
+That is `objects.vert` / `objects.frag`, the program for everything submitted. The sky (M4.11) is a
+second program, `sky.vert` / `sky.frag`, drawn first as one full-screen triangle with the depth
+test off:
+
+```glsl
+// vertex: no matrix on the position; the view ray through this corner is the corner
+// unprojected on the far plane minus the same corner on the near plane
+vRay = unproject(aPos.xy, 1.0) - unproject(aPos.xy, -1.0); // uInverseViewProjection, then / w
+// fragment: the sine of the ray's elevation picks the color
+float h    = normalize(vRay).y;
+float up   = smoothstep(0.0, 0.5, h);   // all zenith 30 degrees up: the camera sees about 19
+float down = smoothstep(0.0, 0.15, -h); // a band of haze under the horizon
+fragColor  = vec4(mix(mix(uSkyHorizon, uSkyGround, down), uSkyZenith, up), 1.0);
+```
+The three colors and the outside light level come from one function of the time of day
+(`game::skyAt`, four keyframes: night, dawn, day, dusk), so the sky, the fog and the daylight in
+the rooms change together.
+
 `preview.py` uses the same ramp, so the PNGs are a fair prediction of the in-game look.
 
 ## What is NOT here yet

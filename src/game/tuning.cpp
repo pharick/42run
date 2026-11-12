@@ -110,6 +110,17 @@ std::string parseSpawnField(std::string_view field, std::string_view line, Spawn
     return "unknown spawn field '" + std::string(field) + "'";
 }
 
+std::string parseSkyField(std::string_view field, std::string_view line, SkyTuning& tuning) {
+    if (field == "startTime") {
+        return parseValue(line, tuning.startTime, "sky.startTime", 0.0F, 1.0F);
+    }
+    if (field == "dayLength") {
+        return parseValue(line, tuning.dayLength, "sky.dayLength", 0.0F);
+    }
+
+    return "unknown sky field '" + std::string(field) + "'";
+}
+
 std::string parsePatternLine(std::string_view line, PatternSet& set,
                              std::vector<std::string>& names) {
     // pattern <name> <weight> <difficulty> <gap seconds> <row> <row> ...
@@ -193,6 +204,9 @@ std::string parseLine(std::string_view line, GameTuning& tuning,
     }
     if (section == "light") {
         return parseLightField(field, line, tuning.light);
+    }
+    if (section == "sky") {
+        return parseSkyField(field, line, tuning.sky);
     }
 
     return "unknown section '" + std::string(section) + "'";

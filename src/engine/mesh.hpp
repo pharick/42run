@@ -12,7 +12,7 @@ namespace engine {
  */
 class Mesh {
 public:
-    /** Vertex attribute locations; mesh.vert declares the same three. */
+    /** Vertex attribute locations; objects.vert declares the same three. */
     static constexpr GLuint kPositionLocation{0};
     static constexpr GLuint kNormalLocation{1};
     static constexpr GLuint kUvLocation{2};

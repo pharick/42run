@@ -976,7 +976,7 @@ One screenshot per item in `docs/progress/`.
 > game over are covered by tests of what they submit, not by a look at the window.
 - [ ] **M4.8 Slide** (Down → 0.8 m AABB for 0.5 s; `duct` overhead obstacle via `kitgen.py`).
 - [ ] **M4.9 Sound** (optional; behind `Platform::playSound`, or miniaudio declared in README).
-- [ ] **M4.10 Daylight from openings**: light comes from outside through openings; everything
+- [x] **M4.10 Daylight from openings**: light comes from outside through openings; everything
       else is a lamp. Three rules: (1) one outside light level for the world; (2) a place's
       daylight is the outside level times its daylight factor; (3) artificial light is point
       lights only.
@@ -991,7 +991,7 @@ One screenshot per item in `docs/progress/`.
         flat chunks tagged `start`, and only `entrance` carries the tag.
         Done when: `open_space` is never dark, `stairs` is lit by its lamps and the floor, and
         a run starts outdoors.
-  - [ ] **b. The outside level moves** (day and night), together with M4.11: the sky, the fog
+  - [x] **b. The outside level moves** (day and night), together with M4.11: the sky, the fog
         color and the outside level are one thing and must change together.
   - Pitfalls: a closed room has factor 0, so `light.floor` keeps its obstacles readable; closed
     rooms now depend on the 64 nearest lamps, so a far one can pop in as its lamps enter that
@@ -1020,17 +1020,39 @@ One screenshot per item in `docs/progress/`.
 > `start` chunk falls back to the whole pool, stairs included; pinned in test_generator, not
 > rejected at load.
 - [ ] **M4.11 Sky**: procedural, no cubemap (six painted textures would clash with the palette).
-  - [ ] **a. Gradient sky.** A full-screen triangle at maximum depth in its own shader program;
-        color from the view ray's height: ground haze, horizon, zenith, optionally a sun disc.
-        No assets. Done when: `entrance`, `sky_walk` and the glass of `open_space` show sky,
-        and fogged geometry melts into it.
+  - [x] **a. Gradient sky.** A full-screen triangle in its own shader program
+        (`sky.vert`/`sky.frag`), drawn first with the depth test off; color from the view ray's
+        height: ground haze, horizon, zenith. No assets. Done when: `entrance`, `sky_walk` and
+        the glass of `open_space` show sky, and fogged geometry melts into it.
   - [ ] **b. Skyline backdrop** (later). Low-poly tower and temple silhouettes from
         `kitgen.py` in their own pass, larger far plane, a parallax factor so they drift.
-  - Pitfalls: M4.1 assumes fog color equals clear color; with a sky, fog fades toward the
-    horizon color or toward the sky color in the fragment's direction. Indoors the corridor's
-    end then fades to sky color: decide whether that reads as haze. The game-over, menu and
-    pause tints ride on the clear color today, so the sky needs a tint uniform. From `sky_walk`
-    the camera looks down: the gradient continues below the horizon.
+  - Pitfalls: indoors the corridor's end fades to the horizon color, orange at dusk: decide
+    whether that reads as haze. From `sky_walk` the camera looks down: the gradient continues
+    below the horizon.
+> **2026-11-12 note (M4.11a with M4.10b):** built as one step, because the sky colors, the fog
+> color and the outside light level have to move together. One number drives all of them: the
+> time of day, 0 midnight to 1 with 0.5 noon. `game::skyAt(timeOfDay)` blends four keyframes
+> (night, dawn, day, dusk; constants in sky.cpp) linearly and returns the three sky colors and
+> the outside level in one `SkyState`; `Game::render` hands the colors to
+> `Renderer::setSky`, the renderer fogs toward `sky.horizon`, and the zones use
+> `light.outside * sky.outside`, so `light.outside` now means the level at noon. The clock
+> (`Game::timeOfDay`) advances only in the Running step, at `dt / sky.dayLength`, wraps at
+> midnight and restarts at `sky.startTime` with every run; a day length of 0 stops it. The
+> night keyframe keeps the outside level at 0.25, above `light.floor`, because the outdoor
+> chunks have no lamps. Deviations from the plan line: drawn first with the depth test off,
+> not at maximum depth, which needs no `DepthFunc` in the GL loader; fog toward the horizon
+> color, not toward the sky color in the fragment's direction, which keeps `objects.frag`
+> free of the gradient and is exact where far geometry sits, at the horizon; no sun disc yet;
+> the state tints are not a renderer uniform but a multiplier `Game` applies to the three
+> colors (grey on the menu and pause, red on game over, none while inspecting), and the four
+> clear-color constants and `Renderer::setClearColor` are gone, the clear color being the
+> horizon. The view ray is the screen corner unprojected on the far plane minus the same
+> corner on the near plane, through `uInverseViewProjection` (`math::inverse`, identity when
+> singular), left unnormalised so it interpolates linearly. `mesh.vert`/`mesh.frag` were
+> renamed `objects.vert`/`objects.frag` by the user. The two sky shaders were written by
+> Claude on request ("write shaders for me") and checked on the real driver with a scratch
+> program: compiled, no uncovered pixel, within 8-bit rounding of the same gradient on the CPU.
+> `fullScreenTriangle()` carries uv 0..2 so M4.6 can sample a texture with it.
 - [ ] **M4.12 Transparent glass** (`wall_glass`, `railing`, the turnstile flaps: the `glass`
       swatch; the `wall_window` pane is `screen_glow`, emissive, a separate decision).
       After M4.11: glass before sky only shows the clear color behind `open_space`'s twelve

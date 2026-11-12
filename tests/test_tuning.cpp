@@ -36,7 +36,8 @@ bool same(const GameTuning& a, const GameTuning& b) {
            a.difficulty.obstacleDensityStart == b.difficulty.obstacleDensityStart &&
            a.difficulty.obstacleDensityEnd == b.difficulty.obstacleDensityEnd &&
            a.generator.flatStart == b.generator.flatStart && a.light.outside == b.light.outside &&
-           a.light.floor == b.light.floor && a.spawn.openingMeters == b.spawn.openingMeters &&
+           a.light.floor == b.light.floor && a.sky.dayLength == b.sky.dayLength &&
+           a.sky.startTime == b.sky.startTime && a.spawn.openingMeters == b.spawn.openingMeters &&
            a.spawn.difficultyWindow == b.spawn.difficultyWindow;
 }
 
@@ -68,6 +69,8 @@ constexpr std::string_view kEveryKey = "player.laneEase 12\n"
                                        "generator.flatStart 1\n"
                                        "light.outside 0.5\n"
                                        "light.floor 0.25\n"
+                                       "sky.dayLength 90\n"
+                                       "sky.startTime 0.5\n"
                                        "spawn.openingMeters 10\n"
                                        "spawn.difficultyWindow 0.25\n";
 
@@ -120,6 +123,8 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
         CHECK(t.generator.flatStart == 1);
         CHECK(t.light.outside == 0.5F);
         CHECK(t.light.floor == 0.25F);
+        CHECK(t.sky.dayLength == 90.0F);
+        CHECK(t.sky.startTime == 0.5F);
         CHECK(t.spawn.openingMeters == 10.0F);
         CHECK(t.spawn.difficultyWindow == 0.25F);
         CHECK(t.spawn.patterns.count == 0); // no pattern line, no pattern
@@ -137,6 +142,8 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
                                     "generator.flatStart 0\n"
                                     "light.outside 0\n" // night
                                     "light.floor 0\n"   // closed rooms lit by lamps alone
+                                    "sky.dayLength 0\n" // the clock stopped
+                                    "sky.startTime 0\n" // at midnight
                                     "spawn.openingMeters 0\n"
                                     "pattern off 0 0 0 .J.\n");
         REQUIRE(r.tuning.has_value());
@@ -144,6 +151,8 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
         CHECK(r.tuning.value_or(GameTuning{}).spawn.patterns.items[0].weight == 0);
         CHECK(r.tuning.value_or(GameTuning{}).light.outside == 0.0F);
         CHECK(r.tuning.value_or(GameTuning{}).light.floor == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).sky.dayLength == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).sky.startTime == 0.0F);
     }
 }
 
@@ -254,6 +263,7 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         rejects(good + "generator.lightLevels 1 0.55 0.25\n", "2"); // room levels are gone (M4.10)
         rejects(good + "generator.lampLevels 1 0.55 0.25\n", "2");
         rejects(good + "light.exposure 1\n", "2");
+        rejects(good + "sky.color 1\n", "2");
     }
     SECTION("a missing, non-numeric or doubled value") {
         rejects(good + "difficulty.maxSpeed\n", "2");
@@ -268,6 +278,19 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         rejects(good + "difficulty.baseSpeed -1\n", "2");
         rejects(good + "difficulty.obstacleDensityEnd 1.5\n", "2");
         rejects(good + "generator.flatStart -1\n", "2");
+    }
+    SECTION("the day: a length of 0 or more seconds, a start time of day in 0 to 1") {
+        rejects(good + "sky.dayLength -1\n", "2");
+        rejects(good + "sky.dayLength\n", "2");
+        rejects(good + "sky.dayLength long\n", "2");
+        rejects(good + "sky.dayLength 240 480\n", "2");
+        rejects(good + "sky.startTime -0.1\n", "2");
+        rejects(good + "sky.startTime 1.5\n", "2");
+        rejects(good + "sky.startTime noon\n", "2");
+        const ParseResult r = parse("sky.dayLength 86400\nsky.startTime 1\n");
+        REQUIRE(r.tuning.has_value());
+        CHECK(r.tuning.value_or(GameTuning{}).sky.dayLength == 86400.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).sky.startTime == 1.0F);
     }
     SECTION("the light levels are shares: 0 to 1, one number each") {
         rejects(good + "light.outside -0.1\n", "2");
