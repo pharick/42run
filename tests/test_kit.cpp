@@ -301,7 +301,7 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
     CHECK(names.size() == 80);
-    CHECK(triangles == 7308); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(triangles == 7340); // tools/json2kit.py's total, the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;

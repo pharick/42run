@@ -35,19 +35,20 @@ namespace {
 // Triangle counts tools/digits.py prints; the glyph set is the eleven files it writes.
 // NOLINTBEGIN(bugprone-throwing-static-initialization)
 const std::map<std::string, std::size_t> kTriangles{
-    {"digit_0", 12}, {"digit_1", 4},  {"digit_2", 10}, {"digit_3", 10},
-    {"digit_4", 8},  {"digit_5", 10}, {"digit_6", 12}, {"digit_7", 6},
-    {"digit_8", 14}, {"digit_9", 12}, {"digit_m", 8},
+    {"digit_0", 12}, {"digit_1", 3},  {"digit_2", 12}, {"digit_3", 14},
+    {"digit_4", 8},  {"digit_5", 13}, {"digit_6", 16}, {"digit_7", 8},
+    {"digit_8", 18}, {"digit_9", 17}, {"digit_m", 8},
 };
 
-// The capitals for the M4.7 screens, a 5 x 7 dot matrix in the same cell.
+// The capitals for the M4.7 screens, on the same 3 x 5 grid as the digits, in the 42 logo's
+// style: square cells and half cells cut at 45 degrees (tools/digits.py).
 const std::map<std::string, std::size_t> kLetterTriangles{
-    {"letter_a", 12}, {"letter_b", 14}, {"letter_c", 10}, {"letter_d", 8},  {"letter_e", 10},
-    {"letter_f", 8},  {"letter_g", 12}, {"letter_h", 10}, {"letter_i", 6},  {"letter_j", 8},
-    {"letter_k", 18}, {"letter_l", 4},  {"letter_m", 14}, {"letter_n", 14}, {"letter_o", 8},
-    {"letter_p", 10}, {"letter_q", 14}, {"letter_r", 16}, {"letter_s", 10}, {"letter_t", 4},
-    {"letter_u", 6},  {"letter_v", 10}, {"letter_w", 14}, {"letter_x", 18}, {"letter_y", 10},
-    {"letter_z", 14},
+    {"letter_a", 14}, {"letter_b", 16}, {"letter_c", 8},  {"letter_d", 10}, {"letter_e", 10},
+    {"letter_f", 8},  {"letter_g", 10}, {"letter_h", 10}, {"letter_i", 6},  {"letter_j", 8},
+    {"letter_k", 8},  {"letter_l", 4},  {"letter_m", 8},  {"letter_n", 6},  {"letter_o", 12},
+    {"letter_p", 12}, {"letter_q", 11}, {"letter_r", 15}, {"letter_s", 14}, {"letter_t", 4},
+    {"letter_u", 8},  {"letter_v", 11}, {"letter_w", 8},  {"letter_x", 20}, {"letter_y", 11},
+    {"letter_z", 10},
 };
 // NOLINTEND(bugprone-throwing-static-initialization)
 

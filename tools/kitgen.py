@@ -561,8 +561,9 @@ def build_kit():
     m.add(box(-0.03, 0.05, -0.03, 0.03, 1.4, 0.03, "charcoal"))
     m.add(box(-0.45, 1.4, -0.03, 0.45, 2.0, 0.03, "navy"))
     m.add(box(-0.4, 1.45, 0.03, 0.4, 1.95, 0.04, "sign_white"))
-    m.add(box(-0.3, 1.6, 0.04, -0.1, 1.85, 0.05, "navy"))  # "4"
-    m.add(box(0.1, 1.6, 0.04, 0.3, 1.85, 0.05, "navy"))  # "2"
+    from kit_concept import logo_42  # here, not at the top: kit_concept imports this module
+
+    m.add(logo_42("navy", 0, 1.55, 0.05, h=0.3, t=0.01))  # the official logo, 1 cm proud
     register("sign", "props", m, collider="box 0.9x2x0.2", notes="Faces +Z.")
 
     m = Mesh()  # locker 0.4 x 1.8 x 0.5

@@ -11,7 +11,7 @@ Renders go to `../docs/kit/`.
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; measures each chunk's `daylightFactor` from its placements and the kit's `envelope` entries (M4.10); `--check` validates both and fails on a stale factor | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, one-lane obstacle and light lines per asset) from `kit.json`; `--check` validates, including the M3.9 obstacle bands (hop 0.5 m, hurdle 1.0 m, dodge >= 1.8 m) | — |
-| `digits.py`                      | `assets/hud/digit_{0-9,m}.obj`, seven-segment HUD glyphs (M2.8), and `letter_{a-z}.obj`, 5 x 7 dot-matrix capitals for the screens (M4.7) | — |
+| `digits.py`                      | `assets/hud/digit_{0-9,m}.obj` (M2.8) and `letter_{a-z}.obj` (M4.7): HUD glyphs on a 3 x 5 grid of square and 45-degree half cells, the style of the official 42 logo (`docs/kit/42_logo.svg`, traced as `LOGO_42` in `kit_concept.py`) | — |
 | `preview.py`                     | `docs/kit/preview_*.png` (quick software raster)         | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `docs/kit/blender_*.png` (the ground-truth look)         | `bpy`                     |

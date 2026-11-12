@@ -1,12 +1,22 @@
 """Generate the HUD glyph meshes: assets/hud/digit_0.obj ... digit_9.obj and digit_m.obj for
 the distance meter (M2.8), letter_a.obj ... letter_z.obj for the menu screens (M4.7).
 
-Flat quads in the XY plane (z = 0, normal +Z, counter-clockwise seen from +Z), one cell 0.6
+Flat triangles in the XY plane (z = 0, normal +Z, counter-clockwise seen from +Z), one cell 0.6
 wide x 1.0 high with the origin at the bottom-left, so a string of glyphs is laid out by
-translating each one by its advance. The digits are seven-segment; the letters are capitals
-on a 5 x 7 dot matrix that fills the same cell, a pixel 0.12 wide against the 0.14 segment, so
-both read as one face. UVs point at the palette's `white` swatch, like every kit mesh, so the
-glyphs go through the same mesh + palette pipeline.
+translating each one by its advance. UVs point at the palette's `white` swatch, like every kit
+mesh, so the glyphs go through the same mesh + palette pipeline.
+
+The face follows the official 42 logo: the logo is drawn on a square grid, strokes one cell
+wide, and its corners and diagonals are half cells cut at 45 degrees. Every glyph here is a
+3 x 5 grid of 0.2 m cells (3 x 3 for the lower-case m) and every cell is one of:
+
+    #  full          .  empty
+    L  lower-left half      J  lower-right half      (the hypotenuse runs corner to corner)
+    F  upper-left half      7  upper-right half
+    V  all but the top wedge (L + J)    v  the top wedge only (a point hanging down)
+    H  all but the bottom wedge (F + 7) A  the bottom wedge only (a point standing up)
+
+so the "4" and the "2" of the font are the logo's own shapes. Full cells merge into rects.
 
 Run:  uv run tools/digits.py            # writes assets/hud/*.obj
 """
@@ -22,8 +32,10 @@ OUT = ASSETS / "hud"
 
 CELL_W = 0.6
 CELL_H = 1.0
-THICK = 0.14
 ADVANCE = 0.8  # recommended spacing between glyph origins (cell + gap)
+FONT_COLS, FONT_ROWS = 3, 5
+UNIT = CELL_W / FONT_COLS  # 0.2: square grid cells, as in the logo
+assert abs(UNIT * FONT_ROWS - CELL_H) < 1e-9
 
 # palette.png is 8 x 6 swatches; `white` sits at column 4, row 2 (see tools/kitgen.py).
 PALETTE_COLS, PALETTE_ROWS = 8, 6
@@ -31,83 +43,84 @@ WHITE = (4, 2)
 WHITE_UV = ((WHITE[0] + 0.5) / PALETTE_COLS, 1.0 - (WHITE[1] + 0.5) / PALETTE_ROWS)
 
 Rect = tuple[float, float, float, float]  # x0, y0, x1, y1
+Point = tuple[float, float]
+Tri = tuple[Point, Point, Point]  # counter-clockwise
 
-# Standard seven-segment labels: a top, b top-right, c bottom-right, d bottom, e bottom-left,
-# f top-left, g middle.
-SEGMENTS: dict[str, Rect] = {
-    "a": (0.0, CELL_H - THICK, CELL_W, CELL_H),
-    "b": (CELL_W - THICK, CELL_H / 2, CELL_W, CELL_H),
-    "c": (CELL_W - THICK, 0.0, CELL_W, CELL_H / 2),
-    "d": (0.0, 0.0, CELL_W, THICK),
-    "e": (0.0, 0.0, THICK, CELL_H / 2),
-    "f": (0.0, CELL_H / 2, THICK, CELL_H),
-    "g": (0.0, CELL_H / 2 - THICK / 2, CELL_W, CELL_H / 2 + THICK / 2),
+# The partial cells as triangles in cell units (0..1, y up), each counter-clockwise.
+_C = (0.5, 0.5)
+CELL_TRIS: dict[str, tuple[Tri, ...]] = {
+    "L": (((0, 0), (1, 0), (0, 1)),),
+    "J": (((0, 0), (1, 0), (1, 1)),),
+    "F": (((0, 0), (1, 1), (0, 1)),),
+    "7": (((1, 0), (1, 1), (0, 1)),),
+    "v": (((0, 1), _C, (1, 1)),),
+    "A": (((0, 0), (1, 0), _C),),
+    "V": (((0, 0), (1, 0), _C), ((0, 0), _C, (0, 1)), ((1, 0), (1, 1), _C)),
+    "H": (((0, 1), _C, (1, 1)), ((0, 0), _C, (0, 1)), ((1, 0), (1, 1), _C)),
 }
 
-DIGITS: dict[str, str] = {
-    "0": "abcdef",
-    "1": "bc",
-    "2": "abged",
-    "3": "abgcd",
-    "4": "fgbc",
-    "5": "afgcd",
-    "6": "afgedc",
-    "7": "abc",
-    "8": "abcdefg",
-    "9": "abcdfg",
+# Top row first. The 4 and the 2 are the logo's: a 45-degree stroke into a bar and a stem, and
+# a top bar cut at its left end that falls diagonally into a foot cut at its right end.
+DIGITS: dict[str, tuple[str, ...]] = {
+    "0": ("J#L", "#.#", "#.#", "#.#", "7#F"),
+    "1": ("J#.", ".#.", ".#.", ".#.", ".#."),
+    "2": ("F##", "..#", ".JF", "JF.", "##J"),
+    "3": ("F#L", "..#", ".##", "..#", "J#F"),
+    "4": (".JF", "JF.", "###", "..#", "..#"),
+    "5": ("###", "#..", "##L", "..#", "J#F"),
+    "6": ("J##", "#..", "##L", "#.#", "7#F"),
+    "7": ("###", "..#", ".JF", ".#.", ".#."),
+    "8": ("J#L", "#.#", "###", "#.#", "7#F"),
+    "9": ("J#L", "#.#", "7##", "..#", "J#F"),
 }
 
-# A lower-case m: three uprights joined by a bar, 0.6 of the cell height.
-M_HEIGHT = 0.6 * CELL_H
-M_RECTS: list[Rect] = [
-    (0.0, 0.0, THICK, M_HEIGHT),
-    (CELL_W / 2 - THICK / 2, 0.0, CELL_W / 2 + THICK / 2, M_HEIGHT),
-    (CELL_W - THICK, 0.0, CELL_W, M_HEIGHT),
-    (0.0, M_HEIGHT - THICK, CELL_W, M_HEIGHT),
-]
+# The meter's unit: a lower-case m, three rows (0.6 of the cell height), the middle stroke a V.
+M_ROWS: tuple[str, ...] = ("#V#", "#v#", "#.#")
 
-# Capitals on a 5 x 7 dot matrix, top row first; `#` is a lit pixel.
-FONT_COLS, FONT_ROWS = 5, 7
 LETTERS: dict[str, tuple[str, ...]] = {
-    "a": (".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
-    "b": ("####.", "#...#", "#...#", "####.", "#...#", "#...#", "####."),
-    "c": (".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."),
-    "d": ("####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."),
-    "e": ("#####", "#....", "#....", "####.", "#....", "#....", "#####"),
-    "f": ("#####", "#....", "#....", "####.", "#....", "#....", "#...."),
-    "g": (".###.", "#...#", "#....", "#.###", "#...#", "#...#", ".###."),
-    "h": ("#...#", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"),
-    "i": (".###.", "..#..", "..#..", "..#..", "..#..", "..#..", ".###."),
-    "j": ("..###", "...#.", "...#.", "...#.", "...#.", "#..#.", ".##.."),
-    "k": ("#...#", "#..#.", "#.#..", "##...", "#.#..", "#..#.", "#...#"),
-    "l": ("#....", "#....", "#....", "#....", "#....", "#....", "#####"),
-    "m": ("#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"),
-    "n": ("#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"),
-    "o": (".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
-    "p": ("####.", "#...#", "#...#", "####.", "#....", "#....", "#...."),
-    "q": (".###.", "#...#", "#...#", "#...#", "#.#.#", "#..#.", ".##.#"),
-    "r": ("####.", "#...#", "#...#", "####.", "#.#..", "#..#.", "#...#"),
-    "s": (".####", "#....", "#....", ".###.", "....#", "....#", "####."),
-    "t": ("#####", "..#..", "..#..", "..#..", "..#..", "..#..", "..#.."),
-    "u": ("#...#", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."),
-    "v": ("#...#", "#...#", "#...#", "#...#", "#...#", ".#.#.", "..#.."),
-    "w": ("#...#", "#...#", "#...#", "#.#.#", "#.#.#", "##.##", "#...#"),
-    "x": ("#...#", "#...#", ".#.#.", "..#..", ".#.#.", "#...#", "#...#"),
-    "y": ("#...#", "#...#", ".#.#.", "..#..", "..#..", "..#..", "..#.."),
-    "z": ("#####", "....#", "...#.", "..#..", ".#...", "#....", "#####"),
+    "a": ("J#L", "#.#", "###", "#.#", "#.#"),
+    "b": ("##L", "#.#", "###", "#.#", "##F"),
+    "c": ("J##", "#..", "#..", "#..", "7##"),
+    "d": ("##L", "#.#", "#.#", "#.#", "##F"),
+    "e": ("###", "#..", "##.", "#..", "###"),
+    "f": ("###", "#..", "##.", "#..", "#.."),
+    "g": ("J##", "#..", "#.#", "#.#", "7##"),
+    "h": ("#.#", "#.#", "###", "#.#", "#.#"),
+    "i": ("###", ".#.", ".#.", ".#.", "###"),
+    "j": ("..#", "..#", "..#", "#.#", "7#F"),
+    "k": ("#JF", "#F.", "#..", "#L.", "#7L"),
+    "l": ("#..", "#..", "#..", "#..", "###"),
+    "m": ("#V#", "#v#", "#.#", "#.#", "#.#"),
+    "n": ("#.#", "#L#", "#7#", "#.#", "#.#"),
+    "o": ("J#L", "#.#", "#.#", "#.#", "7#F"),
+    "p": ("##L", "#.#", "##F", "#..", "#.."),
+    "q": ("J#L", "#.#", "#.#", "#.#", "7##"),
+    "r": ("##L", "#.#", "##F", "#L.", "#7L"),
+    "s": ("J##", "#..", "7#L", "..#", "##F"),
+    "t": ("###", ".#.", ".#.", ".#.", ".#."),
+    "u": ("#.#", "#.#", "#.#", "#.#", "7#F"),
+    "v": ("#.#", "#.#", "#.#", "7VF", ".#."),
+    "w": ("#.#", "#.#", "#.#", "#A#", "#H#"),
+    "x": ("#.#", "7VF", ".#.", "JHL", "#.#"),
+    "y": ("#.#", "7VF", ".#.", ".#.", ".#."),
+    "z": ("###", "..#", ".JF", "JF.", "###"),
 }
 
 
-def matrix_rects(rows: tuple[str, ...]) -> list[Rect]:
-    """The lit pixels of a dot matrix as rects: runs along a row, merged down equal columns."""
-    if len(rows) != FONT_ROWS or any(len(row) != FONT_COLS for row in rows):
-        raise ValueError(f"a letter is {FONT_ROWS} rows of {FONT_COLS}: {rows!r}")
-    pixel_w, pixel_h = CELL_W / FONT_COLS, CELL_H / FONT_ROWS
+def glyph_shapes(rows: tuple[str, ...]) -> tuple[list[Rect], list[Tri]]:
+    """A grid glyph (top row first, cells as in the module docstring) as rects and triangles in
+    cell space: runs of full cells along a row, merged down equal columns, plus the half cells."""
+    if any(len(row) != FONT_COLS for row in rows) or len(rows) > FONT_ROWS:
+        raise ValueError(f"a glyph is at most {FONT_ROWS} rows of {FONT_COLS}: {rows!r}")
+    unknown = {c for row in rows for c in row} - set(CELL_TRIS) - {"#", "."}
+    if unknown:
+        raise ValueError(f"unknown cell codes {sorted(unknown)} in {rows!r}")
+    height = len(rows)
     open_runs: dict[tuple[int, int], int] = {}  # (first column, end column) -> first row
     spans: list[tuple[int, int, int, int]] = []  # first column, end column, first row, end row
-    for r in range(FONT_ROWS + 1):
+    for r in range(height + 1):
         runs: set[tuple[int, int]] = set()
-        if r < FONT_ROWS:
+        if r < height:
             c = 0
             while c < FONT_COLS:
                 if rows[r][c] != "#":
@@ -122,14 +135,25 @@ def matrix_rects(rows: tuple[str, ...]) -> list[Rect]:
         for run in runs:
             open_runs.setdefault(run, r)
     spans.sort(key=lambda s: (s[2], s[0]))
-    return [
-        (c0 * pixel_w, CELL_H - r1 * pixel_h, c1 * pixel_w, CELL_H - r0 * pixel_h)
+    rects = [
+        (c0 * UNIT, (height - r1) * UNIT, c1 * UNIT, (height - r0) * UNIT)
         for c0, c1, r0, r1 in spans
     ]
+    tris: list[Tri] = []
+    for r, row in enumerate(rows):
+        for c, code in enumerate(row):
+            ox, oy = c * UNIT, (height - 1 - r) * UNIT
+            for tri in CELL_TRIS.get(code, ()):
+                a, b, d = ((ox + px * UNIT, oy + py * UNIT) for px, py in tri)
+                tris.append((a, b, d))
+    return rects, tris
 
 
-def write_glyph(path: Path, name: str, rects: list[Rect]) -> tuple[int, int]:
-    """One OBJ per glyph: deduplicated vertices, one uv, one normal, two triangles per rect."""
+def write_glyph(
+    path: Path, name: str, rects: list[Rect], tris: list[Tri] | None = None
+) -> tuple[int, int]:
+    """One OBJ per glyph: deduplicated vertices, one uv, one normal, two triangles per rect and
+    the given counter-clockwise triangles."""
     verts: list[tuple[float, float]] = []
     index: dict[tuple[float, float], int] = {}
     faces: list[tuple[int, int, int]] = []
@@ -145,6 +169,8 @@ def write_glyph(path: Path, name: str, rects: list[Rect]) -> tuple[int, int]:
         a, b, c, d = vid(x0, y0), vid(x1, y0), vid(x1, y1), vid(x0, y1)
         faces.append((a, b, c))  # counter-clockwise seen from +Z
         faces.append((a, c, d))
+    for p, q, r in tris or []:
+        faces.append((vid(*p), vid(*q), vid(*r)))
 
     lines = [f"# 42run HUD glyph - {name} (tools/digits.py)", f"o {name}"]
     lines.extend(f"v {x:.5f} {y:.5f} 0.00000" for x, y in verts)
@@ -161,18 +187,14 @@ def main(argv: list[str]) -> int:
         return 2
     OUT.mkdir(parents=True, exist_ok=True)
     total_faces = 0
-    for digit, segments in DIGITS.items():
-        rects = [SEGMENTS[s] for s in segments]
-        nv, nf = write_glyph(OUT / f"digit_{digit}.obj", f"digit_{digit}", rects)
+    glyphs_out = [(f"digit_{d}", rows) for d, rows in DIGITS.items()]
+    glyphs_out.append(("digit_m", M_ROWS))
+    glyphs_out += [(f"letter_{c}", rows) for c, rows in LETTERS.items()]
+    for name, rows in glyphs_out:
+        rects, tris = glyph_shapes(rows)
+        nv, nf = write_glyph(OUT / f"{name}.obj", name, rects, tris)
         total_faces += nf
-        print(f"digit_{digit}.obj: {nv} vertices, {nf} triangles")
-    nv, nf = write_glyph(OUT / "digit_m.obj", "digit_m", M_RECTS)
-    total_faces += nf
-    print(f"digit_m.obj: {nv} vertices, {nf} triangles")
-    for letter, rows in LETTERS.items():
-        nv, nf = write_glyph(OUT / f"letter_{letter}.obj", f"letter_{letter}", matrix_rects(rows))
-        total_faces += nf
-        print(f"letter_{letter}.obj: {nv} vertices, {nf} triangles")
+        print(f"{name}.obj: {nv} vertices, {nf} triangles")
     glyphs = len(DIGITS) + 1 + len(LETTERS)
     print(
         f"{OUT.relative_to(ASSETS.parent)}: {glyphs} glyphs, {total_faces} triangles, "

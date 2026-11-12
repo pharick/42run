@@ -12,7 +12,7 @@ json2kit.py --check enforces the bands. Obstacles face +Z (toward the runner).
 import itertools
 import math
 
-from kit_concept import digits_42
+from kit_concept import logo_42
 from kitgen import RX, RY, RZ, Mesh, T, box, prism, register
 
 HOP_TOP = 0.5  # m, M3.9
@@ -137,7 +137,7 @@ def build_obstacles():
     m.add(box(-0.42, 0.08, -0.01, 0.42, 2.0, 0.01, "navy"))
     m.add(box(-0.42, 0.08, 0.01, 0.42, 0.5, 0.015, "teal"))  # lower band
     m.add(box(-0.02, 0.08, -0.04, 0.02, 2.0, -0.01, "charcoal"))  # pole
-    m.add(digits_42("sign_white", 0, 1.3, 0.035, h=0.42, t=0.02))
+    m.add(logo_42("sign_white", 0, 1.3, 0.035, h=0.4, t=0.02))
     m.add(box(-0.32, 0.95, 0.01, 0.32, 1.05, 0.02, "sign_white"))  # "DISCOVER PISCINE" line
     register(
         "banner_stand",

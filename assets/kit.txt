@@ -3,7 +3,7 @@
 # attach <asset> <point> <x y z>   (model-space socket, after its asset line)
 # obstacle <asset> <any|indoor|outdoor>   (spawnable, one lane; after its asset line)
 # light <asset> <x y z> <r g b> <radius>   (point light, model space; after its asset line)
-asset banner_stand models/banner_stand.obj 156 -0.45 0 -0.12 0.45 2 0.12 box
+asset banner_stand models/banner_stand.obj 148 -0.45 0 -0.12 0.45 2 0.12 box
 obstacle banner_stand indoor
 asset barricade models/barricade.obj 192 -0.85 -0.004 -0.283 0.85 1 0.283 box
 obstacle barricade outdoor
@@ -35,7 +35,7 @@ obstacle chair_stack indoor
 asset char_arm models/char_arm.obj 36 -0.085 -0.64 -0.09 0.085 0 0.09 none
 asset char_head models/char_head.obj 84 -0.19 0 -0.3 0.19 0.42 0.2 none
 asset char_leg models/char_leg.obj 60 -0.13 -0.8 -0.115 0.115 0 0.195 none
-asset char_torso models/char_torso.obj 180 -0.25 0 -0.24 0.25 0.64 0.18 none
+asset char_torso models/char_torso.obj 172 -0.25 0 -0.24 0.25 0.64 0.18 none
 attach char_torso neck 0 0.64 0
 attach char_torso shoulder_l -0.31 0.52 0
 attach char_torso shoulder_r 0.31 0.52 0
@@ -75,7 +75,7 @@ asset low_bar models/low_bar.obj 36 -1.9 0 -0.15 1.9 0.45 0.15 box
 asset menu_board models/menu_board.obj 72 -0.4 -0.003 -0.181 0.4 1.823 0.181 box
 obstacle menu_board outdoor
 asset pillar models/pillar.obj 36 -0.3 0 -0.3 0.3 3 0.3 box
-asset pillar_42 models/pillar_42.obj 216 -0.49 0 -0.42 0.49 3 0.42 box
+asset pillar_42 models/pillar_42.obj 200 -0.42 0 -0.42 0.42 3 0.42 box
 asset plant models/plant.obj 80 -0.216 0 -0.345 0.381 1.05 0.345 box
 asset plant_shelf models/plant_shelf.obj 132 -1 0 -0.1 1.02 0.55 0.15 none
 asset planter_bench models/planter_bench.obj 132 -1.3 0 -1.3 1.3 0.55 1.3 box
@@ -89,7 +89,7 @@ light ring_light 0 -0.1 0 0.98 0.98 0.98 6
 asset royal_emblem models/royal_emblem.obj 124 -0.26 -0.3 -0.26 0.26 0.42 0.26 sphere 0.35
 asset scooter models/scooter.obj 160 -0.35 0.019 -0.881 0.35 1.05 0.881 box
 asset shutter models/shutter.obj 180 -1 0 -0.1 1 3 0.25 none
-asset sign models/sign.obj 72 -0.45 0 -0.08 0.45 2 0.08 box
+asset sign models/sign.obj 136 -0.45 0 -0.08 0.45 2 0.08 box
 asset speed_gate models/speed_gate.obj 84 -0.9 0 -0.3 0.9 1 0.3 box
 asset spirit_house models/spirit_house.obj 76 -0.26 0 -0.26 0.26 1.95 0.26 box
 asset stairs models/stairs.obj 96 -1 0 -2 1 1.015 0 none

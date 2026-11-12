@@ -7,24 +7,45 @@ import math
 
 from kitgen import KIT, RX, RY, RZ, Mesh, T, box, prism, register, wedge
 
+# The official 42 logo (assets/README.md credits the source SVG), as convex pieces in the SVG's
+# own coordinates: x right, y down, the logo spanning x 32..928 and y -51.1..578. The "4" and the
+# "2" are concave polygons in the SVG; cut along their grid lines they are eight convex pieces, so
+# every face fans into triangles. The logo sits on a 164.8-unit grid: strokes one cell wide,
+# diagonals at 45 degrees.
+LOGO_42 = (
+    # "4": the diagonal, the bar, the stem
+    ((32, 279.1), (362.1, -51.1), (526.8, -51.1), (197.3, 279.1)),
+    ((32, 279.1), (362.1, 279.1), (362.1, 412.6), (32, 412.6)),
+    ((362.1, 279.1), (526.8, 279.1), (526.8, 578), (362.1, 578)),
+    # "2": the cut top-left corner, the top-right block, the diagonal, the foot, the cut corner
+    ((597.9, -51.1), (762.7, -51.1), (597.9, 114.2)),
+    ((762.7, -51.1), (928, -51.1), (928, 114.2), (762.7, 114.2)),
+    ((762.7, 114.2), (928, 114.2), (762.7, 279.1), (597.9, 279.1)),
+    ((597.9, 279.1), (762.7, 279.1), (762.7, 443.9), (597.9, 443.9)),
+    ((928, 279.1), (928, 443.9), (762.7, 443.9)),
+)
+LOGO_X0, LOGO_X1, LOGO_Y0, LOGO_Y1 = 32.0, 928.0, -51.1, 578.0
+LOGO_ASPECT = (LOGO_X1 - LOGO_X0) / (LOGO_Y1 - LOGO_Y0)  # width over height, about 1.42
 
-def digits_42(color, x=0.0, y=0.0, z=0.0, h=0.5, t=0.02):
-    """Blocky '42' built from boxes, lying in the XY plane, front face at +Z, total ~1.3h wide."""
+
+def logo_42(color, x=0.0, y=0.0, z=0.0, h=0.5, t=0.02):
+    """The official 42 logo, `h` m tall and LOGO_ASPECT * h wide, extruded `t` m: centred on `x`,
+    standing on `y` (the 4's stem reaches down to it), front face at `z` facing +Z."""
     m = Mesh()
-    u = h / 5.0
-    w = u * 0.9  # stroke width
-    # '4' : left stroke (upper half), cross bar, right stroke (full)
-    m.add(box(0, 2.2 * u, -t, w, 5 * u, 0, color))
-    m.add(box(0, 2.2 * u, -t, 3 * u, 2.2 * u + w, 0, color))
-    m.add(box(3 * u - w, 0, -t, 3 * u, 5 * u, 0, color))
-    ox = 4 * u
-    # '2' : top bar, right upper stroke, middle bar, left lower stroke, bottom bar
-    m.add(box(ox, 5 * u - w, -t, ox + 3 * u, 5 * u, 0, color))
-    m.add(box(ox + 3 * u - w, 2.5 * u, -t, ox + 3 * u, 5 * u, 0, color))
-    m.add(box(ox, 2.5 * u, -t, ox + 3 * u, 2.5 * u + w, 0, color))
-    m.add(box(ox, 0, -t, ox + w, 2.5 * u + w, 0, color))
-    m.add(box(ox, 0, -t, ox + 3 * u, w, 0, color))
-    return m.transformed(T(x - 3.5 * u, y, z))
+    s = h / (LOGO_Y1 - LOGO_Y0)
+    left = x - LOGO_ASPECT * h / 2
+    for piece in LOGO_42:
+        pts = [(left + (px - LOGO_X0) * s, y + (LOGO_Y1 - py) * s) for px, py in piece]
+        area = sum(
+            xa * yb - xb * ya for (xa, ya), (xb, yb) in zip(pts, pts[1:] + pts[:1], strict=True)
+        )
+        if area < 0:  # flipping y reverses the winding: make it counter-clockwise from +Z
+            pts.reverse()
+        m.poly([(px, py, z) for px, py in pts], color)  # front
+        m.poly([(px, py, z - t) for px, py in reversed(pts)], color)  # back
+        for (xa, ya), (xb, yb) in zip(pts, pts[1:] + pts[:1], strict=True):
+            m.poly([(xa, ya, z - t), (xb, yb, z - t), (xb, yb, z), (xa, ya, z)], color)  # sides
+    return m
 
 
 def build_concept_kit():
@@ -58,8 +79,8 @@ def build_concept_kit():
 
     m = Mesh()  # the big black 42 pillar from the board
     m.add(box(-0.4, 0, -0.4, 0.4, 3.0, 0.4, "charcoal"))
-    m.add(digits_42("white", 0, 1.7, 0.42, h=0.7))  # front face (protrudes 2 cm: no z-fight)
-    m.add(digits_42("white", 0, 1.7, 0.42, h=0.7), RY(180))  # back face
+    m.add(logo_42("white", 0, 1.8, 0.42, h=0.5))  # front face (protrudes 2 cm: no z-fight)
+    m.add(logo_42("white", 0, 1.8, 0.42, h=0.5), RY(180))  # back face
     m.add(box(-0.42, 0, -0.42, 0.42, 0.1, 0.42, "slate"))
     register(
         "pillar_42",
@@ -288,7 +309,7 @@ def build_concept_kit():
     m.add(box(-0.14, 0.53, -0.16, 0.14, 0.6, 0.17, "silver"))  # headphones band around the neck
     m.add(box(-0.19, 0.5, 0.08, -0.13, 0.6, 0.18, "silver"))  # ear cups
     m.add(box(0.13, 0.5, 0.08, 0.19, 0.6, 0.18, "silver"))
-    m.add(digits_42("white", 0, 0.24, 0.17, h=0.22))  # chest logo (2 cm proud of the hoodie)
+    m.add(logo_42("white", 0, 0.25, 0.17, h=0.2))  # chest logo (2 cm proud of the hoodie)
     m.add(box(-0.25, 0.0, -0.155, 0.25, 0.05, 0.155, "pants"))  # waistband
     register(
         "char_torso",
