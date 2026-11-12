@@ -53,6 +53,13 @@ inline constexpr GLint kLocVignette = 20;
 inline constexpr GLint kLocSaturation = 21;
 inline constexpr GLint kLocContrast = 22;
 inline constexpr GLint kLocTint = 23;
+// post.frag's outline (M4.6c).
+inline constexpr GLint kLocDepth = 24;
+inline constexpr GLint kLocNear = 25;
+inline constexpr GLint kLocFar = 26;
+inline constexpr GLint kLocOutlineStart = 27;
+inline constexpr GLint kLocOutlineEnd = 28;
+inline constexpr GLint kLocOutlineStrength = 29;
 
 struct State {
     GLuint nextId{1};
@@ -81,6 +88,13 @@ struct State {
     float lastVignette{-1.0F};
     float lastSaturation{-1.0F};
     float lastContrast{-1.0F};
+    // The outline's uploads (M4.6c), kept the same way: -1 until the first.
+    float lastNear{-1.0F};
+    float lastFar{-1.0F};
+    float lastOutlineStart{-1.0F};
+    float lastOutlineEnd{-1.0F};
+    float lastOutline{-1.0F}; // uOutlineStrength
+    int lastDepthUnit{-1};    // the unit uDepth was pointed at
     std::set<GLuint> liveShaders;
     std::set<GLuint> livePrograms;
     int drawCalls{0};             // DrawElements calls: the three lists
@@ -178,7 +192,7 @@ inline void APIENTRY fakeDeleteProgram(GLuint program) {
     g.livePrograms.erase(program);
 }
 inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 24> kUniforms{{
+    constexpr std::array<std::pair<const char*, GLint>, 30> kUniforms{{
         {"uPalette", kLocPalette},
         {"uEmissiveLightMask", kLocEmissiveLightMask},
         {"uViewProjectionMatrix", kLocViewProjection},
@@ -203,6 +217,12 @@ inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* n
         {"uSaturation", kLocSaturation},
         {"uContrast", kLocContrast},
         {"uTint", kLocTint},
+        {"uDepth", kLocDepth},
+        {"uNear", kLocNear},
+        {"uFar", kLocFar},
+        {"uOutlineStart", kLocOutlineStart},
+        {"uOutlineEnd", kLocOutlineEnd},
+        {"uOutlineStrength", kLocOutlineStrength},
     }};
     for (const auto& [uniform, location] : kUniforms) {
         if (std::strcmp(uniform, name) == 0) {
@@ -212,6 +232,9 @@ inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* n
     return -1;
 }
 inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
+    if (location == kLocDepth) {
+        g.lastDepthUnit = v0;
+    }
     if (location == kLocBrightnessZoneCount) {
         g.brightnessZoneCounts.push_back(v0);
     }
@@ -220,13 +243,23 @@ inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
     }
 }
 inline void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
-    // The post pass's three settings are kept apart, so `floats` stays the objects program's.
+    // The post pass's settings are kept apart, so `floats` stays the objects program's.
     if (location == kLocVignette) {
         g.lastVignette = v0;
     } else if (location == kLocSaturation) {
         g.lastSaturation = v0;
     } else if (location == kLocContrast) {
         g.lastContrast = v0;
+    } else if (location == kLocNear) {
+        g.lastNear = v0;
+    } else if (location == kLocFar) {
+        g.lastFar = v0;
+    } else if (location == kLocOutlineStart) {
+        g.lastOutlineStart = v0;
+    } else if (location == kLocOutlineEnd) {
+        g.lastOutlineEnd = v0;
+    } else if (location == kLocOutlineStrength) {
+        g.lastOutline = v0;
     } else {
         g.floats.emplace_back(location, v0);
     }

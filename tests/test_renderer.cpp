@@ -96,14 +96,23 @@ constexpr GLint kLocVignette = 20;
 constexpr GLint kLocSaturation = 21;
 constexpr GLint kLocContrast = 22;
 constexpr GLint kLocTint = 23;
+// post.frag's outline (M4.6c).
+constexpr GLint kLocDepth = 24;
+constexpr GLint kLocNear = 25;
+constexpr GLint kLocFar = 26;
+constexpr GLint kLocOutlineStart = 27;
+constexpr GLint kLocOutlineEnd = 28;
+constexpr GLint kLocOutlineStrength = 29;
 
 // True for the three sky colors: recorded apart, so `vec3s` stays the objects program's.
 constexpr bool isSkyColor(GLint location) {
     return location >= kLocSkyZenith && location <= kLocSkyGround;
 }
-// True for the post pass's settings (M4.6), recorded apart for the same reason.
+// True for the post pass's settings (M4.6, M4.6c), recorded apart for the same reason. The two
+// samplers are ints and stay in `ints`.
 constexpr bool isPostSetting(GLint location) {
-    return location >= kLocVignette && location <= kLocTint;
+    return (location >= kLocVignette && location <= kLocTint) ||
+           (location >= kLocNear && location <= kLocOutlineStrength);
 }
 
 // One upload of a post setting: a float, or the tint's three.
@@ -153,6 +162,7 @@ struct FakeGl {
     GLenum activeUnit{GL_TEXTURE0};
     GLuint boundTexture{0};
     std::vector<std::pair<GLenum, GLuint>> textureBinds; // (active unit, texture)
+    std::map<GLuint, GLint> textureFormats;              // internal format of each TexImage2D
     // Mesh path.
     GLuint boundVao{0};
     std::vector<GLuint> vaoBinds;          // every BindVertexArray argument, 0 included
@@ -258,6 +268,12 @@ GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
         {"uSaturation", kLocSaturation},
         {"uContrast", kLocContrast},
         {"uTint", kLocTint},
+        {"uDepth", kLocDepth},
+        {"uNear", kLocNear},
+        {"uFar", kLocFar},
+        {"uOutlineStart", kLocOutlineStart},
+        {"uOutlineEnd", kLocOutlineEnd},
+        {"uOutlineStrength", kLocOutlineStrength},
     };
     const auto it = kLocations.find(name);
     return it == kLocations.end() ? -1 : it->second;
@@ -356,9 +372,13 @@ void APIENTRY fakeBindTexture(GLenum /*target*/, GLuint texture) {
     g.trace.emplace_back("BindTexture");
 }
 void APIENTRY fakePixelStorei(GLenum /*pname*/, GLint /*param*/) {}
-void APIENTRY fakeTexImage2D(GLenum /*target*/, GLint /*level*/, GLint /*internalFormat*/,
+void APIENTRY fakeTexImage2D(GLenum /*target*/, GLint /*level*/, GLint internalFormat,
                              GLsizei /*width*/, GLsizei /*height*/, GLint /*border*/,
-                             GLenum /*format*/, GLenum /*type*/, const void* /*pixels*/) {}
+                             GLenum /*format*/, GLenum /*type*/, const void* /*pixels*/) {
+    if (!g.textureBinds.empty()) { // the texture bound last is the one being filled
+        g.textureFormats[g.textureBinds.back().second] = internalFormat;
+    }
+}
 void APIENTRY fakeTexParameteri(GLenum /*target*/, GLenum /*pname*/, GLint /*param*/) {}
 
 // --- mesh stand-ins.
@@ -848,8 +868,8 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         // The palette on unit 0 and the emissive light mask on unit 1: each sampler uniform
         // names its unit and each unit holds a different texture.
         // The two samplers once each; the zone and light counts twice each (the solids, then 0
-        // for the overlays); and the post pass's scene sampler.
-        REQUIRE(g.ints.size() == 7);
+        // for the overlays); and the post pass's scene and depth samplers.
+        REQUIRE(g.ints.size() == 8);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocPalette, 0}) == 1);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocEmissiveLightMask, 1}) == 1);
         // What a unit holds when the frame ends is its last bind: the target's two textures are
@@ -1697,6 +1717,39 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
         }
         CHECK(g.liveTextures.size() == 4); // palette, mask, the target's color and depth
     }
+    SECTION("the post shader reads the scene's depth texture on a fourth unit (M4.6c)") {
+        const auto unitOf = [](GLint location) {
+            const auto sampler = std::ranges::find_if(
+                g.ints, [location](const auto& upload) { return upload.first == location; });
+            REQUIRE(sampler != g.ints.end());
+            return sampler->second;
+        };
+        // A sampler left alone reads unit 0, the palette: the outline would be drawn from the
+        // palette's red channel.
+        const int depthUnit = unitOf(kLocDepth);
+        CHECK(depthUnit >= 2);
+        CHECK(depthUnit != unitOf(kLocScene));
+        const auto heldBy = [](int unit) {
+            const GLenum glUnit = GL_TEXTURE0 + static_cast<GLenum>(unit);
+            const auto bind =
+                std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                     [glUnit](const auto& b) { return b.first == glUnit; });
+            REQUIRE(bind != g.textureBinds.rend());
+            return bind->second;
+        };
+        // Each sampler's unit holds the target's own texture of that kind when the frame ends.
+        const GLuint depthTexture = heldBy(depthUnit);
+        const GLuint sceneTexture = heldBy(unitOf(kLocScene));
+        CHECK(g.liveTextures.contains(depthTexture));
+        CHECK(depthTexture != sceneTexture);
+        REQUIRE(g.textureFormats.contains(depthTexture));
+        REQUIRE(g.textureFormats.contains(sceneTexture));
+        CHECK(g.textureFormats.at(depthTexture) == GL_DEPTH_COMPONENT24);
+        CHECK(g.textureFormats.at(sceneTexture) == GL_RGBA8);
+        // The palette and the mask keep their units for the HUD.
+        CHECK(g.textureFormats.at(heldBy(0)) != GL_DEPTH_COMPONENT24);
+        CHECK(g.textureFormats.at(heldBy(1)) != GL_DEPTH_COMPONENT24);
+    }
     SECTION("the overlays are drawn onto the window after it, by the objects program") {
         for (const std::size_t i : {std::size_t{1}, std::size_t{2}}) {
             INFO("draw " << i);
@@ -1840,6 +1893,22 @@ TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults
     CHECK(frag.find("uniform float uSaturation = 1.0;") != std::string::npos);
     CHECK(frag.find("uniform float uContrast = 1.0;") != std::string::npos);
     CHECK(frag.find("uniform vec3 uTint = vec3(1.0);") != std::string::npos);
+    // The outline (M4.6c): strength 0 by default, so the pass draws no line until asked. The
+    // clip planes' initialisers are Camera's defaults.
+    CHECK(frag.find("uniform sampler2D uDepth;") != std::string::npos);
+    STATIC_CHECK(engine::PostSettings{}.outline == 0.0F);
+    STATIC_CHECK(engine::PostSettings{}.outlineStart == 20.0F);
+    STATIC_CHECK(engine::PostSettings{}.outlineEnd == 45.0F);
+    STATIC_CHECK(engine::PostSettings{}.outlineStart < engine::PostSettings{}.outlineEnd);
+    CHECK(frag.find("uniform float uOutlineStrength = 0.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uOutlineStart = 20.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uOutlineEnd = 45.0;") != std::string::npos);
+    STATIC_CHECK(Camera{}.zNear == 0.1F);
+    STATIC_CHECK(Camera{}.zFar == 100.0F);
+    CHECK(frag.find("uniform float uNear = 0.1;") != std::string::npos);
+    CHECK(frag.find("uniform float uFar = 100.0;") != std::string::npos);
+    // Whole texels, so the neighbors are exactly one pixel away and nothing is filtered.
+    CHECK(frag.find("texelFetch(uDepth") != std::string::npos);
     // The glass pass leaves alpha below 1 in the scene texture: the window gets alpha 1.
     CHECK(frag.find(", 1.0);") != std::string::npos);
 
@@ -1886,6 +1955,35 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
         CHECK(uploaded(kLocContrast)[0] == 1.0F);
         CHECK(uploaded(kLocTint) == std::array<float, 3>{1.0F, 1.0F, 1.0F});
     }
+    SECTION("the outline is off by default, with its fade range and the camera's clip planes") {
+        frame();
+        CHECK(uploaded(kLocOutlineStrength)[0] == 0.0F);
+        CHECK(uploaded(kLocOutlineStart)[0] == 20.0F);
+        CHECK(uploaded(kLocOutlineEnd)[0] == 45.0F);
+        CHECK(uploaded(kLocNear)[0] == s.camera.zNear);
+        CHECK(uploaded(kLocFar)[0] == s.camera.zFar);
+    }
+    SECTION("the outline's settings go up as given") {
+        s.renderer.setPost({.outline = 0.7F, .outlineStart = 12.0F, .outlineEnd = 30.0F});
+        frame();
+        CHECK(uploaded(kLocOutlineStrength)[0] == 0.7F);
+        CHECK(uploaded(kLocOutlineStart)[0] == 12.0F);
+        CHECK(uploaded(kLocOutlineEnd)[0] == 30.0F);
+        CHECK(uploaded(kLocVignette)[0] == 0.0F); // and the grade stays neutral
+    }
+    SECTION("the clip planes are the camera's of this frame: depth becomes metres with them") {
+        // The depth buffer was written with this frame's projection. Planes from another
+        // camera would turn the same depth into another distance and move every line.
+        s.camera.zNear = 0.5F;
+        s.camera.zFar = 80.0F;
+        frame();
+        CHECK(uploaded(kLocNear)[0] == 0.5F);
+        CHECK(uploaded(kLocFar)[0] == 80.0F);
+        s.camera.zFar = 250.0F;
+        frame();
+        CHECK(uploaded(kLocNear)[0] == 0.5F);
+        CHECK(uploaded(kLocFar)[0] == 250.0F);
+    }
     SECTION("what setPost was given is what goes up") {
         s.renderer.setPost({.vignette = 0.35F,
                             .saturation = 1.15F,
@@ -1901,7 +1999,7 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
         s.renderer.setPost({.vignette = 0.5F});
         frame();
         REQUIRE(g.postDraws.size() == 1);
-        REQUIRE(g.postUploads.size() == 4);
+        REQUIRE(g.postUploads.size() == 9); // four of the grade, five of the outline
         for (const PostUpload& u : g.postUploads) {
             // glUniform goes to the current program: with another one current, a setting
             // would land on a mesh uniform that happens to share the location.

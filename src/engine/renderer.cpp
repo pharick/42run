@@ -74,6 +74,8 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
                                          : 1.0F;
     viewProjectionMatrix_ = camera.viewProjection(aspectRatio_);
     cameraPosition_ = camera.position;
+    zNear_ = camera.zNear;
+    zFar_ = camera.zFar;
 
     drawList_.clear();
     wireframeList_.clear();
@@ -189,11 +191,19 @@ FrameStats Renderer::endFrame() {
     postShaderProgram_.use();
     GL_CHECK(gl::ActiveTexture(GL_TEXTURE2));
     GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, target.colorTexture()));
+    GL_CHECK(gl::ActiveTexture(GL_TEXTURE3));
+    GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, target.depthTexture()));
     postShaderProgram_.setInt("uScene", 2);
+    postShaderProgram_.setInt("uDepth", 3);
     postShaderProgram_.setFloat("uVignette", postSettings_.vignette);
     postShaderProgram_.setFloat("uSaturation", postSettings_.saturation);
     postShaderProgram_.setFloat("uContrast", postSettings_.contrast);
     postShaderProgram_.setVec3("uTint", postSettings_.tint);
+    postShaderProgram_.setFloat("uNear", zNear_);
+    postShaderProgram_.setFloat("uFar", zFar_);
+    postShaderProgram_.setFloat("uOutlineStart", postSettings_.outlineStart);
+    postShaderProgram_.setFloat("uOutlineEnd", postSettings_.outlineEnd);
+    postShaderProgram_.setFloat("uOutlineStrength", postSettings_.outline);
     GL_CHECK(gl::BindVertexArray(fullScreenTriangleMesh_.vao()));
     GL_CHECK(gl::DrawArrays(GL_TRIANGLES, 0, 3));
     boundVao = 0;

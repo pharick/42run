@@ -61,6 +61,7 @@ public:
         .vignette = 0.6F,
         .saturation = 1.35F,
         .contrast = 1.15F,
+        .outline = 0.5F,
     };
     /** Behind the menu and the pause text: the run's picture, darker and nearly gray. */
     static constexpr engine::PostSettings kScreenPost{
@@ -68,6 +69,7 @@ public:
         .saturation = 0.3F,
         .contrast = 1.0F,
         .tint = math::Vec3(0.45F, 0.45F, 0.45F),
+        .outline = 0.5F,
     };
     /** Behind the game-over text: gray first, then red. */
     static constexpr engine::PostSettings kGameOverPost{
@@ -75,6 +77,7 @@ public:
         .saturation = 0.0F,
         .contrast = 1.1F,
         .tint = math::Vec3(0.6F, 0.15F, 0.15F),
+        .outline = 0.5F,
     };
 
     /**

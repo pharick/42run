@@ -2142,6 +2142,22 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         STATIC_CHECK(Game::kPost.contrast >= 1.0F);
         STATIC_CHECK(Game::kPost.contrast <= 1.3F);
     }
+    SECTION("the run is drawn with an outline that is gone before the fog closes (M4.6c)") {
+        CHECK(g.lastOutline == Game::kPost.outline);
+        CHECK(g.lastOutlineStart == Game::kPost.outlineStart);
+        CHECK(g.lastOutlineEnd == Game::kPost.outlineEnd);
+        STATIC_CHECK(Game::kPost.outline > 0.0F);
+        STATIC_CHECK(Game::kPost.outline <= 1.0F);
+        STATIC_CHECK(Game::kPost.outlineStart > 0.0F);
+        STATIC_CHECK(Game::kPost.outlineStart < Game::kPost.outlineEnd);
+        // Far lines pack into a tangle at the end of the track: none where the fog is full.
+        STATIC_CHECK(Game::kPost.outlineEnd <= Game::kFogEnd);
+        // Depth becomes metres with the chase camera's own clip planes.
+        CHECK(g.lastNear == game.camera().zNear);
+        CHECK(g.lastFar == game.camera().zFar);
+        CHECK(g.lastFar == Game::kFarPlane);
+        CHECK(g.lastDepthUnit >= 2); // not the palette's or the mask's unit
+    }
     SECTION("each screen has its own picture: the post settings follow the state") {
         const auto frame = [&] {
             renderer.beginFrame(1280, 720, game.camera());
@@ -2151,7 +2167,9 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         const auto uploaded = [&](const engine::PostSettings& post) {
             frame();
             return g.lastVignette == post.vignette && g.lastSaturation == post.saturation &&
-                   g.lastContrast == post.contrast && g.lastTint == post.tint;
+                   g.lastContrast == post.contrast && g.lastTint == post.tint &&
+                   g.lastOutline == post.outline && g.lastOutlineStart == post.outlineStart &&
+                   g.lastOutlineEnd == post.outlineEnd;
         };
         CHECK(&Game::postOf(GameState::Running) == &Game::kPost);
         CHECK(&Game::postOf(GameState::Menu) == &Game::kScreenPost);
@@ -2203,6 +2221,7 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         CHECK(g.lastSaturation == 1.0F);
         CHECK(g.lastContrast == 1.0F);
         CHECK(g.lastTint == math::Vec3(1.0F, 1.0F, 1.0F));
+        CHECK(g.lastOutline == 0.0F); // and no line: the walk shows the meshes as they are
 
         game.update(kDt, Input{.toggleInspect = true}); // and the look is back with the run
         REQUIRE_FALSE(game.inspector().active());

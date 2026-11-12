@@ -57,6 +57,9 @@ struct PostSettings {
     float saturation{1.0F};                        // 0 gray, 1 unchanged
     float contrast{1.0F};                          // 1 unchanged, pivots on mid gray
     math::Vec3 tint{math::Vec3(1.0F, 1.0F, 1.0F)}; // multiplied in last, linear rgb
+    float outline{0.0F};                           // 0 no line, 1 full line
+    float outlineStart{20.0F};                     // m from the eye, full line up to here
+    float outlineEnd{45.0F};                       // m from the eye, no line from here on
 };
 
 /**
@@ -182,6 +185,8 @@ private:
     float fogStart_{kNoFog};    // m
     float fogEnd_{kNoFog};      // m
     float aspectRatio_{1.0F};
+    float zNear_{0.1F};  // m, of the last beginFrame
+    float zFar_{100.0F}; // m, of the last beginFrame
 };
 
 } // namespace engine
