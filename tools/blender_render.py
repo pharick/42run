@@ -13,7 +13,7 @@ import math
 import os
 import sys
 
-import bpy
+import bpy  # pyright: ignore[reportMissingModuleSource]  (the `blender` group; CI has stubs only)
 
 import numpy as np
 from mathutils import Matrix  # pyright: ignore[reportMissingModuleSource]  (registered by bpy)

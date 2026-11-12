@@ -1262,7 +1262,8 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
     }
     SECTION("the order: depth off, sky program, its uniforms, the draw, depth on, the scene") {
         const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
-        const auto after = [](auto from, const std::string& entry) {
+        // By reference: MSVC's checked iterators are not cheap to copy, and clang-tidy says so.
+        const auto after = [](const auto& from, const std::string& entry) {
             return std::find(from + 1, g.trace.end(), entry);
         };
         const auto depthOff = at("Disable " + std::to_string(GL_DEPTH_TEST));
@@ -1273,7 +1274,7 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         const auto depthOn = after(skyDraw, "Enable " + std::to_string(GL_DEPTH_TEST));
         const auto objectsUse = after(skyUse, "UseProgram");
         const auto firstListDraw = at("DrawElements " + std::to_string(s.a.vao()));
-        for (const auto it :
+        for (const auto& it :
              {depthOff, skyUse, inverse, horizon, skyDraw, depthOn, objectsUse, firstListDraw}) {
             REQUIRE(it != g.trace.end());
         }

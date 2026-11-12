@@ -3,7 +3,7 @@
 import glob
 import os
 
-import bpy
+import bpy  # pyright: ignore[reportMissingModuleSource]  (the `blender` group; CI has stubs only)
 
 import bmesh  # pyright: ignore[reportMissingModuleSource]  (registered by bpy)
 
