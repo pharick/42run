@@ -33,13 +33,13 @@ struct PatternSet {
     std::size_t count{0};
 };
 
-/** Parses a row token, three of `.` `J` `D` for lanes -1 0 +1, into `out`. Never prints. */
+/** Parses a row token, three of `.` `j` `J` `D` for lanes -1 0 +1, into `out`. Never prints. */
 [[nodiscard]] bool parsePatternRow(std::string_view token, PatternRow& out) noexcept;
-/** True when some lane is Free or Jump in every row: a straight line through the pattern. */
+/** True when some lane holds no Dodge in any row: a straight line through the pattern. */
 [[nodiscard]] bool hasPassableLane(const Pattern& pattern) noexcept;
 /** True when every cell of every row is Free. */
 [[nodiscard]] bool placesNothing(const Pattern& pattern) noexcept;
-/** The row glyph of a kind: `.`, `J` or `D`. */
+/** The row glyph of a kind: `.`, `j`, `J` or `D`. */
 [[nodiscard]] char cellGlyph(CellKind kind) noexcept;
 
 } // namespace game

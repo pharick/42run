@@ -20,8 +20,8 @@ difficulty.maxSpeed 16
 # m from baseSpeed to maxSpeed
 difficulty.rampDistance 600
 # chance per candidate cell that a pattern starts, 0..1, at distance 0 and at rampDistance
-difficulty.obstacleDensityStart 0.12
-difficulty.obstacleDensityEnd 0.3
+difficulty.obstacleDensityStart 0.22
+difficulty.obstacleDensityEnd 0.5
 
 # --- generator: applies from the next restart (R)
 # first picks are flat start chunks, under open sky
@@ -53,11 +53,37 @@ spawn.difficultyWindow 0.4
 #               spawn.difficultyWindow. If no pattern is inside the window, all count at base weight.
 #   gap         seconds of free track after the last row: cells = ceil(speed * gap). The spawner
 #               adds nothing: gap 0 lets the next stamp start on the next metre.
-#   rows        metres near to far, each three cells for lanes -1 0 +1: . free, J a jump kind,
-#               D a dodge kind. One lane must stay passable (. or J) through every row.
-pattern single_jump      40 0.0 0.6  .J.
-pattern single_dodge     25 0.1 0.6  .D.
-pattern dodge_pair       25 0.3 0.6  D.D
-pattern hurdle_wall      15 0.5 0.8  DJD
-pattern corridor         10 0.6 0.7  D.D D.D D.D
-pattern gate_then_hurdle 12 0.8 0.8  D.D ... ... ... .J.
+#   rows        metres near to far, each three cells for lanes -1 0 +1: . free, j a hop (a
+#               0.5 m piece), J a hurdle (a 1.0 m piece), D a dodge. The case of the j is the
+#               class. One lane must stay passable (no D) through every row.
+#
+# How the set is built:
+#   - Every pattern is solved by one decision taken before it: pick a lane, and jump or not.
+#     Rows are metres, so a move asked for inside a pattern would have half the time at
+#     16 m/s that it has at 8.
+#   - The gap is the time to the next decision. 0.5 s after a pattern that needs no jump;
+#     0.65 to 0.7 s after one that does, because the jump itself lasts 0.6 s and the runner
+#     lands 0.3 s past the piece.
+#   - The run opens on hops and dodges. A hop leaves about 0.37 s to time the jump at the
+#     starting speed, a hurdle 0.14 s, so no hurdle and no wall is at home below 0.4.
+#   - Past the ramp the mix is the last five lines and the two forced hops.
+#
+# the opening: one piece, or two with the centre free
+pattern single_hop       30 0.0  0.6   .j.
+pattern single_dodge     20 0.1  0.5   .D.
+pattern dodge_pair       20 0.2  0.5   D.D
+# early: a row to hop anywhere, and two lanes shut
+pattern hop_row          15 0.25 0.7   jjj
+pattern side_block_left  12 0.3  0.5   DD.
+pattern side_block_right 12 0.3  0.5   .DD
+# the middle: hurdles arrive, and rows where every lane asks for something
+pattern single_hurdle    20 0.4  0.65  .J.
+pattern hop_wall         18 0.4  0.7   DjD
+pattern split_row        15 0.5  0.7   jDj
+pattern forced_hop_left  10 0.65 0.7   jDD
+pattern forced_hop_right 10 0.65 0.7   DDj
+# the end of the ramp and everything after it
+pattern hurdle_wall      18 0.7  0.7   DJD
+pattern corridor         10 0.75 0.6   D.D D.D D.D
+pattern gate_then_hurdle 14 0.85 0.7   D.D ... ... ... .J.
+pattern hurdle_row       12 0.95 0.7   JJJ

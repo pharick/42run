@@ -27,7 +27,7 @@ uv run tools/blender_render.py all # -> build/renders/: blender_kit_sheet.png, b
   0.6 m deep: `barrier`, `barricade`, `crate`, `turnstile`. **Dodge** 1.8 m or more: `box_stack`,
   `chair_stack`, `kiosk`, `banner_stand`, `menu_board`. Nothing tops out between 1.05 and 1.8 m,
   where a piece would look jumpable and not be. `tools/json2kit.py --check` enforces the bands. The
-  game still classes by height against the jump (hop and hurdle are both "jump") until M3.12.
+  game classes by height against the jump, and since M3.12 splits the jumpable ones at 0.75 m.
 * **Three new chunks (M3.10)**: `food_arcade` (stall fronts, garden rail), `parking` (cars,
   scooters, carport, brick block) and `gate_lobby` (speed gates, roller shutters, gloss floor).
   `sky_walk` is now the orange-truss skybridge with a glass roof. `menu_board` is the first
@@ -62,8 +62,9 @@ it never puts a box collider in a lane (`tools/json2chunk.py --check` and the ga
 that does). Obstacles and pickups are spawned at run time on a 3 x 12 grid of one-metre cells per
 chunk. Which assets are obstacles is data too: an asset with a `context` (`any`, `indoor`,
 `outdoor`) in `kit.json` gets an `obstacle <asset> <context>` line in `kit.txt`; every obstacle
-covers one lane, and the game classes it as jump or dodge from its box height. What the spawner
-lays is data as well: the `pattern` lines of `tuning.txt` (rows of `.JD` cells, see the file). `stairs` has
+covers one lane, and the game classes it as hop, hurdle or dodge from its box height (M3.12). What
+the spawner lays is data as well: the `pattern` lines of `tuning.txt` (rows of `.jJD` cells: `j` a
+hop, `J` a hurdle, `D` a dodge; see the file for the rules the set is built by). `stairs` has
 `exit_y: 1.0` — the next chunk starts 1 m higher; `stairs_down` is the mirrored flight.
 
 **Facing convention**: props are modelled facing +Z. The runner faces −Z, so the game applies

@@ -26,7 +26,7 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, SpawnTuning t
             return std::nullopt;
         }
         const CellKind kind = kindFor(*asset, maxJumpTop);
-        if (kind == CellKind::Jump) {
+        if (isJumpable(kind)) {
             ++jumpableCount;
         } else {
             ++dodgeableCount;
@@ -248,7 +248,10 @@ void ObstacleField::markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noe
 }
 
 CellKind ObstacleField::kindFor(const KitAsset& asset, float maxJumpTop) noexcept {
-    return asset.boundsMax.y <= maxJumpTop ? CellKind::Jump : CellKind::Dodge;
+    if (asset.boundsMax.y > maxJumpTop) {
+        return CellKind::Dodge;
+    }
+    return asset.boundsMax.y <= kHopMaxTop ? CellKind::Hop : CellKind::Hurdle;
 }
 
 bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t metre, const PlacedChunk& slot,

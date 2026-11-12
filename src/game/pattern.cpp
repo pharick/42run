@@ -12,8 +12,11 @@ bool parsePatternRow(std::string_view token, PatternRow& out) noexcept {
         case '.':
             row[i] = CellKind::Free;
             break;
+        case 'j':
+            row[i] = CellKind::Hop;
+            break;
         case 'J':
-            row[i] = CellKind::Jump;
+            row[i] = CellKind::Hurdle;
             break;
         case 'D':
             row[i] = CellKind::Dodge;
@@ -52,7 +55,9 @@ bool placesNothing(const Pattern& pattern) noexcept {
 
 char cellGlyph(CellKind kind) noexcept {
     switch (kind) {
-    case CellKind::Jump:
+    case CellKind::Hop:
+        return 'j';
+    case CellKind::Hurdle:
         return 'J';
     case CellKind::Dodge:
         return 'D';

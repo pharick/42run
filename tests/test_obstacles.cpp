@@ -192,42 +192,73 @@ TEST_CASE("Pattern rows: parse, passable lane, nothing placed, glyphs", "[game][
     STATIC_CHECK(game::kMaxPatterns == 16);
     STATIC_CHECK(std::is_trivially_copyable_v<game::SpawnTuning>);
 
-    SECTION("a row is three of . J D for lanes -1 0 +1") {
+    SECTION("a row is three of . j J D for lanes -1 0 +1") {
         game::PatternRow row{};
         REQUIRE(game::parsePatternRow("DJ.", row));
         CHECK(row[game::laneIndex(-1)] == CellKind::Dodge);
-        CHECK(row[game::laneIndex(0)] == CellKind::Jump);
+        CHECK(row[game::laneIndex(0)] == CellKind::Hurdle);
         CHECK(row[game::laneIndex(1)] == CellKind::Free);
         REQUIRE(game::parsePatternRow("...", row));
         CHECK(row == game::PatternRow{CellKind::Free, CellKind::Free, CellKind::Free});
     }
+    SECTION("j is a hop and J a hurdle (M3.12): the case of the letter is the class") {
+        game::PatternRow row{};
+        REQUIRE(game::parsePatternRow("jJj", row));
+        CHECK(row == game::PatternRow{CellKind::Hop, CellKind::Hurdle, CellKind::Hop});
+        REQUIRE(game::parsePatternRow("DjD", row));
+        CHECK(row == game::PatternRow{CellKind::Dodge, CellKind::Hop, CellKind::Dodge});
+    }
     SECTION("anything else is refused and leaves the row alone") {
-        game::PatternRow row{CellKind::Jump, CellKind::Jump, CellKind::Jump};
+        game::PatternRow row{CellKind::Hurdle, CellKind::Hop, CellKind::Hurdle};
         const game::PatternRow before = row;
-        for (const std::string_view bad : {"", "D", "DJ", "DJDD", "DXD", "djd", "D J", "0.0"}) {
+        // A lower-case d is no kind: only the jump letter has two cases.
+        for (const std::string_view bad :
+             {"", "D", "DJ", "DJDD", "DXD", "djd", "D J", "0.0", "jj", "hhh", "JjJj"}) {
             INFO("'" << bad << "'");
             CHECK_FALSE(game::parsePatternRow(bad, row));
             CHECK(row == before);
         }
     }
-    SECTION("hasPassableLane: some lane is Free or Jump in every row") {
+    SECTION("hasPassableLane: some lane is Free, Hop or Hurdle in every row") {
         CHECK(game::hasPassableLane(pattern({"DJD"})));
+        CHECK(game::hasPassableLane(pattern({"DjD"})));
         CHECK(game::hasPassableLane(pattern({"D.D", "...", ".J."})));
+        // One lane may hold a hop in one row and a hurdle in the next: both are jumped.
+        CHECK(game::hasPassableLane(pattern({"DjD", "DJD", "D.D"})));
     }
     SECTION("hasPassableLane: a lane blocked in any row is not a line through") {
         CHECK_FALSE(game::hasPassableLane(pattern({"D..", ".D.", "..D"}))); // a diagonal
         CHECK_FALSE(game::hasPassableLane(pattern({"DD.", "D.D", ".DD"})));
         CHECK_FALSE(game::hasPassableLane(pattern({"DDD"})));
         CHECK(game::hasPassableLane(pattern({"DDJ"})));
+        CHECK(game::hasPassableLane(pattern({"DDj"})));
     }
     SECTION("placesNothing: every cell Free") {
         CHECK(game::placesNothing(pattern({"...", "..."})));
         CHECK_FALSE(game::placesNothing(pattern({"...", "..J"})));
+        CHECK_FALSE(game::placesNothing(pattern({"...", "j.."})));
     }
     SECTION("cellGlyph is the inverse of the row characters") {
         CHECK(game::cellGlyph(CellKind::Free) == '.');
-        CHECK(game::cellGlyph(CellKind::Jump) == 'J');
+        CHECK(game::cellGlyph(CellKind::Hop) == 'j');
+        CHECK(game::cellGlyph(CellKind::Hurdle) == 'J');
         CHECK(game::cellGlyph(CellKind::Dodge) == 'D');
+        // Round trip: every row the parser takes prints back as itself.
+        for (const std::string_view text : {"...", "jJD", "DjD", "J.j"}) {
+            game::PatternRow row{};
+            REQUIRE(game::parsePatternRow(text, row));
+            std::string printed;
+            for (const CellKind kind : row) {
+                printed += game::cellGlyph(kind);
+            }
+            CHECK(printed == text);
+        }
+    }
+    SECTION("isJumpable: the two kinds a jump clears") {
+        STATIC_CHECK_FALSE(game::isJumpable(CellKind::Free));
+        STATIC_CHECK(game::isJumpable(CellKind::Hop));
+        STATIC_CHECK(game::isJumpable(CellKind::Hurdle));
+        STATIC_CHECK_FALSE(game::isJumpable(CellKind::Dodge));
     }
 }
 
@@ -276,52 +307,83 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
             CHECK(&assets.kit.assets()[s.asset->index] == s.asset);
         }
     }
-    SECTION("the class comes from the box top against maxJumpTop") {
+    SECTION("the class comes from the box top: against maxJumpTop, then against kHopMaxTop") {
+        STATIC_CHECK(ObstacleField::kHopMaxTop == 0.75F); // between the 0.5 m and 1.0 m bands
         for (const ObstacleSpec& s : field.specs()) {
             INFO(s.asset->name << " top " << s.asset->boundsMax.y);
-            CHECK(s.cellKind ==
-                  (s.asset->boundsMax.y <= kJumpTop ? CellKind::Jump : CellKind::Dodge));
+            const float top = s.asset->boundsMax.y;
+            CellKind expected = CellKind::Dodge;
+            if (top <= kJumpTop) {
+                expected = top <= ObstacleField::kHopMaxTop ? CellKind::Hop : CellKind::Hurdle;
+            }
+            CHECK(s.cellKind == expected);
         }
-        // The stock kit: a 1.25 m jump with 0.2 m of clearance takes the hops and hurdles (M3.9:
-        // 0.5 m and 1.0 m tops) and none of the 1.8 m and taller dodges.
-        REQUIRE(specNamed(field, "crate") != nullptr);
-        REQUIRE(specNamed(field, "box_stack") != nullptr);
-        REQUIRE(specNamed(field, "chair_stack") != nullptr);
-        CHECK(specNamed(field, "crate")->cellKind == CellKind::Jump);
-        CHECK(specNamed(field, "barrier")->cellKind == CellKind::Jump);
-        CHECK(specNamed(field, "turnstile")->cellKind == CellKind::Jump);
-        CHECK(specNamed(field, "box_stack")->cellKind == CellKind::Dodge);
-        CHECK(specNamed(field, "chair_stack")->cellKind == CellKind::Dodge);
-        REQUIRE(specNamed(field, "cone_bar") != nullptr);
-        REQUIRE(specNamed(field, "menu_board") != nullptr);
-        CHECK(specNamed(field, "cone_bar")->cellKind == CellKind::Jump);
-        CHECK(specNamed(field, "menu_board")->cellKind == CellKind::Dodge);
+        // The stock kit (M3.9 bands) under a 1.25 m jump with 0.2 m of clearance: 0.5 m tops
+        // are hops, 1.0 m tops hurdles, 1.8 m and taller dodges.
+        std::map<CellKind, std::set<std::string>> byKind;
+        for (const ObstacleSpec& s : field.specs()) {
+            byKind[s.cellKind].insert(s.asset->name);
+        }
+        CHECK(byKind[CellKind::Hop] == std::set<std::string>{"box", "cone_bar", "poufs"});
+        CHECK(byKind[CellKind::Hurdle] ==
+              std::set<std::string>{"barricade", "barrier", "crate", "turnstile"});
+        CHECK(byKind[CellKind::Dodge] == std::set<std::string>{"banner_stand", "box_stack",
+                                                               "chair_stack", "kiosk",
+                                                               "menu_board"});
+        CHECK(byKind[CellKind::Free].empty());                // no obstacle is "nothing"
         CHECK(specNamed(field, "low_bar") == nullptr);        // scenery since M3.7e
         CHECK(specNamed(field, "fallen_monitor") == nullptr); // scenery since M3.9
         CHECK(specNamed(field, "speed_gate") == nullptr);     // the turnstile's scenery twin
     }
-    SECTION("a lower jump reclassifies: with a 0.5 m ceiling only the low pieces stay jumpable") {
+    SECTION("a lower jump reclassifies: with a 0.5 m ceiling only the hops stay jumpable") {
         const ObstacleField low = assets.field(1, 0.5F);
-        std::size_t jumpable = 0;
+        std::size_t hops = 0;
         for (const ObstacleSpec& s : low.specs()) {
-            jumpable += s.cellKind == CellKind::Jump ? 1 : 0;
+            hops += s.cellKind == CellKind::Hop ? 1 : 0;
+            CHECK(s.cellKind != CellKind::Hurdle); // nothing between 0.5 m and the ceiling
             CHECK((s.cellKind == CellKind::Dodge || s.asset->boundsMax.y <= 0.5F));
         }
-        CHECK(jumpable > 0);
-        CHECK(jumpable < low.specs().size());
+        CHECK(hops == 3);
     }
-    SECTION("both contexts have a Jump kind and a Dodge kind (M3.10: menu_board outdoors)") {
+    SECTION("a jump under the hop height: a piece nobody can clear is a Dodge, never a Hop") {
+        // The 0.5 m parcels sit under kHopMaxTop, but a 0.4 m jump does not clear them. Testing
+        // the hop height first would hand the spawner a hop that ends the run.
+        TempDir tmp;
+        Kit low;
+        REQUIRE(low.load(tmp.write("low.txt", "asset step models/step.obj 12 -0.5 0 -0.3 "
+                                              "0.5 0.3 0.3 box\n"
+                                              "obstacle step any\n"
+                                              "asset parcel models/parcel.obj 12 -0.35 0 -0.3 "
+                                              "0.35 0.5 0.3 box\n"
+                                              "obstacle parcel any\n")));
+        const std::optional<ObstacleField> made =
+            ObstacleField::create(low, game::SpawnTuning{}, 0.4F, 1);
+        REQUIRE(made.has_value());
+        const ObstacleField tiny = made.value_or(field);
+        REQUIRE(tiny.specs().size() == 2);
+        CHECK(tiny.specs()[0].cellKind == CellKind::Hop);   // 0.3 m: under the 0.4 m jump
+        CHECK(tiny.specs()[1].cellKind == CellKind::Dodge); // 0.5 m: over it
+    }
+    SECTION("a higher jump turns a Dodge into a Hurdle, never into a Hop") {
+        const ObstacleField high = assets.field(1, 1.9F);
+        for (const ObstacleSpec& s : high.specs()) {
+            INFO(s.asset->name << " top " << s.asset->boundsMax.y);
+            CHECK((s.cellKind == CellKind::Hop) == (s.asset->boundsMax.y <= 0.75F));
+        }
+        REQUIRE(specNamed(high, "box_stack") != nullptr);
+        CHECK(specNamed(high, "box_stack")->cellKind == CellKind::Hurdle); // 1.8 m, was a Dodge
+        REQUIRE(specNamed(high, "banner_stand") != nullptr);
+        CHECK(specNamed(high, "banner_stand")->cellKind == CellKind::Dodge); // 2.0 m
+    }
+    SECTION("both contexts have a hop, a hurdle and a dodge (M3.10: menu_board outdoors)") {
         for (const ObstacleContext where : {ObstacleContext::Indoor, ObstacleContext::Outdoor}) {
-            bool jump = false;
-            bool dodge = false;
+            std::set<CellKind> kinds;
             for (const ObstacleSpec& s : field.specs()) {
                 if (s.context == ObstacleContext::Any || s.context == where) {
-                    jump = jump || s.cellKind == CellKind::Jump;
-                    dodge = dodge || s.cellKind == CellKind::Dodge;
+                    kinds.insert(s.cellKind);
                 }
             }
-            CHECK(jump);
-            CHECK(dodge);
+            CHECK(kinds == std::set<CellKind>{CellKind::Hop, CellKind::Hurdle, CellKind::Dodge});
         }
     }
     SECTION("a field starts empty") {
@@ -370,8 +432,8 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
         REQUIRE(field.has_value());
         if (field) {
             REQUIRE(field->specs().size() == 2);
-            CHECK(field->specs()[0].cellKind == game::CellKind::Jump);  // 1 m: under the jump top
-            CHECK(field->specs()[1].cellKind == game::CellKind::Dodge); // 2 m: over it
+            CHECK(field->specs()[0].cellKind == game::CellKind::Hurdle); // 1 m: under the jump
+            CHECK(field->specs()[1].cellKind == game::CellKind::Dodge);  // 2 m: over it
             CHECK(field->specs()[0].asset->index == 0);
             CHECK(field->specs()[1].asset->index == 1);
         }
@@ -406,26 +468,36 @@ TEST_CASE("ObstacleField::gapCellsAfter: the pattern's seconds at speed, rounded
 TEST_CASE("ObstacleField::setMaxJumpTop re-classifies every kind", "[game][obstacles][assets]") {
     const Assets assets;
     ObstacleField field = assets.field(1);
-    const auto jumps = [&] {
+    const auto count = [&](CellKind kind) {
         std::size_t n = 0;
         for (const ObstacleSpec& s : field.specs()) {
-            n += s.cellKind == game::CellKind::Jump ? 1 : 0;
+            n += s.cellKind == kind ? 1 : 0;
         }
         return n;
     };
+    const auto jumps = [&] { return count(CellKind::Hop) + count(CellKind::Hurdle); };
     const std::size_t shipped = jumps();
+    const std::size_t shippedHops = count(CellKind::Hop);
     CHECK(shipped > 0);
     CHECK(shipped < field.specs().size());
+    CHECK(shippedHops == 3);
 
     field.setMaxJumpTop(100.0F); // everything clears
     CHECK(jumps() == field.specs().size());
+    CHECK(count(CellKind::Hop) == shippedHops); // a higher jump makes hurdles, never hops
+    CHECK(count(CellKind::Dodge) == 0);
+    field.setMaxJumpTop(0.6F); // between the bands: the hops clear, the hurdles do not
+    CHECK(count(CellKind::Hop) == shippedHops);
+    CHECK(count(CellKind::Hurdle) == 0);
     field.setMaxJumpTop(0.0F); // nothing does
     CHECK(jumps() == 0);
+    CHECK(count(CellKind::Dodge) == field.specs().size());
     field.setMaxJumpTop(kJumpTop); // back to the shipped split
     CHECK(jumps() == shipped);
+    CHECK(count(CellKind::Hop) == shippedHops);
     for (const ObstacleSpec& s : field.specs()) {
         INFO(s.asset->name);
-        CHECK((s.cellKind == game::CellKind::Jump) == (s.asset->boundsMax.y <= kJumpTop));
+        CHECK(game::isJumpable(s.cellKind) == (s.asset->boundsMax.y <= kJumpTop));
     }
 }
 
@@ -557,9 +629,10 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         }
     }
     SECTION("every shipped pattern shows up over a long run at the progress it is at home") {
-        bool wall = false;     // DJD: three pieces at one z, Jump in the centre
-        bool corridor = false; // D.D on three consecutive metres
-        bool gate = false;     // D.D, then .J. four metres on
+        bool hopWall = false;    // DjD: three pieces at one z, a hop in the centre
+        bool hurdleWall = false; // DJD: the same with a hurdle
+        bool corridor = false;   // D.D on three consecutive metres
+        bool gate = false;       // D.D, then .J. four metres on
         const auto scan = [&](const ObstacleField& f) {
             const auto rows = rowsOf(f);
             const auto rowAt = [&](float z) {
@@ -568,22 +641,24 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
             };
             for (const auto& [z, row] : rows) {
                 const bool pair = row[0] == CellKind::Dodge && row[2] == CellKind::Dodge;
-                wall = wall || (pair && row[1] == CellKind::Jump);
+                hopWall = hopWall || (pair && row[1] == CellKind::Hop);
+                hurdleWall = hurdleWall || (pair && row[1] == CellKind::Hurdle);
                 corridor = corridor || (pair && rowAt(z - 1.0F)[0] == CellKind::Dodge &&
                                         rowAt(z - 1.0F)[2] == CellKind::Dodge &&
                                         rowAt(z - 2.0F)[0] == CellKind::Dodge &&
                                         rowAt(z - 2.0F)[2] == CellKind::Dodge);
                 gate = gate ||
-                       (pair && row[1] == CellKind::Free && rowAt(z - 4.0F)[1] == CellKind::Jump);
+                       (pair && row[1] == CellKind::Free && rowAt(z - 4.0F)[1] == CellKind::Hurdle);
             }
         };
         scan(field);
         // Nine slots is a small sample; walk further, cycling the progress through the middle
-        // and the end of the ramp so each pattern gets rounds near its own difficulty.
+        // and the end of the ramp so each pattern gets rounds near its own difficulty: the hop
+        // wall is at home at 0.4, the corridor at 0.6, the hurdle wall at 0.7, the gate at 0.8.
         ObstacleField more = assets.field(3);
         std::vector<PlacedChunk> ahead = slots;
-        constexpr std::array<float, 3> kProgress{0.5F, 0.6F, 0.8F};
-        for (int round = 0; round < 90 && !(wall && corridor && gate); ++round) {
+        constexpr std::array<float, 3> kProgress{0.4F, 0.6F, 0.8F};
+        for (int round = 0; round < 90 && !(hopWall && hurdleWall && corridor && gate); ++round) {
             for (PlacedChunk& s : ahead) {
                 s.zStart -= ChunkPrefab::kLength * 9.0F;
             }
@@ -591,7 +666,8 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
             scan(more);
             more.tick(ahead.front().zStart - 1000.0F); // retire everything: keep the pool free
         }
-        CHECK(wall);
+        CHECK(hopWall);
+        CHECK(hurdleWall);
         CHECK(corridor);
         CHECK(gate);
     }
@@ -602,16 +678,88 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
     const ChunkPrefab straight = loadResolved(assets.kit, "straight");
     const std::vector<PlacedChunk> slots = run(straight, 9);
 
-    SECTION("a hurdle wall: three pieces at one z, Jump in the centre, Dodge outside") {
+    SECTION("a hurdle wall: three pieces at one z, a hurdle in the centre, Dodge outside") {
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DJD"})}));
         field.fill(slots, 8.0F, 1.0F, 1.0F);
         const auto rows = rowsOf(field);
         REQUIRE_FALSE(rows.empty());
         for (const auto& [z, row] : rows) {
             INFO("z " << z);
-            CHECK(row == std::array<CellKind, 3>{CellKind::Dodge, CellKind::Jump, CellKind::Dodge});
+            CHECK(row ==
+                  std::array<CellKind, 3>{CellKind::Dodge, CellKind::Hurdle, CellKind::Dodge});
         }
         CHECK(field.liveCount() == 3 * rows.size());
+    }
+    SECTION("a j cell only ever draws a hop, a J cell a hurdle (M3.12)") {
+        // The kit's bands: hops top out at 0.5 m, hurdles at 1.0 m. Indoors and outdoors.
+        const std::set<std::string> hops{"box", "cone_bar", "poufs"};
+        const std::set<std::string> hurdles{"barricade", "barrier", "crate", "turnstile"};
+        for (const std::string_view chunk : {"straight", "sky_walk"}) {
+            const ChunkPrefab prefab = loadResolved(assets.kit, chunk);
+            const std::vector<PlacedChunk> ring = run(prefab, 9);
+            std::set<std::string> drawnHops;
+            std::set<std::string> drawnHurdles;
+            // Several seeds, so every kind of the class gets its turn.
+            for (std::uint32_t seed = 1; seed <= 12; ++seed) {
+                ObstacleField low = assets.fieldWith(seed, tuningWith({pattern({".j."})}));
+                low.fill(ring, 8.0F, 1.0F, 1.0F);
+                REQUIRE(low.liveCount() > 0);
+                for (const Obstacle* o : liveItems(low)) {
+                    const ObstacleSpec& spec = low.specOf(*o);
+                    INFO(chunk << ": " << spec.asset->name << " for a j cell");
+                    CHECK(spec.cellKind == CellKind::Hop);
+                    CHECK(hops.contains(spec.asset->name));
+                    CHECK(spec.asset->boundsMax.y <= ObstacleField::kHopMaxTop);
+                    drawnHops.insert(spec.asset->name);
+                }
+                ObstacleField tall = assets.fieldWith(seed, tuningWith({pattern({".J."})}));
+                tall.fill(ring, 8.0F, 1.0F, 1.0F);
+                REQUIRE(tall.liveCount() > 0);
+                for (const Obstacle* o : liveItems(tall)) {
+                    const ObstacleSpec& spec = tall.specOf(*o);
+                    INFO(chunk << ": " << spec.asset->name << " for a J cell");
+                    CHECK(spec.cellKind == CellKind::Hurdle);
+                    CHECK(hurdles.contains(spec.asset->name));
+                    CHECK(spec.asset->boundsMax.y > ObstacleField::kHopMaxTop);
+                    drawnHurdles.insert(spec.asset->name);
+                }
+            }
+            // More than one kind of each class came up: the draw is over the class, not a pick.
+            INFO(chunk);
+            CHECK(drawnHops.size() >= 2);
+            CHECK(drawnHurdles.size() >= 2);
+        }
+    }
+    SECTION("a hop wall marks its centre cell Hop: the grid keeps the class it was given") {
+        ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DjD"})}));
+        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        const auto rows = rowsOf(field);
+        REQUIRE_FALSE(rows.empty());
+        for (const auto& [z, row] : rows) {
+            INFO("z " << z);
+            CHECK(row == std::array<CellKind, 3>{CellKind::Dodge, CellKind::Hop, CellKind::Dodge});
+        }
+    }
+    SECTION("a class the kit has no kind of: its cells are dropped, the rest of the row stays") {
+        // A kit of one hurdle and one dodge, no hop: `j` finds nothing to draw.
+        const TempDir tmp;
+        Kit noHops;
+        REQUIRE(noHops.load(tmp.write(
+            "no_hops.txt", "asset crate models/crate.obj 156 -0.51 0 -0.3 0.51 1 0.3 box\n"
+                           "obstacle crate any\n"
+                           "asset tower models/tower.obj 12 -0.5 0 -0.3 0.5 2 0.3 box\n"
+                           "obstacle tower any\n")));
+        std::optional<ObstacleField> made =
+            ObstacleField::create(noHops, tuningWith({pattern({"DjD"})}), kJumpTop, 5);
+        REQUIRE(made.has_value());
+        ObstacleField field = made.value_or(assets.field(5));
+        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        REQUIRE(field.liveCount() > 0);
+        for (const Obstacle* o : liveItems(field)) {
+            CHECK(o->lane != 0); // the j cell in the centre stayed empty
+            CHECK(field.specOf(*o).cellKind == CellKind::Dodge);
+        }
+        CHECK(field.liveCount() % 2 == 0);
     }
     SECTION("rows land metre by metre, near to far, in the lanes written") {
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"D..", ".J.", "..D"})}));
@@ -628,7 +776,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
             REQUIRE(rows.contains(z - 1.0F));
             REQUIRE(rows.contains(z - 2.0F));
             CHECK(rows.at(z - 1.0F) ==
-                  std::array<CellKind, 3>{CellKind::Free, CellKind::Jump, CellKind::Free});
+                  std::array<CellKind, 3>{CellKind::Free, CellKind::Hurdle, CellKind::Free});
             CHECK(rows.at(z - 2.0F) ==
                   std::array<CellKind, 3>{CellKind::Free, CellKind::Free, CellKind::Dodge});
             ++stamps;
@@ -664,7 +812,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
         for (const Obstacle* o : liveItems(field)) {
             const ObstacleSpec& s = field.specOf(*o);
             INFO(s.asset->name << " in lane " << o->lane);
-            CHECK(s.cellKind == (o->lane == 0 ? CellKind::Jump : CellKind::Dodge));
+            CHECK(s.cellKind == (o->lane == 0 ? CellKind::Hurdle : CellKind::Dodge));
             CHECK(s.context != ObstacleContext::Indoor);
             if (s.cellKind == CellKind::Dodge) {
                 CHECK(s.asset->name == "menu_board"); // the only outdoor dodge so far
@@ -702,7 +850,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
         for (const Obstacle* o : liveItems(field)) {
             INFO(field.specOf(*o).asset->name << " in lane " << o->lane);
             CHECK(o->lane == 0); // the two D cells of each row found no outdoor dodge
-            CHECK(field.specOf(*o).cellKind == CellKind::Jump);
+            CHECK(field.specOf(*o).cellKind == CellKind::Hurdle);
             CHECK(field.specOf(*o).context != ObstacleContext::Indoor);
         }
     }
@@ -741,7 +889,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         start.fill(slots, 8.0F, 0.0F, 1.0F);
         REQUIRE(start.liveCount() > 0);
         for (const Obstacle* o : liveItems(start)) {
-            CHECK(start.specOf(*o).cellKind == CellKind::Jump);
+            CHECK(start.specOf(*o).cellKind == CellKind::Hurdle);
         }
         ObstacleField end = assets.fieldWith(5, mix);
         end.fill(slots, 8.0F, 1.0F, 1.0F);
@@ -761,7 +909,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         for (int round = 0; round < 10 && !(jump && dodge); ++round) {
             middle.fill(ahead, 8.0F, 0.5F, 1.0F);
             for (const Obstacle* o : liveItems(middle)) {
-                jump = jump || middle.specOf(*o).cellKind == CellKind::Jump;
+                jump = jump || middle.specOf(*o).cellKind == CellKind::Hurdle;
                 dodge = dodge || middle.specOf(*o).cellKind == CellKind::Dodge;
             }
             middle.tick(ahead.front().zStart - 1000.0F);
@@ -791,7 +939,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         for (int round = 0; round < 20 && !(jump && dodge); ++round) {
             field.fill(ahead, 8.0F, 0.0F, 1.0F);
             for (const Obstacle* o : liveItems(field)) {
-                jump = jump || field.specOf(*o).cellKind == CellKind::Jump;
+                jump = jump || field.specOf(*o).cellKind == CellKind::Hurdle;
                 dodge = dodge || field.specOf(*o).cellKind == CellKind::Dodge;
             }
             field.tick(ahead.front().zStart - 1000.0F);
@@ -811,7 +959,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         for (int round = 0; round < 20; ++round) {
             field.fill(ahead, 8.0F, 1.0F, 1.0F);
             for (const Obstacle* o : liveItems(field)) {
-                (field.specOf(*o).cellKind == CellKind::Jump ? jumps : dodges) += 1;
+                (field.specOf(*o).cellKind == CellKind::Hurdle ? jumps : dodges) += 1;
             }
             field.tick(ahead.front().zStart - 1000.0F);
             for (PlacedChunk& s : ahead) {
@@ -864,14 +1012,46 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
         field.fill(slots, 8.0F, 0.0F, 1.0F);
         const auto rows = rowsOf(field);
         REQUIRE_FALSE(rows.empty());
+        bool hop = false;
         for (const auto& [z, row] : rows) {
             INFO("z " << z);
-            CHECK((row[1] != CellKind::Jump || row[0] == CellKind::Free)); // no DJD wall
+            // M3.12: the run opens on hops. Every hurdle pattern is 0.4 or more up the ramp, a
+            // full window away, so nothing 1.0 m high stands at the start line.
+            for (const CellKind kind : row) {
+                CHECK(kind != CellKind::Hurdle);
+                hop = hop || kind == CellKind::Hop;
+            }
+            // No wall, split row or forced hop: a row never mixes a Dodge with a jumpable piece.
+            const bool dodge = std::ranges::count(row, CellKind::Dodge) > 0;
+            const bool jumpable = std::ranges::any_of(row, game::isJumpable);
+            CHECK_FALSE((dodge && jumpable));
             const bool nextIsPair = rows.contains(z - 1.0F) &&
                                     rows.at(z - 1.0F)[0] == CellKind::Dodge &&
                                     rows.at(z - 1.0F)[2] == CellKind::Dodge;
             CHECK_FALSE((nextIsPair && row[0] == CellKind::Dodge)); // no corridor
         }
+        CHECK(hop); // and hops there are
+    }
+    SECTION("past the ramp the hops are gone: hurdles, walls, the corridor and the gate") {
+        ObstacleField field = assets.field(8);
+        std::vector<PlacedChunk> ahead = slots;
+        std::set<CellKind> seen;
+        bool lonelyHop = false; // a row whose only pieces are hops: single_hop or hop_row
+        for (int round = 0; round < 10; ++round) {
+            field.fill(ahead, 16.0F, 1.0F, 1.0F);
+            for (const auto& [z, row] : rowsOf(field)) {
+                seen.insert(row.begin(), row.end());
+                lonelyHop = lonelyHop || (std::ranges::count(row, CellKind::Hop) > 0 &&
+                                          std::ranges::count(row, CellKind::Dodge) == 0);
+            }
+            field.tick(ahead.front().zStart - 1000.0F);
+            for (PlacedChunk& s : ahead) {
+                s.zStart -= ChunkPrefab::kLength * 9.0F;
+            }
+        }
+        CHECK(seen.contains(CellKind::Hurdle));
+        CHECK(seen.contains(CellKind::Dodge));
+        CHECK_FALSE(lonelyHop); // a hop survives only beside two dodges, in a forced hop
     }
     SECTION("a faster run spreads the patterns out") {
         ObstacleField slow = assets.field(8);
@@ -879,7 +1059,7 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
         ObstacleField fast = assets.field(8);
         fast.fill(slots, 16.0F, 0.0F, 1.0F);
         CHECK(fast.liveCount() < slow.liveCount());
-        // At 16 m/s every shipped gap is at least 0.6 s = 10 cells; pattern mates stay close.
+        // At 16 m/s every shipped gap is at least 0.5 s = 8 cells; pattern mates stay close.
         std::size_t longest = 0;
         std::size_t smallestGap = LaneOccupancy::kMeters;
         for (std::size_t i = 0; i < assets.spawn.patterns.count; ++i) {
@@ -887,12 +1067,116 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
             longest = std::max(longest, p.rowCount);
             smallestGap = std::min(smallestGap, ObstacleField::gapCellsAfter(p, 16.0F));
         }
-        REQUIRE(smallestGap >= 10);
+        REQUIRE(smallestGap >= 8);
         const std::vector<const Obstacle*> live = liveItems(fast);
         for (std::size_t i = 0; i + 1 < live.size(); ++i) {
             const float d = live[i]->position.z - live[i + 1]->position.z;
             CHECK((d < static_cast<float>(longest) || d > static_cast<float>(smallestGap)));
         }
+    }
+}
+
+TEST_CASE("The shipped pattern set keeps the rules it was built by", "[game][obstacles][assets]") {
+    // assets/tuning.txt states them above the pattern lines. They are what keeps a fuller track
+    // fair, so a new line that breaks one fails here and not in a player's hands.
+    const Assets assets;
+    const fs::path root = platform::fs::assetRoot();
+    const game::GameTuning tuning =
+        game::loadTuning(root / "tuning.txt").value_or(game::GameTuning{});
+    const game::PatternSet& set = assets.spawn.patterns;
+    REQUIRE(set.count >= 10);
+
+    SECTION("one decision solves a pattern: a lane with no Dodge and at most one jump") {
+        // Rows are metres, so two timed moves inside one pattern would have half the time at
+        // 16 m/s that they have at 8. The parser only asks for a lane without a Dodge.
+        for (std::size_t i = 0; i < set.count; ++i) {
+            const game::Pattern& p = set.items[i];
+            bool solvable = false;
+            for (std::size_t lane = 0; lane < game::kLaneCount; ++lane) {
+                int jumps = 0;
+                bool blocked = false;
+                for (std::size_t r = 0; r < p.rowCount; ++r) {
+                    blocked = blocked || p.rows[r][lane] == CellKind::Dodge;
+                    jumps += game::isJumpable(p.rows[r][lane]) ? 1 : 0;
+                }
+                solvable = solvable || (!blocked && jumps <= 1);
+            }
+            INFO("pattern " << i);
+            CHECK(solvable);
+        }
+    }
+    SECTION("the gap leaves time for the next decision, more after a jump") {
+        // The jump lasts jumpDuration and is centred on the piece, so the runner lands half of
+        // it later; the next jump needs the rest of the gap. No jump: a reaction is enough.
+        const float jump = tuning.player.jumpDuration;
+        for (std::size_t i = 0; i < set.count; ++i) {
+            const game::Pattern& p = set.items[i];
+            bool jumps = false;
+            for (std::size_t r = 0; r < p.rowCount; ++r) {
+                jumps = jumps || std::ranges::any_of(p.rows[r], game::isJumpable);
+            }
+            INFO("pattern " << i << ", gap " << p.gapSeconds << " s");
+            CHECK(p.gapSeconds >= (jumps ? jump : 0.45F));
+            CHECK(p.gapSeconds <= 1.0F); // and the track does not go empty
+        }
+    }
+    SECTION("the run opens on hops: no hurdle and no mixed row is at home below 0.4") {
+        // With the 0.4 window, a pattern at 0.4 or more has no weight at the start line.
+        REQUIRE(tuning.spawn.difficultyWindow == 0.4F);
+        bool opener = false;
+        for (std::size_t i = 0; i < set.count; ++i) {
+            const game::Pattern& p = set.items[i];
+            bool hurdle = false;
+            bool mixed = false;
+            for (std::size_t r = 0; r < p.rowCount; ++r) {
+                const bool dodge = std::ranges::count(p.rows[r], CellKind::Dodge) > 0;
+                hurdle = hurdle || std::ranges::count(p.rows[r], CellKind::Hurdle) > 0;
+                mixed = mixed || (dodge && std::ranges::any_of(p.rows[r], game::isJumpable));
+            }
+            INFO("pattern " << i << " at difficulty " << p.difficulty);
+            CHECK((p.difficulty >= 0.4F || !(hurdle || mixed)));
+            opener = opener || p.difficulty == 0.0F;
+        }
+        CHECK(opener); // something is at full weight at the start line
+    }
+    SECTION("every stretch of the ramp has patterns in reach, and so does the endless end") {
+        for (const float progress : {0.0F, 0.2F, 0.4F, 0.6F, 0.8F, 1.0F}) {
+            int inReach = 0;
+            for (std::size_t i = 0; i < set.count; ++i) {
+                const game::Pattern& p = set.items[i];
+                inReach += (p.weight > 0 &&
+                            std::fabs(p.difficulty - progress) < tuning.spawn.difficultyWindow)
+                               ? 1
+                               : 0;
+            }
+            INFO("progress " << progress);
+            CHECK(inReach >= 3);
+        }
+    }
+    SECTION("the densest stretch never runs the pool dry") {
+        // A full pool makes fill() stop, silently, with slots left empty. The file's own
+        // density and speed along the ramp, a few seeds, many rings.
+        const ChunkPrefab straight = loadResolved(assets.kit, "straight");
+        std::size_t most = 0;
+        for (const float progress : {0.0F, 0.5F, 1.0F}) {
+            const float distance = progress * tuning.difficulty.rampDistance;
+            for (std::uint32_t seed = 1; seed <= 5; ++seed) {
+                ObstacleField field = assets.field(seed);
+                std::vector<PlacedChunk> ahead = run(straight, 9);
+                for (int round = 0; round < 20; ++round) {
+                    field.fill(ahead, tuning.difficulty.speedAt(distance), progress,
+                               tuning.difficulty.densityAt(distance));
+                    most = std::max(most, field.liveCount());
+                    field.tick(ahead.front().zStart - 1000.0F);
+                    for (PlacedChunk& s : ahead) {
+                        s.zStart -= ChunkPrefab::kLength * 9.0F;
+                    }
+                }
+            }
+        }
+        INFO("most pieces alive in a ring of nine slots: " << most);
+        CHECK(most > 12);                                // fuller than a piece per slot
+        CHECK(most <= ObstacleField::kPoolSize * 3 / 4); // 33 of 64 when this was written
     }
 }
 
@@ -1187,7 +1471,7 @@ TEST_CASE("ObstacleField: a long walk never overflows the pool, keeps spawning, 
                                .prefab = prefabs[i % 3]};
     }
     ObstacleField field = assets.field(5);
-    field.fill(slots, 8.0F, 0.0F, 0.12F);
+    field.fill(slots, 8.0F, 0.0F, 0.22F); // the shipped density at the start line
 
     std::size_t head = 0;
     float playerZ = 0.0F;
@@ -1206,7 +1490,7 @@ TEST_CASE("ObstacleField: a long walk never overflows the pool, keeps spawning, 
         const float distance = -playerZ;
         const float progress = std::min(distance / 600.0F, 1.0F);
         const std::size_t liveBefore = field.liveCount();
-        field.fill(slots, 8.0F + (8.0F * progress), progress, 0.12F + (0.18F * progress));
+        field.fill(slots, 8.0F + (8.0F * progress), progress, 0.22F + (0.28F * progress));
         if (field.liveCount() > liveBefore) {
             ++spawnedSteps;
         }
@@ -1379,7 +1663,7 @@ TEST_CASE("ObstacleField::rebaseOrigin: a rebased field is the unmoved one, shif
 
             const float progress = std::min(-playerZ / 600.0F, 1.0F);
             const float speed = 8.0F + (8.0F * progress);
-            const float density = 0.12F + (0.18F * progress);
+            const float density = 0.22F + (0.28F * progress);
             const std::size_t liveBefore = plain.liveCount();
             plain.fill(plainSlots, speed, progress, density);
             moved.fill(movedSlots, speed, progress, density);

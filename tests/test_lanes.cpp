@@ -131,8 +131,10 @@ TEST_CASE("Lanes: three of them, 2 m apart, centred on x = 0", "[game][lanes]") 
 TEST_CASE("LaneOccupancy: geometry of the grid", "[game][lanes]") {
     STATIC_CHECK(LaneOccupancy::kMeters == 12);
     STATIC_CHECK(static_cast<float>(LaneOccupancy::kMeters) == ChunkPrefab::kLength);
-    STATIC_CHECK(CellKind::Free < CellKind::Jump);
-    STATIC_CHECK(CellKind::Jump < CellKind::Dodge);
+    // Weakest first (M3.12): mark() keeps the stronger of two kinds by this order.
+    STATIC_CHECK(CellKind::Free < CellKind::Hop);
+    STATIC_CHECK(CellKind::Hop < CellKind::Hurdle);
+    STATIC_CHECK(CellKind::Hurdle < CellKind::Dodge);
 
     const LaneOccupancy occ(-24.0F);
     CHECK(occ.zEnd() == -24.0F);
@@ -149,24 +151,31 @@ TEST_CASE("LaneOccupancy::mark and at: strength order, range safety", "[game][la
     LaneOccupancy occ(-12.0F);
 
     SECTION("a fresh cell takes any kind") {
-        occ.mark(0, 3, CellKind::Jump);
-        CHECK(occ.at(0, 3) == CellKind::Jump);
+        occ.mark(0, 3, CellKind::Hurdle);
+        CHECK(occ.at(0, 3) == CellKind::Hurdle);
         CHECK_FALSE(occ.allFree());
+        occ.mark(-1, 3, CellKind::Hop);
+        CHECK(occ.at(-1, 3) == CellKind::Hop);
         occ.mark(1, 3, CellKind::Dodge);
         CHECK(occ.at(1, 3) == CellKind::Dodge);
-        CHECK(occ.at(-1, 3) == CellKind::Free); // neighbours untouched
+        CHECK(occ.at(-1, 4) == CellKind::Free); // neighbours untouched
         CHECK(occ.at(0, 2) == CellKind::Free);
         CHECK(occ.at(0, 4) == CellKind::Free);
     }
-    SECTION("Dodge beats Jump beats Free; a weaker mark never downgrades") {
+    SECTION("Dodge beats Hurdle beats Hop beats Free; a weaker mark never downgrades") {
         occ.mark(0, 5, CellKind::Dodge);
-        occ.mark(0, 5, CellKind::Jump);
+        occ.mark(0, 5, CellKind::Hurdle);
+        occ.mark(0, 5, CellKind::Hop);
         CHECK(occ.at(0, 5) == CellKind::Dodge);
         occ.mark(0, 5, CellKind::Free);
         CHECK(occ.at(0, 5) == CellKind::Dodge);
-        occ.mark(0, 6, CellKind::Jump);
+        occ.mark(0, 6, CellKind::Hop);
         occ.mark(0, 6, CellKind::Free);
-        CHECK(occ.at(0, 6) == CellKind::Jump);
+        CHECK(occ.at(0, 6) == CellKind::Hop);
+        occ.mark(0, 6, CellKind::Hurdle); // the taller piece is what the cell asks of a jump
+        CHECK(occ.at(0, 6) == CellKind::Hurdle);
+        occ.mark(0, 6, CellKind::Hop);
+        CHECK(occ.at(0, 6) == CellKind::Hurdle);
         occ.mark(0, 6, CellKind::Dodge);
         CHECK(occ.at(0, 6) == CellKind::Dodge);
     }
@@ -184,7 +193,8 @@ TEST_CASE("LaneOccupancy::mark and at: strength order, range safety", "[game][la
     SECTION("mark never allocates") {
         const std::size_t before = g_allocations;
         for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {
-            occ.mark(-1, m, CellKind::Jump);
+            occ.mark(-1, m, CellKind::Hop);
+            occ.mark(0, m, CellKind::Hurdle);
             occ.mark(1, m, CellKind::Dodge);
         }
         CHECK(g_allocations == before);

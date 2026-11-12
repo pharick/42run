@@ -222,7 +222,7 @@ TEST_CASE("parseTuning: a pattern line is name, weight, difficulty, gap, then ro
         rejects("pattern a 1 0 -0.5 .J.\n", "bad gap for pattern 'a'");
         rejects("pattern a 1 0 soon .J.\n", "bad gap for pattern 'a'");
         rejects("pattern a 1 0 0.5\n", "pattern 'a' has no rows");
-        rejects("pattern a 1 0 0.5 DXD\n", "bad row 'DXD' for pattern 'a': three of . J D");
+        rejects("pattern a 1 0 0.5 DXD\n", "bad row 'DXD' for pattern 'a': three of . j J D");
         rejects("pattern a 1 0 0.5 .J.D\n", "bad row '.J.D' for pattern 'a'");
         rejects("pattern a 1 0 0.5 .J\n", "bad row '.J' for pattern 'a'");
         rejects("pattern a 1 0 0.5 .J. .J. .J. .J. .J. .J. .J. .J. .J.\n",

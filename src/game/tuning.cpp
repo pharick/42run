@@ -154,7 +154,7 @@ std::string parsePatternLine(std::string_view line, PatternSet& set,
         }
         if (!parsePatternRow(token, pattern.rows[pattern.rowCount])) {
             return "bad row '" + std::string(token) + "' for pattern '" + std::string(name) +
-                   "': three of . J D";
+                   "': three of . j J D";
         }
         ++pattern.rowCount;
     }

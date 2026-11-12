@@ -9,12 +9,18 @@
 
 namespace game {
 
-/** What stands in a lane cell: nothing, an obstacle the player can jump, or one to dodge. */
+/** What stands in a lane cell, weakest first: mark() keeps the stronger of two kinds. */
 enum class CellKind : std::uint8_t {
     Free,
-    Jump,
-    Dodge,
+    Hop,    // jumpable, top at or under ObstacleField::kHopMaxTop
+    Hurdle, // jumpable, taller
+    Dodge,  // not jumpable
 };
+
+/** True for Hop and Hurdle: the kinds a jump clears. */
+[[nodiscard]] constexpr bool isJumpable(CellKind kind) noexcept {
+    return kind == CellKind::Hop || kind == CellKind::Hurdle;
+}
 
 /**
  * One slot of the track as a 3 x kMeters grid: a cell per lane (-1, 0, +1) and per metre from the
@@ -42,7 +48,7 @@ public:
 
     /**
      * Sets the cell at (`lane`, `metre`) to `kind` unless the cell already holds something
-     * stronger: Dodge beats Jump beats Free. Out-of-range cells are ignored.
+     * stronger: Dodge beats Hurdle beats Hop beats Free. Out-of-range cells are ignored.
      */
     void mark(int lane, std::size_t metre, CellKind kind) noexcept;
     /** The cell at (`lane`, `metre`); out-of-range reads as Dodge, so callers never step off. */

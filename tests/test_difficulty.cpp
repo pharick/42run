@@ -11,13 +11,13 @@ namespace {
 constexpr DifficultyTuning kDefault{};
 } // namespace
 
-TEST_CASE("DifficultyTuning defaults: 8 to 16 m/s over 600 m, obstacle density 0.12 to 0.30",
+TEST_CASE("DifficultyTuning defaults: 8 to 16 m/s over 600 m, obstacle density 0.22 to 0.50",
           "[game][difficulty]") {
     STATIC_CHECK(kDefault.baseSpeed == 8.0F);
     STATIC_CHECK(kDefault.maxSpeed == 16.0F);
     STATIC_CHECK(kDefault.rampDistance == 600.0F);
-    STATIC_CHECK(kDefault.obstacleDensityStart == 0.12F);
-    STATIC_CHECK(kDefault.obstacleDensityEnd == 0.30F);
+    STATIC_CHECK(kDefault.obstacleDensityStart == 0.22F);
+    STATIC_CHECK(kDefault.obstacleDensityEnd == 0.50F);
     STATIC_CHECK(kDefault.obstacleDensityEnd > kDefault.obstacleDensityStart);
     STATIC_CHECK(kDefault.maxSpeed > kDefault.baseSpeed);
     STATIC_CHECK(kDefault.rampDistance > 0.0F);
@@ -81,11 +81,11 @@ TEST_CASE("speedAt is linear up to the cap and never below base", "[game][diffic
 TEST_CASE("densityAt rises from start to end along the ramp and stays a probability",
           "[game][difficulty]") {
     // M3.6: the chance that a candidate cell starts an obstacle pattern (ObstacleField::fill).
-    STATIC_CHECK(kDefault.densityAt(0.0F) == 0.12F);
-    STATIC_CHECK(kDefault.densityAt(600.0F) == 0.30F);
-    STATIC_CHECK(kDefault.densityAt(9000.0F) == 0.30F);
-    STATIC_CHECK(kDefault.densityAt(-10.0F) == 0.12F);
-    CHECK_THAT(kDefault.densityAt(300.0F), Catch::Matchers::WithinAbs(0.21, 1e-6));
+    STATIC_CHECK(kDefault.densityAt(0.0F) == 0.22F);
+    STATIC_CHECK(kDefault.densityAt(600.0F) == 0.50F);
+    STATIC_CHECK(kDefault.densityAt(9000.0F) == 0.50F);
+    STATIC_CHECK(kDefault.densityAt(-10.0F) == 0.22F);
+    CHECK_THAT(kDefault.densityAt(300.0F), Catch::Matchers::WithinAbs(0.36, 1e-6));
     float previous = kDefault.densityAt(0.0F);
     for (int d = 1; d <= 1000; ++d) {
         const float e = kDefault.densityAt(static_cast<float>(d));

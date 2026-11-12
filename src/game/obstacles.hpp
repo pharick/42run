@@ -22,7 +22,7 @@ namespace game {
 struct ObstacleSpec {
     const KitAsset* asset{nullptr}; // borrowed from the Kit
     ObstacleContext context{ObstacleContext::Any};
-    CellKind cellKind{CellKind::Dodge}; // Jump when the box top is within maxJumpTop
+    CellKind cellKind{CellKind::Dodge}; // from the box top: see kindFor
 };
 
 /** A placed obstacle; `live` false marks a free pool entry. */
@@ -55,14 +55,16 @@ public:
     static constexpr std::size_t kMaxSpecs{16};
     static constexpr std::size_t kPoolSize{64};
     static constexpr std::size_t kRampMargin{1}; // cells kept clear before and after a ramp
+    static constexpr float kHopMaxTop{0.75F};    // m; a jumpable top at or under it is a hop
     static constexpr std::uint32_t kSeedSalt{
         0x9E3779B9U}; // xor with the run seed; not the coin stream
 
     /**
-     * Builds the spec table from kit.obstacles(): resolves each asset, classifies it Jump when
-     * its box top is at most `maxJumpTop` above its base, else Dodge; `seed` starts the RNG.
-     * Prints the reason and returns nullopt when an asset is missing, when there are more than
-     * kMaxSpecs, or when no Jump kind or no Dodge kind exists (patterns could not be filled).
+     * Builds the spec table from kit.obstacles(): resolves each asset and classifies it by its
+     * box top, Dodge above `maxJumpTop`, else Hop up to kHopMaxTop, else Hurdle; `seed` starts
+     * the RNG. Prints the reason and returns nullopt when an asset is missing, when there are
+     * more than kMaxSpecs, or when the kit has no jumpable kind (Hop or Hurdle) or no Dodge kind.
+     * A kit may lack hops or lack hurdles: a pattern cell of a class with no kind is dropped.
      */
     [[nodiscard]] static std::optional<ObstacleField> create(const Kit& kit, SpawnTuning tuning,
                                                              float maxJumpTop, std::uint32_t seed);
@@ -82,8 +84,8 @@ public:
      * a candidate when it is past the opening, off the ramp and its margin, and past the gap the
      * previous stamp asked for (gapCellsAfter); each candidate fires with probability `density`
      * (0..1), draws a pattern weighted by how near its difficulty is to `progress` (0..1) and,
-     * when its J and D cells all land on free cells inside the slot, a spec per cell matching the
-     * slot's context, and places them row by row. One draw sequence per candidate, so the same
+     * when its j, J and D cells all land on free cells inside the slot, a spec per cell matching
+     * the slot's context, and places them row by row. One draw sequence per candidate, so the same
      * seed lays the same field. Never allocates.
      */
     void fill(std::span<const PlacedChunk> slots, float speed, float progress,
@@ -115,7 +117,7 @@ public:
     /** Outdoor for a prefab tagged `outdoor`, else Indoor. */
     [[nodiscard]] static ObstacleContext contextOf(const ChunkPrefab& prefab) noexcept;
     /**
-     * True when every J or D cell of `pattern` stamped at cell `metre` lands on a Free cell of
+     * True when every j, J or D cell of `pattern` stamped at cell `metre` lands on a Free cell of
      * `plan` and its last row is still inside the slot. Never prints.
      */
     [[nodiscard]] static bool fits(const Pattern& pattern, std::size_t metre,
@@ -131,12 +133,12 @@ private:
      */
     static void markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noexcept;
     /**
-     * Places every J and D cell of `pattern` from cell `metre` on, a spec per cell for `context`;
-     * a cell with no spec of its class is dropped. False when the pool ran out.
+     * Places every j, J and D cell of `pattern` from cell `metre` on, a spec per cell for
+     * `context`; a cell with no spec of its class is dropped. False when the pool ran out.
      */
     [[nodiscard]] bool stamp(const Pattern& pattern, std::size_t metre, const PlacedChunk& slot,
                              ObstacleContext context, LaneOccupancy& plan) noexcept;
-    /** Returns cellKind for the asset based on its box top and `maxJumpTop`. */
+    /** Dodge above `maxJumpTop`, else Hop up to kHopMaxTop, else Hurdle; box top in m. */
     [[nodiscard]] static CellKind kindFor(const KitAsset& asset, float maxJumpTop) noexcept;
     /**
      * Places one obstacle of `spec` in `lane` at cell `metre` of `slot`: the grid-to-world step

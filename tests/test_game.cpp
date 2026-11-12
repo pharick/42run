@@ -20,6 +20,7 @@
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
+#include "game/pattern.hpp"
 #include "game/player.hpp"
 #include "game/screens.hpp"
 #include "game/sky.hpp"
@@ -768,9 +769,10 @@ int runUntilOver(Game& game, int maxFrames, float dt = kDt) {
 
 // The first seed in [1, 200) whose first lane-0 obstacle is already spawned at the start and is
 // of `kind`, so a scenario can be scripted against it.
-std::optional<std::uint32_t> seedWithFirstLaneZero(game::CellKind kind) {
+std::optional<std::uint32_t> seedWithFirstLaneZero(game::CellKind kind,
+                                                   const game::GameTuning& tuning) {
     for (std::uint32_t seed = 1; seed < 200; ++seed) {
-        const Game probe = makeGame(seed);
+        const Game probe = makeGame(seed, tuning);
         const Obstacle* first = firstObstacleInLane(probe, 0);
         if (first != nullptr && probe.obstacles().specOf(*first).cellKind == kind) {
             return seed;
@@ -811,19 +813,35 @@ TEST_CASE("Running straight ends the run on the first obstacle in the lane", "[g
     }
 }
 
-TEST_CASE("The first obstacle in the lane: jump a Jump kind, sidestep a Dodge kind",
+TEST_CASE("The first obstacle in the lane: jump a hop or a hurdle, sidestep a Dodge kind",
           "[game][assets]") {
     fakegl::install();
     const game::PlayerTuning tuning{};
+    const game::GameTuning shipped = shippedTuning();
 
     SECTION("a jump timed so that the piece passes under the apex clears it") {
-        const std::optional<std::uint32_t> found = seedWithFirstLaneZero(game::CellKind::Jump);
+        // M3.12: a run opens on hops, so the shipped set has one waiting at the start. A hurdle
+        // is at home 0.4 up the ramp; a set of one `.J.` pattern puts one at the start line.
+        const bool hurdle = GENERATE(false, true);
+        const game::CellKind kind = hurdle ? game::CellKind::Hurdle : game::CellKind::Hop;
+        game::GameTuning run = shipped;
+        if (hurdle) {
+            game::Pattern single{.rowCount = 1, .weight = 1, .gapSeconds = 0.6F};
+            REQUIRE(game::parsePatternRow(".J.", single.rows[0]));
+            run.spawn.patterns = game::PatternSet{};
+            run.spawn.patterns.items[0] = single;
+            run.spawn.patterns.count = 1;
+        }
+        const std::optional<std::uint32_t> found = seedWithFirstLaneZero(kind, run);
         REQUIRE(found.has_value());
-        Game game = makeGame(found.value_or(0));
+        Game game = makeGame(found.value_or(0), run);
         const Obstacle target = *firstObstacleInLane(game, 0);
         INFO("seed " << found.value_or(0) << ", " << game.obstacles().specOf(target).asset->name
                      << " at z " << target.position.z);
+        CHECK(game.obstacles().specOf(target).cellKind == kind);
         CHECK(game.obstacles().specOf(target).asset->boundsMax.y <= tuning.maxJumpTop());
+        CHECK((game.obstacles().specOf(target).asset->boundsMax.y <=
+               game::ObstacleField::kHopMaxTop) == !hurdle);
         // Take off when the box's centre is half a jump ahead: mid-jump over the obstacle.
         const float centre = 0.5F * (target.box.min.z + target.box.max.z);
         while (game.player().z() - centre > 0.5F * game.speed() * tuning.jumpDuration) {
@@ -841,9 +859,10 @@ TEST_CASE("The first obstacle in the lane: jump a Jump kind, sidestep a Dodge ki
         CHECK(game.player().lane() == 0);
     }
     SECTION("a step into the open lane passes a Dodge kind, which no jump could") {
-        const std::optional<std::uint32_t> found = seedWithFirstLaneZero(game::CellKind::Dodge);
+        const std::optional<std::uint32_t> found =
+            seedWithFirstLaneZero(game::CellKind::Dodge, shipped);
         REQUIRE(found.has_value());
-        Game game = makeGame(found.value_or(0));
+        Game game = makeGame(found.value_or(0), shipped);
         const Obstacle target = *firstObstacleInLane(game, 0);
         INFO("seed " << found.value_or(0) << ", " << game.obstacles().specOf(target).asset->name
                      << " at z " << target.position.z);
