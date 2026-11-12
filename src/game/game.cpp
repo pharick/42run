@@ -203,27 +203,17 @@ void Game::update(float deltaTime, const Input& input) {
 }
 
 void Game::render(engine::Renderer& renderer, float alpha) const {
-    const bool screenShown = state_ != GameState::Running && !inspector_.active();
-
-    SkyState sky = skyAt(timeOfDay_);
-    if (screenShown) {
-        const math::Vec3 skyTint = skyTintOf(state_);
-        sky.colors.ground *= skyTint;
-        sky.colors.horizon *= skyTint;
-        sky.colors.zenith *= skyTint;
-    }
+    const SkyState sky = skyAt(timeOfDay_);
     renderer.setSky(sky.colors);
 
     if (!inspector_.active()) {
         renderer.setFog(kFogStart, kFogEnd);
-        renderer.setPost(kPost);
+        renderer.setPost(postOf(state_));
     } else {
         renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
         renderer.setPost({});
     }
 
-    // A screen's white text needs a dark scene under it; the run and the orbit walk see it lit.
-    const float dim = screenShown ? kScreenDim : 1.0F;
     std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
     std::size_t brightnessZoneCount{0};
 
@@ -257,7 +247,8 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
         brightnessZones[brightnessZoneCount++] = {
             .zStart = chunk.zStart,
             .zEnd = chunk.zEnd(),
-            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning) * dim};
+            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning),
+        };
     }
 
     renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
@@ -441,6 +432,20 @@ float Game::timeOfDay() const noexcept {
     return timeOfDay_;
 }
 
+const engine::PostSettings& Game::postOf(GameState state) noexcept {
+    switch (state) {
+    case GameState::Running:
+        return kPost;
+    case GameState::Menu:
+    case GameState::Paused:
+        return kScreenPost;
+    case GameState::GameOver:
+        return kGameOverPost;
+    default:
+        return kPost;
+    }
+}
+
 void Game::enterMenu() {
     loadRun(generator_.seed() + 1);
     state_ = GameState::Menu;
@@ -484,19 +489,6 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
 int Game::wholeMeters() const noexcept {
     // Clamp as a float first: a value past INT_MAX must not reach the int conversion.
     return static_cast<int>(std::clamp(distance(), 0.0F, static_cast<float>(Hud::kMaxValue)));
-}
-
-math::Vec3 Game::skyTintOf(GameState state) noexcept {
-    switch (state) {
-    case GameState::Menu:
-    case GameState::Paused:
-        return math::Vec3(0.5F, 0.5F, 0.5F); // gray for menu and paused
-    case GameState::GameOver:
-        return math::Vec3(0.5F, 0.2F, 0.2F); // red for game over
-    default:
-        break;
-    }
-    return math::Vec3(1.0F, 1.0F, 1.0F); // clear for running
 }
 
 engine::Camera Game::chaseCamera() const noexcept {

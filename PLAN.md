@@ -33,20 +33,24 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+1. **M4.6c Outline** (yours; shader and a few renderer lines). A dark line where the depth
+   texture jumps, drawn by `post.frag`. Done when silhouettes carry a line that fades with
+   distance and strength 0 leaves the picture untouched.
+2. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-2. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+3. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-3. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-4. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-5. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-6. **M4.9 Sound** (optional).
-7. **M5 Packaging**, then the evaluation README.
+4. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+5. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+6. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+7. **M4.9 Sound** (optional).
+8. **M5 Packaging**, then the evaluation README.
 
-Why this order: the slide finishes the obstacle taxonomy, and the art pass after it is where
-the pattern set gets tuned by play. Instancing comes before shadows
-and post-process because both multiply the draw calls it removes.
+Why this order: the outline comes first because the target and the pass are fresh, and the
+art pass should judge the final look. The slide finishes the obstacle taxonomy, and the
+art pass after it is where the pattern set gets tuned by play. Instancing comes before
+shadows, which double the draw calls it removes.
 
 ## How to use this plan with Claude Code
 
@@ -963,8 +967,8 @@ chunk prefabs are the track. No new engine features.
       (far plane 80 m, clear color = fog color).
       To look at, as of 2026-11-12, none of it yet seen in a run:
       the three campus chunks and the reworked `sky_walk`; the window walls, which show only
-      sky; a menu or pause screen at night, where night 0.25 times the screen dim 0.35 is
-      nearly black; a corridor's far end at dusk, fogged toward orange; the lampless plaza at
+      sky; a menu, pause and game-over screen at night, where the screen's post tint comes on
+      top of night 0.25; a corridor's far end at dusk, fogged toward orange; the lampless plaza at
       night; glass in a row in `open_space`, the railing, a turnstile up close; hop, hurdle and
       dodge at 16 m/s; the meter's digits at their real size.
       Done when: every chunk has been walked in the inspect mode by day and by night, and what
@@ -1205,7 +1209,30 @@ pooling, interleaved vs separate vertex buffers.
 > - The first numbers, 0.35 / 1.15 / 1.05, were measurably there and invisible to the eye. A
 >   rebuild per try is the wrong loop for a look: `post.*` keys in `tuning.txt` are the next
 >   small step if the look is to be tuned by play.
-> - Not done: the outline. It needs only `post.frag` and the depth texture on a second unit.
+> - Not done: the outline. It is M4.6c below.
+- [x] **M4.6b Screens through the post pass.** `Game::kScreenDim` and `skyTintOf` go. The sky
+      and the daylight zones are the run's in every state. A screen is a `PostSettings` chosen
+      by state: darker and nearly gray behind the menu and the pause, gray then red behind
+      game over, neutral while inspecting. No engine or shader change: `tint` is the dim.
+      **Done when** the uploaded sky and zone values on a screen equal the run's, the post
+      settings differ by state, and white text reads over a lamp and over a lit screen.
+> **2026-11-12 note (M4.6b, why):** the daylight dim only reached what daylight lights. Point
+> lights, emissive screens and glass kept their full strength behind the text, and the sky
+> needed its own tint to follow. The post pass sees the finished picture, so one multiply
+> covers all of it, and the HUD is drawn after the pass, so the text stays white.
+> **2026-11-12 note (M4.6b, done):** `Game::postOf(state)` picks between `kPost`,
+> `kScreenPost` (tint 0.45, saturation 0.3, vignette 0.8) and `kGameOverPost` (saturation 0,
+> tint 0.6 / 0.15 / 0.15). Seen on the menu by day: the text reads. Pause, game over and a
+> screen at night are covered by tests of what they upload, not by a look at the window.
+- [ ] **M4.6c Outline.** `post.frag` reads the scene's depth texture on a second unit,
+      turns depth into eye distance, and darkens a pixel whose neighbors sit at a different
+      distance. `PostSettings` gains the strength; the renderer binds the depth texture and
+      uploads the texel size and the clip planes. The line fades out with the fog, so the far
+      end of the track is not a tangle of lines. Glass writes no depth and gets no line.
+      **Done when** obstacles and the runner carry a line against the floor and the sky, the
+      line is gone by the fog's end, and strength 0 reproduces the picture exactly.
+      Depth alone misses a crease between two faces at one distance. Normals would catch it
+      and need a second color attachment; only if the depth line is not enough.
 - [x] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
 > **2026-11-11 note (M4.7):** `GameState` is `Menu, Running, Paused, GameOver`; the game starts
 > on the menu with the first run already loaded behind it, so confirm only flips the state and

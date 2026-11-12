@@ -128,12 +128,6 @@ game::LightTuning lightAt(const Game& game, game::LightTuning light) {
     return light;
 }
 
-// What a screen's tint did to one sky color: the uploaded color over the untinted one, per
-// channel. (1, 1, 1) is no tint.
-math::Vec3 tintOf(const math::Vec3& uploaded, const math::Vec3& untinted) {
-    return math::Vec3(uploaded.x / untinted.x, uploaded.y / untinted.y, uploaded.z / untinted.z);
-}
-
 // How many characters of `text` Hud::drawText has a mesh for: capitals and digits.
 int glyphsOf(std::string_view text) {
     int count = 0;
@@ -1111,7 +1105,9 @@ TEST_CASE("Game over ignores everything but restart and the inspect toggle", "[g
     }
 }
 
-TEST_CASE("The sky's tint tells the state apart", "[game][assets]") {
+// M4.6b: a screen no longer tints the sky. The post pass darkens the finished picture instead
+// (the post case below), so the sky a screen uploads is the run's.
+TEST_CASE("The sky is the clock's in every state", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeMenuGame(7);
@@ -1120,70 +1116,32 @@ TEST_CASE("The sky's tint tells the state apart", "[game][assets]") {
         game.render(renderer);
         (void)renderer.endFrame();
     };
-    // The sky as skyAt gives it for the game's clock, before any tint.
-    const auto untinted = [&] { return game::skyAt(game.timeOfDay()).colors; };
-    const auto horizonTint = [&] {
+    // The sky as skyAt gives it for the game's clock.
+    const auto checkSky = [&] {
         frame();
-        return tintOf(g.lastSkyHorizon, untinted().horizon);
-    };
-    const auto isGrey = [](const math::Vec3& tint) {
-        return std::fabs(tint.x - tint.y) < 1e-4F && std::fabs(tint.y - tint.z) < 1e-4F;
+        const engine::Sky sky = game::skyAt(game.timeOfDay()).colors;
+        CHECK(g.lastSkyZenith == sky.zenith);
+        CHECK(g.lastSkyHorizon == sky.horizon);
+        CHECK(g.lastSkyGround == sky.ground);
     };
 
-    SECTION("a run sees the sky as it is; all three colors untouched") {
-        game.update(kDt, kConfirm);
-        frame();
-        CHECK(g.lastSkyZenith == untinted().zenith);
-        CHECK(g.lastSkyHorizon == untinted().horizon);
-        CHECK(g.lastSkyGround == untinted().ground);
-    }
-    SECTION("the menu and the pause darken it evenly: the same grey on every color") {
-        const math::Vec3 menu = horizonTint();
-        CHECK(isGrey(menu));
-        CHECK(menu.x < 1.0F);
-        CHECK(menu.x > 0.0F);
-        CHECK(isGrey(tintOf(g.lastSkyZenith, untinted().zenith)));
-        CHECK(isGrey(tintOf(g.lastSkyGround, untinted().ground)));
-        CHECK_THAT(tintOf(g.lastSkyZenith, untinted().zenith).x,
-                   Catch::Matchers::WithinAbs(static_cast<double>(menu.x), 1e-4));
-
+    SECTION("menu, run, pause, game over and the orbit walk: all three colors untouched") {
+        checkSky(); // menu
         game.update(kDt, kConfirm);
         advance(game, 10);
+        checkSky(); // running
         game.update(kDt, kEscape);
         REQUIRE(game.state() == GameState::Paused);
-        const math::Vec3 paused = horizonTint();
-        CHECK(isGrey(paused));
-        CHECK(paused.x < 1.0F);
-    }
-    SECTION("game over turns it red: darker, and red the least") {
+        checkSky();
         game.update(kDt, kConfirm);
-        advance(game, 10);
         game.endRun();
-        const math::Vec3 over = horizonTint();
-        CHECK(over.x < 1.0F);
-        CHECK(over.x > over.y);
-        CHECK(over.x > over.z);
-        CHECK_FALSE(isGrey(over));
-
-        game.update(kDt, kConfirm); // retry: the tint goes with the screen
-        frame();
-        CHECK(g.lastSkyHorizon == untinted().horizon);
-    }
-    SECTION("the orbit walk lifts the tint with the screen, in any state") {
-        game.update(kDt, kConfirm);
-        advance(game, 10);
-        game.endRun();
-        REQUIRE(horizonTint().x < 1.0F);
+        REQUIRE(game.state() == GameState::GameOver);
+        checkSky();
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
-        frame();
-        CHECK(g.lastSkyZenith == untinted().zenith);
-        CHECK(g.lastSkyHorizon == untinted().horizon);
-        CHECK(g.lastSkyGround == untinted().ground);
-        game.update(kDt, Input{.toggleInspect = true});
-        CHECK(horizonTint().x < 1.0F); // and back
+        checkSky();
     }
-    SECTION("the fog and the clear color are the tinted horizon, whatever the state") {
+    SECTION("the fog and the clear color are the horizon, whatever the state") {
         for (int state = 0; state < 3; ++state) {
             if (state == 1) {
                 game.update(kDt, kConfirm);
@@ -1240,8 +1198,8 @@ TEST_CASE("Fog: set every frame, saturated before the far plane, the horizon as 
     game.endRun();
     frame();
     frame();
-    CHECK(g.lastFogColor == g.lastSkyHorizon); // the fog follows the state's tinted horizon
-    CHECK_FALSE(g.lastFogColor == running);
+    CHECK(g.lastFogColor == g.lastSkyHorizon);
+    CHECK(g.lastFogColor == running); // game over leaves the sky alone, so the fog too
 }
 
 TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][assets]") {
@@ -2184,6 +2142,54 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         STATIC_CHECK(Game::kPost.contrast >= 1.0F);
         STATIC_CHECK(Game::kPost.contrast <= 1.3F);
     }
+    SECTION("each screen has its own picture: the post settings follow the state") {
+        const auto frame = [&] {
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+        };
+        const auto uploaded = [&](const engine::PostSettings& post) {
+            frame();
+            return g.lastVignette == post.vignette && g.lastSaturation == post.saturation &&
+                   g.lastContrast == post.contrast && g.lastTint == post.tint;
+        };
+        CHECK(&Game::postOf(GameState::Running) == &Game::kPost);
+        CHECK(&Game::postOf(GameState::Menu) == &Game::kScreenPost);
+        CHECK(&Game::postOf(GameState::Paused) == &Game::kScreenPost);
+        CHECK(&Game::postOf(GameState::GameOver) == &Game::kGameOverPost);
+
+        REQUIRE(game.state() == GameState::Running);
+        CHECK(uploaded(Game::kPost));
+        game.update(kDt, kEscape);
+        REQUIRE(game.state() == GameState::Paused);
+        CHECK(uploaded(Game::kScreenPost));
+        game.update(kDt, kConfirm); // resumed: the run's look is back
+        CHECK(uploaded(Game::kPost));
+        game.endRun();
+        REQUIRE(game.state() == GameState::GameOver);
+        CHECK(uploaded(Game::kGameOverPost));
+        game.update(kDt, kEscape);
+        REQUIRE(game.state() == GameState::Menu);
+        CHECK(uploaded(Game::kScreenPost));
+    }
+    SECTION("a screen's picture is darker than the run's, and game over is red") {
+        // White text is drawn after the pass, so the picture under it only has to be dark.
+        constexpr math::Vec3 screen = Game::kScreenPost.tint;
+        STATIC_CHECK(screen.x == screen.y); // gray: no color cast behind the menu and the pause
+        STATIC_CHECK(screen.y == screen.z);
+        STATIC_CHECK(screen.x > 0.0F);
+        STATIC_CHECK(screen.x <= 0.6F);
+        STATIC_CHECK(Game::kScreenPost.saturation < 1.0F);
+        STATIC_CHECK(Game::kScreenPost.saturation >= 0.0F);
+
+        constexpr math::Vec3 over = Game::kGameOverPost.tint;
+        STATIC_CHECK(over.x <= 0.8F);
+        STATIC_CHECK(over.x >= 2.0F * over.y); // red by a clear margin
+        STATIC_CHECK(over.x >= 2.0F * over.z);
+        STATIC_CHECK(over.y > 0.0F); // not a pure red channel: shapes still read
+        STATIC_CHECK(over.z > 0.0F);
+        STATIC_CHECK(Game::kGameOverPost.saturation < Game::kScreenPost.saturation + 1e-6F);
+    }
     SECTION("the inspect mode shows the true palette: no vignette, no grade") {
         const auto frame = [&] {
             renderer.beginFrame(1280, 720, game.camera());
@@ -2203,6 +2209,15 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         frame();
         CHECK(g.lastVignette == Game::kPost.vignette);
         CHECK(g.lastSaturation == Game::kPost.saturation);
+
+        game.endRun(); // the walk lifts a screen's picture as well, in any state
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE(game.inspector().active());
+        frame();
+        CHECK(g.lastVignette == 0.0F);
+        CHECK(g.lastSaturation == 1.0F);
+        CHECK(g.lastContrast == 1.0F);
+        CHECK(g.lastTint == math::Vec3(1.0F, 1.0F, 1.0F));
     }
 }
 
@@ -2983,45 +2998,38 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
         CHECK(frame().hudElements == meterGlyphs(game));
-        // No screen, no tint: the walk sees the sky as the run does.
+        // The walk sees the sky as the run does.
         CHECK(g.lastSkyHorizon == game::skyAt(game.timeOfDay()).colors.horizon);
     }
-    SECTION("the scene is dimmed behind a screen, and lit for the run and the orbit walk") {
-        STATIC_CHECK(Game::kScreenDim > 0.0F);
-        STATIC_CHECK(Game::kScreenDim < 1.0F);
-        // Every slot's zone carries its daylight level times the dim: z of the uploaded triple.
-        const auto dimOfEveryZone = [&] {
+    SECTION("no screen dims the daylight: every state uploads the run's zone values") {
+        // M4.6b: the post pass darkens the picture. Every slot's zone carries its daylight
+        // level and nothing else: z of the uploaded triple.
+        const auto zonesAreTheDaylight = [&] {
             (void)frame();
             REQUIRE(g.brightnessZoneUpload == game::Track::kChunkCount);
-            float dim = -1.0F;
             for (std::size_t i = 0; i < g.brightnessZoneUpload; ++i) {
                 const math::Vec3 zone = g.brightnessZones[i];
                 const game::PlacedChunk* slot = game.track().chunkAt(zone.x);
                 REQUIRE(slot != nullptr);
-                const float ratio =
-                    zone.z / game::daylightLevel(slot->prefab->daylightFactor,
-                                                 lightAt(game, shippedTuning().light));
-                if (dim >= 0.0F && std::fabs(ratio - dim) > 1e-5F) {
-                    return -2.0F; // the slots disagree
+                const float level = game::daylightLevel(slot->prefab->daylightFactor,
+                                                        lightAt(game, shippedTuning().light));
+                if (zone.z != level) {
+                    return false;
                 }
-                dim = ratio;
             }
-            return dim;
+            return true;
         };
-        const auto about = [](float value, float expected) {
-            return std::fabs(value - expected) < 1e-5F;
-        };
-        CHECK(about(dimOfEveryZone(), Game::kScreenDim)); // menu
+        CHECK(zonesAreTheDaylight()); // menu
         game.update(kDt, kConfirm);
-        CHECK(about(dimOfEveryZone(), 1.0F)); // running
+        CHECK(zonesAreTheDaylight()); // running
         advance(game, 30);
         game.update(kDt, kEscape);
-        CHECK(about(dimOfEveryZone(), Game::kScreenDim)); // paused
+        CHECK(zonesAreTheDaylight()); // paused
         game.update(kDt, Input{.toggleInspect = true});
-        CHECK(about(dimOfEveryZone(), 1.0F)); // the orbit walk: no screen, full light
+        CHECK(zonesAreTheDaylight()); // the orbit walk
         game.update(kDt, Input{.toggleInspect = true});
         game.endRun();
-        CHECK(about(dimOfEveryZone(), Game::kScreenDim)); // game over
+        CHECK(zonesAreTheDaylight()); // game over
     }
     SECTION("no state's frame allocates in the game") {
         const auto renderAllocations = [&] {

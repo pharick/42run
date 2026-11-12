@@ -48,7 +48,6 @@ public:
     static constexpr float kFarPlane{80.0F}; // m
     static constexpr uint32_t kDefaultSeed{42};
     static constexpr float kMaxStep{0.3F};      // m per collision sub-step
-    static constexpr float kScreenDim{0.35F};   // scene brightness behind a screen's text
     static constexpr float kCameraHeight{2.5F}; // eye y
     static constexpr float kCameraBack{4.5F};   // eye z offset behind the player
     static constexpr float kLookAtHeight{1.1F}; // target y
@@ -56,9 +55,27 @@ public:
     static constexpr float kFogStart{35.0F};    // m from the eye
     static constexpr float kFogEnd{75.0F};      // m, under kFarPlane
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
-    /** The game's look: a soft vignette, a little more color and contrast. */
+
+    /** The run's look: a soft vignette, a little more color and contrast. */
     static constexpr engine::PostSettings kPost{
-        .vignette = 0.6F, .saturation = 1.35F, .contrast = 1.15F};
+        .vignette = 0.6F,
+        .saturation = 1.35F,
+        .contrast = 1.15F,
+    };
+    /** Behind the menu and the pause text: the run's picture, darker and nearly gray. */
+    static constexpr engine::PostSettings kScreenPost{
+        .vignette = 0.8F,
+        .saturation = 0.3F,
+        .contrast = 1.0F,
+        .tint = math::Vec3(0.45F, 0.45F, 0.45F),
+    };
+    /** Behind the game-over text: gray first, then red. */
+    static constexpr engine::PostSettings kGameOverPost{
+        .vignette = 0.8F,
+        .saturation = 0.0F,
+        .contrast = 1.1F,
+        .tint = math::Vec3(0.6F, 0.15F, 0.15F),
+    };
 
     /**
      * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt), loads the first
@@ -98,9 +115,9 @@ public:
     void update(float deltaTime, const Input& input);
     /**
      * Submits chunks, player, the distance and score (not on the menu), the state's screen (not
-     * while inspecting) and the inspector's overlay. Behind a screen the scene is dimmed to
-     * kScreenDim so the text reads. The player and the companion stand at the feet blended by
-     * `alpha`: 0 where the last step started, 1 where it ended.
+     * while inspecting) and the inspector's overlay. Behind a screen the post pass darkens the
+     * picture so the text reads. The player and the companion stand at the feet blended by `alpha`:
+     * 0 where the last step started, 1 where it ended.
      */
     void render(engine::Renderer& renderer, float alpha = 1.0F) const;
 
@@ -148,6 +165,8 @@ public:
     [[nodiscard]] bool quitRequested() const noexcept;
     /** Time of day of the current run, 0 midnight to 1. */
     [[nodiscard]] float timeOfDay() const noexcept;
+    /** The post settings behind `state`: kPost for a run, a darker picture behind a screen. */
+    [[nodiscard]] static const engine::PostSettings& postOf(GameState state) noexcept;
 
 private:
     /** The gather cap: lights past it are dropped. */
@@ -175,10 +194,6 @@ private:
     void advanceRun(float deltaTime, const PlayInput& input);
     /** distance() in whole metres, clamped to [0, Hud::kMaxValue]. */
     [[nodiscard]] int wholeMeters() const noexcept;
-    /**
-     * What a screen does to the sky: 1 for a run, darker on the menu and pause, red on game over.
-     */
-    [[nodiscard]] static math::Vec3 skyTintOf(GameState state) noexcept;
 
     MeshRegistry meshes_;
     ChunkLibrary chunkLibrary_;
