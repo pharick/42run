@@ -8,7 +8,9 @@
 
 namespace engine {
 
-Mesh::Mesh(const MeshData& data) : indexCount_{static_cast<GLsizei>(data.indices.size())} {
+Mesh::Mesh(const MeshData& data)
+    : indexCount_{static_cast<GLsizei>(data.indices.size())},
+      blendedIndexCount_{static_cast<GLsizei>(data.blendedIndexCount)} {
     GL_CHECK(gl::GenVertexArrays(1, &vao_));
     GL_CHECK(gl::BindVertexArray(vao_));
 
@@ -48,7 +50,8 @@ Mesh::~Mesh() {
 
 Mesh::Mesh(Mesh&& other) noexcept
     : vao_{std::exchange(other.vao_, 0)}, vbo_{std::exchange(other.vbo_, 0)},
-      ebo_{std::exchange(other.ebo_, 0)}, indexCount_{std::exchange(other.indexCount_, 0)} {}
+      ebo_{std::exchange(other.ebo_, 0)}, indexCount_{std::exchange(other.indexCount_, 0)},
+      blendedIndexCount_{std::exchange(other.blendedIndexCount_, 0)} {}
 
 Mesh& Mesh::operator=(Mesh&& other) noexcept {
     if (this != &other) {
@@ -58,12 +61,21 @@ Mesh& Mesh::operator=(Mesh&& other) noexcept {
         vbo_ = std::exchange(other.vbo_, 0);
         ebo_ = std::exchange(other.ebo_, 0);
         indexCount_ = std::exchange(other.indexCount_, 0);
+        blendedIndexCount_ = std::exchange(other.blendedIndexCount_, 0);
     }
     return *this;
 }
 
 GLsizei Mesh::indexCount() const noexcept {
     return indexCount_;
+}
+
+GLsizei Mesh::opaqueIndexCount() const noexcept {
+    return indexCount_ - blendedIndexCount_;
+}
+
+GLsizei Mesh::blendedIndexCount() const noexcept {
+    return blendedIndexCount_;
 }
 
 GLuint Mesh::vao() const noexcept {
@@ -84,6 +96,7 @@ void Mesh::release() noexcept {
         vao_ = 0;
     }
     indexCount_ = 0;
+    blendedIndexCount_ = 0;
 }
 
 } // namespace engine

@@ -340,7 +340,18 @@ TEST_CASE("the objects shaders agree with lighting.hpp", "[engine][lighting][ass
         STATIC_CHECK(engine::kRampLit == 1.0F);
     }
     SECTION("an emissive swatch skips the ramp: the mask at vUv mixes toward the base color") {
-        CHECK(frag.find("texture(uEmissiveLightMask, vUv).r") != std::string::npos);
+        // One read of the mask gives both channels (M4.12): red here, green for the glass.
+        CHECK(frag.find("texture(uEmissiveLightMask, vUv).rg") != std::string::npos);
+        CHECK(frag.find("float emissive = emissiveMask.r;") != std::string::npos);
         CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
+    }
+    SECTION("glass (M4.12): alpha is the mask's green channel, raised where the view grazes") {
+        // Opacity from the same mask and uv as the emissive bit: no new texture, no new uniform.
+        CHECK(frag.find("float opacity = emissiveMask.g;") != std::string::npos);
+        // The grazing term needs the direction from the fragment to the eye.
+        CHECK(frag.find("normalize(uCameraPosition - vWorldPos)") != std::string::npos);
+        // Fog mixes the color only; alpha leaves the shader as computed, not as a constant 1.
+        CHECK(frag.find("uFogColor, 1 - fog), alpha);") != std::string::npos);
+        CHECK(frag.find("), 1.0);") == std::string::npos);
     }
 }

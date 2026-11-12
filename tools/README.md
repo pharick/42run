@@ -7,7 +7,7 @@ Renders go to `../docs/kit/`.
 
 | Script                           | Output                                                   | Needs                     |
 | -------------------------------- | -------------------------------------------------------- | ------------------------- |
-| `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (white at the `EMISSIVE` swatches), `kit.json`; an obstacle's `context`, a lamp's `light` and a shell piece's `envelope` (floor, ceiling or wall, and how much light it lets through) live on its `register(...)` | numpy, pillow             |
+| `kitgen.py` (+ `kit_concept.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (red at the `EMISSIVE` swatches, green the opacity from `OPACITY`; faces of an `OPACITY` swatch go last in the OBJ, after `usemtl glass`), `kit.json`; an obstacle's `context`, a lamp's `light` and a shell piece's `envelope` (floor, ceiling or wall, and how much light it lets through) live on its `register(...)` | numpy, pillow             |
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; measures each chunk's `daylightFactor` from its placements and the kit's `envelope` entries (M4.10); `--check` validates both and fails on a stale factor | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, one-lane obstacle and light lines per asset) from `kit.json`; `--check` validates | — |

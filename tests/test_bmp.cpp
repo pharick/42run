@@ -1,5 +1,5 @@
 // M1.7: the BMP parser (engine::parseBmp / loadBmp) on hand-built files and on assets/palette.bmp;
-// M3.7: the emissive light mask next to it.
+// M3.7: the emissive light mask next to it; M4.12: its green channel, the swatch's opacity.
 // engine::Texture is driven through a fake GL table (upload format, sampling parameters, binding).
 
 #include "engine/bmp.hpp"
@@ -349,7 +349,7 @@ TEST_CASE("loadBmp reads assets/images/palette.bmp with the kit's swatch colors"
     CHECK(contains(err.str(), "nope.bmp"));
 }
 
-TEST_CASE("assets/images/emissive_light_mask.bmp is white exactly at the unlit swatches",
+TEST_CASE("assets/images/emissive_light_mask.bmp: red marks the unlit swatches, green is opacity",
           "[engine][bmp][assets]") {
     const fs::path root = platform::fs::assetRoot();
     const auto palette = engine::loadBmp(root / "images" / "palette.bmp");
@@ -364,31 +364,38 @@ TEST_CASE("assets/images/emissive_light_mask.bmp is white exactly at the unlit s
     CHECK(img.height == paletteImg.height);
 
     // EMISSIVE in tools/kitgen.py: screen_glow at column 1, row 1 and white at column 4, row 2
-    // (rows from the top; BMP rows count from the bottom). Whole 16 x 16 blocks, like the swatches.
-    const auto white = rgb(255, 255, 255);
-    const auto black = rgb(0, 0, 0);
+    // (rows from the top; BMP rows count from the bottom). OPACITY (M4.12): glass at column 2,
+    // row 4, 0.3 of 255. Whole 16 x 16 blocks, like the swatches.
+    const auto emissive = rgb(255, 255, 0); // unlit and opaque
+    const auto lit = rgb(0, 255, 0);        // lit and opaque: every other swatch, and no swatch
+    const auto glass = rgb(0, 76, 0);       // lit and blended
     for (int dy = 0; dy < 16; ++dy) {
         for (int dx = 0; dx < 16; ++dx) {
-            CHECK(img.pixel(16 + dx, 64 + dy) == white); // screen_glow
-            CHECK(img.pixel(64 + dx, 48 + dy) == white); // white
+            CHECK(img.pixel(16 + dx, 64 + dy) == emissive); // screen_glow
+            CHECK(img.pixel(64 + dx, 48 + dy) == emissive); // white
+            CHECK(img.pixel(32 + dx, 16 + dy) == glass);    // glass
         }
     }
-    CHECK(img.pixel(104, 88) == black); // wood
-    CHECK(img.pixel(40, 88) == black);  // charcoal
-    CHECK(img.pixel(8, 8) == black);    // cat
+    CHECK(img.pixel(104, 88) == lit); // wood
+    CHECK(img.pixel(40, 88) == lit);  // charcoal
+    CHECK(img.pixel(8, 8) == lit);    // cat
 
-    // Nothing else: every pixel is black or white, and the white ones are those two swatches.
-    int whites = 0;
-    bool onlyBlackOrWhite = true;
+    // Nothing else: those three values only, each on exactly its swatches. A cell with no swatch
+    // is opaque too, so a stray uv never punches a hole.
+    int emissives = 0;
+    int glasses = 0;
+    bool onlyKnownValues = true;
     for (int y = 0; y < img.height; ++y) {
         for (int x = 0; x < img.width; ++x) {
             const auto p = img.pixel(x, y);
-            whites += p == white ? 1 : 0;
-            onlyBlackOrWhite = onlyBlackOrWhite && (p == white || p == black);
+            emissives += p == emissive ? 1 : 0;
+            glasses += p == glass ? 1 : 0;
+            onlyKnownValues = onlyKnownValues && (p == emissive || p == lit || p == glass);
         }
     }
-    CHECK(onlyBlackOrWhite);
-    CHECK(whites == 2 * 16 * 16);
+    CHECK(onlyKnownValues);
+    CHECK(emissives == 2 * 16 * 16);
+    CHECK(glasses == 16 * 16);
 }
 
 // ------------------------------------------------------------------ Texture through the fake GL

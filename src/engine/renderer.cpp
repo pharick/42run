@@ -148,7 +148,14 @@ FrameStats Renderer::endFrame() {
     std::ranges::sort(drawList_, {}, [](const DrawItem& item) { return item.mesh->vao(); });
 
     GLuint boundVao{0};
-    drawList(drawList_, boundVao);
+    drawList(drawList_, IndexRange::Opaque, boundVao);
+
+    GL_CHECK(gl::Enable(GL_BLEND));
+    GL_CHECK(gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+    GL_CHECK(gl::DepthMask(GL_FALSE));
+    drawList(drawList_, IndexRange::Blended, boundVao);
+    GL_CHECK(gl::DepthMask(GL_TRUE));
+    GL_CHECK(gl::Disable(GL_BLEND));
 
     // Wireframe meshes are drawn with no depth test, no culling and no brightness zones,
     // lighting or fog, so they are always visible on top of the scene.
@@ -160,7 +167,7 @@ FrameStats Renderer::endFrame() {
     GL_CHECK(gl::Disable(GL_CULL_FACE));
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
 
-    drawList(wireframeList_, boundVao);
+    drawList(wireframeList_, IndexRange::All, boundVao);
 
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
@@ -169,7 +176,7 @@ FrameStats Renderer::endFrame() {
         "uViewProjectionMatrix",
         math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
 
-    drawList(hudList_, boundVao);
+    drawList(hudList_, IndexRange::All, boundVao);
 
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::BindVertexArray(0));
@@ -203,8 +210,27 @@ Renderer::Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderPr
     hudList_.reserve(kDefaultDrawListCapacity);
 }
 
-void Renderer::drawList(std::span<const DrawItem> items, GLuint& boundVao) {
+void Renderer::drawList(std::span<const DrawItem> items, IndexRange range, GLuint& boundVao) {
     for (const DrawItem& item : items) {
+        GLsizei indexOffset{0};
+        GLsizei indexCount{0};
+
+        switch (range) {
+        case IndexRange::All:
+            indexCount = item.mesh->indexCount();
+            break;
+        case IndexRange::Opaque:
+            indexCount = item.mesh->opaqueIndexCount();
+            break;
+        case IndexRange::Blended:
+            indexCount = item.mesh->blendedIndexCount();
+            indexOffset = item.mesh->opaqueIndexCount();
+            break;
+        }
+        if (indexCount == 0) {
+            continue;
+        }
+
         if (item.mesh->vao() != boundVao) {
             boundVao = item.mesh->vao();
             GL_CHECK(gl::BindVertexArray(boundVao));
@@ -215,8 +241,13 @@ void Renderer::drawList(std::span<const DrawItem> items, GLuint& boundVao) {
         objectsShaderProgram_.setMat4("uModelMatrix", item.modelMatrix);
         objectsShaderProgram_.setMat4("uNormalMatrix", normalMatrix);
 
-        GL_CHECK(gl::DrawElements(GL_TRIANGLES, item.mesh->indexCount(), GL_UNSIGNED_INT, nullptr));
+        GL_CHECK(gl::DrawElements(GL_TRIANGLES, indexCount, GL_UNSIGNED_INT,
+                                  reinterpret_cast<void*>(static_cast<std::uintptr_t>(
+                                      indexOffset * sizeof(std::uint32_t)))));
         ++lastFrameStats_.drawCalls;
+        if (range == IndexRange::Blended) {
+            ++lastFrameStats_.blendedDraws;
+        }
     }
 }
 

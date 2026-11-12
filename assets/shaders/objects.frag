@@ -1,7 +1,8 @@
 #version 410 core
 
 uniform sampler2D uPalette;
-uniform sampler2D uEmissiveLightMask;  // palette layout; red 1 where the swatch is unlit
+// Palette layout. Red: 1 where the swatch is unlit. Green: the swatch's opacity.
+uniform sampler2D uEmissiveLightMask;
 uniform vec3 uLightDirection;          // unit, world space, toward the light
 uniform vec4 uPointLightPositions[64]; // xyz = world space position, w = radius
 uniform vec3 uPointLightColors[64];    // linear rgb, intensity folded in
@@ -26,6 +27,10 @@ const float kRampMid = 0.7;
 const float kRampLit = 1.0;
 // A lit surface keeps this share of its color in full shadow; the ramp scales the rest.
 const float kAmbient = 0.38;
+// Higher keeps a pane clear until a shallower view angle.
+const float kGrazingExponent = 3.0;
+// Alpha of glass seen edge-on; below 1 so a far pane never turns solid.
+const float kAlphaCeiling = 0.85;
 
 float toonRamp(float lambert)
 {
@@ -73,13 +78,20 @@ float visibility(float distance)
 void main()
 {
     vec3 baseColor = texture(uPalette, vUv).rgb;
+    vec2 emissiveMask = texture(uEmissiveLightMask, vUv).rg;
     vec3 normal = normalize(vNormal);
 
     vec3 litColor = baseColor * (lighting(normal) * vBrightness + pointLighting(vWorldPos, normal));
-    float emissive = texture(uEmissiveLightMask, vUv).r;
+    float emissive = emissiveMask.r;
 
     float distToCamera = length(vWorldPos - uCameraPosition);
     float fog = visibility(distToCamera);
 
-    fragColor = vec4(mix(mix(litColor, baseColor, emissive), uFogColor, 1 - fog), 1.0);
+    float opacity = emissiveMask.g;
+    vec3 viewDir = normalize(uCameraPosition - vWorldPos);
+    float facing = max(dot(normal, viewDir), 0.0);
+    float grazing = pow(1.0 - facing, kGrazingExponent);
+    float alpha = mix(opacity, kAlphaCeiling, grazing);
+
+    fragColor = vec4(mix(mix(litColor, baseColor, emissive), uFogColor, 1 - fog), alpha);
 }

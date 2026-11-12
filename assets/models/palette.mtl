@@ -3,3 +3,10 @@ Ka 1 1 1
 Kd 1 1 1
 Ks 0 0 0
 map_Kd ../palette.png
+
+newmtl glass
+Ka 1 1 1
+Kd 1 1 1
+Ks 0 0 0
+d 0.3
+map_Kd ../palette.png

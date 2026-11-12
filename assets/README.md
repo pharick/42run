@@ -80,10 +80,20 @@ That is a hierarchy of matrices you compute yourself — exactly what the subjec
 
 8 × 4 swatches. Row 0 architecture, row 1 lab props, row 2 Thai accents (gold / red / jade / saffron),
 row 3 character + hazards. To recolor anything, edit `PALETTE` in `kitgen.py` or just repaint the PNG.
-`white` and `screen_glow` are emissive (monitors and lights): `emissive_light_mask.png` has the palette's
-layout and is white at those swatches, black elsewhere. The shader samples it at the same UV and skips the
-lighting term where it reads 1. The set is `EMISSIVE` in `kitgen.py`; repainting one PNG by hand leaves
-the other stale.
+`emissive_light_mask.png` has the palette's layout, and the shader samples it at the same UV. Two
+channels, one fact each:
+
+* **Red**: 1 where the swatch is emissive (`white` and `screen_glow`: lights and monitors), 0 elsewhere.
+  The shader skips the lighting term where it reads 1. The set is `EMISSIVE` in `kitgen.py`.
+* **Green**: the swatch's opacity. 1 everywhere except `glass`, which is 0.3 (`OPACITY` in `kitgen.py`).
+  A cell with no swatch is 1 as well, so a stray UV never punches a hole.
+
+Repainting one PNG by hand leaves the other stale.
+
+**Blended faces come last.** A mesh that uses a swatch from `OPACITY` (`wall_glass`, `railing`,
+`turnstile`) writes its opaque faces first, then one `usemtl glass` line, then the blended faces. The
+mesh is two index ranges: the opaque one is drawn with everything else, the blended one afterwards, over
+it. `palette.mtl` gives `glass` a `d 0.3` so Blender previews it; the game reads the mask, not the `.mtl`.
 
 ## Shader sketch (GLSL 410)
 
@@ -96,14 +106,21 @@ d = d < 0.25 ? 0.35 : (d < 0.65 ? 0.7 : 1.0);           // 3-step toon ramp
 vec3 col  = base * (0.38 + 0.62 * d);
 col *= vBrightness;    // per-vertex room daylight from the track's zones (M3.7b, M4.10)
 col += base * pointLights(vWorldPos, vN); // lamps and screens: `light` lines in kit.txt (M3.7c)
-col = mix(col, base, texture(uEmissiveLightMask, vUV).r); // unlit swatches keep their color
+vec2 mask = texture(uEmissiveLightMask, vUV).rg;       // red: emissive, green: opacity
+col = mix(col, base, mask.r);                           // unlit swatches keep their color
 // M4.1: linear fog by distance from the eye, applied last so lamps and screens fade too;
 // uFogStart 35 m, uFogEnd 75 m, under the 80 m far plane. Since M4.11 uFogColor is the sky's
 // horizon color, so far geometry melts into the sky behind it.
 float visibility = clamp((uFogEnd - length(vWorldPos - uCameraPosition)) / (uFogEnd - uFogStart), 0.0, 1.0);
-fragColor = vec4(mix(col, uFogColor, 1.0 - visibility), 1.0);
+// M4.12: alpha rises from the swatch's opacity toward 0.85 as the view grazes the surface, so a
+// pane seen edge-on reads as glass and not as a hole. Fog touches the color only.
+float facing = max(dot(normalize(vN), normalize(uCameraPosition - vWorldPos)), 0.0);
+float alpha  = mix(mask.g, 0.85, pow(1.0 - facing, 3.0));
+fragColor = vec4(mix(col, uFogColor, 1.0 - visibility), alpha);
 ```
-That is `objects.vert` / `objects.frag`, the program for everything submitted. The sky (M4.11) is a
+That is `objects.vert` / `objects.frag`, the program for everything submitted. Alpha only counts in
+the glass pass (M4.12): after every opaque index range is drawn, the renderer turns blending on and
+depth writes off and draws the blended tail of each mesh that has one. The sky (M4.11) is a
 second program, `sky.vert` / `sky.frag`, drawn first as one full-screen triangle with the depth
 test off:
 

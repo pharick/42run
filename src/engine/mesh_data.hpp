@@ -29,6 +29,7 @@ struct MeshData {
     std::vector<std::uint32_t> indices;
     math::Vec3 boundsMin;
     math::Vec3 boundsMax;
+    std::size_t blendedIndexCount{0}; // trailing indices drawn blended; 0: all opaque
 
     [[nodiscard]] std::size_t triangleCount() const;
 };

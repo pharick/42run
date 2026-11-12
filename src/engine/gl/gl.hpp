@@ -12,6 +12,7 @@
     X(BindBuffer, PFNGLBINDBUFFERPROC)                                                             \
     X(BindTexture, PFNGLBINDTEXTUREPROC)                                                           \
     X(BindVertexArray, PFNGLBINDVERTEXARRAYPROC)                                                   \
+    X(BlendFunc, PFNGLBLENDFUNCPROC)                                                               \
     X(BufferData, PFNGLBUFFERDATAPROC)                                                             \
     X(Clear, PFNGLCLEARPROC)                                                                       \
     X(ClearColor, PFNGLCLEARCOLORPROC)                                                             \
@@ -23,6 +24,7 @@
     X(DeleteShader, PFNGLDELETESHADERPROC)                                                         \
     X(DeleteTextures, PFNGLDELETETEXTURESPROC)                                                     \
     X(DeleteVertexArrays, PFNGLDELETEVERTEXARRAYSPROC)                                             \
+    X(DepthMask, PFNGLDEPTHMASKPROC)                                                               \
     X(DetachShader, PFNGLDETACHSHADERPROC)                                                         \
     X(Disable, PFNGLDISABLEPROC)                                                                   \
     X(DrawArrays, PFNGLDRAWARRAYSPROC)                                                             \

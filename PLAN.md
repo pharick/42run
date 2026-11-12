@@ -1053,7 +1053,7 @@ One screenshot per item in `docs/progress/`.
 > Claude on request ("write shaders for me") and checked on the real driver with a scratch
 > program: compiled, no uncovered pixel, within 8-bit rounding of the same gradient on the CPU.
 > `fullScreenTriangle()` carries uv 0..2 so M4.6 can sample a texture with it.
-- [ ] **M4.12 Transparent glass** (`wall_glass`, `railing`, the turnstile flaps: the `glass`
+- [x] **M4.12 Transparent glass** (`wall_glass`, `railing`, the turnstile flaps: the `glass`
       swatch; the `wall_window` pane is `screen_glow`, emissive, a separate decision).
       After M4.11: glass before sky only shows the clear color behind `open_space`'s twelve
       panels.
@@ -1073,6 +1073,28 @@ One screenshot per item in `docs/progress/`.
     comes for free.
       Done when: the sky is visible through `open_space`'s walls and a pane seen edge-on is
       not invisible.
+> **2026-11-12 note (M4.12, the data side):** the assets are ready before the code.
+> - The mask's green channel is opacity: 255 on every swatch and on empty cells, 76 on `glass`
+>   (`OPACITY = {"glass": 0.3}` in `kitgen.py`). Red is unchanged, so nothing looks different
+>   until the shader reads green. Emissive swatches are now (255, 255, 0), not white.
+> - Mixed meshes take the index-range route, not the two-pass discard: `kitgen.py` writes the
+>   opaque faces first, then `usemtl glass`, then the blended faces. `wall_glass` is 216 + 36
+>   indices, `railing` and `turnstile` end in 36 and 72. The cost is one loader change after
+>   all: `parseObj` must record where the `usemtl glass` range starts. The gain is no `discard`,
+>   no second draw of the opaque part, and no flag to carry from `kit.txt` to the renderer.
+> - The file keeps the name `emissive_light_mask`; it now holds two facts.
+>
+> **2026-11-12 note (M4.12, done):** as built.
+> - `parseObj` marks the faces after `usemtl glass` as `MeshData::blendedIndexCount`; another
+>   material after it is an error. `Mesh` exposes `opaqueIndexCount()` and `blendedIndexCount()`.
+> - `Renderer::endFrame` draws the lit list twice: `IndexRange::Opaque`, then
+>   `IndexRange::Blended` with `GL_BLEND` on, `SRC_ALPHA / ONE_MINUS_SRC_ALPHA` and depth writes
+>   off, from the byte offset of the tail. An item with an empty range is skipped before any
+>   bind or uniform. `FrameStats::blendedDraws` counts the second pass; the stats line prints it.
+> - `objects.frag`: alpha is `mix(opacity, 0.85, (1 - facing)^3)`. The ceiling can sit below 1
+>   because only glass faces are ever drawn with blending on; alpha on opaque faces is ignored.
+> - No sort, as planned. Seen on screen only at the menu: trees show through the entrance
+>   chunk's side panes. `open_space`, the railing and the turnstile at night are not yet looked at.
 > **2026-11-12 note (order):** M4.10, M4.11 and M4.12 go before the remaining M4 steps, at the
 > user's request: daylight first (data only, no shader change), then the sky, then glass, which
 > needs the sky behind it. M4.8 slide, M4.3 instancing, M4.4 shadows and M4.6 post-process

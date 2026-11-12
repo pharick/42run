@@ -9,7 +9,7 @@ namespace app {
 
 /**
  * Turns the frames of each kInterval into the stats line "<ms> ms/frame (<fps> fps), submitted N,
- * draws N, vao binds N" over the time that actually passed. The caller prints it.
+ * draws N, blended draws N, vao binds N" over the time that actually passed. The caller prints it.
  */
 class FrameReporter {
 public:

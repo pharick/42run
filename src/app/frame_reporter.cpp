@@ -20,7 +20,8 @@ std::optional<std::string> FrameReporter::tick(double nowSeconds, const engine::
         const double fps = framesSinceReport_ / secondsSinceLastReport;
         std::ostringstream line;
         line << frameMs << " ms/frame (" << fps << " fps), submitted " << stats.submitted
-             << ", draws " << stats.drawCalls << ", vao binds " << stats.vaoBinds;
+             << ", draws " << stats.drawCalls << ", blended draws " << stats.blendedDraws
+             << ", vao binds " << stats.vaoBinds;
         lastReportTime_ = nowSeconds;
         framesSinceReport_ = 0;
         return line.str();

@@ -99,6 +99,11 @@ struct DrawCall {
     GLsizei count;
     GLenum mode;
     GLenum type;
+    std::size_t offset; // bytes into the index buffer: the `indices` argument
+    bool blend;         // GL_BLEND enabled when it was drawn
+    bool depthMask;     // depth writes on when it was drawn
+    bool depthTest;     // GL_DEPTH_TEST enabled when it was drawn
+    bool cullFace;      // GL_CULL_FACE enabled when it was drawn
 };
 
 // One DrawArrays call: the sky's full-screen triangle.
@@ -130,7 +135,11 @@ struct FakeGl {
     std::vector<std::array<GLint, 4>> viewports;
     std::vector<std::array<float, 4>> clearColors;
     std::vector<GLbitfield> clears;
+    int clearsWithDepthMaskOff{0}; // a Clear that could not clear the depth buffer
     std::set<GLenum> enabled;
+    bool depthMask{true};       // what the last DepthMask set
+    GLenum blendSource{GL_ONE}; // the last BlendFunc, GL's defaults before
+    GLenum blendDestination{GL_ZERO};
     // Uniform uploads, in call order.
     std::vector<std::pair<GLint, std::array<float, 16>>> mat4s;
     std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;     // the objects program's
@@ -310,8 +319,16 @@ void APIENTRY fakeVertexAttribPointer(GLuint /*index*/, GLint /*size*/, GLenum /
                                       GLboolean /*normalized*/, GLsizei /*stride*/,
                                       const void* /*pointer*/) {}
 void APIENTRY fakeEnableVertexAttribArray(GLuint /*index*/) {}
-void APIENTRY fakeDrawElements(GLenum mode, GLsizei count, GLenum type, const void* /*indices*/) {
-    g.draws.push_back({.vao = g.boundVao, .count = count, .mode = mode, .type = type});
+void APIENTRY fakeDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    g.draws.push_back({.vao = g.boundVao,
+                       .count = count,
+                       .mode = mode,
+                       .type = type,
+                       .offset = reinterpret_cast<std::uintptr_t>(indices),
+                       .blend = g.enabled.contains(GL_BLEND),
+                       .depthMask = g.depthMask,
+                       .depthTest = g.enabled.contains(GL_DEPTH_TEST),
+                       .cullFace = g.enabled.contains(GL_CULL_FACE)});
     g.trace.emplace_back("DrawElements " + std::to_string(g.boundVao));
 }
 void APIENTRY fakeDrawArrays(GLenum mode, GLint first, GLsizei count) {
@@ -337,6 +354,7 @@ void APIENTRY fakeClearColor(GLfloat r, GLfloat gg, GLfloat b, GLfloat a) {
 }
 void APIENTRY fakeClear(GLbitfield mask) {
     g.clears.push_back(mask);
+    g.clearsWithDepthMaskOff += g.depthMask ? 0 : 1;
     g.trace.emplace_back("Clear");
 }
 void APIENTRY fakeEnable(GLenum cap) {
@@ -346,6 +364,13 @@ void APIENTRY fakeEnable(GLenum cap) {
 void APIENTRY fakeDisable(GLenum cap) {
     g.enabled.erase(cap);
     g.trace.emplace_back("Disable " + std::to_string(cap));
+}
+void APIENTRY fakeBlendFunc(GLenum sfactor, GLenum dfactor) {
+    g.blendSource = sfactor;
+    g.blendDestination = dfactor;
+}
+void APIENTRY fakeDepthMask(GLboolean flag) {
+    g.depthMask = flag != GL_FALSE;
 }
 void APIENTRY fakePolygonMode(GLenum /*face*/, GLenum mode) {
     g.trace.emplace_back(mode == GL_LINE ? "PolygonMode LINE" : "PolygonMode FILL");
@@ -400,6 +425,8 @@ void installFakeGl() {
     gl::Clear = &fakeClear;
     gl::Enable = &fakeEnable;
     gl::Disable = &fakeDisable;
+    gl::BlendFunc = &fakeBlendFunc;
+    gl::DepthMask = &fakeDepthMask;
     gl::PolygonMode = &fakePolygonMode;
     gl::GetError = &fakeGetError;
 }
@@ -437,6 +464,14 @@ MeshData triangle(std::uint32_t copies) {
     for (std::uint32_t c = 0; c < copies; ++c) {
         data.indices.insert(data.indices.end(), {0, 1, 2});
     }
+    return data;
+}
+
+// `opaque` then `blended` triangles in one index buffer, as parseObj leaves a mesh with faces
+// after `usemtl glass` (M4.12).
+MeshData glazed(std::uint32_t opaque, std::uint32_t blended) {
+    MeshData data = triangle(opaque + blended);
+    data.blendedIndexCount = std::size_t{3} * blended;
     return data;
 }
 
@@ -482,15 +517,8 @@ struct Scene {
     Camera camera;
 };
 
-Scene makeScene() {
-    const fs::path root = platform::fs::assetRoot();
-    Scene s{
-        .renderer = makeRenderer(root),
-        .a = Mesh(triangle(1)),
-        .b = Mesh(triangle(2)),
-        .camera = Camera{},
-    };
-    // Mesh construction binds and unbinds VAOs: start every frame's recording clean.
+// Mesh construction binds and unbinds VAOs: start a frame's recording clean.
+void clearRecording() {
     g.trace.clear();
     g.vaoBinds.clear();
     g.draws.clear();
@@ -502,6 +530,17 @@ Scene makeScene() {
     g.vec3Arrays.clear();
     g.vec4Arrays.clear();
     g.textureBinds.clear();
+}
+
+Scene makeScene() {
+    const fs::path root = platform::fs::assetRoot();
+    Scene s{
+        .renderer = makeRenderer(root),
+        .a = Mesh(triangle(1)),
+        .b = Mesh(triangle(2)),
+        .camera = Camera{},
+    };
+    clearRecording();
     return s;
 }
 
@@ -1327,6 +1366,159 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         REQUIRE(inverses.size() == 1);
         for (const float x : inverses[0].m) {
             CHECK(std::isfinite(x));
+        }
+    }
+}
+
+// ------------------------------------------------------------------ M4.12: the glass pass
+TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blending on",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    // Created after s.a and s.b, so its VAO sorts last: two opaque triangles, one of glass.
+    const Mesh wall(glazed(2, 1));
+    const Mesh pane(glazed(0, 2)); // nothing but glass
+    clearRecording();
+    const std::size_t indexSize = sizeof(std::uint32_t);
+
+    SECTION("a mesh with a tail is drawn twice: its front, then the tail from its byte offset") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(wall, Mat4::identity());
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.submitted == 2);
+        CHECK(stats.drawCalls == 3);
+        CHECK(stats.blendedDraws == 1);
+        REQUIRE(g.draws.size() == 3);
+
+        // Opaque pass, sorted by VAO: the plain triangle, then the wall's first six indices.
+        CHECK(g.draws[0].vao == s.a.vao());
+        CHECK(g.draws[0].count == 3);
+        CHECK(g.draws[1].vao == wall.vao());
+        CHECK(g.draws[1].count == 6);
+        for (std::size_t i = 0; i < 2; ++i) {
+            CHECK(g.draws[i].offset == 0);
+            CHECK_FALSE(g.draws[i].blend);
+            CHECK(g.draws[i].depthMask);
+        }
+
+        // Glass pass: the wall's last three indices. The offset is in bytes, not in indices.
+        const DrawCall& glass = g.draws[2];
+        CHECK(glass.vao == wall.vao());
+        CHECK(glass.count == 3);
+        CHECK(glass.offset == 6 * indexSize);
+        CHECK(glass.mode == GL_TRIANGLES);
+        CHECK(glass.type == GL_UNSIGNED_INT);
+        CHECK(glass.blend);
+        CHECK_FALSE(glass.depthMask); // tested against the scene, never written: panes do not
+        CHECK(glass.depthTest);       // hide each other, a pillar in front still hides them
+        CHECK(glass.cullFace);        // one face of the thin box, not two layers
+        CHECK(g.blendSource == GL_SRC_ALPHA);
+        CHECK(g.blendDestination == GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    SECTION("every opaque part comes before any tail, whatever the VAO order") {
+        const Mesh late(triangle(1)); // opaque, and its VAO sorts after both glazed meshes
+        clearRecording();
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(late, Mat4::identity());
+        s.renderer.submitMesh(pane, Mat4::identity());
+        s.renderer.submitMesh(wall, Mat4::identity());
+        s.renderer.submitMesh(wall, math::translate(v3(0, 0, -5)));
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 6); // wall, wall, late; then wall, wall, pane
+        CHECK(stats.blendedDraws == 3);
+        REQUIRE(g.draws.size() == 6);
+        CHECK(std::ranges::is_partitioned(g.draws, [](const DrawCall& d) { return !d.blend; }));
+        for (const DrawCall& d : g.draws) {
+            CHECK(d.depthMask != d.blend);
+        }
+    }
+
+    SECTION("a mesh of glass only is skipped by the opaque pass and drawn from offset 0") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(pane, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 1);
+        CHECK(stats.blendedDraws == 1);
+        REQUIRE(g.draws.size() == 1);
+        CHECK(g.draws[0].count == 6);
+        CHECK(g.draws[0].offset == 0);
+        CHECK(g.draws[0].blend);
+    }
+
+    SECTION("a mesh without a tail costs the glass pass nothing: no bind, no uniform, no draw") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(s.b, Mat4::identity());
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitMesh(wall, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 4);
+        CHECK(stats.blendedDraws == 1);
+        // The wall sorts last, so it is still bound when the glass pass reaches it; the two plain
+        // meshes it skips on the way are not bound again.
+        CHECK(stats.vaoBinds == 3);
+        CHECK(listVaoBinds() == std::vector<GLuint>{s.a.vao(), s.b.vao(), wall.vao(), 0});
+        // One model and one normal matrix per draw, none for a skipped item.
+        CHECK(uploadsAt(kLocModel).size() == 4);
+        CHECK(uploadsAt(kLocNormal).size() == 4);
+    }
+
+    SECTION("with no glass submitted the frame draws as before") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitMesh(s.b, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 2);
+        CHECK(stats.blendedDraws == 0);
+        REQUIRE(g.draws.size() == 2);
+        for (const DrawCall& d : g.draws) {
+            CHECK_FALSE(d.blend);
+            CHECK(d.depthMask);
+            CHECK(d.offset == 0);
+        }
+    }
+
+    SECTION("wireframes and the HUD draw the whole mesh, tail included, unblended") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitWireframe(wall, Mat4::identity());
+        s.renderer.submitHud(wall, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 2);
+        CHECK(stats.blendedDraws == 0);
+        REQUIRE(g.draws.size() == 2);
+        for (const DrawCall& d : g.draws) {
+            CHECK(d.count == wall.indexCount());
+            CHECK(d.count == 9);
+            CHECK(d.offset == 0);
+            CHECK_FALSE(d.blend);
+            CHECK(d.depthMask);
+        }
+    }
+
+    SECTION("the pass leaves no state behind: blending off, depth writes on, for the next clear") {
+        for (int frame = 0; frame < 3; ++frame) {
+            s.renderer.beginFrame(1280, 720, s.camera);
+            s.renderer.submitMesh(wall, Mat4::identity());
+            s.renderer.submitWireframe(s.a, Mat4::identity());
+            s.renderer.submitHud(s.b, Mat4::identity());
+            s.renderer.endFrame();
+            CHECK_FALSE(g.enabled.contains(GL_BLEND));
+            CHECK(g.depthMask);
+        }
+        // glClear obeys the depth mask: left off, no frame after the first clears its depth.
+        CHECK(g.clears.size() == 3);
+        CHECK(g.clearsWithDepthMaskOff == 0);
+        // Per frame: the wall's front, its tail, the wireframe, the glyph. Only the tail blends.
+        REQUIRE(g.draws.size() == 12);
+        for (std::size_t i = 0; i < g.draws.size(); ++i) {
+            CHECK(g.draws[i].blend == (i % 4 == 1));
         }
     }
 }

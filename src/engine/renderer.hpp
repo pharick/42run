@@ -11,6 +11,7 @@
 
 #include <array>
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
@@ -20,11 +21,12 @@ namespace engine {
 
 /** Counters for one frame, reset by beginFrame and complete after endFrame. */
 struct FrameStats {
-    int submitted{};   // submitMesh calls
-    int drawCalls{};   // glDrawElements calls, all three lists
-    int vaoBinds{};    // VAO switches; low when meshes sort well
-    int wireframes{};  // submitWireframe calls
-    int hudElements{}; // submitHud calls
+    int submitted{};    // submitMesh calls
+    int drawCalls{};    // glDrawElements calls, all three lists
+    int blendedDraws{}; // of drawCalls, the glass pass
+    int vaoBinds{};     // VAO switches; low when meshes sort well
+    int wireframes{};   // submitWireframe calls
+    int hudElements{};  // submitHud calls
 };
 
 /** A stretch of the world along z with one brightness; its edges blend over kBrightnessBlend. */
@@ -49,10 +51,11 @@ struct Sky {
 };
 
 /**
- * Draws one frame from fullscreen sky triangle and three submit lists: lit meshes (sorted by VAO),
- * debug wireframes and HUD glyphs on a virtual canvas kHudHeight units high. Per frame: beginFrame,
- * submit*, endFrame. Submitted meshes are referenced, not copied, and must outlive endFrame. Needs
- * a current GL context.
+ * Draws one frame: the full-screen sky triangle, then three submit lists. The lit meshes, sorted
+ * by VAO, take two passes: every opaque index range, then the blended tails with blending on and
+ * depth writes off. Debug wireframes and HUD glyphs, on a virtual canvas kHudHeight units high,
+ * follow. Per frame: beginFrame, submit*, endFrame. Submitted meshes are referenced, not copied,
+ * and must outlive endFrame. Needs a current GL context.
  */
 class Renderer {
 public:
@@ -62,6 +65,9 @@ public:
     static constexpr float kBrightnessBlend{4.0F};        // m, total width of the zone edge
     static constexpr std::size_t kMaxPointLights{64};     // the shader's array size
     static constexpr float kNoFog{1.0e9F};                // start and end for an unfogged pass
+
+    /** The part of each mesh a list draws. */
+    enum class IndexRange : std::uint8_t { All, Opaque, Blended };
 
     /**
      * Loads the objects and sky shaders, palette and emissive light mask from `assetRoot`; prints
@@ -106,7 +112,7 @@ public:
      * linear in between.
      */
     void setFog(float start, float end) noexcept;
-    /** Draws the three lists in order and returns this frame's counters. */
+    /** Draws the sky, then the three lists in order, and returns this frame's counters. */
     FrameStats endFrame();
 
     [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
@@ -127,14 +133,18 @@ private:
     Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
              Texture paletteTexture, Texture emissiveLightMask);
 
-    /** Draws `items` with the current program, rebinding the VAO only when it changes. */
-    void drawList(std::span<const DrawItem> items, GLuint& boundVao);
+    /**
+     * Draws `range` of each item with the current program, rebinding the VAO only when it
+     * changes. Skips an item whose range is empty.
+     */
+    void drawList(std::span<const DrawItem> items, IndexRange range, GLuint& boundVao);
 
     ShaderProgram objectsShaderProgram_;
     ShaderProgram skyShaderProgram_;
     Mesh fullScreenTriangleMesh_{engine::fullScreenTriangle()};
     Texture paletteTexture_;
-    Texture emissiveLightMask_; // palette layout; red 1 where the swatch is unlit
+    /** Palette layout: red is 1 where the swatch is unlit, green is the swatch's opacity. */
+    Texture emissiveLightMask_;
     math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
     std::vector<DrawItem> drawList_;
     std::vector<DrawItem> wireframeList_;

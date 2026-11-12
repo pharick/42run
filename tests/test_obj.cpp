@@ -1,5 +1,6 @@
 // M1.5: the OBJ parser (engine::parseObj / loadObj) on inline snippets and on the kit, and
 // engine::Mesh through a fake GL table (upload sizes, interleaved layout, draw, ownership).
+// M4.12: the blended tail the parser marks after `usemtl glass`.
 
 #include "engine/gl/gl.hpp"
 #include "engine/math/vec.hpp"
@@ -300,6 +301,57 @@ TEST_CASE("parseObj rejects malformed input with the line number", "[engine][obj
     }
 }
 
+// ------------------------------------------------------------------ parser: the blended range
+// M4.12: faces after `usemtl glass` are the blended tail of the index buffer.
+TEST_CASE("parseObj counts the indices after 'usemtl glass' as the blended tail", "[engine][obj]") {
+    // kQuad's two triangles, the second moved behind a material line.
+    const std::string head = std::string(kQuad.substr(0, kQuad.find("usemtl palette\n")));
+    const std::string first = "f 1/1/1 2/2/1 3/3/1\n";
+    const std::string second = "f 1/1/1 3/3/1 4/4/1\n";
+
+    SECTION("no material line, or only an opaque one: the whole mesh is opaque") {
+        CHECK(parsed(head + first + second).blendedIndexCount == 0);
+        CHECK(parsed(std::string(kQuad)).blendedIndexCount == 0);
+    }
+    SECTION("the faces after the line are blended, the ones before it are not") {
+        const MeshData m = parsed(head + "usemtl palette\n" + first + "usemtl glass\n" + second);
+        CHECK(m.indices.size() == 6);
+        CHECK(m.blendedIndexCount == 3);
+        // The index buffer keeps the file's face order, so the tail is the second triangle.
+        const MeshData plain = parsed(std::string(kQuad));
+        CHECK(m.indices == plain.indices);
+        CHECK(m.vertices == plain.vertices);
+    }
+    SECTION("the name is the engine's constant") {
+        CHECK(engine::kBlendedMaterial == "glass");
+        // Another material's name that only starts or ends alike is opaque.
+        CHECK(parsed(head + first + "usemtl glass_frame\n" + second).blendedIndexCount == 0);
+        CHECK(parsed(head + first + "usemtl Glass\n" + second).blendedIndexCount == 0);
+    }
+    SECTION("a mesh can be all glass, or have a glass line and no face after it") {
+        CHECK(parsed(head + "usemtl glass\n" + first + second).blendedIndexCount == 6);
+        CHECK(parsed(head + first + second + "usemtl glass\n").blendedIndexCount == 0);
+    }
+    SECTION("a repeated glass line keeps the first start") {
+        const MeshData m = parsed(head + "usemtl glass\n" + first + "usemtl glass\n" + second);
+        CHECK(m.blendedIndexCount == 6);
+    }
+    SECTION("an opaque material after it is an error on that line: the tail must be one range") {
+        const CaptureStderr err;
+        const std::string text =
+            head + first + "usemtl glass\n" + second + "usemtl palette\n" + first;
+        CHECK_FALSE(engine::parseObj(text, "mixed.obj").has_value());
+        INFO(err.str());
+        // head is 13 lines, then a face, the glass line and a face: the offender is line 17.
+        CHECK(err.str() == "mixed.obj:17: opaque faces after 'usemtl glass'\n");
+    }
+    SECTION("a material line without a name is an error") {
+        const CaptureStderr err;
+        CHECK_FALSE(engine::parseObj(head + "usemtl\n" + first, "noname.obj").has_value());
+        CHECK(err.str() == "noname.obj:14: bad material\n");
+    }
+}
+
 // ------------------------------------------------------------------ parser: the kit on disk
 TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
     const fs::path root = platform::fs::assetRoot();
@@ -348,6 +400,38 @@ TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
             CHECK(maxIndex < m.vertices.size());
         }
         CHECK(files >= 40); // 46 in kit v0.2
+    }
+
+    SECTION("the blended tail is the glass faces, in the three meshes that have them") {
+        // tools/kitgen.py writes the faces of an OPACITY swatch last, after `usemtl glass`. The
+        // glass swatch sits at column 2, row 4 of the 8 x 6 palette: uv (0.3125, 0.25).
+        const Vec2 glassUv = v2(0.3125F, 0.25F);
+        std::map<std::string, std::size_t> blended;
+        for (const auto& entry : fs::directory_iterator(root / "models")) {
+            if (entry.path().extension() != ".obj") {
+                continue;
+            }
+            INFO(entry.path().filename().string());
+            const auto mesh = engine::loadObj(entry.path());
+            REQUIRE(mesh.has_value());
+            const MeshData m = mesh.value_or(MeshData{});
+            REQUIRE(m.blendedIndexCount <= m.indices.size());
+            CHECK(m.blendedIndexCount % 3 == 0);
+            const std::size_t opaque = m.indices.size() - m.blendedIndexCount;
+            bool split = true; // every corner before the tail is not glass, every one in it is
+            for (std::size_t i = 0; i < m.indices.size(); ++i) {
+                const bool glass = m.vertices[m.indices[i]].uv == glassUv;
+                split = split && glass == (i >= opaque);
+            }
+            CHECK(split);
+            if (m.blendedIndexCount > 0) {
+                blended[entry.path().stem().string()] = m.blendedIndexCount;
+            }
+        }
+        // One pane (a box, 12 triangles) in the wall and in the railing, two flaps in the gate.
+        const std::map<std::string, std::size_t> expected{
+            {"railing", 36}, {"turnstile", 72}, {"wall_glass", 36}};
+        CHECK(blended == expected);
     }
 
     SECTION("missing file") {
@@ -428,4 +512,57 @@ TEST_CASE("Mesh owns its GL objects across moves", "[engine][mesh]") {
     CHECK(c.vao() == vaoA);
     CHECK(g.liveVaos == std::set<GLuint>{vaoA});
     CHECK(g.liveBuffers.size() == 2);
+}
+
+// M4.12: the two index ranges the renderer draws in separate passes.
+TEST_CASE("Mesh splits its indices into an opaque front and a blended tail", "[engine][mesh]") {
+    installFakeGl();
+    MeshData data = parsed(kQuad);
+    REQUIRE(data.indices.size() == 6);
+
+    SECTION("a mesh with no blended indices is all opaque") {
+        const Mesh mesh(data);
+        CHECK(mesh.indexCount() == 6);
+        CHECK(mesh.opaqueIndexCount() == 6);
+        CHECK(mesh.blendedIndexCount() == 0);
+    }
+    SECTION("the tail is MeshData's count, the front is the rest") {
+        data.blendedIndexCount = 3;
+        const Mesh mesh(data);
+        CHECK(mesh.indexCount() == 6);
+        CHECK(mesh.opaqueIndexCount() == 3);
+        CHECK(mesh.blendedIndexCount() == 3);
+    }
+    SECTION("a mesh can be all tail") {
+        data.blendedIndexCount = 6;
+        const Mesh mesh(data);
+        CHECK(mesh.opaqueIndexCount() == 0);
+        CHECK(mesh.blendedIndexCount() == 6);
+    }
+    SECTION("both counts travel with a move, and the moved-from mesh draws nothing") {
+        data.blendedIndexCount = 3;
+        Mesh a(data);
+        Mesh b(std::move(a));
+        CHECK(b.opaqueIndexCount() == 3);
+        CHECK(b.blendedIndexCount() == 3);
+        CHECK(a.opaqueIndexCount() == 0);  // NOLINT(bugprone-use-after-move): the point
+        CHECK(a.blendedIndexCount() == 0); // NOLINT(bugprone-use-after-move)
+
+        Mesh c(parsed(kQuad)); // all opaque until it is assigned over
+        c = std::move(b);
+        CHECK(c.indexCount() == 6);
+        CHECK(c.opaqueIndexCount() == 3);
+        CHECK(c.blendedIndexCount() == 3);
+        CHECK(b.opaqueIndexCount() == 0);  // NOLINT(bugprone-use-after-move)
+        CHECK(b.blendedIndexCount() == 0); // NOLINT(bugprone-use-after-move)
+    }
+    SECTION("the kit's glass wall: 216 opaque indices, then the 36 of its pane") {
+        const fs::path root = platform::fs::assetRoot();
+        const auto loaded = engine::loadObj(root / "models" / "wall_glass.obj");
+        REQUIRE(loaded.has_value());
+        const Mesh mesh(loaded.value_or(MeshData{}));
+        CHECK(mesh.indexCount() == 252);
+        CHECK(mesh.opaqueIndexCount() == 216);
+        CHECK(mesh.blendedIndexCount() == 36);
+    }
 }

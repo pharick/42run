@@ -97,6 +97,14 @@ PALETTE = {
 EMISSIVE = frozenset({"white", "screen_glow"})
 assert PALETTE.keys() >= EMISSIVE
 
+# Swatches the shader blends over what is behind them (M4.12), with their opacity; every other
+# swatch is opaque. The same mask carries it in green: 1 opaque, less for these. Their faces
+# go last in each OBJ, after a `usemtl BLENDED_MATERIAL` line, so a mesh is two index ranges.
+OPACITY = {"glass": 0.3}
+BLENDED_MATERIAL = "glass"
+assert PALETTE.keys() >= OPACITY.keys()
+assert all(0.0 < a < 1.0 for a in OPACITY.values())
+
 
 def swatch_uv(name):
     c, r, _ = PALETTE[name]
@@ -116,9 +124,13 @@ def write_palette(path, scale=16):
     write_swatch_grid(path, lambda name: PALETTE[name][2], (255, 0, 255), scale)
 
 
+def mask_pixel(name):
+    """Red 255 where the swatch is emissive; green its opacity, 255 opaque; blue unused."""
+    return (255 if name in EMISSIVE else 0, round(255 * OPACITY.get(name, 1.0)), 0)
+
+
 def write_emissive_light_mask(path, scale=16):
-    on, off = (255, 255, 255), (0, 0, 0)
-    write_swatch_grid(path, lambda name: on if name in EMISSIVE else off, off, scale)
+    write_swatch_grid(path, mask_pixel, (0, 255, 0), scale)
 
 
 # --------------------------------------------------------------------------- mesh
@@ -183,7 +195,12 @@ class Mesh:
         uv_index, n_index, v_index = {}, {}, {}
         lines = [f"# 42run kit - {name}", "mtllib palette.mtl", f"o {name}", "usemtl palette"]
         faces = []
-        for pts, col in self.polys:
+        # Opaque polygons first, blended ones last; the sort is stable, so each keeps its order.
+        polys = sorted(self.polys, key=lambda poly: poly[1] in OPACITY)
+        opaque_faces = None  # faces before the first blended polygon; None: no blended ones
+        for pts, col in polys:
+            if col in OPACITY and opaque_faces is None:
+                opaque_faces = len(faces)
             n = np.cross(pts[1] - pts[0], pts[2] - pts[0])
             ln = np.linalg.norm(n)
             if ln < 1e-9:
@@ -214,7 +231,9 @@ class Mesh:
         for n in norms:
             # + 0.0 turns a negative zero into 0.0000, so the files do not depend on numpy's sign
             lines.append(f"vn {n[0] + 0.0:.4f} {n[1] + 0.0:.4f} {n[2] + 0.0:.4f}")
-        for a, b, c, t, n in faces:
+        for i, (a, b, c, t, n) in enumerate(faces):
+            if i == opaque_faces:
+                lines.append(f"usemtl {BLENDED_MATERIAL}")
             lines.append(f"f {a}/{t}/{n} {b}/{t}/{n} {c}/{t}/{n}")
         with open(path, "w") as f:
             f.write("\n".join(lines) + "\n")
@@ -732,6 +751,12 @@ def export():
     # at the asset root for the game, hence the ../ in map_Kd.
     with open(os.path.join(OUT, "models", "palette.mtl"), "w") as f:
         f.write("newmtl palette\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\nmap_Kd ../palette.png\n")
+        # The blended faces of a mesh: the same texture, dissolved for Blender's preview. The
+        # game takes the opacity from the mask, not from `d`.
+        f.write(
+            f"\nnewmtl {BLENDED_MATERIAL}\nKa 1 1 1\nKd 1 1 1\nKs 0 0 0\n"
+            f"d {max(OPACITY.values()):g}\nmap_Kd ../palette.png\n"
+        )
     manifest: dict[str, Any] = dict(
         units="metres",
         up="Y",
@@ -744,6 +769,8 @@ def export():
             file="palette.png",
             emissive_light_mask="emissive_light_mask.png",
             emissive=sorted(EMISSIVE),
+            opacity=dict(sorted(OPACITY.items())),
+            blended_material=BLENDED_MATERIAL,
             cols=PALETTE_COLS,
             rows=PALETTE_ROWS,
             swatches={

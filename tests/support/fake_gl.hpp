@@ -61,16 +61,21 @@ struct State {
     int vaoBinds{0};              // non-zero BindVertexArray calls
     std::vector<GLuint> drawVaos; // the VAO bound at each DrawElements
     // The sky pass (M4.11): one DrawArrays per frame, before every DrawElements, depth test off.
-    bool depthTest{false};                            // GL_DEPTH_TEST as Enable/Disable left it
-    int drawsThisFrame{0};                            // DrawElements since the last Clear
-    int skyDraws{0};                                  // DrawArrays calls
-    int skyDrawsWithDepthTest{0};                     // of those, drawn with the depth test on
-    int skyDrawsAfterScene{0};                        // of those, after a DrawElements of the frame
-    GLuint skyProgram{0};                             // the program current at the last DrawArrays
-    math::Mat4 lastInverseViewProjection;             // the last uInverseViewProjection upload
-    math::Vec3 lastSkyZenith;                         // the last uSkyZenith upload
-    math::Vec3 lastSkyHorizon;                        // the last uSkyHorizon upload
-    math::Vec3 lastSkyGround;                         // the last uSkyGround upload
+    bool depthTest{false};                // GL_DEPTH_TEST as Enable/Disable left it
+    int drawsThisFrame{0};                // DrawElements since the last Clear
+    int skyDraws{0};                      // DrawArrays calls
+    int skyDrawsWithDepthTest{0};         // of those, drawn with the depth test on
+    int skyDrawsAfterScene{0};            // of those, after a DrawElements of the frame
+    GLuint skyProgram{0};                 // the program current at the last DrawArrays
+    math::Mat4 lastInverseViewProjection; // the last uInverseViewProjection upload
+    math::Vec3 lastSkyZenith;             // the last uSkyZenith upload
+    math::Vec3 lastSkyHorizon;            // the last uSkyHorizon upload
+    math::Vec3 lastSkyGround;             // the last uSkyGround upload
+    // The glass pass (M4.12): blending on and depth writes off around the blended draws.
+    bool blend{false};          // GL_BLEND as Enable/Disable left it
+    bool depthMask{true};       // what the last DepthMask set
+    GLenum blendSource{GL_ONE}; // the last BlendFunc, GL's defaults before
+    GLenum blendDestination{GL_ZERO};
     std::vector<math::Mat4> modelMatrices;            // every uModelMatrix upload, in draw order
     math::Vec3 lastClearColor;                        // what the last ClearColor set
     std::array<math::Vec3, 16> brightnessZones{};     // the last uBrightnessZones upload
@@ -311,11 +316,24 @@ inline void APIENTRY fakeEnable(GLenum cap) {
     if (cap == GL_DEPTH_TEST) {
         g.depthTest = true;
     }
+    if (cap == GL_BLEND) {
+        g.blend = true;
+    }
 }
 inline void APIENTRY fakeDisable(GLenum cap) {
     if (cap == GL_DEPTH_TEST) {
         g.depthTest = false;
     }
+    if (cap == GL_BLEND) {
+        g.blend = false;
+    }
+}
+inline void APIENTRY fakeBlendFunc(GLenum sfactor, GLenum dfactor) {
+    g.blendSource = sfactor;
+    g.blendDestination = dfactor;
+}
+inline void APIENTRY fakeDepthMask(GLboolean flag) {
+    g.depthMask = flag != GL_FALSE;
 }
 inline void APIENTRY fakePolygonMode(GLenum /*face*/, GLenum /*mode*/) {}
 inline const GLubyte* APIENTRY fakeGetString(GLenum /*name*/) {
@@ -334,6 +352,7 @@ inline void install() {
     gl::BindBuffer = &fakeBindBuffer;
     gl::BindTexture = &fakeBindTexture;
     gl::BindVertexArray = &fakeBindVertexArray;
+    gl::BlendFunc = &fakeBlendFunc;
     gl::BufferData = &fakeBufferData;
     gl::Clear = &fakeClear;
     gl::ClearColor = &fakeClearColor;
@@ -345,6 +364,7 @@ inline void install() {
     gl::DeleteShader = &fakeDeleteShader;
     gl::DeleteTextures = &fakeDeleteTextures;
     gl::DeleteVertexArrays = &fakeDeleteVertexArrays;
+    gl::DepthMask = &fakeDepthMask;
     gl::DetachShader = &fakeDetachShader;
     gl::Disable = &fakeDisable;
     gl::DrawArrays = &fakeDrawArrays;

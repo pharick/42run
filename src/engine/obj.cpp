@@ -7,6 +7,7 @@
 #include <iostream>
 #include <limits>
 #include <map>
+#include <optional>
 #include <string>
 #include <system_error>
 
@@ -19,6 +20,7 @@ struct ObjLists {
     std::vector<math::Vec3> normals;
     std::vector<math::Vec2> uvs;
     std::map<std::array<int, 3>, std::uint32_t> corners;
+    std::optional<std::size_t> blendedStart; // indices before `usemtl glass`; empty: not seen
 };
 
 bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 3>& out) {
@@ -80,6 +82,26 @@ bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
     return true;
 }
 
+/**
+ * Applies a `usemtl` line: kBlendedMaterial opens the blended range at the indices read so far,
+ * and no other material may follow it. Returns null on success, else the reason for fail().
+ */
+std::string parseMaterial(std::string_view& rest, ObjLists& lists, const MeshData& mesh) {
+    const std::string_view material = nextToken(rest);
+    if (material.empty()) {
+        return "bad material";
+    }
+    if (material == kBlendedMaterial) {
+        if (!lists.blendedStart) { // a repeated line keeps the first start
+            lists.blendedStart = mesh.indices.size();
+        }
+    } else if (lists.blendedStart) {
+        // The blended part is one range at the end of the index buffer: nothing opaque after it.
+        return "opaque faces after 'usemtl " + std::string(kBlendedMaterial) + "'";
+    }
+    return {};
+}
+
 std::optional<MeshData> fail(std::string_view name, int line, std::string_view message) {
     std::cerr << parseError(name, line, message) << "\n";
     return std::nullopt;
@@ -115,8 +137,10 @@ std::string parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
         if (!parseFace(line, lists, mesh)) {
             return "bad face";
         }
+    } else if (token == "usemtl") {
+        return parseMaterial(line, lists, mesh);
     }
-    return {}; // o, g, s, usemtl, mtllib: ignored
+    return {}; // o, g, s, mtllib: ignored
 }
 
 } // namespace
@@ -141,6 +165,9 @@ std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
     }
     if (mesh.indices.empty()) {
         return fail(name, lineNumber, "no faces");
+    }
+    if (lists.blendedStart) {
+        mesh.blendedIndexCount = mesh.indices.size() - *lists.blendedStart;
     }
 
     return mesh;

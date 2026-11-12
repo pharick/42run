@@ -337,7 +337,10 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     // The kit chunks' placements plus the character's six parts; every mesh switch is one VAO bind.
     CHECK(stats.submitted >= 2 + 6);
     CHECK(stats.hudElements == 3); // "0 m" and the score "0"
-    CHECK(stats.drawCalls == stats.submitted + stats.hudElements);
+    // One draw per item, and a second one for each mesh with a blended tail (M4.12): the run
+    // opens in the entrance chunk, behind glass walls.
+    CHECK(stats.blendedDraws > 0);
+    CHECK(stats.drawCalls == stats.submitted + stats.blendedDraws + stats.hudElements);
     CHECK(stats.vaoBinds >= 4 + 2 + 2); // the character's four meshes, two tiles, two HUD glyphs
     CHECK(stats.vaoBinds <= stats.drawCalls);
     CHECK(g.drawCalls == stats.drawCalls);
@@ -1018,7 +1021,7 @@ TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game
         const FrameStats on = frame();
         CHECK(static_cast<std::size_t>(on.wireframes) == 1 + game.obstacles().liveCount());
         CHECK(game.obstacles().liveCount() > 0);
-        CHECK(on.drawCalls == on.submitted + on.wireframes + on.hudElements);
+        CHECK(on.drawCalls == on.submitted + on.blendedDraws + on.wireframes + on.hudElements);
         game.update(kDt, Input{.inspect = {.toggleWireframe = true}});
         CHECK_FALSE(game.inspector().wireframes());
         CHECK(frame().wireframes == 0);

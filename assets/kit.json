@@ -10,6 +10,10 @@
     "file": "palette.png",
     "emissive_light_mask": "emissive_light_mask.png",
     "emissive": ["screen_glow", "white"],
+    "opacity": {
+      "glass": 0.3
+    },
+    "blended_material": "glass",
     "cols": 8,
     "rows": 6,
     "swatches": {
@@ -655,7 +659,7 @@
       },
       "attach": {},
       "instanced": true,
-      "notes": "Glass curtain wall, same footprint as wall. Alpha-blend 'glass' in the shader if you want, opaque is fine too."
+      "notes": "Glass curtain wall, same footprint as wall. The pane is blended (OPACITY), the slate frame opaque."
     },
     "railing": {
       "file": "models/railing.obj",

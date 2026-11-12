@@ -29,6 +29,10 @@ public:
     Mesh& operator=(Mesh&& other) noexcept;
 
     [[nodiscard]] GLsizei indexCount() const noexcept;
+    /** Indices of the opaque part, from the start of the index buffer. */
+    [[nodiscard]] GLsizei opaqueIndexCount() const noexcept;
+    /** Indices of the blended part, which follows the opaque one; 0 for most meshes. */
+    [[nodiscard]] GLsizei blendedIndexCount() const noexcept;
     [[nodiscard]] GLuint vao() const noexcept;
 
 private:
@@ -39,6 +43,7 @@ private:
     GLuint vbo_{};
     GLuint ebo_{};
     GLsizei indexCount_{};
+    GLsizei blendedIndexCount_{};
 };
 
 } // namespace engine

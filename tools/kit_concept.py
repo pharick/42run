@@ -39,7 +39,7 @@ def build_concept_kit():
         "wall_glass",
         "architecture",
         m,
-        notes="Glass curtain wall, same footprint as wall. Alpha-blend 'glass' in the shader if you want, opaque is fine too.",
+        notes="Glass curtain wall, same footprint as wall. The pane is blended (OPACITY), the slate frame opaque.",
         envelope=dict(part="wall", open=1.0),
     )
 
