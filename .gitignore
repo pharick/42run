@@ -16,7 +16,7 @@ compile_commands.json
 *.pdb
 *.ilk
 
-# Screenshots dumped by --screenshot (committed ones live in docs/progress/)
+# Stray screenshots at the repo root
 /*.bmp
 
 # Python tooling
@@ -34,6 +34,4 @@ __pycache__/
 .cache/
 .clangd/
 
-# Kit render scratch
-/docs/kit/_tmp_sheet/
 .vs/

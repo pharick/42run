@@ -17,7 +17,7 @@ uv run tools/kitgen.py            # -> models/*.obj, palette.png, emissive_light
 uv run tools/json2kit.py          # -> kit.txt           (what the game reads)
 uv run tools/json2chunk.py        # chunks.json -> chunks/*.chunk (and the test fixtures)
 uv run tools/blender_check.py     # mesh validation in real Blender
-uv run tools/blender_render.py all # blender_kit_sheet.png, blender_chunk_*.png, blender_beauty_*.png
+uv run tools/blender_render.py all # -> build/renders/: blender_kit_sheet.png, blender_chunk_*.png, blender_beauty_*.png
 ```
 
 ## What's new in v0.3 (from the campus photos)

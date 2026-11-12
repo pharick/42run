@@ -88,7 +88,7 @@ assets/         42 Bangkok kit v0.3 (OBJ meshes, palette, chunk prefabs)
 tools/          Python kit generators (uv run ...)
 tests/          Catch2 (vendored amalgamation in third_party/catch2)
 third_party/    Khronos GL/KHR spec headers, Catch2 (test-only)
-docs/progress/  screenshots by milestone: m0 to m2, and the m4 menu; none yet of M3 or of a run in M4
+docs/           the concept image the kit was built from
 ```
 
 Dependencies point one way: game → engine → platform → OS. `game/` and `engine/` never include an

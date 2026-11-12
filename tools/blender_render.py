@@ -21,7 +21,8 @@ from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets")
-DOCS = os.path.join(HERE, "..", "docs", "kit")
+# Local output, not checked in: /build/ is ignored. The renders used to live in docs/kit/.
+RENDERS = os.path.join(HERE, "..", "build", "renders")
 sys.path.insert(0, HERE)
 from kitgen import RX, RY, RZ, T  # noqa: E402  (needs the sys.path line above) Y-up helpers
 
@@ -207,7 +208,7 @@ def build_chunk(name, repeat=2, with_player=True):
 def sheet():
     names = list(KIT.keys())
     tiles = []
-    tmp = os.path.join(DOCS, "_tmp_sheet")
+    tmp = os.path.join(RENDERS, "_tmp_sheet")
     os.makedirs(tmp, exist_ok=True)
     for name in names:
         sc = reset_scene()
@@ -238,7 +239,7 @@ def sheet():
             f"{name}  {a['tris']} tris  {a['size'][0]}x{a['size'][1]}x{a['size'][2]} m",
             fill=(230, 228, 220),
         )
-    sheet.save(os.path.join(DOCS, "blender_kit_sheet.png"))
+    sheet.save(os.path.join(RENDERS, "blender_kit_sheet.png"))
     print("wrote blender_kit_sheet.png")
 
 
@@ -253,7 +254,7 @@ def chunks(only=None):
         outdoor = CHUNKS[name]["ceiling_y"] is None
         camera(**CAM)
         workbench(bg=(0.59, 0.78, 0.93) if outdoor else (0.16, 0.17, 0.2))
-        render(os.path.join(DOCS, f"blender_chunk_{name}.png"))
+        render(os.path.join(RENDERS, f"blender_chunk_{name}.png"))
         print("wrote", f"blender_chunk_{name}.png")
 
 
@@ -282,11 +283,12 @@ def beauty(only=("desk_area", "thai_area", "entrance")):
                     l = bpy.data.objects.new("l", area)
                     sc.collection.objects.link(l)
                     l.location = (C @ np.array([x, 2.85, z, 1.0]))[:3].tolist()
-        render(os.path.join(DOCS, f"blender_beauty_{name}.png"))
+        render(os.path.join(RENDERS, f"blender_beauty_{name}.png"))
         print("wrote", f"blender_beauty_{name}.png")
 
 
 if __name__ == "__main__":
+    os.makedirs(RENDERS, exist_ok=True)
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
     if what in ("sheet", "all"):
         sheet()

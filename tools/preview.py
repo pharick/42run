@@ -16,7 +16,8 @@ from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets")
-DOCS = os.path.join(HERE, "..", "docs", "kit")
+# Local output, not checked in: /build/ is ignored. The renders used to live in docs/kit/.
+RENDERS = os.path.join(HERE, "..", "build", "renders")
 
 
 # ---------------------------------------------------------------- OBJ loading
@@ -149,7 +150,7 @@ def contact_sheet(kit):
         "42run kit – vertical slice (flat/toon preview, palette.png)", color="#e8e6df", fontsize=13
     )
     fig.tight_layout()
-    fig.savefig(os.path.join(DOCS, "preview_kit.png"), dpi=110, facecolor=fig.get_facecolor())
+    fig.savefig(os.path.join(RENDERS, "preview_kit.png"), dpi=110, facecolor=fig.get_facecolor())
 
 
 # ---------------------------------------------------------------- composed chunk
@@ -256,7 +257,7 @@ def chunk_scene(kit):
     )
     fig.tight_layout()
     fig.savefig(
-        os.path.join(DOCS, "preview_chunk_gameplay.png"), dpi=120, facecolor=fig.get_facecolor()
+        os.path.join(RENDERS, "preview_chunk_gameplay.png"), dpi=120, facecolor=fig.get_facecolor()
     )
     # overview camera
     fig, ax = plt.subplots(figsize=(12, 7), facecolor=fog[2])
@@ -271,12 +272,13 @@ def chunk_scene(kit):
     )
     fig.tight_layout()
     fig.savefig(
-        os.path.join(DOCS, "preview_chunk_overview.png"), dpi=120, facecolor=fig.get_facecolor()
+        os.path.join(RENDERS, "preview_chunk_overview.png"), dpi=120, facecolor=fig.get_facecolor()
     )
     return len(inst), sum(len(i[3]) for i in inst)
 
 
 if __name__ == "__main__":
+    os.makedirs(RENDERS, exist_ok=True)
     with open(os.path.join(OUT, "kit.json")) as f:
         kit = json.load(f)
     contact_sheet(kit)
