@@ -942,6 +942,36 @@ chunk prefabs are the track. No new engine features.
 > the HUD digits and capitals in the logo's style: a 3 x 5 grid of 0.2 cells, each full, empty or
 > a 45-degree half (the font's 4 is the logo's shape), so strokes are 0.2 thick instead of
 > 0.14. Same 0.6 x 1 cell and origin, so the HUD layout is unchanged. Kit: 7340 triangles.
+- [ ] **M3.12 Obstacle classes in code** (yours; Claude writes the tests): the game learns the
+      M3.9 bands, so a pattern can ask for a hop or a hurdle instead of "something jumpable".
+      Concepts: the class is still derived from the kit bounds against the jump, never authored
+      in the kit (adding an obstacle stays a kit edit); a hop and a hurdle are both passable by
+      jumping, so passability does not change, only which kinds a cell may draw.
+      Proposed interface (no bodies):
+      ```cpp
+      // game/lane_occupancy.hpp: stronger kinds still win a cell, passable ones sort first
+      enum class CellKind : std::uint8_t { Free, Hop, Hurdle, Dodge };
+      // game/obstacles.hpp
+      static constexpr float kHopMaxTop{0.75F}; // m; a jumpable top at or below is a hop
+      /** Hop at or under kHopMaxTop, Hurdle up to `maxJumpTop`, Dodge above (m). */
+      [[nodiscard]] static CellKind kindFor(const KitAsset& asset, float maxJumpTop) noexcept;
+      // game/pattern.hpp: row glyphs `.` `j` `J` `D`
+      [[nodiscard]] bool parsePatternRow(std::string_view token, PatternRow& out) noexcept;
+      [[nodiscard]] char cellGlyph(CellKind kind) noexcept;
+      ```
+      Pitfalls: every `== CellKind::Jump` test becomes "Hop or Hurdle" (`hasPassableLane`, the
+      collectible rows, the inspector colours); `setMaxJumpTop` must re-run `kindFor`, and a
+      higher jump can turn a Dodge into a Hurdle but never into a Hop; `ObstacleField::create`'s
+      "a Jump kind and a Dodge kind exist" check becomes per class a pattern uses; `J` in an old
+      tuning file now means hurdle only. Data (Claude may write): `assets/tuning.txt` splits
+      `single_jump` into an early `single_hop` (`.j.`) and a later `single_hurdle` (`.J.`), and
+      `hurdle_wall` becomes `DjD` early and `DJD` late.
+      Done when: test_lanes, test_pattern, test_obstacles and test_game cover hop vs hurdle
+      (classes from the real kit: hops box/cone_bar/poufs, hurdles barrier/barricade/crate/
+      turnstile), and a run at difficulty 0 spawns hops before hurdles.
+      Then **M4.8 Slide** extends the same enum with `Slide` and the glyph `S`: a `duct` (and the
+      half-open `shutter`) with its underside at 1.1 m, which `json2kit.py --check` will hold to a
+      slide band the same way.
 
 Concepts: transform hierarchies (parent-first), sin phase offsets in a run cycle, object
 pooling, interleaved vs separate vertex buffers.
