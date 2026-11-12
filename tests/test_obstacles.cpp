@@ -535,11 +535,12 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         CHECK(adjacent);
         ObstacleField loose = assets.fieldWith(5, tuningWith({pattern({".J."}, 1, 0.0F, 2.0F)}));
         loose.fill(slots, 8.0F, 0.0F, 1.0F);
-        const std::vector<const Obstacle*> far = liveItems(loose);
-        REQUIRE_FALSE(far.empty());
-        CHECK(far.size() < close.size() / 4);
-        for (std::size_t i = 0; i + 1 < far.size(); ++i) {
-            CHECK(far[i]->position.z - far[i + 1]->position.z >= 17.0F); // 16 free cells between
+        const std::vector<const Obstacle*> spread = liveItems(loose);
+        REQUIRE_FALSE(spread.empty());
+        CHECK(spread.size() < close.size() / 4);
+        for (std::size_t i = 0; i + 1 < spread.size(); ++i) {
+            CHECK(spread[i]->position.z - spread[i + 1]->position.z >=
+                  17.0F); // 16 free cells between
         }
     }
     SECTION("every shipped pattern shows up over a long run at the progress it is at home") {

@@ -76,7 +76,9 @@ TEST_CASE("skyAt: the outside light is full at noon and never out at night", "[g
     for (int i = 0; i < 1000; ++i) {
         const float outside = skyAt(static_cast<float>(i) / 1000.0F).outside;
         darkest = std::min(darkest, outside);
-        brightest = std::max(brightest, outside);
+        // `outside` first: MSVC names std::max's parameters _Left and _Right, and clang-tidy
+        // reads the "right" in `brightest` as a swapped pair.
+        brightest = std::max(outside, brightest);
         CHECK(outside >= 0.0F);
         CHECK(outside <= 1.0F);
     }
