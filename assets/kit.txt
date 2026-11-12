@@ -87,6 +87,25 @@ asset railing models/railing.obj 48 -1 0 -0.04 1 1.12 0.04 box
 asset ring_light models/ring_light.obj 132 -1 -0.11 -1 1 0 1 none
 light ring_light 0 -0.1 0 0.98 0.98 0.98 6
 asset royal_emblem models/royal_emblem.obj 124 -0.26 -0.3 -0.26 0.26 0.42 0.26 sphere 0.35
+asset runner_chest models/runner_chest.obj 724 -0.245 -0.1 -0.21 0.245 0.53 0.203 none
+attach runner_chest neck 0 0.52 0
+attach runner_chest shoulder_l -0.25 0.37 0
+attach runner_chest shoulder_r 0.25 0.37 0
+asset runner_foot models/runner_foot.obj 232 -0.078 -0.085 -0.088 0.078 0.06 0.2 none
+asset runner_forearm models/runner_forearm.obj 212 -0.061 -0.277 -0.061 0.061 0.057 0.061 none
+attach runner_forearm wrist 0 -0.23 0
+asset runner_hand models/runner_hand.obj 136 -0.04 -0.1 -0.05 0.04 0.02 0.064 none
+asset runner_head models/runner_head.obj 432 -0.185 0 -0.19 0.185 0.46 0.19 none
+asset runner_pelvis models/runner_pelvis.obj 92 -0.2 -0.16 -0.13 0.2 0.12 0.13 none
+attach runner_pelvis waist 0 0.12 0
+attach runner_pelvis hip_l -0.1 0 0
+attach runner_pelvis hip_r 0.1 0 0
+asset runner_shin models/runner_shin.obj 236 -0.106 -0.396 -0.106 0.106 0.094 0.106 none
+attach runner_shin ankle 0 -0.34 0
+asset runner_thigh models/runner_thigh.obj 212 -0.134 -0.473 -0.128 0.134 0.108 0.128 none
+attach runner_thigh knee 0 -0.375 0
+asset runner_upper_arm models/runner_upper_arm.obj 164 -0.078 -0.33 -0.078 0.078 0.073 0.078 none
+attach runner_upper_arm elbow 0 -0.27 0
 asset scooter models/scooter.obj 160 -0.35 0.019 -0.881 0.35 1.05 0.881 box
 asset shutter models/shutter.obj 180 -1 0 -0.1 1 3 0.25 none
 asset sign models/sign.obj 136 -0.45 0 -0.08 0.45 2 0.08 box

@@ -12,13 +12,13 @@ and scaffolds glue only.
 
 - **M0 to M2** are done and tagged `v0.2-mandatory`: three native backends, the GL loader, the
   math, shaders, meshes, textures, and a complete runner on colored cubes.
-- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 80 meshes, 12
+- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 89 meshes, 12
   chunk prefabs, a rigged runner with a cat, collectibles, obstacles in three classes spawned
   in patterns from `assets/tuning.txt`, lamps and screens as point lights, on scenery and on
   obstacles alike. Open: M3.8.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, the menu, pause and
   game-over screens, daylight per room, the gradient sky with a day cycle, blended glass, and
-  a post-process pass. Open: M4.3, M4.4, M4.8, M4.9, M4.11b.
+  a post-process pass. Open: M4.3, M4.4, M4.8, M4.9, M4.11b, M4.15 (runner v3 rig).
 - **M5** has not started.
 - 37 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -36,16 +36,19 @@ In this order. Each line is the short form; the full entry sits under its milest
 1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-2. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+2. **M4.15 Runner v3 rig** (yours; the assets are in). Fifteen parts with elbows, knees,
+   hands and feet, a run cycle that bends, easing and secondary motion; the slide pose closes
+   it once M4.8 is in. Done when the run reads at 8 m/s and the planted foot does not slip.
+3. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-3. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+4. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-4. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-5. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-6. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-7. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
-8. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-9. **M5 Packaging**, then the evaluation README.
+5. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+6. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+7. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+8. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
+9. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+10. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.14 HUD image** (a painted
 title or icons), **M4.6f Outline from normals** (creases the depth line misses).
@@ -1447,6 +1450,54 @@ pooling, interleaved vs separate vertex buffers.
 > which is the HUD pass with one more step, and anything drawn inside the pass would be
 > graded and vignetted. Bitmaps are sharp at one size only. M4.14 is what remains of the
 > idea, and M4.13 fixes the one visible flaw of the meshes.
+- [ ] **M4.15 Runner v3 rig** (code yours; assets, tests and renders Claude's). The concept
+      sheet's runner as fifteen rigid parts on nine meshes, already in the kit beside the v2
+      parts: `runner_pelvis` (root), `runner_chest`, `runner_head`, `runner_upper_arm`,
+      `runner_forearm`, `runner_hand`, `runner_thigh`, `runner_shin`, `runner_foot`. Each part's
+      pivot is the joint it turns about, and every end that meets another part is a dome around
+      the shared pivot, so a bent knee or elbow stays closed. Sockets are `attach` lines in
+      kit.txt, each on its parent: pelvis `waist`, `hip_l`, `hip_r`; chest `neck`, `shoulder_l`,
+      `shoulder_r`; upper arm `elbow`; forearm `wrist`; thigh `knee`; shin `ankle`. Hips stay
+      0.80 m above the soles, so `kRootHeight` holds. Angle signs, about x with the part
+      modelled facing +z: positive swings a hanging limb backward, bends the knee, leans the
+      pelvis or chest forward; the elbow bends with negative angles. Reference poses (rest, run,
+      passing, jump, slide) as joint angles: `RUNNER_POSES` in `tools/blender_render.py`, and
+      `uv run tools/blender_render.py runner` renders them through the same matrices.
+      - [ ] **M4.15a Hierarchy.** `Part` grows to 15; a skeleton read from the six parents'
+        sockets (`fromKit` prints which socket is missing); a joint pose struct (pelvis lean,
+        chest lean and twist, head, and per side upper arm, arm spread, elbow, thigh, knee,
+        foot) so a pose is data and two poses blend by lerping angles. `pose(feet)` walks the
+        tree: each part is its parent's matrix times `T(socket) * R(joint)`, the root
+        `T(feet + (0, 0.8 + bob, 0)) * Ry(180°) * Rx(pelvis)`. Claude then drops the v2 `char_*`
+        parts from the kit and updates `test_character`. **Done when** the all-zero pose stands
+        with both soles on the floor (y = 0 within 1 cm) and the game draws the v3 runner.
+      - [ ] **M4.15b Run cycle with bends.** Curves of the distance-driven phase p, not one sine
+        per limb: thigh `-A sin p` plus a forward bias; knee `K0 + K1 max(0, sin(p + φ))`, so it
+        folds through the swing and is almost straight at contact; foot `-(thigh + knee)` while
+        the foot is down, so the sole stays flat, then a toe-off kick; elbows held at about -75°
+        with a small swing; arms opposite the legs. The body: bob at twice the step rate, lowest
+        at contact (`cos 2p`); a forward lean (pelvis and chest, about 8° and 12°); pelvis yaw
+        with the leading leg and the chest twisting against it; the head countering the lean so
+        the gaze stays level. **Done when** it reads as a run at 8 m/s from the gameplay camera
+        and the planted foot slips less than 5 cm per contact (Claude's test measures it in
+        world space; `kStrideLength` is retuned to match).
+      - [ ] **M4.15c Easing and secondary motion.** The jump blend goes through smoothstep, not a
+        straight line. A jump in four beats: a crouch on take-off (anticipation, about 0.08 s),
+        the tuck rising to the apex, legs reaching down on the way down, and a landing squash
+        (knees dip, hips drop 6 cm, back on a critically damped spring in about 0.15 s). A
+        lane change rolls the chest into the turn by the lateral speed, and the head follows
+        on a spring, so it lags and settles. One critically damped spring helper serves both
+        (Claude tests it for frame-rate independence). **Done when** the landing and the lane
+        change visibly settle instead of snapping, at 30, 60 and 144 fps alike.
+      - [ ] **M4.15d Slide pose** (after M4.8). The `slide` reference pose, hips at 0.32 m,
+        blended in and out over 0.1 s with the same smoothstep. **Done when** the runner's
+        silhouette fits under the 0.8 m slide box for the whole slide.
+> **2026-11-13 note (M4.15 assets):** generated by `tools/kit_runner.py` (imported last by
+> `kitgen.py`) from the concept sheet in `docs/42run_concept.png`: top bun, oversized hoodie
+> with a small 42 on the chest and a big one on the back, striped sleeves, teal headphones,
+> a teal crossbody pouch, baggy cuffed cargo joggers, chunky sneakers. 9 meshes, about 2,440
+> triangles, against about 350 for the v2 runner. The v2 parts stay until M4.15a lands, so the
+> game is unchanged by the assets alone.
 > **2026-11-12 note (order, revised):** with M4.10 to M4.12 done, the order of everything
 > still open is the list in "What is next" at the top of this file. The note below is how
 > the three got ahead of the rest.
@@ -1507,7 +1558,7 @@ Mandatory elements:
 - [x] A set with a cool perspective — `Camera` + `math::perspective` (M1.2/M1.6), runner camera at `(0, 2.5, z+3)` looking down the track (M2.2)
 - [x] A set that moves forward to give an impression of movement — the player's z advances at `speed(distance)`, the `Track` ring recycles chunks ahead (M2.3, M2.9)
 - [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
-- [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 80 meshes and twelve chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`, and from the campus photos `food_arcade`, `parking`, `gate_lobby`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
+- [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 89 meshes and twelve chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`, and from the campus photos `food_arcade`, `parking`, `gate_lobby`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
 - [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); a rigged runner in place of the box since M3.3
 - [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB test of the player box against the spawned obstacles (`ObstacleField::hit`), `endRun()` on a hit, Enter or Space retries (M2.6, M2.7, M3.6, M4.7)
 - [x] A distance meter — `Hud::drawDistance`, seven-segment glyphs in an orthographic pass (M2.8)

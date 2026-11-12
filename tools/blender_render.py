@@ -5,6 +5,7 @@ Real-Blender verification renders (needs `pip install bpy`, Blender >= 4.2 as a 
   python3 blender_render.py sheet      -> blender_kit_sheet.png  (every asset, Workbench flat+outline)
   python3 blender_render.py chunks     -> blender_chunk_<name>.png for every prefab in out/chunks.json
   python3 blender_render.py beauty     -> blender_beauty_<name>.png  (Cycles, a couple of chunks)
+  python3 blender_render.py runner     -> blender_runner_sheet.png (runner v3 poses, M4.15)
   python3 blender_render.py all
 """
 
@@ -192,6 +193,109 @@ def player(root_M, stride=35, cat=True):
         place("cat_tail", cat_root @ T(*ca["tail"]) @ RZ(15))
 
 
+# The runner v3 (M4.15): joint angles in degrees about X (positive swings a hanging limb backward,
+# bends a knee, leans the chest or the pelvis forward), plus Y (twist) and Z (spread) where given.
+RUNNER_POSES = {
+    "rest": dict(arm_z=8, elbow=-12),
+    "run": dict(
+        root_y=0.86,
+        pelvis=8,
+        chest=14,
+        twist=10,
+        head=-12,
+        thigh_l=-70,
+        knee_l=85,
+        foot_l=-10,
+        thigh_r=28,
+        knee_r=65,
+        foot_r=30,
+        arm_l=45,
+        elbow_l=-60,
+        arm_r=-50,
+        elbow_r=-85,
+        arm_z=10,
+    ),
+    "passing": dict(
+        root_y=0.82,
+        pelvis=8,
+        chest=12,
+        head=-10,
+        thigh_l=-15,
+        knee_l=30,
+        foot_l=0,
+        thigh_r=5,
+        knee_r=105,
+        foot_r=20,
+        arm_l=10,
+        elbow_l=-80,
+        arm_r=-10,
+        elbow_r=-80,
+        arm_z=10,
+    ),
+    "jump": dict(
+        root_y=1.0,
+        pelvis=-5,
+        chest=12,
+        head=-8,
+        thigh_l=-80,
+        knee_l=110,
+        foot_l=25,
+        thigh_r=-55,
+        knee_r=120,
+        foot_r=30,
+        arm_l=-40,
+        elbow_l=-70,
+        arm_r=-30,
+        elbow_r=-70,
+        arm_z=35,
+    ),
+    "slide": dict(
+        root_y=0.32,
+        pelvis=-50,
+        chest=28,
+        head=10,
+        thigh_l=-40,
+        knee_l=8,
+        foot_l=-15,
+        thigh_r=35,
+        knee_r=125,
+        foot_r=10,
+        arm_l=-30,
+        elbow_l=-30,
+        arm_r=50,
+        elbow_r=-20,
+        arm_z=30,
+    ),
+}
+
+
+def runner(root_M, pose):
+    """Places the fifteen runner v3 parts: the hierarchy of matrices PLAN.md M4.15 asks for."""
+    a = lambda key, default=0.0: pose.get(key, default)  # noqa: E731
+    at = lambda part, socket: T(*KIT[part]["attach"][socket])  # noqa: E731
+    pelvis = root_M @ RY(180) @ RX(a("pelvis"))
+    place("runner_pelvis", pelvis)
+    chest = pelvis @ at("runner_pelvis", "waist") @ RY(a("twist")) @ RX(a("chest"))
+    place("runner_chest", chest)
+    place("runner_head", chest @ at("runner_chest", "neck") @ RX(a("head")))
+    for side, sgn in (("l", -1), ("r", 1)):
+        upper = (
+            chest
+            @ at("runner_chest", "shoulder_" + side)
+            @ RZ(sgn * a("arm_z"))
+            @ RX(a("arm_" + side))
+        )
+        place("runner_upper_arm", upper)
+        fore = upper @ at("runner_upper_arm", "elbow") @ RX(a("elbow_" + side, a("elbow")))
+        place("runner_forearm", fore)
+        place("runner_hand", fore @ at("runner_forearm", "wrist"))
+        thigh = pelvis @ at("runner_pelvis", "hip_" + side) @ RX(a("thigh_" + side))
+        place("runner_thigh", thigh)
+        shin = thigh @ at("runner_thigh", "knee") @ RX(a("knee_" + side))
+        place("runner_shin", shin)
+        place("runner_foot", shin @ at("runner_shin", "ankle") @ RX(a("foot_" + side)))
+
+
 def build_chunk(name, repeat=2, with_player=True):
     c = CHUNKS[name]
     for r in range(repeat):
@@ -287,6 +391,45 @@ def beauty(only=("desk_area", "thai_area", "entrance")):
         print("wrote", f"blender_beauty_{name}.png")
 
 
+RUNNER_VIEWS = {
+    "front": ((1.4, 1.5, -2.6), 0.85),
+    "side": ((2.9, 1.2, 0.0), 0.85),
+    "back": ((-0.9, 2.0, 2.8), 0.85),  # roughly the gameplay camera: behind and above
+}
+
+
+def runner_sheet(
+    poses=("rest", "run", "passing", "jump", "slide"), views=("front", "side", "back")
+):
+    """One Workbench tile per pose and view, joined into blender_runner_sheet.png."""
+    tmp = os.path.join(RENDERS, "_tmp_runner")
+    os.makedirs(tmp, exist_ok=True)
+    tw, th = 420, 560
+    sheet_img = Image.new("RGB", (len(poses) * tw, len(views) * th + 30), (40, 42, 48))
+    dr = ImageDraw.Draw(sheet_img)
+    for i, pose in enumerate(poses):
+        dr.text((i * tw + 10, 8), pose, fill=(230, 228, 220))
+        for j, view in enumerate(views):
+            sc = reset_scene()
+            sc.render.resolution_x, sc.render.resolution_y = tw, th
+            p = RUNNER_POSES[pose]
+            runner(T(0, p.get("root_y", 0.80), 0), p)
+            place("floor_tile_a", T(0, 0, 0))
+            fix_materials()
+            eye, ty = RUNNER_VIEWS[view]
+            camera(eye, (0, ty if pose != "slide" else 0.45, 0), 38)
+            workbench(bg=(0.2, 0.21, 0.24))
+            path = os.path.join(tmp, f"{pose}_{view}.png")
+            render(path)
+            sheet_img.paste(Image.open(path).convert("RGB"), (i * tw, 30 + j * th))
+    sheet_img.save(os.path.join(RENDERS, "blender_runner_sheet.png"))
+    reset_scene()  # the run pose as a .blend, to open or append in Blender
+    runner(T(0, RUNNER_POSES["run"]["root_y"], 0), RUNNER_POSES["run"])
+    fix_materials()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(RENDERS, "runner_v3_run.blend"))
+    print("wrote blender_runner_sheet.png")
+
+
 if __name__ == "__main__":
     os.makedirs(RENDERS, exist_ok=True)
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
@@ -296,5 +439,7 @@ if __name__ == "__main__":
         chunks()
     if what in ("beauty", "all"):
         beauty()
+    if what == "runner":
+        runner_sheet()
     if what.startswith("chunk:"):
         chunks([what.split(":")[1]])

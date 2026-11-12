@@ -17,6 +17,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 
 namespace fs = std::filesystem;
 using game::ColliderKind;
@@ -284,13 +285,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     CaptureStderr capture;
     REQUIRE(kit.load(root / "kit.txt"));
     CHECK(capture.str().empty());
-    CHECK(kit.assets().size() == 80);
+    CHECK(kit.assets().size() == 89);
 
     std::set<std::string> names;
     int triangles = 0;
     for (const KitAsset& a : kit.assets()) {
         INFO(a.name);
-        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 80
+        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 89
         names.insert(a.name);
         triangles += a.triangles;
         CHECK(a.triangles > 0);
@@ -300,8 +301,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(a.boundsMax.z >= a.boundsMin.z);
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
-    CHECK(names.size() == 80);
-    CHECK(triangles == 7340); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(names.size() == 89);
+    CHECK(triangles == 9780); // tools/json2kit.py's total, the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;
@@ -362,7 +363,36 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the sockets the M3.3 character rig hangs parts from") {
-        CHECK(kit.attachments().size() == 7);
+        // char_torso's five, cat_body's two, and the runner v3's ten (M4.15).
+        CHECK(kit.attachments().size() == 17);
+    }
+
+    SECTION("the runner v3 parts stand on their sockets (M4.15)") {
+        // Hip, knee, ankle and the foot's sole add up to the 0.80 m the rig lifts the hips by.
+        const std::optional<math::Vec3> hip = kit.attach("runner_pelvis", "hip_l");
+        const std::optional<math::Vec3> knee = kit.attach("runner_thigh", "knee");
+        const std::optional<math::Vec3> ankle = kit.attach("runner_shin", "ankle");
+        const KitAsset* foot = kit.find("runner_foot");
+        REQUIRE(hip.has_value());
+        REQUIRE(knee.has_value());
+        REQUIRE(ankle.has_value());
+        REQUIRE(foot != nullptr);
+        const float sole = hip.value_or(math::Vec3()).y + knee.value_or(math::Vec3()).y +
+                           ankle.value_or(math::Vec3()).y + foot->boundsMin.y;
+        CHECK_THAT(sole, Catch::Matchers::WithinAbs(-0.8, 0.005));
+
+        // Every socket the hierarchy needs, each on its parent.
+        for (const auto& [asset, point] :
+             {std::pair{"runner_pelvis", "waist"}, std::pair{"runner_pelvis", "hip_r"},
+              std::pair{"runner_chest", "neck"}, std::pair{"runner_chest", "shoulder_l"},
+              std::pair{"runner_chest", "shoulder_r"}, std::pair{"runner_upper_arm", "elbow"},
+              std::pair{"runner_forearm", "wrist"}}) {
+            INFO(asset << " " << point);
+            CHECK(kit.attach(asset, point).has_value());
+        }
+        for (const char* part : {"runner_head", "runner_hand"}) {
+            CHECK(kit.find(part) != nullptr);
+        }
     }
 
     SECTION("the obstacles the M3.6 spawner may place") {

@@ -757,6 +757,11 @@ def build_kit():
 
     build_campus_kit()
 
+    # ---------------- M4.13: the runner v3, from the concept sheet's character ----------------
+    from kit_runner import build_runner_kit
+
+    build_runner_kit()
+
 
 # --------------------------------------------------------------------------- export
 def export():

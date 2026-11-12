@@ -74,7 +74,7 @@ TEST_CASE("MeshRegistry::load uploads every kit asset in kit order", "[game][reg
             ++i;
         }
         CHECK(registry.triangleCount() == kitTotal);
-        CHECK(registry.triangleCount() == 7340); // tools/json2kit.py's total, see test_kit
+        CHECK(registry.triangleCount() == 9780); // tools/json2kit.py's total, see test_kit
     }
 
     SECTION("a moved registry keeps its meshes and ids") {

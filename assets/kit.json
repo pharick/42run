@@ -1477,6 +1477,139 @@
       "attach": {},
       "instanced": true,
       "notes": "2 m shelf of potted plants for a wall at y = 1.6; pivot at the shelf's back-bottom."
+    },
+    "runner_pelvis": {
+      "file": "models/runner_pelvis.obj",
+      "category": "character",
+      "verts": 48,
+      "tris": 92,
+      "size": [0.4, 0.28, 0.26],
+      "bounds_min": [-0.2, -0.16, -0.13],
+      "bounds_max": [0.2, 0.12, 0.13],
+      "collider": null,
+      "attach": {
+        "waist": [0, 0.12, 0],
+        "hip_l": [-0.1, 0, 0],
+        "hip_r": [0.1, 0, 0]
+      },
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = hip centre, 0.8 m above the feet. Root of the runner v3 rig."
+    },
+    "runner_chest": {
+      "file": "models/runner_chest.obj",
+      "category": "character",
+      "verts": 392,
+      "tris": 724,
+      "size": [0.49, 0.63, 0.413],
+      "bounds_min": [-0.245, -0.1, -0.21],
+      "bounds_max": [0.245, 0.53, 0.203],
+      "collider": null,
+      "attach": {
+        "neck": [0, 0.52, 0],
+        "shoulder_l": [-0.25, 0.37, 0],
+        "shoulder_r": [0.25, 0.37, 0]
+      },
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = waist (runner_pelvis.attach.waist). Lean and twist it here."
+    },
+    "runner_head": {
+      "file": "models/runner_head.obj",
+      "category": "character",
+      "verts": 254,
+      "tris": 432,
+      "size": [0.37, 0.46, 0.38],
+      "bounds_min": [-0.185, 0.0, -0.19],
+      "bounds_max": [0.185, 0.46, 0.19],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = top of the neck (runner_chest.attach.neck). Nod and turn about it."
+    },
+    "runner_upper_arm": {
+      "file": "models/runner_upper_arm.obj",
+      "category": "character",
+      "verts": 84,
+      "tris": 164,
+      "size": [0.156, 0.403, 0.156],
+      "bounds_min": [-0.078, -0.33, -0.078],
+      "bounds_max": [0.078, 0.073, 0.078],
+      "collider": null,
+      "attach": {
+        "elbow": [0, -0.27, 0]
+      },
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = shoulder; hangs down -Y. Swing it about X."
+    },
+    "runner_forearm": {
+      "file": "models/runner_forearm.obj",
+      "category": "character",
+      "verts": 108,
+      "tris": 212,
+      "size": [0.122, 0.334, 0.122],
+      "bounds_min": [-0.061, -0.277, -0.061],
+      "bounds_max": [0.061, 0.057, 0.061],
+      "collider": null,
+      "attach": {
+        "wrist": [0, -0.23, 0]
+      },
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = elbow (runner_upper_arm.attach.elbow). Bend it about X (forward only)."
+    },
+    "runner_hand": {
+      "file": "models/runner_hand.obj",
+      "category": "character",
+      "verts": 72,
+      "tris": 136,
+      "size": [0.08, 0.12, 0.114],
+      "bounds_min": [-0.04, -0.1, -0.05],
+      "bounds_max": [0.04, 0.02, 0.064],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = wrist (runner_forearm.attach.wrist). A fist, thumb forward."
+    },
+    "runner_thigh": {
+      "file": "models/runner_thigh.obj",
+      "category": "character",
+      "verts": 116,
+      "tris": 212,
+      "size": [0.268, 0.581, 0.256],
+      "bounds_min": [-0.134, -0.473, -0.128],
+      "bounds_max": [0.134, 0.108, 0.128],
+      "collider": null,
+      "attach": {
+        "knee": [0, -0.375, 0]
+      },
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = hip; hangs down -Y. Swing it about X."
+    },
+    "runner_shin": {
+      "file": "models/runner_shin.obj",
+      "category": "character",
+      "verts": 120,
+      "tris": 236,
+      "size": [0.212, 0.49, 0.212],
+      "bounds_min": [-0.106, -0.396, -0.106],
+      "bounds_max": [0.106, 0.094, 0.106],
+      "collider": null,
+      "attach": {
+        "ankle": [0, -0.34, 0]
+      },
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = knee (runner_thigh.attach.knee). Bend it about X (backward only)."
+    },
+    "runner_foot": {
+      "file": "models/runner_foot.obj",
+      "category": "character",
+      "verts": 120,
+      "tris": 232,
+      "size": [0.156, 0.145, 0.288],
+      "bounds_min": [-0.078, -0.085, -0.088],
+      "bounds_max": [0.078, 0.06, 0.2],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Runner v3 (concept sheet). Faces +Z; pivot = ankle (runner_shin.attach.ankle), 0.085 m above the sole. Toe +Z."
     }
   }
 }
