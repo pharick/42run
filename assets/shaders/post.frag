@@ -1,7 +1,7 @@
 #version 410 core
 
 uniform sampler2D uScene; // the finished scene: sky, opaque and glass passes, linear rgb
-uniform sampler2D uDepth; // linear depth, 0 at near plane, 1 at far plane
+uniform sampler2D uDepth; // the scene's depth buffer, 0 near to 1 far, not linear
 
 // PostSettings in renderer.hpp. The initialisers are its defaults, so the pass changes nothing
 // until the renderer uploads other values.
