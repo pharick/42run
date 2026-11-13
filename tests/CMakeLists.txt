@@ -73,6 +73,9 @@ run_add_test(test_file_watch test_file_watch.cpp)
 # M4.2: FixedStep (the 120 Hz accumulator and its blend fraction, pure arithmetic over deltas).
 run_add_test(test_fixed_step test_fixed_step.cpp)
 
+# M4.15c: math::Spring and smoothstep, the helpers behind the runner's dips and lean.
+run_add_test(test_spring test_spring.cpp)
+
 # M4.2: mergeInput, and main's frame loop replayed over a Player at 20 to 144 fps.
 run_add_test(test_input test_input.cpp LIBS game)
 

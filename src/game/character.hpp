@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/math/mat4.hpp"
+#include "engine/math/spring.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "game/kit.hpp"
@@ -47,11 +48,13 @@ struct SidePose {
 
 /** A whole-body pose as joint angles, radians; all zero stands straight with the soles at y = 0. */
 struct CharacterPose {
-    float lift{0.0F};   // m, hips above kRootHeight
-    float pelvis{0.0F}; // positive leans forward
-    float chest{0.0F};  // positive leans forward
-    float twist{0.0F};  // about y, the chest against the pelvis
-    float head{0.0F};   // positive nods down
+    float lift{0.0F};     // m, hips above kRootHeight
+    float pelvis{0.0F};   // positive leans forward
+    float chest{0.0F};    // positive leans forward
+    float twist{0.0F};    // about y, the chest against the pelvis
+    float roll{0.0F};     // about z, the chest leaning toward +x, the runner's right
+    float head{0.0F};     // positive nods down
+    float headRoll{0.0F}; // about z, the head against the chest, toward +x
     SidePose left;
     SidePose right;
 };
@@ -75,10 +78,23 @@ struct LegAngles {
 [[nodiscard]] LegAngles solveLeg(float thighLength, float shinLength, float forward,
                                  float down) noexcept;
 
+/** One step of the player's motion, as the rig reads it. */
+struct CharacterMotion {
+    float distance{0.0F};     // m along the track this step
+    float lateralSpeed{0.0F}; // m/s, positive toward +x
+    /**
+     * The vertical speed over the jump's take-off speed: 1 leaving the ground, 0 at the apex,
+     * -1 coming down onto a floor at the take-off height. Read only while airborne.
+     */
+    float rise{0.0F};
+    PlayerState state{PlayerState::Grounded};
+};
+
 /**
  * The fifteen-part runner, posed around a feet point: standing, a distance-driven run cycle whose
- * planted foot does not slip, and a jump pose. The cycle's phase is 0 as the left foot lands and
- * pi as the right one does.
+ * planted foot does not slip, a jump that tucks and reaches for the ground, a dip of the hips on
+ * take-off and on landing, and a lean into a lane change. The cycle's phase is 0 as the left
+ * foot lands and pi as the right one does.
  */
 class CharacterRig {
 public:
@@ -119,6 +135,14 @@ public:
     static constexpr float kArmSpread{math::radians(10.0F)};  // radians, away from the body
     static constexpr float kToePitch{math::radians(30.0F)};   // toe down in mid-swing
 
+    static constexpr float kTakeoffDip{0.03F};             // m, the hips' dip as a jump starts
+    static constexpr float kLandingDip{0.06F};             // m, the hips' dip on landing
+    static constexpr float kDipRate{30.0F};                // 1/s, the spring of both dips
+    static constexpr float kMaxRoll{math::radians(14.0F)}; // radians, the lean into a lane change
+    static constexpr float kRollSpeed{8.0F};               // m/s sideways that gives the full lean
+    static constexpr float kRollRate{20.0F};               // 1/s, the spring of the chest's lean
+    static constexpr float kHeadRate{10.0F}; // 1/s, the spring of the head following it
+
     /**
      * Reads the ten sockets and the fifteen part assets from `kit`. Prints the reason and returns
      * nullopt when a socket or an asset is missing.
@@ -127,17 +151,17 @@ public:
     /** The part meshes, indexed by Part. */
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
     /**
-     * The joint angles of this frame: standing blended into the run cycle by runWeight(), then
-     * toward the jump pose by jumpWeight().
+     * The joint angles of this frame: standing eased into the run cycle by runWeight(), then
+     * into the jump by jumpWeight(), with the hips' dip under both and the lean on top.
      */
     [[nodiscard]] CharacterPose joints() const noexcept;
 
     /**
-     * Advances the cycle by `distanceDelta` m when grounded, blends toward the jump pose when
-     * airborne, and into the run while `distanceDelta` is positive; `deltaTime` in seconds drives
-     * only the blends.
+     * One step of `deltaTime` seconds. Advances the cycle by the distance when grounded; moves
+     * the run and jump weights; dips the hips as the state changes between ground and air; and
+     * pulls the lean toward the sideways speed. Time drives the blends and the springs only.
      */
-    void update(float deltaTime, float distanceDelta, PlayerState state) noexcept;
+    void update(float deltaTime, const CharacterMotion& motion) noexcept;
     /** Returns to phase 0, standing. */
     void reset() noexcept;
 
@@ -164,6 +188,11 @@ private:
     float phase_{0.0F};      // radians in [0, 2π)
     float jumpWeight_{0.0F}; // 0 run, 1 jump pose
     float runWeight_{0.0F};  // 0 standing, 1 run cycle
+    float rise_{0.0F};       // the last airborne step's CharacterMotion::rise, in [-1, 1]
+    bool airborne_{false};   // the last step's state
+    math::Spring dip_;       // m, the hips below their pose; kicked on take-off and landing
+    math::Spring roll_;      // radians, the chest's lean into a lane change
+    math::Spring headRoll_;  // radians, the head's lean in the world, following the chest's
     std::array<AssetId, kPartCount> meshes_{};
 };
 

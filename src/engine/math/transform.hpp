@@ -4,6 +4,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 
@@ -11,6 +12,12 @@ namespace math {
 
 [[nodiscard]] constexpr float radians(float degrees) noexcept {
     return degrees * (kPi / 180.0F);
+}
+
+/** The S-curve 3t^2 - 2t^3 over [0, 1], clamped outside it: flat at both ends. */
+[[nodiscard]] constexpr float smoothstep(float t) noexcept {
+    const float x = std::clamp(t, 0.0F, 1.0F);
+    return (3.0F - (2.0F * x)) * x * x;
 }
 
 /** `angle` wrapped into [0, kTau), radians. */

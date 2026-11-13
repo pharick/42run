@@ -36,9 +36,8 @@ In this order. Each line is the short form; the full entry sits under its milest
 1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-2. **M4.15 Runner v3 rig** (yours; the assets are in). The hierarchy and the run cycle are
-   done (M4.15a, b). Open: c, easing and secondary motion, with a real jump pose; d, the slide
-   pose, once M4.8 is in.
+2. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
+   dips and the lean are done (M4.15a to c). The slide pose closes the rig once M4.8 is in.
 3. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
 4. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
@@ -1516,7 +1515,7 @@ pooling, interleaved vs separate vertex buffers.
 >   a two-thousandth of a cycle. It is continuous, and the natural look of a leg unlocking.
 > - Seen: a strip of eight poses drawn from the real rig's matrices, from the side and from
 >   behind. Not seen: the game itself at speed, which is the first done-when and yours to judge.
-      - [ ] **M4.15c Easing and secondary motion.** The jump blend goes through smoothstep, not a
+      - [x] **M4.15c Easing and secondary motion.** The jump blend goes through smoothstep, not a
         straight line. A jump in four beats: a crouch on take-off (anticipation, about 0.08 s),
         the tuck rising to the apex, legs reaching down on the way down, and a landing squash
         (knees dip, hips drop 6 cm, back on a critically damped spring in about 0.15 s). A
@@ -1524,6 +1523,30 @@ pooling, interleaved vs separate vertex buffers.
         on a spring, so it lags and settles. One critically damped spring helper serves both
         (Claude tests it for frame-rate independence). **Done when** the landing and the lane
         change visibly settle instead of snapping, at 30, 60 and 144 fps alike.
+> **2026-11-13 note (M4.15c, as built):**
+> - `math::Spring` (`engine/math/spring.hpp`): a critically damped spring stepped with the
+>   exact solution of its equation, so 30, 60 and 144 steps a second give the same motion.
+>   `kick(peak, rate)` is a push that carries the value `peak` away before it comes back.
+>   `math::smoothstep` is the S-curve both pose blends now go through.
+> - The jump is three keys, the launch, the tuck and the reach, each given as where the hips
+>   and the feet are and solved with the leg solver. The vertical speed over the take-off
+>   speed picks between them: `lerp(tuck, launch or reach, rise * rise)`.
+> - One spring is the hips' dip: pushed 3 cm at take-off and 6 cm at landing. It lowers the
+>   hips under every pose, and the solver bends the knees to keep the feet where they are.
+>   That is both the anticipation and the landing squash. The game cannot hold the jump back
+>   for a crouch, so the take-off dip plays over the first frames in the air.
+> - Two springs are the lean: the chest toward the sideways speed, capped at 14 degrees, and
+>   the head following the chest at half the rate. `CharacterPose` gained `roll` and
+>   `headRoll`, nineteen fields now.
+> - `update` takes a `CharacterMotion`: distance, sideways speed, the rise, the state. The
+>   game fills it in `advanceRun`.
+> - Deviation: the tuck lifts the soles 16 and 24 cm over the feet point and no more. The
+>   reference pose lifts them 55 cm, which would promise a clearance the collision box, which
+>   stands on the feet point, does not have.
+> - Known: for three 120 Hz steps after landing a toe or a heel is up to 2 cm in the floor.
+>   The air pose and the run are mixed angle by angle there, and a leg between two bent poses
+>   is a little longer than either.
+> - Seen: a strip of twelve poses through a jump, drawn from the real rig. Not seen: the game.
       - [ ] **M4.15d Slide pose** (after M4.8). The `slide` reference pose, hips at 0.32 m,
         blended in and out over 0.1 s with the same smoothstep. **Done when** the runner's
         silhouette fits under the 0.8 m slide box for the whole slide.

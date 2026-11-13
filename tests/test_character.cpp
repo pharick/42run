@@ -1,6 +1,7 @@
-// M3.3, M4.15a, M4.15b: the character rig - sockets from kit.txt, a pose as joint angles, the
-// tree that turns a pose into fifteen part matrices, two-bone leg IK, a distance-driven run
-// cycle whose planted foot does not slip, and the stand, run and jump blends. Pure math, no GL.
+// M3.3, M4.15a-c: the character rig - sockets from kit.txt, a pose as joint angles, the tree
+// that turns a pose into fifteen part matrices, two-bone leg IK, a distance-driven run cycle
+// whose planted foot does not slip, the jump's launch, tuck and reach, the hips' dip on take-off
+// and landing, and the lean into a lane change. Pure math, no GL.
 
 #include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
@@ -30,6 +31,7 @@
 
 namespace fs = std::filesystem;
 using Catch::Matchers::WithinAbs;
+using game::CharacterMotion;
 using game::CharacterPose;
 using game::CharacterRig;
 using game::CharacterSkeleton;
@@ -94,16 +96,16 @@ void checkVec(math::Vec3 got, math::Vec3 want, double eps = kEps) {
     CHECK_THAT(got.z, within(want.z, eps));
 }
 
-// Every field of a pose in declaration order: seventeen floats. A field added to either struct
+// Every field of a pose in declaration order: nineteen floats. A field added to either struct
 // changes the size and stops the build here, before a test can forget it.
-constexpr std::size_t kPoseFields = 17;
+constexpr std::size_t kPoseFields = 19;
 static_assert(sizeof(SidePose) == 6 * sizeof(float));
 static_assert(sizeof(CharacterPose) == kPoseFields * sizeof(float));
 std::array<float, kPoseFields> fieldsOf(const CharacterPose& p) {
-    return {p.lift,          p.pelvis,         p.chest,           p.twist,       p.head,
-            p.left.upperArm, p.left.armSpread, p.left.elbow,      p.left.thigh,  p.left.knee,
-            p.left.foot,     p.right.upperArm, p.right.armSpread, p.right.elbow, p.right.thigh,
-            p.right.knee,    p.right.foot};
+    return {p.lift,        p.pelvis,      p.chest,         p.twist,          p.roll,
+            p.head,        p.headRoll,    p.left.upperArm, p.left.armSpread, p.left.elbow,
+            p.left.thigh,  p.left.knee,   p.left.foot,     p.right.upperArm, p.right.armSpread,
+            p.right.elbow, p.right.thigh, p.right.knee,    p.right.foot};
 }
 
 constexpr float deg(float degrees) {
@@ -237,14 +239,15 @@ CharacterRig makeRig() {
 // A rig in the run: the run weight at 1, the phase all but 0 (the left foot landing).
 CharacterRig runningRig() {
     CharacterRig rig = makeRig();
-    rig.update(1.0F, 1.0e-6F, PlayerState::Grounded);
+    rig.update(1.0F, {.distance = 1.0e-6F, .state = PlayerState::Grounded});
     return rig;
 }
 
 // A running rig `cycles` of a cycle on: no time passes, so only the phase moves.
 CharacterRig runningAt(float cycles) {
     CharacterRig rig = runningRig();
-    rig.update(0.0F, CharacterRig::kStrideLength * cycles, PlayerState::Grounded);
+    rig.update(0.0F,
+               {.distance = CharacterRig::kStrideLength * cycles, .state = PlayerState::Grounded});
     return rig;
 }
 
@@ -488,21 +491,21 @@ TEST_CASE("CharacterSkeleton::fromKit names each socket that is missing", "[game
 
 // ------------------------------------------------------------------ poses as data
 TEST_CASE("lerp blends every field of a pose", "[game][character]") {
-    // Two poses with seventeen different values each, so a field copied from the wrong side or
+    // Two poses with nineteen different values each, so a field copied from the wrong side or
     // left out shows.
     CharacterPose a;
     CharacterPose b;
     {
-        std::array<float*, kPoseFields> fa{
-            &a.lift,          &a.pelvis,         &a.chest,           &a.twist,       &a.head,
-            &a.left.upperArm, &a.left.armSpread, &a.left.elbow,      &a.left.thigh,  &a.left.knee,
-            &a.left.foot,     &a.right.upperArm, &a.right.armSpread, &a.right.elbow, &a.right.thigh,
-            &a.right.knee,    &a.right.foot};
-        std::array<float*, kPoseFields> fb{
-            &b.lift,          &b.pelvis,         &b.chest,           &b.twist,       &b.head,
-            &b.left.upperArm, &b.left.armSpread, &b.left.elbow,      &b.left.thigh,  &b.left.knee,
-            &b.left.foot,     &b.right.upperArm, &b.right.armSpread, &b.right.elbow, &b.right.thigh,
-            &b.right.knee,    &b.right.foot};
+        const auto pointers = [](CharacterPose& p) {
+            return std::array<float*, kPoseFields>{
+                &p.lift,           &p.pelvis,         &p.chest,           &p.twist,
+                &p.roll,           &p.head,           &p.headRoll,        &p.left.upperArm,
+                &p.left.armSpread, &p.left.elbow,     &p.left.thigh,      &p.left.knee,
+                &p.left.foot,      &p.right.upperArm, &p.right.armSpread, &p.right.elbow,
+                &p.right.thigh,    &p.right.knee,     &p.right.foot};
+        };
+        const std::array<float*, kPoseFields> fa = pointers(a);
+        const std::array<float*, kPoseFields> fb = pointers(b);
         for (std::size_t i = 0; i < kPoseFields; ++i) {
             *fa.at(i) = 0.1F * static_cast<float>(i + 1);
             *fb.at(i) = -1.0F - (0.25F * static_cast<float>(i));
@@ -713,6 +716,37 @@ TEST_CASE("Each joint turns the way its comment says", "[game][character]") {
         CHECK_THAT(neck.z, within(0.0));
         CHECK_THAT(std::abs(neck.x), within(kSkeleton.neck.y * std::sin(angle)));
     }
+    SECTION("roll: positive leans the chest toward +x, the runner's right, from the waist") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::roll, angle));
+        checkVec(pivot(m, Part::Head) - pivot(m, Part::Chest),
+                 math::Vec3(kSkeleton.neck.y * std::sin(angle), kSkeleton.neck.y * std::cos(angle),
+                            0.0F));
+        CHECK(pivot(m, Part::Chest) == pivot(rest, Part::Chest)); // it turns about the waist
+        CHECK(pivot(m, Part::ThighLeft) == pivot(rest, Part::ThighLeft)); // the legs stay
+    }
+    SECTION("roll first, then twist and lean: the lean into a turn is about the track's axis") {
+        CharacterPose leaned;
+        leaned.twist = deg(40.0F);
+        leaned.chest = deg(15.0F);
+        const math::Vec3 up(0.0F, 1.0F, 0.0F);
+        const math::Vec3 before =
+            math::transformDirection(part(rig.pose(kOrigin, leaned), Part::Chest), up);
+        leaned.roll = angle;
+        const math::Vec3 after =
+            math::transformDirection(part(rig.pose(kOrigin, leaned), Part::Chest), up);
+        // Whatever the chest does on top, the roll turns it about z: (x, y) swing toward +x by
+        // the angle and z is left alone.
+        CHECK_THAT(after.z, within(before.z));
+        CHECK_THAT(after.x, within((before.x * std::cos(angle)) + (before.y * std::sin(angle))));
+        CHECK_THAT(after.y, within((before.y * std::cos(angle)) - (before.x * std::sin(angle))));
+    }
+    SECTION("head roll: positive tips the head toward +x, about the neck") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::headRoll, angle));
+        const math::Vec3 up =
+            math::transformDirection(part(m, Part::Head), math::Vec3(0.0F, 1.0F, 0.0F));
+        checkVec(up, math::Vec3(std::sin(angle), std::cos(angle), 0.0F));
+        CHECK(pivot(m, Part::Head) == pivot(rest, Part::Head));
+    }
     SECTION("head: positive nods down") {
         const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::head, angle));
         const math::Vec3 gaze =
@@ -762,6 +796,8 @@ TEST_CASE("A joint moves the parts below it and no other", "[game][character]") 
         upper.insert(armL.begin(), armL.end());
         upper.insert(armR.begin(), armR.end());
         CHECK(moved(spine(&CharacterPose::head, angle)) == Parts{Part::Head});
+        CHECK(moved(spine(&CharacterPose::headRoll, angle)) == Parts{Part::Head});
+        CHECK(moved(spine(&CharacterPose::roll, angle)) == upper);
         CHECK(moved(spine(&CharacterPose::chest, angle)) == upper);
         CHECK(moved(spine(&CharacterPose::twist, angle)) == upper);
         CHECK(moved(spine(&CharacterPose::pelvis, angle)).size() == CharacterRig::kPartCount);
@@ -845,28 +881,31 @@ TEST_CASE("CharacterRig::update drives the phase by distance, not time", "[game]
     constexpr float kDt = 1.0F / 60.0F;
 
     SECTION("one stride is one full cycle") {
-        rig.update(kDt, CharacterRig::kStrideLength / 4.0F, PlayerState::Grounded);
+        rig.update(
+            kDt, {.distance = CharacterRig::kStrideLength / 4.0F, .state = PlayerState::Grounded});
         CHECK_THAT(rig.phase(), within(kTau / 4.0F));
-        rig.update(kDt, CharacterRig::kStrideLength / 4.0F, PlayerState::Grounded);
+        rig.update(
+            kDt, {.distance = CharacterRig::kStrideLength / 4.0F, .state = PlayerState::Grounded});
         CHECK_THAT(rig.phase(), within(kTau / 2.0F));
-        rig.update(kDt, CharacterRig::kStrideLength / 2.0F, PlayerState::Grounded);
+        rig.update(
+            kDt, {.distance = CharacterRig::kStrideLength / 2.0F, .state = PlayerState::Grounded});
         CHECK_THAT(rig.phase(), within(0.0, 1e-4)); // wrapped back into [0, 2π)
     }
     SECTION("time alone does not move the legs") {
         for (int i = 0; i < 120; ++i) {
-            rig.update(kDt, 0.0F, PlayerState::Grounded);
+            rig.update(kDt, {.distance = 0.0F, .state = PlayerState::Grounded});
         }
         CHECK(rig.phase() == 0.0F);
     }
     SECTION("the phase freezes in the air") {
-        rig.update(kDt, 0.4F, PlayerState::Grounded);
+        rig.update(kDt, {.distance = 0.4F, .state = PlayerState::Grounded});
         const float before = rig.phase();
-        rig.update(kDt, 0.4F, PlayerState::Airborne);
+        rig.update(kDt, {.distance = 0.4F, .state = PlayerState::Airborne});
         CHECK(rig.phase() == before);
     }
     SECTION("the phase always stays in [0, 2π)") {
         for (const float step : {10.0F, 0.123F, 100.0F, -0.5F, -7.0F, 1.6F}) {
-            rig.update(kDt, step, PlayerState::Grounded);
+            rig.update(kDt, {.distance = step, .state = PlayerState::Grounded});
             INFO(step);
             CHECK(rig.phase() >= 0.0F);
             CHECK(rig.phase() < kTau);
@@ -884,7 +923,8 @@ TEST_CASE("CharacterRig::update drives the phase by distance, not time", "[game]
         int wraps = 0;
         float last = rig.phase();
         for (int i = 0; i < frames; ++i) {
-            rig.update(kDt, distance / static_cast<float>(frames), PlayerState::Grounded);
+            rig.update(kDt, {.distance = distance / static_cast<float>(frames),
+                             .state = PlayerState::Grounded});
             if (rig.phase() < last) {
                 ++wraps;
             }
@@ -903,32 +943,37 @@ TEST_CASE("The runner stands until it moves, and eases into the run", "[game][ch
     SECTION("a new rig stands: the rest pose, whatever the phase says") {
         CHECK(rig.runWeight() == 0.0F);
         CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
-        rig.update(0.0F, CharacterRig::kStrideLength / 3.0F, PlayerState::Grounded);
+        rig.update(
+            0.0F, {.distance = CharacterRig::kStrideLength / 3.0F, .state = PlayerState::Grounded});
         REQUIRE(rig.phase() > 1.0F);
         CHECK(rig.runWeight() == 0.0F); // no time passed, so no blend
         CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
     }
     SECTION("the weight rises at kPoseBlend per second while the runner covers ground") {
-        rig.update(0.5F / CharacterRig::kPoseBlend, step, PlayerState::Grounded);
+        rig.update(0.5F / CharacterRig::kPoseBlend,
+                   {.distance = step, .state = PlayerState::Grounded});
         CHECK_THAT(rig.runWeight(), within(0.5));
-        rig.update(1.0F, step, PlayerState::Grounded);
+        rig.update(1.0F, {.distance = step, .state = PlayerState::Grounded});
         CHECK(rig.runWeight() == 1.0F); // clamped
     }
     SECTION("it rises in the air too: a jump is still a run") {
-        rig.update(0.5F / CharacterRig::kPoseBlend, step, PlayerState::Airborne);
+        rig.update(0.5F / CharacterRig::kPoseBlend,
+                   {.distance = step, .state = PlayerState::Airborne});
         CHECK_THAT(rig.runWeight(), within(0.5));
     }
     SECTION("it falls when the runner stands, and clamps at 0") {
-        rig.update(1.0F, step, PlayerState::Grounded);
-        rig.update(0.25F / CharacterRig::kPoseBlend, 0.0F, PlayerState::Grounded);
+        rig.update(1.0F, {.distance = step, .state = PlayerState::Grounded});
+        rig.update(0.25F / CharacterRig::kPoseBlend,
+                   {.distance = 0.0F, .state = PlayerState::Grounded});
         CHECK_THAT(rig.runWeight(), within(0.75));
-        rig.update(1.0F, 0.0F, PlayerState::Grounded);
+        rig.update(1.0F, {.distance = 0.0F, .state = PlayerState::Grounded});
         CHECK(rig.runWeight() == 0.0F);
     }
     SECTION("half way in, every angle is half the run's") {
         CharacterRig full = makeRig();
-        full.update(1.0F, step, PlayerState::Grounded);
-        rig.update(0.5F / CharacterRig::kPoseBlend, step, PlayerState::Grounded);
+        full.update(1.0F, {.distance = step, .state = PlayerState::Grounded});
+        rig.update(0.5F / CharacterRig::kPoseBlend,
+                   {.distance = step, .state = PlayerState::Grounded});
         REQUIRE(rig.phase() == full.phase());
         const std::array<float, kPoseFields> half = fieldsOf(rig.joints());
         const std::array<float, kPoseFields> run = fieldsOf(full.joints());
@@ -937,10 +982,24 @@ TEST_CASE("The runner stands until it moves, and eases into the run", "[game][ch
             CHECK_THAT(half.at(i), within(run.at(i) / 2.0F, 1e-5));
         }
     }
+    SECTION("the blend goes through the S-curve: a quarter of the way in is under a sixth") {
+        CharacterRig full = makeRig();
+        full.update(1.0F, {.distance = step, .state = PlayerState::Grounded});
+        rig.update(0.25F / CharacterRig::kPoseBlend,
+                   {.distance = step, .state = PlayerState::Grounded});
+        REQUIRE(rig.phase() == full.phase());
+        CHECK_THAT(rig.runWeight(), within(0.25));
+        const std::array<float, kPoseFields> quarter = fieldsOf(rig.joints());
+        const std::array<float, kPoseFields> run = fieldsOf(full.joints());
+        for (std::size_t i = 0; i < kPoseFields; ++i) {
+            INFO("field " << i);
+            CHECK_THAT(quarter.at(i), within(run.at(i) * 0.15625F, 1e-5)); // smoothstep(0.25)
+        }
+    }
     SECTION("at 60 Hz the run is in within about 1/15 s") {
         int frames = 0;
         while (rig.runWeight() < 1.0F && frames < 60) {
-            rig.update(1.0F / 60.0F, 8.0F / 60.0F, PlayerState::Grounded);
+            rig.update(1.0F / 60.0F, {.distance = 8.0F / 60.0F, .state = PlayerState::Grounded});
             ++frames;
         }
         CHECK(frames == 4); // ceil(60 / 15)
@@ -952,8 +1011,10 @@ TEST_CASE("A planted foot stays where it landed", "[game][character]") {
     // The done-when of M4.15b, measured in the world: the runner is moved down the track by the
     // same distance the rig is fed, and the sole of each foot is watched through its contact.
     const auto [speed, hz] = GENERATE(table<float, float>({
-        {8.0F, 120.0F},  // the game's fixed step at the base speed
-        {16.0F, 120.0F}, // and at the top speed
+        {8.0F, 120.0F}, // the game's fixed step at the base speed
+        // The top speed, sampled finely: at 120 Hz a contact there is under four steps long, too
+        // few to tell a slide from rounding, and how many were usable differed by platform.
+        {16.0F, 1000.0F},
         {8.0F, 1000.0F}, // finely, so the edges of a contact are seen
         {3.0F, 60.0F},
     }));
@@ -974,7 +1035,7 @@ TEST_CASE("A planted foot stays where it landed", "[game][character]") {
     double distance = 0.0;
     const double total = 6.0 * static_cast<double>(CharacterRig::kStrideLength);
     while (distance < total) {
-        rig.update(dt, speed * dt, PlayerState::Grounded);
+        rig.update(dt, {.distance = speed * dt, .state = PlayerState::Grounded});
         distance += static_cast<double>(speed * dt);
         const Matrices m =
             rig.pose(math::Vec3(0.0F, floorY, static_cast<float>(-distance))); // toward -z
@@ -1007,8 +1068,7 @@ TEST_CASE("A planted foot stays where it landed", "[game][character]") {
             ++contact.samples;
         }
     }
-    // Six cycles: about a dozen contacts, six a foot. At 16 m/s and 120 Hz a contact is under
-    // four steps long, still enough to measure.
+    // Six cycles: about a dozen contacts, six a foot, each at least five samples long.
     CHECK(contacts >= 9);
 }
 
@@ -1211,69 +1271,496 @@ TEST_CASE("The upper body in the run: a lean, a level gaze, arms against the leg
     }
 }
 
-// ------------------------------------------------------------------ the jump pose
-TEST_CASE("CharacterRig blends into the jump pose in the air and back on the ground",
-          "[game][character]") {
+// ------------------------------------------------------------------ the jump
+namespace {
+
+// The game's default jump, flat ground: 0.6 s from take-off to landing, 1.25 m at the apex.
+constexpr float kJumpTime = 0.6F;
+constexpr float kJumpHeight = 1.25F;
+constexpr float kRunSpeed = 8.0F;
+
+// The height of the feet point `t` seconds into the jump; 0 outside it.
+float jumpY(float t) {
+    const float s = t / kJumpTime;
+    return (s > 0.0F && s < 1.0F) ? 4.0F * kJumpHeight * s * (1.0F - s) : 0.0F;
+}
+
+// One airborne step `t` seconds into the jump: the vertical speed falls evenly from the
+// take-off speed to its opposite.
+CharacterMotion airStep(float t, float dt) {
+    return {.distance = kRunSpeed * dt,
+            .rise = 1.0F - (2.0F * t / kJumpTime),
+            .state = PlayerState::Airborne};
+}
+
+CharacterMotion groundStep(float dt) {
+    return {.distance = kRunSpeed * dt, .state = PlayerState::Grounded};
+}
+
+// Steps `rig` through the whole jump at `hz` and calls `each(t)` after every airborne step.
+template <typename Each>
+void fly(CharacterRig& rig, float hz, Each each) {
+    const float dt = 1.0F / hz;
+    const int steps = static_cast<int>(std::lround(kJumpTime * hz));
+    for (int i = 1; i <= steps; ++i) {
+        const float t = static_cast<float>(i) * dt;
+        rig.update(dt, airStep(t, dt));
+        each(t);
+    }
+}
+
+} // namespace
+
+TEST_CASE("The jump weight ramps in the air and back on the ground", "[game][character]") {
     CharacterRig rig = runningAt(0.3F);
-    const math::Vec3 feet(0.0F, 0.0F, 0.0F);
     REQUIRE(rig.jumpWeight() == 0.0F);
     REQUIRE(rig.runWeight() == 1.0F);
 
-    SECTION("the weight ramps at kPoseBlend per second and clamps at 1") {
-        rig.update(0.5F / CharacterRig::kPoseBlend, 0.0F, PlayerState::Airborne);
+    SECTION("at kPoseBlend per second, clamped at both ends") {
+        rig.update(0.5F / CharacterRig::kPoseBlend, {.state = PlayerState::Airborne});
         CHECK_THAT(rig.jumpWeight(), within(0.5));
-        rig.update(1.0F, 0.0F, PlayerState::Airborne);
+        rig.update(1.0F, {.state = PlayerState::Airborne});
         CHECK(rig.jumpWeight() == 1.0F);
-        rig.update(0.25F / CharacterRig::kPoseBlend, 0.0F, PlayerState::Grounded);
+        rig.update(0.25F / CharacterRig::kPoseBlend, {.state = PlayerState::Grounded});
         CHECK_THAT(rig.jumpWeight(), within(0.75));
-        rig.update(1.0F, 0.0F, PlayerState::Grounded);
+        rig.update(1.0F, {.state = PlayerState::Grounded});
         CHECK(rig.jumpWeight() == 0.0F);
+    }
+    SECTION("the blend into the jump goes through the S-curve too") {
+        // From standing, so the pose under the jump is all zero, and on the arms and the chest,
+        // which the hips' dip does not touch: a quarter of the way in shows under a sixth of
+        // the jump's pose, where a straight line would show a quarter.
+        CharacterRig full = makeRig();
+        full.update(1.0F, {.state = PlayerState::Airborne});
+        CharacterRig quarter = makeRig();
+        quarter.update(0.25F / CharacterRig::kPoseBlend, {.state = PlayerState::Airborne});
+        REQUIRE_THAT(quarter.jumpWeight(), within(0.25));
+        const CharacterPose all = full.joints();
+        const CharacterPose some = quarter.joints();
+        REQUIRE(std::abs(all.left.upperArm) > deg(5.0F));
+        REQUIRE(std::abs(all.chest) > deg(5.0F));
+        CHECK_THAT(some.left.upperArm, within(all.left.upperArm * 0.15625F, 1e-5));
+        CHECK_THAT(some.right.elbow, within(all.right.elbow * 0.15625F, 1e-5));
+        CHECK_THAT(some.chest, within(all.chest * 0.15625F, 1e-5));
     }
     SECTION("at a 60 Hz frame rate the pose settles within about 1/15 s") {
         int frames = 0;
         while (rig.jumpWeight() < 1.0F && frames < 60) {
-            rig.update(1.0F / 60.0F, 8.0F / 60.0F, PlayerState::Airborne);
+            rig.update(1.0F / 60.0F, airStep(static_cast<float>(frames) / 60.0F, 1.0F / 60.0F));
             ++frames;
         }
         CHECK(frames == 4); // ceil(60 / 15)
     }
-    SECTION("at weight 1 every joint is straight whatever the phase: the rest pose") {
-        rig.update(1.0F, 0.1F, PlayerState::Airborne);
-        REQUIRE(rig.runWeight() == 1.0F); // still running, under the jump
-        CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
-        CHECK(rig.pose(feet) == rig.pose(feet, CharacterPose{}));
+}
+
+TEST_CASE("A jump in beats: the legs push, tuck at the apex and reach for the ground",
+          "[game][character]") {
+    CharacterRig rig = runningAt(0.3F);
+    const math::Vec3 sole(0.0F, -kSole, 0.0F);
+    // The soles above the feet point, which the player's jump carries: left, right.
+    const auto soles = [&](const CharacterRig& r) {
+        const Matrices m = r.pose(kOrigin);
+        return std::pair{pointOf(m, Part::FootLeft, sole).y, pointOf(m, Part::FootRight, sole).y};
+    };
+
+    SECTION("at the apex the knees are drawn up and the feet are off the feet point") {
+        fly(rig, 120.0F, [&](float t) {
+            if (std::abs(t - (kJumpTime / 2.0F)) > 0.003F) {
+                return;
+            }
+            REQUIRE(rig.jumpWeight() == 1.0F);
+            const CharacterPose joints = rig.joints();
+            CHECK(joints.left.knee > deg(70.0F));
+            CHECK(joints.right.knee > deg(70.0F));
+            CHECK(joints.left.thigh < deg(-30.0F)); // the thighs come forward
+            const auto [left, right] = soles(rig);
+            CHECK(left > 0.1F);
+            CHECK(right > 0.1F);
+            // Not by much: the picture must not promise more clearance than the collision box
+            // gives, which stands on the feet point.
+            CHECK(left < 0.35F);
+            CHECK(right < 0.35F);
+            CHECK(std::abs(left - right) > 0.03F); // one knee ahead of the other, not a block
+        });
     }
-    SECTION("half way every angle is half the run's, the lift too") {
-        const std::array<float, kPoseFields> run = fieldsOf(rig.joints());
-        rig.update(0.5F / CharacterRig::kPoseBlend, 0.1F, PlayerState::Airborne);
-        const std::array<float, kPoseFields> half = fieldsOf(rig.joints());
-        for (std::size_t i = 0; i < kPoseFields; ++i) {
-            INFO("field " << i);
-            CHECK_THAT(half.at(i), within(run.at(i) / 2.0F, 1e-5));
+    SECTION("coming down the legs open and the soles are back at the feet point") {
+        fly(rig, 120.0F, [](float) {});
+        const CharacterPose joints = rig.joints();
+        CHECK(joints.left.knee < deg(60.0F));
+        CHECK(joints.right.knee < deg(60.0F));
+        CHECK(joints.left.knee > deg(3.0F)); // a little bent, to take the ground
+        // And reaching forward for it, not trailing as they do when they push off.
+        const Matrices m = rig.pose(kOrigin);
+        CHECK(pivot(m, Part::FootLeft).z < pivot(m, Part::Pelvis).z - 0.05F);
+        const auto [left, right] = soles(rig);
+        CHECK_THAT(left, within(0.0, 0.04));
+        CHECK_THAT(right, within(0.0, 0.04));
+    }
+    SECTION("the knees fold on the way up and open on the way down") {
+        float early = 0.0F;
+        float top = 0.0F;
+        float late = 0.0F;
+        fly(rig, 120.0F, [&](float t) {
+            const float knee = rig.joints().left.knee;
+            if (std::abs(t - 0.1F) < 0.003F) {
+                early = knee;
+            }
+            if (std::abs(t - 0.3F) < 0.003F) {
+                top = knee;
+            }
+            if (std::abs(t - 0.55F) < 0.003F) {
+                late = knee;
+            }
+        });
+        CHECK(early < top);
+        CHECK(late < top);
+        CHECK(top - early > deg(15.0F));
+        CHECK(top - late > deg(15.0F));
+    }
+    SECTION("no foot goes under the floor, from take-off to well after landing") {
+        const std::array<math::Vec3, 3> points{sole, math::Vec3(0.0F, -kSole, kToe),
+                                               math::Vec3(0.0F, -kSole, -0.088F)};
+        // `slack` is how far under the floor a point may be, m.
+        const auto check = [&](float t, float slack) {
+            INFO("at " << t << " s");
+            const Matrices m = rig.pose(math::Vec3(0.0F, jumpY(t), 0.0F));
+            for (const Part foot : {Part::FootLeft, Part::FootRight}) {
+                for (const math::Vec3& point : points) {
+                    CHECK(pointOf(m, foot, point).y > -slack);
+                }
+            }
+        };
+        fly(rig, 120.0F, [&](float t) { check(t, 0.01F); });
+        for (int i = 1; i <= 60; ++i) {
+            rig.update(1.0F / 120.0F, groundStep(1.0F / 120.0F));
+            // For the fifteenth of a second the air pose blends into the run, the two are mixed
+            // angle by angle, and a leg between two bent poses is a little longer than either:
+            // a toe or a heel is up to 2 cm in the floor for three steps. After that, none.
+            const bool blending = rig.jumpWeight() > 0.0F;
+            check(kJumpTime + (static_cast<float>(i) / 120.0F), blending ? 0.02F : 0.01F);
         }
     }
-    SECTION("the feet stay at `feet` while airborne: the jump height comes from the player") {
-        rig.update(1.0F, 0.1F, PlayerState::Airborne);
+    SECTION("the whole jump is continuous, and its first step is gentle") {
+        std::array<float, kPoseFields> last = fieldsOf(rig.joints());
+        float firstStep = -1.0F;
+        float largest = 0.0F;
+        const auto watch = [&](float) {
+            const std::array<float, kPoseFields> now = fieldsOf(rig.joints());
+            float change = 0.0F;
+            for (std::size_t f = 0; f < kPoseFields; ++f) {
+                CHECK(std::isfinite(now.at(f)));
+                change = std::max(change, std::abs(now.at(f) - last.at(f)));
+            }
+            if (firstStep < 0.0F) {
+                firstStep = change;
+            }
+            largest = std::max(largest, change);
+            last = now;
+        };
+        fly(rig, 120.0F, watch);
+        for (int i = 0; i < 60; ++i) {
+            rig.update(1.0F / 120.0F, groundStep(1.0F / 120.0F));
+            watch(0.0F);
+        }
+        // A straight-line blend would move a joint an eighth of the way in the first 120 Hz
+        // step. Through the S-curve the first step is far smaller than the fastest one.
+        CHECK(largest < 0.45F);
+        CHECK(firstStep < 0.35F * largest);
+    }
+    SECTION("the gaze stays level through the air") {
+        fly(rig, 60.0F, [&](float t) {
+            if (t < 0.1F) {
+                return; // while the run's twist is still blending out
+            }
+            const math::Vec3 gaze = math::transformDirection(part(rig.pose(kOrigin), Part::Head),
+                                                             math::Vec3(0.0F, 0.0F, 1.0F));
+            CHECK_THAT(gaze.y, within(0.0, 1e-4));
+        });
+    }
+    SECTION("the pose in the air is the jump's alone: the stride left behind does not show") {
+        CharacterRig other = runningAt(0.8F);
+        fly(rig, 120.0F, [](float) {});
+        fly(other, 120.0F, [](float) {});
+        REQUIRE(rig.phase() != other.phase());
+        const std::array<float, kPoseFields> a = fieldsOf(rig.joints());
+        const std::array<float, kPoseFields> b = fieldsOf(other.joints());
+        for (std::size_t f = 0; f < kPoseFields; ++f) {
+            INFO("field " << f);
+            CHECK_THAT(a.at(f), within(b.at(f), 1e-5));
+        }
+    }
+    SECTION("a vertical speed past the take-off speed is held at the ends") {
+        CharacterRig steep = runningAt(0.3F);
+        rig.update(1.0F, {.distance = 0.1F, .rise = -1.0F, .state = PlayerState::Airborne});
+        steep.update(1.0F, {.distance = 0.1F, .rise = -3.0F, .state = PlayerState::Airborne});
+        CHECK(fieldsOf(rig.joints()) == fieldsOf(steep.joints()));
+    }
+    SECTION("the phase waits in the air and the feet point is the caller's") {
+        const float before = rig.phase();
+        fly(rig, 120.0F, [](float) {});
+        CHECK(rig.phase() == before);
         const math::Vec3 up(0.0F, 0.7F, -40.0F);
         const Matrices m = rig.pose(up);
-        checkVec(pivot(m, Part::Pelvis), up + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F));
-        CHECK_THAT(pointOf(m, Part::FootLeft, math::Vec3(0.0F, -kSole, 0.0F)).y, within(up.y));
+        CHECK_THAT(pivot(m, Part::Pelvis).x, within(up.x));
+        CHECK_THAT(pivot(m, Part::Pelvis).z, within(up.z));
+        CHECK_THAT(pivot(m, Part::Pelvis).y,
+                   within(up.y + CharacterRig::kRootHeight + rig.joints().lift));
     }
 }
 
-TEST_CASE("CharacterRig::reset returns to phase 0, standing", "[game][character]") {
+TEST_CASE("The hips dip on take-off and on landing, and a spring brings them back",
+          "[game][character]") {
+    STATIC_CHECK(CharacterRig::kTakeoffDip > 0.0F);
+    STATIC_CHECK(CharacterRig::kLandingDip > CharacterRig::kTakeoffDip);
+    // The time of a dip's peak after its push, and a whole number of 120 Hz steps.
+    const float peakTime = 1.0F / CharacterRig::kDipRate;
+    const int peakSteps = static_cast<int>(std::lround(peakTime * 120.0F));
+    REQUIRE_THAT(static_cast<float>(peakSteps) / 120.0F, within(peakTime, 1e-6));
+
+    SECTION("landing: the hips drop by kLandingDip under the run, and are back in a fifth of a "
+            "second") {
+        // Two runners in step. One jumps and lands; the other ran on the spot of the cycle the
+        // first one froze at. Past the blend back to the run, the hips differ by the dip alone.
+        CharacterRig jumper = runningAt(0.3F);
+        CharacterRig runner = runningAt(0.3F);
+        fly(jumper, 120.0F, [](float) {});
+        const float dt = 1.0F / 120.0F;
+        float deepest = 0.0F;
+        for (int i = 1; i <= 60; ++i) {
+            jumper.update(dt, groundStep(dt));
+            runner.update(dt, groundStep(dt));
+            REQUIRE_THAT(jumper.phase(), within(runner.phase(), 1e-4));
+            const float dip = runner.joints().lift - jumper.joints().lift;
+            if (jumper.jumpWeight() > 0.0F) {
+                continue; // still blending out of the air
+            }
+            INFO("step " << i);
+            CHECK(dip > -1e-5F); // the hips never bounce above the run
+            deepest = std::max(deepest, dip);
+            if (i >= 30) {
+                CHECK(dip < 0.006F); // a quarter of a second on: a tenth of the dip is left
+            }
+        }
+        // The blend out of the air takes 8 steps, the peak is at 4: the deepest seen is past
+        // it, still most of the dip.
+        CHECK(deepest > 0.5F * CharacterRig::kLandingDip);
+        CHECK(deepest <= CharacterRig::kLandingDip + 1e-4F);
+    }
+    SECTION("landing, measured at its peak on a standing runner") {
+        // Standing, the pose under the jump is the rest pose, so the dip shows through the
+        // blend alone: land, and the run pose's lift is not in the way.
+        CharacterRig rig = makeRig();
+        rig.update(1.0F, {.rise = -1.0F, .state = PlayerState::Airborne});
+        rig.update(1.0F,
+                   {.rise = -1.0F, .state = PlayerState::Airborne}); // the take-off dip is gone
+        const float airLift = rig.joints().lift;
+        const float dt = 1.0F / 120.0F;
+        for (int i = 0; i < peakSteps; ++i) {
+            rig.update(dt, {.state = PlayerState::Grounded});
+        }
+        // Standing has no lift; the share of the air pose still blended in carries the dip.
+        const float weight = math::smoothstep(rig.jumpWeight());
+        REQUIRE(weight > 0.2F);
+        CHECK_THAT(rig.joints().lift, within(weight * (airLift - CharacterRig::kLandingDip), 2e-4));
+    }
+    SECTION("take-off: a smaller dip at the start of the jump") {
+        // Held at the apex pose: once the dip has gone, the lift is the tuck's own.
+        CharacterRig rig = makeRig();
+        CharacterRig settled = makeRig();
+        settled.update(2.0F, {.state = PlayerState::Airborne});
+        settled.update(2.0F, {.state = PlayerState::Airborne});
+        const float tuckLift = settled.joints().lift;
+        const float dt = 1.0F / 120.0F;
+        for (int i = 0; i < peakSteps; ++i) {
+            rig.update(dt, {.state = PlayerState::Airborne});
+        }
+        const float weight = math::smoothstep(rig.jumpWeight());
+        CHECK_THAT(rig.joints().lift,
+                   within(weight * (tuckLift - CharacterRig::kTakeoffDip), 2e-4));
+    }
+    SECTION("a dip bends the planted knee: the foot stays on its spot") {
+        // Two runners in step again, landing with the left foot just down, and creeping on so
+        // that foot stays planted while the blend out of the air ends.
+        CharacterRig jumper = runningAt(0.02F);
+        CharacterRig runner = runningAt(0.02F);
+        fly(jumper, 120.0F, [](float) {});
+        const float dt = 1.0F / 120.0F;
+        const CharacterMotion creep{.distance = 0.01F, .state = PlayerState::Grounded};
+        for (int i = 0; i < 9; ++i) {
+            jumper.update(dt, creep);
+            runner.update(dt, creep);
+        }
+        REQUIRE(jumper.jumpWeight() == 0.0F);
+        REQUIRE(jumper.runWeight() == 1.0F);
+        REQUIRE(jumper.phase() / kTau < kContact); // the left foot is still down
+        CHECK(jumper.joints().lift < runner.joints().lift - 0.005F);
+        CHECK(jumper.joints().left.knee > runner.joints().left.knee + deg(2.0F));
+        const math::Vec3 sole(0.0F, -kSole, 0.0F);
+        CHECK_THAT(pointOf(jumper.pose(kOrigin), Part::FootLeft, sole).y, within(0.0, 2e-3));
+    }
+    SECTION("the same landing at 30, 60, 120 and 144 frames a second") {
+        // A sixth and a third of a second after touching down: times all four rates reach in
+        // whole steps.
+        const auto landed = [](float hz, float seconds) {
+            CharacterRig rig = runningAt(0.3F);
+            rig.update(1.0F, {.distance = 0.1F, .rise = -1.0F, .state = PlayerState::Airborne});
+            const float dt = 1.0F / hz;
+            const int steps = static_cast<int>(std::lround(seconds * hz));
+            for (int i = 0; i < steps; ++i) {
+                rig.update(dt, groundStep(dt));
+            }
+            return fieldsOf(rig.joints());
+        };
+        for (const float seconds : {1.0F / 6.0F, 1.0F / 3.0F}) {
+            const std::array<float, kPoseFields> at30 = landed(30.0F, seconds);
+            for (const float hz : {60.0F, 120.0F, 144.0F}) {
+                const std::array<float, kPoseFields> other = landed(hz, seconds);
+                for (std::size_t f = 0; f < kPoseFields; ++f) {
+                    INFO(hz << " Hz, " << seconds << " s, field " << f);
+                    CHECK_THAT(other.at(f), within(at30.at(f), 2e-3));
+                }
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ the lean
+TEST_CASE("A lane change leans the chest into it, and the head follows", "[game][character]") {
+    CharacterRig rig = runningRig();
+    const float dt = 1.0F / 120.0F;
+    const auto sideways = [](float speed, float step) {
+        return CharacterMotion{
+            .distance = kRunSpeed * step, .lateralSpeed = speed, .state = PlayerState::Grounded};
+    };
+
+    SECTION("a steady sideways speed holds the full lean, toward the side it moves") {
+        for (int i = 0; i < 120; ++i) {
+            rig.update(dt, sideways(CharacterRig::kRollSpeed, dt));
+        }
+        CHECK_THAT(rig.joints().roll, within(CharacterRig::kMaxRoll, 1e-3));
+        CHECK_THAT(rig.joints().headRoll, within(0.0, 2e-3)); // the head has caught up
+        const Matrices m = rig.pose(kOrigin);
+        CHECK(pivot(m, Part::Head).x > 0.05F); // moving toward +x, leaning toward +x
+    }
+    SECTION("the other way is the mirror") {
+        for (int i = 0; i < 120; ++i) {
+            rig.update(dt, sideways(-CharacterRig::kRollSpeed, dt));
+        }
+        CHECK_THAT(rig.joints().roll, within(-CharacterRig::kMaxRoll, 1e-3));
+        CHECK(pivot(rig.pose(kOrigin), Part::Head).x < -0.05F);
+    }
+    SECTION("the lean is capped: three times the speed leans no further") {
+        for (int i = 0; i < 120; ++i) {
+            rig.update(dt, sideways(3.0F * CharacterRig::kRollSpeed, dt));
+            CHECK(rig.joints().roll <= CharacterRig::kMaxRoll + 1e-5F);
+        }
+        CHECK_THAT(rig.joints().roll, within(CharacterRig::kMaxRoll, 1e-3));
+    }
+    SECTION("it eases in: no snap on the step the lane change starts") {
+        rig.update(dt, sideways(20.0F, dt)); // the first step of a lane change, 20 m/s sideways
+        CHECK(rig.joints().roll > 0.0F);
+        CHECK(rig.joints().roll < 0.05F * CharacterRig::kMaxRoll);
+    }
+    SECTION("the head trails the chest in, and trails it out") {
+        STATIC_CHECK(CharacterRig::kHeadRate < CharacterRig::kRollRate);
+        for (int i = 0; i < 6; ++i) {
+            rig.update(dt, sideways(CharacterRig::kRollSpeed, dt));
+        }
+        // Going in: the chest leans, the head has not yet, so against the chest it tips back.
+        CHECK(rig.joints().roll > 0.0F);
+        CHECK(rig.joints().headRoll < 0.0F);
+        CHECK(rig.joints().roll + rig.joints().headRoll > 0.0F); // but it does lean a little
+        for (int i = 0; i < 120; ++i) {
+            rig.update(dt, sideways(CharacterRig::kRollSpeed, dt));
+        }
+        for (int i = 0; i < 12; ++i) {
+            rig.update(dt, sideways(0.0F, dt));
+        }
+        // Coming out: the chest is nearly upright, the head still leaning.
+        CHECK(rig.joints().headRoll > 0.0F);
+    }
+    SECTION("a lane change as the player makes it: in, and settled, with nothing past upright") {
+        // The player eases into a lane 2 m away at 10 per second: 20 m/s at first, then less.
+        float peak = 0.0F;
+        for (int i = 0; i < 180; ++i) {
+            const float t = static_cast<float>(i) * dt;
+            rig.update(dt, sideways(20.0F * std::exp(-10.0F * t), dt));
+            const CharacterPose joints = rig.joints();
+            peak = std::max(peak, joints.roll);
+            CHECK(joints.roll > -1e-6F);                   // never past upright
+            CHECK(joints.roll + joints.headRoll > -1e-6F); // nor the head
+        }
+        CHECK(peak > 0.6F * CharacterRig::kMaxRoll);
+        CHECK(peak <= CharacterRig::kMaxRoll);
+        CHECK_THAT(rig.joints().roll, within(0.0, 2e-3)); // a second and a half on
+        CHECK_THAT(rig.joints().headRoll, within(0.0, 2e-3));
+    }
+    SECTION("the lean lies on every pose: standing and in the air too") {
+        CharacterRig standing = makeRig();
+        for (int i = 0; i < 60; ++i) {
+            standing.update(dt, {.lateralSpeed = CharacterRig::kRollSpeed});
+        }
+        CHECK(standing.runWeight() == 0.0F);
+        CHECK(standing.joints().roll > 0.9F * CharacterRig::kMaxRoll);
+        for (int i = 0; i < 60; ++i) {
+            rig.update(dt, {.distance = 0.05F,
+                            .lateralSpeed = CharacterRig::kRollSpeed,
+                            .rise = 0.0F,
+                            .state = PlayerState::Airborne});
+        }
+        CHECK(rig.joints().roll > 0.9F * CharacterRig::kMaxRoll);
+    }
+    SECTION("the same lean at 30, 60, 120 and 144 frames a second") {
+        const auto leaned = [&](float hz, float seconds) {
+            CharacterRig r = makeRig();
+            const float step = 1.0F / hz;
+            const int push = static_cast<int>(std::lround(hz / 6.0F)); // a sixth of a second
+            const int total = static_cast<int>(std::lround(seconds * hz));
+            for (int i = 0; i < total; ++i) {
+                r.update(step, {.lateralSpeed = i < push ? CharacterRig::kRollSpeed : 0.0F});
+            }
+            return std::pair{r.joints().roll, r.joints().headRoll};
+        };
+        for (const float seconds : {1.0F / 6.0F, 1.0F / 3.0F, 0.5F}) {
+            const auto [roll30, head30] = leaned(30.0F, seconds);
+            for (const float hz : {60.0F, 120.0F, 144.0F}) {
+                INFO(hz << " Hz, " << seconds << " s");
+                const auto [roll, head] = leaned(hz, seconds);
+                // The chest's spring is exact at any step. The head chases the chest, a target
+                // that moves within the step, so it agrees closely and not to the last digit.
+                CHECK_THAT(roll, within(roll30, 1e-5));
+                CHECK_THAT(head, within(head30, 0.012));
+            }
+        }
+    }
+}
+
+TEST_CASE("CharacterRig::reset returns to phase 0, standing and at rest", "[game][character]") {
     CharacterRig rig = runningAt(0.2F);
-    rig.update(1.0F, 0.1F, PlayerState::Airborne);
+    rig.update(
+        0.05F,
+        {.distance = 0.1F, .lateralSpeed = 9.0F, .rise = 0.4F, .state = PlayerState::Airborne});
     REQUIRE(rig.phase() > 0.0F);
-    REQUIRE(rig.jumpWeight() == 1.0F);
+    REQUIRE(rig.jumpWeight() > 0.0F);
     REQUIRE(rig.runWeight() == 1.0F);
+    REQUIRE(rig.joints().roll != 0.0F);
 
     rig.reset();
     CHECK(rig.phase() == 0.0F);
     CHECK(rig.jumpWeight() == 0.0F);
     CHECK(rig.runWeight() == 0.0F);
+    CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
     CHECK(rig.pose(kOrigin) == makeRig().pose(kOrigin));
-    CHECK(rig.pose(kOrigin) == rig.pose(kOrigin, CharacterPose{}));
+    // And nothing is left moving: a step later it still stands, with no dip and no lean.
+    rig.update(1.0F / 120.0F, {});
+    CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
+    // The first step of the next run starts on the ground: no landing dip from the last one.
+    rig.update(1.0F / 120.0F, {.distance = 0.1F});
+    CHECK(rig.joints().roll == 0.0F);
+    CharacterRig fresh = makeRig();
+    fresh.update(1.0F / 120.0F, {});
+    fresh.update(1.0F / 120.0F, {.distance = 0.1F});
+    CHECK(fieldsOf(rig.joints()) == fieldsOf(fresh.joints()));
 }
 
 // ------------------------------------------------------------------ per frame cost
@@ -1283,8 +1770,11 @@ TEST_CASE("CharacterRig::update, joints, pose and lerp never allocate", "[game][
 
     const std::size_t before = g_allocations;
     for (int i = 0; i < 600; ++i) {
-        rig.update(1.0F / 60.0F, 0.15F,
-                   i % 90 < 30 ? PlayerState::Airborne : PlayerState::Grounded);
+        rig.update(1.0F / 60.0F,
+                   {.distance = 0.15F,
+                    .lateralSpeed = i % 50 < 10 ? 12.0F : 0.0F,
+                    .rise = 1.0F - (static_cast<float>(i % 90) / 15.0F),
+                    .state = i % 90 < 30 ? PlayerState::Airborne : PlayerState::Grounded});
         const CharacterPose joints = rig.joints();
         const Matrices m = rig.pose(feet);
         const Matrices bent = rig.pose(feet, lerp(joints, kRunPose, 0.5F));

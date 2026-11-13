@@ -33,8 +33,8 @@ parent: pelvis `waist`/`hip_l`/`hip_r`, chest `neck`/`shoulder_l`/`shoulder_r`, 
 
 ```
 pelvis   = T(feet + (0, 0.80 + bob, 0)) * Ry(180°) * Rx(lean)
-chest    = pelvis * T(waist) * Ry(twist) * Rx(chestLean)
-head     = chest  * T(neck)  * Rx(nod)
+chest    = pelvis * T(waist) * Rz(roll) * Ry(twist) * Rx(chestLean)   // roll: the lean into a lane change
+head     = chest  * T(neck)  * Rz(headRoll) * Rx(nod)
 upperArm = chest  * T(shoulder) * Rz(spread) * Rx(swing)
 forearm  = upperArm * T(elbow) * Rx(elbowBend)      // negative bends
 hand     = forearm  * T(wrist)

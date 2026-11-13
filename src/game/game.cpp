@@ -457,6 +457,7 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
         timeOfDay_ += deltaTime / skyTuning_.dayLength;
         timeOfDay_ -= std::floor(timeOfDay_);
     }
+    const float xBefore = player_.x();
     player_.update(deltaTime, input);
 
     speed_ = difficultyTuning_.speedAt(distance());
@@ -476,7 +477,14 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
             endRun();
         }
     }
-    characterRig_.update(deltaTime, advance, player_.state());
+    // What the rig reads: the ground covered, how fast the lane change moves the runner
+    // sideways, and where in the jump's arc it is.
+    const float takeoffSpeed = player_.tuning().takeoffSpeed();
+    characterRig_.update(
+        deltaTime, {.distance = advance,
+                    .lateralSpeed = deltaTime > 0.0F ? (player_.x() - xBefore) / deltaTime : 0.0F,
+                    .rise = takeoffSpeed > 0.0F ? player_.verticalSpeed() / takeoffSpeed : 0.0F,
+                    .state = player_.state()});
     companionRig_.update(deltaTime, advance, player_.x());
     obstacles_.tick(player_.z());
     collectibles_.tick(deltaTime, player_.z());

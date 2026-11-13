@@ -411,6 +411,114 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(parts.size() == CharacterRig::kPartCount);
         CHECK(findPelvis(parts, feet) != nullptr);
     }
+    SECTION("a lane change leans the runner into it, and the lean is gone once it arrives") {
+        // M4.15c, the game's side of it: the sideways speed reaches the rig with the right
+        // sign. The head's pivot is the highest of the fifteen; its x against the pelvis' is
+        // the lean. The runner's nine meshes are told from a coin in the lane by their VAOs,
+        // taken from the first frame, where nothing else is near.
+        std::set<GLuint> runnerVaos;
+        const auto headAgainstHips = [&] {
+            g.modelMatrices.clear();
+            g.drawVaos.clear();
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+            const math::Vec3 feet = game.player().position();
+            std::vector<Draw> parts = drawsAtFeet(feet);
+            if (runnerVaos.empty()) {
+                REQUIRE(parts.size() == CharacterRig::kPartCount);
+                for (const Draw& d : parts) {
+                    runnerVaos.insert(d.vao);
+                }
+            }
+            std::erase_if(parts, [&](const Draw& d) { return !runnerVaos.contains(d.vao); });
+            REQUIRE(parts.size() == CharacterRig::kPartCount);
+            const Draw* pelvis = findPelvis(parts, feet);
+            REQUIRE(pelvis != nullptr);
+            math::Vec3 top(0.0F, -1.0e9F, 0.0F);
+            for (const Draw& d : parts) {
+                const math::Vec3 t = translationOf(d.matrix);
+                if (t.y > top.y) {
+                    top = t;
+                }
+            }
+            return top.x - translationOf(pelvis->matrix).x;
+        };
+        // Running straight the neck sways a centimetre or two with the chest's twist. The full
+        // lean carries it twelve.
+        const float sway = 0.025F;
+        CHECK(std::fabs(headAgainstHips()) < sway);
+        game.update(kDt, Input{.play = {.right = true}});
+        advance(game, 5);
+        REQUIRE(game.player().x() > 0.5F);
+        CHECK(headAgainstHips() > 2.0F * sway); // toward +x, the way it is going
+        advance(game, 45);                      // three quarters of a second: arrived, settled
+        CHECK(std::fabs(headAgainstHips()) < sway);
+        game.update(kDt, Input{.play = {.left = true}});
+        advance(game, 5);
+        CHECK(headAgainstHips() < -2.0F * sway);
+    }
+    SECTION("the runner tucks its legs at the top of a jump and stands on them again after") {
+        // The lowest pivot of the fifteen is an ankle: kAnkleHeight over the feet point while
+        // that foot is planted, and well over it in the tuck.
+        const auto lowestOverFeet = [&] {
+            g.modelMatrices.clear();
+            g.drawVaos.clear();
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+            const math::Vec3 feet = game.player().position();
+            const std::vector<Draw> parts = drawsAtFeet(feet);
+            REQUIRE(parts.size() >= CharacterRig::kPartCount);
+            float lowest = 1.0e9F;
+            for (const Draw& d : parts) {
+                lowest = std::min(lowest, translationOf(d.matrix).y - feet.y);
+            }
+            return lowest;
+        };
+        game.update(kDt, Input{.play = {.jump = true}});
+        while (game.player().verticalSpeed() > 0.0F) { // to the apex
+            advance(game, 1);
+        }
+        REQUIRE(game.player().state() == PlayerState::Airborne);
+        CHECK(lowestOverFeet() > CharacterRig::kAnkleHeight + 0.08F);
+        // Coming down, the legs reach forward for the ground: an ankle is ahead of the hips.
+        // Pushing off they trail behind them, so this tells the two ends of the jump apart.
+        const float takeoff = game.player().tuning().takeoffSpeed();
+        while (game.player().verticalSpeed() > -0.8F * takeoff) {
+            advance(game, 1);
+        }
+        REQUIRE(game.player().state() == PlayerState::Airborne);
+        {
+            g.modelMatrices.clear();
+            g.drawVaos.clear();
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+            const math::Vec3 feet = game.player().position();
+            float ahead = 0.0F; // of the feet point, which is under the hips; -z is ahead
+            for (const Draw& d : drawsAtFeet(feet)) {
+                const math::Vec3 t = translationOf(d.matrix);
+                if (t.y - feet.y < 0.2F) { // an ankle
+                    ahead = std::max(ahead, feet.z - t.z);
+                }
+            }
+            CHECK(ahead > 0.05F);
+        }
+        while (game.player().state() == PlayerState::Airborne) {
+            advance(game, 1);
+        }
+        // Back in the run a foot is planted for a few frames of every step: over a third of a
+        // second the lowest ankle seen is a planted one.
+        advance(game, 15);
+        float planted = 1.0e9F;
+        for (int i = 0; i < 20; ++i) {
+            advance(game, 1);
+            planted = std::min(planted, lowestOverFeet());
+        }
+        CHECK(planted < CharacterRig::kAnkleHeight + 0.01F);
+        CHECK(planted > CharacterRig::kAnkleHeight - 0.01F);
+    }
     SECTION("three draws are the cat: left of the player, a step behind, on the floor") {
         const math::Vec3 feet = game.player().position();
         const math::Vec3 catFeet(feet.x + CompanionRig::kOffsetX, feet.y,
