@@ -182,11 +182,11 @@ def player(root_M, stride=35, cat=True):
     runner(root_M, dict(thigh_l=-stride, thigh_r=stride, arm_l=stride, arm_r=-stride))
     root_M = root_M @ RY(180)  # parts are modelled facing +Z; the runner faces -Z (down the track)
     if cat:
-        cat_root = root_M @ T(-0.65, -0.8, 0.1)
-        ca = KIT["cat_body"]["attach"]
-        place("cat_body", cat_root)
-        place("cat_head", cat_root @ T(*ca["neck"]))
-        place("cat_tail", cat_root @ T(*ca["tail"]) @ RZ(15))
+        # The kitten v2 standing beside the runner, as the game places it: 0.65 m to the left
+        # and 0.3 m behind, on the floor under the runner's feet (0.8 m below the hips).
+        x, y, z = root_M[:3, 3]
+        for name, M in cat_on_floor(CAT_POSES["stand"])[0]:
+            place(name, T(x - 0.65, y - 0.8, z + 0.3) @ M)
 
 
 # The runner v3 (M4.15): joint angles in degrees about X (positive swings a hanging limb backward,
@@ -482,10 +482,9 @@ def cat_sheet(poses=tuple(CAT_POSES), views=("side", "front", "back")):
             render(path)
             sheet_img.paste(Image.open(path).convert("RGB"), (i * tw, 30 + j * th))
     sheet_img.save(os.path.join(RENDERS, "blender_cat_sheet.png"))
-    reset_scene()  # the stand pose beside the v1 cat, to compare, as a .blend
+    reset_scene()  # the stand pose as a .blend, to open or append in Blender
     for name, M in cat_on_floor(CAT_POSES["stand"])[0]:
         place(name, M)
-    place("cat_body", T(0.6, 0, 0) @ RY(180))
     fix_materials()
     bpy.ops.wm.save_as_mainfile(filepath=os.path.join(RENDERS, "kitten_v2_stand.blend"))
     print("wrote blender_cat_sheet.png")

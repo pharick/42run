@@ -886,48 +886,6 @@
       "instanced": true,
       "notes": "Rare collectible; pivot = centre."
     },
-    "cat_body": {
-      "file": "models/cat_body.obj",
-      "category": "character",
-      "verts": 48,
-      "tris": 72,
-      "size": [0.22, 0.34, 0.47],
-      "bounds_min": [-0.11, 0.0, -0.26],
-      "bounds_max": [0.11, 0.34, 0.21],
-      "collider": null,
-      "attach": {
-        "neck": [0, 0.32, 0.2],
-        "tail": [0, 0.3, -0.26]
-      },
-      "instanced": false,
-      "notes": "Companion root. Runs beside the player, 0.65 m to the left (x -0.65), 0.3 m behind."
-    },
-    "cat_head": {
-      "file": "models/cat_head.obj",
-      "category": "character",
-      "verts": 40,
-      "tris": 60,
-      "size": [0.23, 0.284, 0.205],
-      "bounds_min": [-0.115, -0.04, 0.0],
-      "bounds_max": [0.115, 0.244, 0.205],
-      "collider": null,
-      "attach": {},
-      "instanced": false,
-      "notes": "Pivot = neck; attach at cat_body.attach.neck."
-    },
-    "cat_tail": {
-      "file": "models/cat_tail.obj",
-      "category": "character",
-      "verts": 8,
-      "tris": 12,
-      "size": [0.05, 0.274, 0.213],
-      "bounds_min": [-0.025, -0.014, -0.193],
-      "bounds_max": [0.025, 0.26, 0.02],
-      "collider": null,
-      "attach": {},
-      "instanced": false,
-      "notes": "Pivot = base; wag with Rz(sin(t))."
-    },
     "cone_bar": {
       "file": "models/cone_bar.obj",
       "category": "obstacles",

@@ -285,13 +285,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     CaptureStderr capture;
     REQUIRE(kit.load(root / "kit.txt"));
     CHECK(capture.str().empty());
-    CHECK(kit.assets().size() == 97);
+    CHECK(kit.assets().size() == 94);
 
     std::set<std::string> names;
     int triangles = 0;
     for (const KitAsset& a : kit.assets()) {
         INFO(a.name);
-        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 97
+        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 94
         names.insert(a.name);
         triangles += a.triangles;
         CHECK(a.triangles > 0);
@@ -301,8 +301,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(a.boundsMax.z >= a.boundsMin.z);
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
-    CHECK(names.size() == 97);
-    CHECK(triangles == 12154); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(names.size() == 94);
+    CHECK(triangles == 12010); // tools/json2kit.py's total, the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;
@@ -363,10 +363,11 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the sockets the M3.3 character rig hangs parts from") {
-        // cat_body's two, the runner v3's ten (M4.15) and the kitten v2's thirteen (M4.16). The
-        // v2 runner's five went with its four meshes when the rig moved over (M4.15a).
-        CHECK(kit.attachments().size() == 25);
-        for (const char* gone : {"char_torso", "char_head", "char_arm", "char_leg"}) {
+        // The runner v3's ten (M4.15) and the kitten v2's thirteen (M4.16). The v2 runner's five
+        // and the v1 cat's two went with their meshes when the rigs moved over (M4.15a, M4.16a).
+        CHECK(kit.attachments().size() == 23);
+        for (const char* gone : {"char_torso", "char_head", "char_arm", "char_leg", "cat_body",
+                                 "cat_head", "cat_tail"}) {
             INFO(gone);
             CHECK(kit.find(gone) == nullptr);
         }
@@ -431,10 +432,6 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(y("kitten_tail_base", "mid") > 0.0F);
         CHECK(y("kitten_tail_mid", "tip") > 0.0F);
         for (const char* part : {"kitten_head", "kitten_tail_tip"}) {
-            CHECK(kit.find(part) != nullptr);
-        }
-        // The v1 cat stays until the companion rig moves over.
-        for (const char* part : {"cat_body", "cat_head", "cat_tail"}) {
             CHECK(kit.find(part) != nullptr);
         }
     }
@@ -546,9 +543,9 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
             CHECK(end > part->boundsMin.y);
         }
 
-        // cat_body: head forward (+z), tail back.
-        CHECK(kit.attach("cat_body", "neck") == math::Vec3(0.0F, 0.32F, 0.2F));
-        CHECK(kit.attach("cat_body", "tail") == math::Vec3(0.0F, 0.3F, -0.26F));
+        // The kitten's spine: the chest ahead of the hips (+z), the tail behind them.
+        CHECK(kit.attach("kitten_hips", "waist") == math::Vec3(0.0F, 0.035F, 0.075F));
+        CHECK(kit.attach("kitten_hips", "tail") == math::Vec3(0.0F, 0.05F, -0.08F));
         CHECK_FALSE(kit.attach("runner_head", "neck").has_value()); // the child has no sockets
     }
 }

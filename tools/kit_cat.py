@@ -2,8 +2,8 @@
 The kitten v2: a twelve-part, eighteen-instance cat from the concept sheet (docs/42run_concept.png).
 Imported by kitgen.build_kit() after the runner.
 
-It sits beside the three-part v1 cat (`cat_body`, `cat_head`, `cat_tail`) until the game's
-companion rig moves to these parts (PLAN.md, M4.16). Built like the runner v3 (`kit_runner.py`,
+It replaced the three-part v1 cat (`cat_body`, `cat_head`, `cat_tail`) when the game's
+companion rig moved to these parts (PLAN.md, M4.16a). Built like the runner v3 (`kit_runner.py`,
 whose loft helpers it shares): every part faces +Z with its pivot at the joint it turns about, and
 each end that meets another part is a low-poly dome centred on the shared pivot, so a bent joint
 stays closed at any angle.

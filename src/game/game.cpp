@@ -169,7 +169,7 @@ void Game::update(float deltaTime, const Input& input) {
     // One state per step: the press that starts or resumes a run is not also its first jump.
     switch (state_) {
     case GameState::Menu: {
-        companionRig_.update(deltaTime, 0.0F, player_.x());
+        companionRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
         if (input.menu.confirm) {
             state_ = GameState::Running;
         } else if (input.menu.back) {
@@ -191,8 +191,8 @@ void Game::update(float deltaTime, const Input& input) {
         }
     } break;
     case GameState::GameOver: {
-        // The player is frozen, but the companion still chases the lane and bobs
-        companionRig_.update(deltaTime, 0.0F, player_.x());
+        // The player is frozen; the companion comes to a stop beside it and sits down
+        companionRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
         if (input.menu.confirm) {
             restart();
         } else if (input.menu.back) {
@@ -485,7 +485,7 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
                     .lateralSpeed = deltaTime > 0.0F ? (player_.x() - xBefore) / deltaTime : 0.0F,
                     .rise = takeoffSpeed > 0.0F ? player_.verticalSpeed() / takeoffSpeed : 0.0F,
                     .state = player_.state()});
-    companionRig_.update(deltaTime, advance, player_.x());
+    companionRig_.update(deltaTime, {.distance = advance, .playerX = player_.x()});
     obstacles_.tick(player_.z());
     collectibles_.tick(deltaTime, player_.z());
 

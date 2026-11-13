@@ -194,20 +194,6 @@ std::vector<Draw> drawsAtFeet(math::Vec3 feet) {
     return out;
 }
 
-// The draws whose pivot is within `radius` of `at` in x and z and no lower than `at`.y: the cat's
-// three parts when `at` is the cat's feet (the body pivot is the feet, head and tail hang higher).
-std::vector<Draw> drawsNear(math::Vec3 at, float radius) {
-    std::vector<Draw> out;
-    for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
-        const math::Vec3 t = translationOf(g.modelMatrices[i]);
-        if (std::fabs(t.x - at.x) < radius && std::fabs(t.z - at.z) < radius &&
-            t.y >= at.y - 1e-3F) {
-            out.push_back({.matrix = g.modelMatrices[i], .vao = g.drawVaos[i]});
-        }
-    }
-    return out;
-}
-
 // The draw whose pivot is `at`, allowing `slackY` above it (the bob); null when there is none.
 const Draw* findPart(const std::vector<Draw>& draws, math::Vec3 at, float slackY = 0.0F) {
     for (const Draw& d : draws) {
@@ -226,6 +212,30 @@ const Draw* findPelvis(const std::vector<Draw>& draws, math::Vec3 feet) {
     const float lowest = CharacterRig::kRootHeight + CharacterRig::kRideHeight - CharacterRig::kBob;
     return findPart(draws, feet + math::Vec3(0.0F, lowest, 0.0F),
                     CharacterRig::kRootHeight - lowest);
+}
+
+// The kitten's draws: every pivot in a box around the point on the floor it is posed at, a body
+// length before and behind and narrower than the gap to the runner, whose nearest part is a
+// hand 0.3 m away.
+std::vector<Draw> catDraws(math::Vec3 catFeet) {
+    std::vector<Draw> out;
+    for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
+        const math::Vec3 t = translationOf(g.modelMatrices[i]);
+        if (std::fabs(t.x - catFeet.x) < 0.2F && std::fabs(t.z - catFeet.z) < 0.5F &&
+            t.y >= catFeet.y - 1e-3F && t.y <= catFeet.y + 0.6F) {
+            out.push_back({.matrix = g.modelMatrices[i], .vao = g.drawVaos[i]});
+        }
+    }
+    return out;
+}
+
+// The kitten's hips among `draws`: the pivot over the point it is posed at, between the lowest
+// the gallop rides and the height of straight legs. The thighs' pivots are at that height too,
+// a hip's width to each side, so x is matched as well.
+const Draw* findCatHips(const std::vector<Draw>& draws, math::Vec3 catFeet) {
+    const float lowest = CompanionRig::kRootHeight + CompanionRig::kRideHeight - CompanionRig::kBob;
+    return findPart(draws, catFeet + math::Vec3(0.0F, lowest, 0.0F),
+                    CompanionRig::kRootHeight - lowest);
 }
 
 } // namespace
@@ -519,25 +529,41 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(planted < CharacterRig::kAnkleHeight + 0.01F);
         CHECK(planted > CharacterRig::kAnkleHeight - 0.01F);
     }
-    SECTION("three draws are the cat: left of the player, a step behind, on the floor") {
+    SECTION("eighteen draws are the kitten: left of the player, a step behind, on the floor") {
         const math::Vec3 feet = game.player().position();
         const math::Vec3 catFeet(feet.x + CompanionRig::kOffsetX, feet.y,
                                  feet.z + CompanionRig::kOffsetZ);
-        const std::vector<Draw> cat = drawsNear(catFeet, 0.3F);
-        REQUIRE(cat.size() == 3);
-        const Draw* body = findPart(cat, catFeet, CompanionRig::kBob);
-        REQUIRE(body != nullptr);
-        const math::Vec3 root = translationOf(body->matrix);
-        // Facing -z like the runner; head 0.2 m down the track, tail 0.26 m toward the camera.
-        CHECK_THAT(body->matrix.at(2, 2), Catch::Matchers::WithinAbs(-1.0, 1e-5));
-        const Draw* head = findPart(cat, root + math::Vec3(0.0F, 0.32F, -0.2F));
-        const Draw* tail = findPart(cat, root + math::Vec3(0.0F, 0.3F, 0.26F));
-        REQUIRE(head != nullptr);
-        REQUIRE(tail != nullptr);
-        CHECK(body->vao != head->vao);
-        CHECK(head->vao != tail->vao);
-        CHECK(body->vao != tail->vao);
-        // Nothing of the cat stands in the character's footprint.
+        const std::vector<Draw> cat = catDraws(catFeet);
+        REQUIRE(cat.size() == CompanionRig::kPartCount);
+        const Draw* hips = findCatHips(cat, catFeet);
+        REQUIRE(hips != nullptr);
+        // Ten frames in it gallops: the hip joints ride lower than they stand, which is just
+        // over a centimetre under the height of straight legs.
+        CHECK(translationOf(hips->matrix).y < catFeet.y + CompanionRig::kRootHeight - 0.018F);
+        // Facing -z like the runner: the model's +x is mirrored, and its +z points down the
+        // track, tipped by the spine's pitch.
+        CHECK_THAT(hips->matrix.at(0, 0), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+        CHECK(hips->matrix.at(2, 2) < -0.9F);
+        // Twelve meshes for eighteen parts: the six leg meshes twice each, left and right.
+        std::map<GLuint, int> uses;
+        for (const Draw& d : cat) {
+            ++uses[d.vao];
+        }
+        CHECK(uses.size() == 12);
+        CHECK(uses[hips->vao] == 1);
+        CHECK(std::ranges::count_if(uses, [](const auto& use) { return use.second == 1; }) == 6);
+        CHECK(std::ranges::count_if(uses, [](const auto& use) { return use.second == 2; }) == 6);
+        // The head is ahead of the hips and the tail behind them: the highest pivots at each end.
+        float ahead = 0.0F;
+        float behind = 0.0F;
+        for (const Draw& d : cat) {
+            const math::Vec3 t = translationOf(d.matrix);
+            ahead = std::max(ahead, catFeet.z - t.z);
+            behind = std::max(behind, t.z - catFeet.z);
+        }
+        CHECK(ahead > 0.15F);
+        CHECK(behind > 0.05F);
+        // Nothing of the kitten stands in the character's footprint.
         CHECK(drawsAtFeet(feet).size() == CharacterRig::kPartCount);
     }
     SECTION("the cat arrives in the new lane after the player, and snaps there on a restart") {
@@ -552,14 +578,18 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         game.render(renderer);
         (void)renderer.endFrame();
         const math::Vec3 feet = game.player().position();
-        // The body is the only draw at the cat's z within 1.5 m to the player's left...
+        // The hips are the only draw at the kitten's own z, at the height of its hip joints,
+        // within 1.5 m to the player's left: it is turned into the lane change, which swings
+        // every other pivot off that line...
+        const float lowest =
+            CompanionRig::kRootHeight + CompanionRig::kRideHeight - CompanionRig::kBob;
         int bodies = 0;
         float catX = 0.0F;
         for (const math::Mat4& m : g.modelMatrices) {
             const math::Vec3 t = translationOf(m);
             if (std::fabs(t.z - (feet.z + CompanionRig::kOffsetZ)) < 1e-4F && t.x < feet.x &&
-                t.x > feet.x - 1.5F && t.y >= feet.y - 1e-4F &&
-                t.y <= feet.y + CompanionRig::kBob + 1e-4F) {
+                t.x > feet.x - 1.5F && t.y >= feet.y + lowest - 1e-4F &&
+                t.y <= feet.y + CompanionRig::kRootHeight + 1e-4F) {
                 ++bodies;
                 catX = t.x;
             }
@@ -580,8 +610,57 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         const math::Vec3 newFeet = game.player().position();
         const math::Vec3 newCat(newFeet.x + CompanionRig::kOffsetX, newFeet.y,
                                 newFeet.z + CompanionRig::kOffsetZ);
-        CHECK(findPart(drawsNear(newCat, 0.3F), newCat, CompanionRig::kBob) !=
-              nullptr); // ...and so is the cat
+        // ...and so is the kitten, standing square: all eighteen parts around its spot.
+        const std::vector<Draw> cat = catDraws(newCat);
+        CHECK(cat.size() == CompanionRig::kPartCount);
+        CHECK(findCatHips(cat, newCat) != nullptr);
+    }
+    SECTION("the kitten sits down behind a screen and is on its feet for the next run") {
+        // M4.16d, the game's side of it: game over and the menu tell the rig to sit. Seated, the
+        // hip joints are 9 cm over the floor; standing, about 21.
+        const auto hipsOverFloor = [&] {
+            g.modelMatrices.clear();
+            g.drawVaos.clear();
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+            const math::Vec3 feet = game.player().position();
+            const float catX = feet.x + CompanionRig::kOffsetX;
+            const float catZ = feet.z + CompanionRig::kOffsetZ;
+            float height = -1.0F;
+            int found = 0;
+            for (const math::Mat4& m : g.modelMatrices) {
+                const math::Vec3 t = translationOf(m);
+                // The hips and the tail's root are the only pivots on the kitten's own line;
+                // the hips are the lower of the two.
+                if (std::fabs(t.x - catX) < 1e-3F && std::fabs(t.z - catZ) < 1e-3F &&
+                    t.y > feet.y + 0.02F && t.y < feet.y + 0.3F) {
+                    height = found == 0 ? t.y - feet.y : std::min(height, t.y - feet.y);
+                    ++found;
+                }
+            }
+            REQUIRE(found >= 1);
+            return height;
+        };
+        game.endRun();
+        REQUIRE(game.state() == GameState::GameOver);
+        for (int i = 0; i < 45; ++i) { // three quarters of a second on the game-over screen
+            game.update(kDt, Input{});
+        }
+        CHECK_THAT(hipsOverFloor(), Catch::Matchers::WithinAbs(0.09, 0.01));
+
+        game.update(kDt, Input{.menu = {.back = true}}); // to the menu: a fresh run behind it
+        REQUIRE(game.state() == GameState::Menu);
+        CHECK(hipsOverFloor() > 0.19F); // the new run's kitten starts on its feet
+        for (int i = 0; i < 45; ++i) {
+            game.update(kDt, Input{});
+        }
+        CHECK_THAT(hipsOverFloor(), Catch::Matchers::WithinAbs(0.09, 0.01)); // and sits to wait
+
+        game.update(kDt, Input{.menu = {.confirm = true}});
+        REQUIRE(game.state() == GameState::Running);
+        advance(game, 30);
+        CHECK(hipsOverFloor() > 0.16F); // up and running
     }
     SECTION("the legs stride while running and hang straight after a restart") {
         // Ten frames at 8 m/s are well into the stride: the two thighs are turned, each its
@@ -1071,9 +1150,9 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
         const float catFloor = game.track().floorAt(catZ);
         REQUIRE(catFloor < feet.y - 0.1F);
         const math::Vec3 catFeet(feet.x + CompanionRig::kOffsetX, catFloor, catZ);
-        const std::vector<Draw> cat = drawsNear(catFeet, 0.3F);
-        REQUIRE(cat.size() == 3);
-        CHECK(findPart(cat, catFeet, CompanionRig::kBob) != nullptr);
+        const std::vector<Draw> cat = catDraws(catFeet);
+        REQUIRE(cat.size() == CompanionRig::kPartCount);
+        CHECK(findCatHips(cat, catFeet) != nullptr);
     }
     SECTION("a jump before the ramp lands on the slope and the player then walks up it") {
         Game game = makeGame(seed);

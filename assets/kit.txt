@@ -20,11 +20,6 @@ asset bridge_roof models/bridge_roof.obj 48 -3.58 3.24 -1 3.58 4.29 1 none
 asset car_red models/car_red.obj 272 -0.91 0.023 -2.12 0.91 1.35 2.12 box
 asset car_silver models/car_silver.obj 272 -0.91 0.023 -2.12 0.91 1.35 2.12 box
 asset carport models/carport.obj 60 -0.201 0 -1 4.199 2.565 1 box
-asset cat_body models/cat_body.obj 72 -0.11 0 -0.26 0.11 0.34 0.21 none
-attach cat_body neck 0 0.32 0.2
-attach cat_body tail 0 0.3 -0.26
-asset cat_head models/cat_head.obj 60 -0.115 -0.04 0 0.115 0.244 0.205 none
-asset cat_tail models/cat_tail.obj 12 -0.025 -0.014 -0.193 0.025 0.26 0.02 none
 asset ceiling_beam models/ceiling_beam.obj 12 -1 0 -0.1 1 0.2 0.1 none
 asset ceiling_light models/ceiling_light.obj 24 -0.6 -0.1 -0.15 0.6 0 0.15 none
 light ceiling_light 0 -0.1 0 0.84 0.8 0.71 5
