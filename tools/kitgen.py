@@ -700,6 +700,11 @@ def build_kit():
 
     build_runner_kit()
 
+    # ---------------- M4.16: the kitten v2, from the concept sheet's companion ----------------
+    from kit_cat import build_cat_kit
+
+    build_cat_kit()
+
 
 # --------------------------------------------------------------------------- export
 def export():

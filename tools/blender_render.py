@@ -6,6 +6,7 @@ Real-Blender verification renders (needs `pip install bpy`, Blender >= 4.2 as a 
   python3 blender_render.py chunks     -> blender_chunk_<name>.png for every prefab in out/chunks.json
   python3 blender_render.py beauty     -> blender_beauty_<name>.png  (Cycles, a couple of chunks)
   python3 blender_render.py runner     -> blender_runner_sheet.png (runner v3 poses, M4.15)
+  python3 blender_render.py cat        -> blender_cat_sheet.png (kitten v2 poses, M4.16)
   python3 blender_render.py all
 """
 
@@ -291,6 +292,205 @@ def runner(root_M, pose):
         place("runner_foot", shin @ at("runner_shin", "ankle") @ RX(a("foot_" + side)))
 
 
+# The kitten v2 (M4.16): joint angles in degrees about X, signs as the runner's (positive swings a
+# hanging leg backward, bends the hind knee, pitches the hips or the chest nose-down, tips the
+# tail forward over the back); `tail_z` sweeps the tail sideways. `_l`/`_r` override a pair.
+CAT_POSES = {
+    "stand": dict(
+        thigh=-20,
+        shank=42,
+        hind_paw=-22,
+        arm=16,
+        forearm=-16,
+        head=-6,
+        tail_base=-30,
+        tail_mid=40,
+        tail_tip=55,
+        tail_z=8,
+    ),
+    "sit": dict(
+        hips=-45,
+        chest=-2,
+        head=42,
+        thigh=-40,
+        shank=150,
+        hind_paw=-65,
+        arm=45,
+        forearm=0,
+        front_paw=2,
+        tail_base=-42,
+        tail_mid=-5,
+        tail_tip=25,
+    ),
+    "reach": dict(  # flight, stretched: front legs reaching, hind legs trailing
+        hips=-6,
+        chest=-6,
+        head=10,
+        arm_l=-62,
+        arm_r=-48,
+        forearm=-8,
+        front_paw=-10,
+        thigh_l=55,
+        thigh_r=45,
+        shank=15,
+        hind_paw=25,
+        tail_base=-70,
+        tail_mid=10,
+        tail_tip=15,
+    ),
+    "strike": dict(  # the lead front paw lands, the hind legs swing forward
+        hips=6,
+        chest=4,
+        head=-4,
+        arm_l=-12,
+        arm_r=20,
+        forearm_l=-4,
+        forearm_r=-60,
+        front_paw_l=0,
+        front_paw_r=55,
+        thigh_l=-10,
+        thigh_r=5,
+        shank_l=60,
+        shank_r=50,
+        hind_paw_l=10,
+        hind_paw_r=15,
+        tail_base=-60,
+        tail_mid=20,
+        tail_tip=20,
+    ),
+    "gather": dict(  # flight, crouched: back arched, all four paws under the belly
+        hips=12,
+        chest=22,
+        head=-20,
+        arm_l=45,
+        arm_r=35,
+        forearm=-30,
+        front_paw=70,
+        thigh_l=-62,
+        thigh_r=-50,
+        shank=75,
+        hind_paw=-10,
+        tail_base=-45,
+        tail_mid=25,
+        tail_tip=25,
+    ),
+    "push": dict(  # the hind legs drive off, the front legs reach for the next stride
+        hips=-10,
+        chest=-8,
+        head=12,
+        arm_l=-40,
+        arm_r=-25,
+        forearm=-20,
+        front_paw=-5,
+        thigh_l=28,
+        thigh_r=18,
+        shank_l=30,
+        shank_r=40,
+        hind_paw_l=10,
+        hind_paw_r=0,
+        tail_base=-65,
+        tail_mid=15,
+        tail_tip=15,
+    ),
+}
+
+
+def cat_parts(root_M, pose):
+    """The eighteen kitten v2 parts as (mesh, model matrix): the hierarchy PLAN.md M4.16 asks for.
+    The kitten faces -Z, as the runner does."""
+
+    def a(key, side=""):
+        return pose.get(key + side, pose.get(key, 0.0))
+
+    def at(part, socket):
+        return T(*KIT[part]["attach"][socket])
+
+    out = []
+    hips = root_M @ RY(180) @ RX(a("hips"))
+    out.append(("kitten_hips", hips))
+    chest = hips @ at("kitten_hips", "waist") @ RX(a("chest"))
+    out.append(("kitten_chest", chest))
+    out.append(
+        ("kitten_head", chest @ at("kitten_chest", "neck") @ RY(a("head_y")) @ RX(a("head")))
+    )
+    for side in ("_l", "_r"):
+        upper = chest @ at("kitten_chest", "shoulder" + side) @ RX(a("arm", side))
+        out.append(("kitten_upper_arm", upper))
+        fore = upper @ at("kitten_upper_arm", "elbow") @ RX(a("forearm", side))
+        out.append(("kitten_forearm", fore))
+        out.append(
+            ("kitten_front_paw", fore @ at("kitten_forearm", "wrist") @ RX(a("front_paw", side)))
+        )
+        thigh = hips @ at("kitten_hips", "hip" + side) @ RX(a("thigh", side))
+        out.append(("kitten_thigh", thigh))
+        shank = thigh @ at("kitten_thigh", "knee") @ RX(a("shank", side))
+        out.append(("kitten_shank", shank))
+        out.append(
+            ("kitten_hind_paw", shank @ at("kitten_shank", "hock") @ RX(a("hind_paw", side)))
+        )
+    base = hips @ at("kitten_hips", "tail") @ RZ(a("tail_z")) @ RX(a("tail_base"))
+    out.append(("kitten_tail_base", base))
+    mid = base @ at("kitten_tail_base", "mid") @ RX(a("tail_mid"))
+    out.append(("kitten_tail_mid", mid))
+    out.append(("kitten_tail_tip", mid @ at("kitten_tail_mid", "tip") @ RX(a("tail_tip"))))
+    return out
+
+
+def obj_vertices(name):
+    with open(os.path.join(OUT, KIT[name]["file"])) as f:
+        return np.array([[float(v) for v in ln.split()[1:4]] for ln in f if ln.startswith("v ")])
+
+
+def cat_on_floor(pose):
+    """The parts with the root raised so the lowest vertex touches y = 0, and that root height."""
+    parts = cat_parts(T(0, 0, 0), pose)
+    low = min(
+        float((np.c_[obj_vertices(n), np.ones(len(obj_vertices(n)))] @ M.T)[:, 1].min())
+        for n, M in parts
+    )
+    return cat_parts(T(0, -low, 0), pose), -low
+
+
+CAT_VIEWS = {
+    "side": ((1.6, 0.35, -0.15), (0, 0.24, -0.15)),
+    "front": ((0.7, 0.45, -1.3), (0, 0.24, -0.1)),
+    "back": ((-0.55, 0.85, 1.0), (0, 0.24, -0.1)),  # behind and above, like the gameplay camera
+}
+
+
+def cat_sheet(poses=tuple(CAT_POSES), views=("side", "front", "back")):
+    """One Workbench tile per pose and view, joined into blender_cat_sheet.png."""
+    tmp = os.path.join(RENDERS, "_tmp_cat")
+    os.makedirs(tmp, exist_ok=True)
+    tw, th = 400, 340
+    sheet_img = Image.new("RGB", (len(poses) * tw, len(views) * th + 30), (40, 42, 48))
+    dr = ImageDraw.Draw(sheet_img)
+    for i, pose in enumerate(poses):
+        parts, root_y = cat_on_floor(CAT_POSES[pose])
+        dr.text((i * tw + 10, 8), f"{pose}  (hips {root_y:.3f} m)", fill=(230, 228, 220))
+        for j, view in enumerate(views):
+            sc = reset_scene()
+            sc.render.resolution_x, sc.render.resolution_y = tw, th
+            for name, M in parts:
+                place(name, M)
+            place("floor_tile_a", T(0, 0, 0))
+            fix_materials()
+            eye, target = CAT_VIEWS[view]
+            camera(eye, target, 30)
+            workbench(bg=(0.62, 0.64, 0.68))
+            path = os.path.join(tmp, f"{pose}_{view}.png")
+            render(path)
+            sheet_img.paste(Image.open(path).convert("RGB"), (i * tw, 30 + j * th))
+    sheet_img.save(os.path.join(RENDERS, "blender_cat_sheet.png"))
+    reset_scene()  # the stand pose beside the v1 cat, to compare, as a .blend
+    for name, M in cat_on_floor(CAT_POSES["stand"])[0]:
+        place(name, M)
+    place("cat_body", T(0.6, 0, 0) @ RY(180))
+    fix_materials()
+    bpy.ops.wm.save_as_mainfile(filepath=os.path.join(RENDERS, "kitten_v2_stand.blend"))
+    print("wrote blender_cat_sheet.png")
+
+
 def build_chunk(name, repeat=2, with_player=True):
     c = CHUNKS[name]
     for r in range(repeat):
@@ -436,5 +636,7 @@ if __name__ == "__main__":
         beauty()
     if what == "runner":
         runner_sheet()
+    if what == "cat":
+        cat_sheet()
     if what.startswith("chunk:"):
         chunks([what.split(":")[1]])

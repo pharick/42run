@@ -12,13 +12,14 @@ and scaffolds glue only.
 
 - **M0 to M2** are done and tagged `v0.2-mandatory`: three native backends, the GL loader, the
   math, shaders, meshes, textures, and a complete runner on colored cubes.
-- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 85 meshes, 12
+- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 97 meshes, 12
   chunk prefabs, a rigged runner with a cat, collectibles, obstacles in three classes spawned
   in patterns from `assets/tuning.txt`, lamps and screens as point lights, on scenery and on
   obstacles alike. Open: M3.8.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, the menu, pause and
   game-over screens, daylight per room, the gradient sky with a day cycle, blended glass, and
-  a post-process pass. Open: M4.3, M4.4, M4.8, M4.9, M4.11b, M4.15 (runner v3 rig).
+  a post-process pass. Open: M4.3, M4.4, M4.8, M4.9, M4.11b, M4.15 (runner v3 rig),
+  M4.16 (kitten v2 rig).
 - **M5** has not started.
 - 37 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -38,21 +39,25 @@ In this order. Each line is the short form; the full entry sits under its milest
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
 2. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
    dips and the lean are done (M4.15a to c). The slide pose closes the rig once M4.8 is in.
-3. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+3. **M4.16 Kitten v2 rig** (yours; the assets are in). The companion on eighteen parts like
+   the runner's: a, the hierarchy; b, a gallop on the runner's leg solver; c, a tail on the
+   M4.15c spring; d, optional, a sit on the menu.
+4. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-4. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+5. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-5. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-6. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-7. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-8. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
-9. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-10. **M5 Packaging**, then the evaluation README.
+6. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+7. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+8. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+9. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
+10. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+11. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.14 HUD image** (a painted
 title or icons), **M4.6f Outline from normals** (creases the depth line misses).
 
-Why this order: the slide finishes the obstacle taxonomy. The post keys come before the art
+Why this order: the slide finishes the obstacle taxonomy. The kitten comes after the runner's
+rig, whose leg solver and spring it reuses. The post keys come before the art
 pass because that pass is where the look and the pattern set get tuned by play. Instancing
 comes before shadows, which double the draw calls it removes. The two small polish steps
 wait until the picture is otherwise final.
@@ -1574,6 +1579,72 @@ pooling, interleaved vs separate vertex buffers.
 > a teal crossbody pouch, baggy cuffed cargo joggers, chunky sneakers. 9 meshes, about 2,440
 > triangles, against about 350 for the v2 runner. The v2 parts stayed until M4.15a landed, so the
 > game was unchanged by the assets alone.
+- [ ] **M4.16 Kitten v2 rig** (code yours; assets, tests and renders Claude's). The concept
+      sheet's companion (black kitten, big ears, amber eyes, teal collar with a silver tag,
+      cream socks, a question-mark tail) as eighteen rigid parts on twelve meshes, in the kit
+      beside the v1 `cat_body`, `cat_head` and `cat_tail`: `kitten_hips` (root), `kitten_chest`,
+      `kitten_head`, `kitten_upper_arm`, `kitten_forearm`, `kitten_front_paw`, `kitten_thigh`,
+      `kitten_shank`, `kitten_hind_paw`, `kitten_tail_base`, `kitten_tail_mid`,
+      `kitten_tail_tip`. Built like the runner v3: each part's pivot is the joint it turns
+      about, and every end that meets another part is a dome around the shared pivot. Sockets,
+      each on its parent: hips `waist`, `hip_l`, `hip_r`, `tail`; chest `neck`, `shoulder_l`,
+      `shoulder_r`; upper arm `elbow`; forearm `wrist`; thigh `knee`; shank `hock`; tail base
+      `mid`; tail mid `tip`. With every angle zero the legs hang straight and all four paws
+      stand on the floor with the hip joints 0.22 m up (`kRootHeight` for the cat); the tail
+      stands straight up. Angle signs, about x with the part modelled facing +z, as the
+      runner's: positive swings a hanging leg backward, bends the hind knee (`shank`), pitches
+      the hips or the chest nose-down, and tips a tail link forward over the back; the forearm
+      bends with negative angles; the tail sweeps sideways about z at its root. Reference poses
+      (stand, sit, and four gallop beats: reach, strike, gather, push) as joint angles:
+      `CAT_POSES` in `tools/blender_render.py`, and `uv run tools/blender_render.py cat` renders
+      them through the same matrices, each lowered until its lowest vertex meets the floor.
+      - [ ] **M4.16a Hierarchy.** `CompanionRig::Part` grows from 3 to 18; `CatSkeleton` reads
+        the thirteen sockets (`fromKit` prints which one is missing, as the runner's does); a
+        `CatPose` struct (hips and chest pitch, head pitch and yaw, per side the three front and
+        the three hind angles, the three tail links and the tail sweep) with a `lerp`, so a pose
+        is data. `pose(feet, joints)` walks the tree: each part is its parent's matrix times
+        `T(socket) * R(joint)`, the root `T(feet + (0, 0.22 + bob, 0)) * Ry(180°) * Rx(hips)`,
+        the tail root `T(tail) * Rz(sweep) * Rx(base)`. The current motion carries over (bob,
+        head nod, tail wag as the sweep, the lane lag). Claude then drops the v1 `cat_*` parts
+        from the kit and updates `test_companion`. **Done when** the all-zero pose stands with
+        all four paws on the floor (y = 0 within 1 cm) and the game draws the kitten.
+      - [ ] **M4.16b Gallop.** The runner's method, four legs: each paw follows a path relative
+        to the hips (planted: a line on the floor moving back at the ground speed; swing: the
+        cubic arc), and `solveLeg` turns it into angles, upper arm and forearm to the wrist,
+        thigh and shank to the hock, the paw angle undoing their sum while planted so it stays
+        flat. A half-bound on one distance-driven phase: the front paws land a tenth of a
+        cycle apart (lead, then trail), a gathered flight with all four paws under the belly,
+        the hind pair landing almost together and pushing off, an extended flight. The spine
+        does the work a cat's does: the chest pitch arches the back in the gather (about +20°)
+        and stretches it in the reach (about -8°), the hips rock against it, the bob peaks in
+        the flights, and the head takes both pitches back so the gaze stays level. The stride
+        is its own constant, retuned by eye (start near 1.4 m). **Done when** it reads as a
+        gallop beside the runner at 8 and 16 m/s from the gameplay camera, a planted paw slips
+        less than 2 cm per contact, and no paw goes through the floor anywhere in the cycle
+        (Claude's tests measure both in world space).
+      - [ ] **M4.16c Tail and turns** (after M4.15c, whose spring it reuses). Each tail link
+        chases a target angle on the critically damped spring, the tip on a softer one than the
+        base, so the tail lags and whips: the target is the pose's curl (the stand's question
+        mark, base -30°, mid 40°, tip 55°; streamed back in the gallop) plus the spine's pitch
+        rate, plus the lateral acceleration on the sweep. A lane change yaws the hips and chest
+        toward the cat's lateral speed (the 80 ms lane lag already gives it one) and the head
+        leads, turning toward the target lane first. The clock wag stays as a small idle sweep
+        when the run stops. **Done when** a lane change and a gather visibly drag the tail and
+        it settles without snapping, at 30, 60 and 144 fps alike.
+      - [ ] **M4.16d Sit** (optional). The menu and the game-over screen blend the stand into
+        the `sit` reference pose (hips pitched -45°, hind legs folded, hip joints 0.09 m up,
+        the tail laid along the floor) over about 0.3 s with smoothstep, and back when a run
+        starts. **Done when** the menu shows the kitten sitting beside the standing runner,
+        paws on the floor and rump within 1.5 cm of it.
+> **2026-11-13 note (M4.16 assets):** generated by `tools/kit_cat.py` (imported by `kitgen.py`
+> after the runner, sharing its loft helpers) from the concept sheet's companion. 12 meshes,
+> 2,726 triangles, against 112 for the v1 cat: kit 97 meshes, 12,154 triangles, 25 attach
+> points. In the stand pose the kitten is 0.53 m to the ear tips and 0.43 m from nose to rump,
+> about the v1 cat's size, with a kitten's big head on a shorter body. The v1 parts stay until
+> M4.16a lands, so the game is unchanged by the assets alone. No new swatch: the fur is
+> `cat`, the chest, belly and muzzle `chair_black`, the socks `tea_cream`, the eyes `gold`
+> (the sheet's amber, where `cat_eye` is a yellow-green), the inner ears `hair`, the nose
+> `terracotta`. Drawn as parts, it costs 18 draws and 12 mesh binds where the v1 cat costs 3.
 > **2026-11-12 note (order, revised):** with M4.10 to M4.12 done, the order of everything
 > still open is the list in "What is next" at the top of this file. The note below is how
 > the three got ahead of the rest.
@@ -1634,7 +1705,7 @@ Mandatory elements:
 - [x] A set with a cool perspective — `Camera` + `math::perspective` (M1.2/M1.6), runner camera at `(0, 2.5, z+3)` looking down the track (M2.2)
 - [x] A set that moves forward to give an impression of movement — the player's z advances at `speed(distance)`, the `Track` ring recycles chunks ahead (M2.3, M2.9)
 - [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
-- [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 85 meshes and twelve chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`, and from the campus photos `food_arcade`, `parking`, `gate_lobby`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
+- [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 97 meshes and twelve chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`, and from the campus photos `food_arcade`, `parking`, `gate_lobby`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
 - [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); a rigged runner in place of the box since M3.3
 - [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB test of the player box against the spawned obstacles (`ObstacleField::hit`), `endRun()` on a hit, Enter or Space retries (M2.6, M2.7, M3.6, M4.7)
 - [x] A distance meter — `Hud::drawDistance`, seven-segment glyphs in an orthographic pass (M2.8)

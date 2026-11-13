@@ -285,13 +285,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     CaptureStderr capture;
     REQUIRE(kit.load(root / "kit.txt"));
     CHECK(capture.str().empty());
-    CHECK(kit.assets().size() == 85);
+    CHECK(kit.assets().size() == 97);
 
     std::set<std::string> names;
     int triangles = 0;
     for (const KitAsset& a : kit.assets()) {
         INFO(a.name);
-        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 85
+        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 97
         names.insert(a.name);
         triangles += a.triangles;
         CHECK(a.triangles > 0);
@@ -301,8 +301,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(a.boundsMax.z >= a.boundsMin.z);
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
-    CHECK(names.size() == 85);
-    CHECK(triangles == 9428); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(names.size() == 97);
+    CHECK(triangles == 12154); // tools/json2kit.py's total, the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;
@@ -363,9 +363,9 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the sockets the M3.3 character rig hangs parts from") {
-        // cat_body's two and the runner v3's ten (M4.15). The v2 runner's five went with its
-        // four meshes when the rig moved over (M4.15a).
-        CHECK(kit.attachments().size() == 12);
+        // cat_body's two, the runner v3's ten (M4.15) and the kitten v2's thirteen (M4.16). The
+        // v2 runner's five went with its four meshes when the rig moved over (M4.15a).
+        CHECK(kit.attachments().size() == 25);
         for (const char* gone : {"char_torso", "char_head", "char_arm", "char_leg"}) {
             INFO(gone);
             CHECK(kit.find(gone) == nullptr);
@@ -396,6 +396,45 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
             CHECK(kit.attach(asset, point).has_value());
         }
         for (const char* part : {"runner_head", "runner_hand"}) {
+            CHECK(kit.find(part) != nullptr);
+        }
+    }
+
+    SECTION("the kitten v2 parts stand on their sockets (M4.16)") {
+        // With straight legs, both chains add up to the 0.22 m the rig lifts the hips by: hip,
+        // knee, hock and the hind paw's sole; waist, shoulder, elbow, wrist and the front paw's.
+        const auto y = [&kit](const char* asset, const char* point) {
+            const std::optional<math::Vec3> socket = kit.attach(asset, point);
+            CHECK(socket.has_value());
+            return socket.value_or(math::Vec3()).y;
+        };
+        const KitAsset* hindPaw = kit.find("kitten_hind_paw");
+        const KitAsset* frontPaw = kit.find("kitten_front_paw");
+        REQUIRE(hindPaw != nullptr);
+        REQUIRE(frontPaw != nullptr);
+        const float hindSole = y("kitten_hips", "hip_l") + y("kitten_thigh", "knee") +
+                               y("kitten_shank", "hock") + hindPaw->boundsMin.y;
+        CHECK_THAT(hindSole, Catch::Matchers::WithinAbs(-0.22, 0.005));
+        const float frontSole = y("kitten_hips", "waist") + y("kitten_chest", "shoulder_l") +
+                                y("kitten_upper_arm", "elbow") + y("kitten_forearm", "wrist") +
+                                frontPaw->boundsMin.y;
+        CHECK_THAT(frontSole, Catch::Matchers::WithinAbs(-0.22, 0.005));
+
+        // Every socket the hierarchy needs, each on its parent; the tail's links stand up +y.
+        for (const auto& [asset, point] :
+             {std::pair{"kitten_hips", "hip_r"}, std::pair{"kitten_hips", "tail"},
+              std::pair{"kitten_chest", "neck"}, std::pair{"kitten_chest", "shoulder_r"},
+              std::pair{"kitten_tail_base", "mid"}, std::pair{"kitten_tail_mid", "tip"}}) {
+            INFO(asset << " " << point);
+            CHECK(kit.attach(asset, point).has_value());
+        }
+        CHECK(y("kitten_tail_base", "mid") > 0.0F);
+        CHECK(y("kitten_tail_mid", "tip") > 0.0F);
+        for (const char* part : {"kitten_head", "kitten_tail_tip"}) {
+            CHECK(kit.find(part) != nullptr);
+        }
+        // The v1 cat stays until the companion rig moves over.
+        for (const char* part : {"cat_body", "cat_head", "cat_tail"}) {
             CHECK(kit.find(part) != nullptr);
         }
     }

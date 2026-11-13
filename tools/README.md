@@ -7,7 +7,7 @@ Renders are local output in `../build/renders/`, which git ignores; none are che
 
 | Script                           | Output                                                   | Needs                     |
 | -------------------------------- | -------------------------------------------------------- | ------------------------- |
-| `kitgen.py` (+ `kit_concept.py`, `kit_campus.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (red at the `EMISSIVE` swatches, green the opacity from `OPACITY`; faces of an `OPACITY` swatch go last in the OBJ, after `usemtl glass`), `kit.json`; an obstacle's `context`, a lamp's `light` and a shell piece's `envelope` (floor, ceiling or wall, and how much light it lets through) live on its `register(...)` | numpy, pillow             |
+| `kitgen.py` (+ `kit_concept.py`, `kit_campus.py`, `kit_runner.py`, `kit_cat.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (red at the `EMISSIVE` swatches, green the opacity from `OPACITY`; faces of an `OPACITY` swatch go last in the OBJ, after `usemtl glass`), `kit.json`; an obstacle's `context`, a lamp's `light` and a shell piece's `envelope` (floor, ceiling or wall, and how much light it lets through) live on its `register(...)` | numpy, pillow             |
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; measures each chunk's `daylightFactor` from its placements and the kit's `envelope` entries (M4.10); `--check` validates both and fails on a stale factor | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, one-lane obstacle and light lines per asset) from `kit.json`; `--check` validates, including the M3.9 obstacle bands (hop 0.5 m, hurdle 1.0 m, dodge >= 1.8 m) | — |
@@ -15,6 +15,7 @@ Renders are local output in `../build/renders/`, which git ignores; none are che
 | `preview.py`                     | `build/renders/preview_*.png` (quick software raster)  | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `build/renders/blender_*.png` (the ground-truth look)  | `bpy`                     |
+| `blender_render.py runner` / `cat` | `build/renders/blender_runner_sheet.png`, `blender_cat_sheet.png`: the reference poses through the rig's matrices | `bpy` |
 
 Python environment: `pyproject.toml` + `uv.lock` at the repo root, Python **3.13** (pinned in
 `.python-version`, because the `bpy` wheels exist only for CPython 3.13). `uv` downloads that

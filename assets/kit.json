@@ -1552,6 +1552,183 @@
       "attach": {},
       "instanced": false,
       "notes": "Runner v3 (concept sheet). Faces +Z; pivot = ankle (runner_shin.attach.ankle), 0.085 m above the sole. Toe +Z."
+    },
+    "kitten_hips": {
+      "file": "models/kitten_hips.obj",
+      "category": "character",
+      "verts": 72,
+      "tris": 140,
+      "size": [0.16, 0.168, 0.222],
+      "bounds_min": [-0.08, -0.05, -0.117],
+      "bounds_max": [0.08, 0.118, 0.105],
+      "collider": null,
+      "attach": {
+        "waist": [0, 0.035, 0.075],
+        "hip_l": [-0.05, 0, 0],
+        "hip_r": [0.05, 0, 0],
+        "tail": [0, 0.05, -0.08]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = hip joints' centre, 0.22 m above the paws. Root of the kitten v2 rig."
+    },
+    "kitten_chest": {
+      "file": "models/kitten_chest.obj",
+      "category": "character",
+      "verts": 183,
+      "tris": 338,
+      "size": [0.148, 0.217, 0.243],
+      "bounds_min": [-0.074, -0.094, -0.06],
+      "bounds_max": [0.074, 0.123, 0.183],
+      "collider": null,
+      "attach": {
+        "neck": [0, 0.08, 0.12],
+        "shoulder_l": [-0.044, -0.035, 0.105],
+        "shoulder_r": [0.044, -0.035, 0.105]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = waist (kitten_hips.attach.waist). Arch and stretch the back here."
+    },
+    "kitten_head": {
+      "file": "models/kitten_head.obj",
+      "category": "character",
+      "verts": 305,
+      "tris": 546,
+      "size": [0.21, 0.205, 0.202],
+      "bounds_min": [-0.105, -0.008, -0.08],
+      "bounds_max": [0.105, 0.197, 0.122],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = top of the neck (kitten_chest.attach.neck). Nod and turn about it."
+    },
+    "kitten_upper_arm": {
+      "file": "models/kitten_upper_arm.obj",
+      "category": "character",
+      "verts": 96,
+      "tris": 188,
+      "size": [0.068, 0.138, 0.08],
+      "bounds_min": [-0.034, -0.106, -0.04],
+      "bounds_max": [0.034, 0.032, 0.04],
+      "collider": null,
+      "attach": {
+        "elbow": [0, -0.085, 0]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = shoulder; hangs down -Y. Swing it about X."
+    },
+    "kitten_forearm": {
+      "file": "models/kitten_forearm.obj",
+      "category": "character",
+      "verts": 72,
+      "tris": 140,
+      "size": [0.044, 0.133, 0.044],
+      "bounds_min": [-0.022, -0.112, -0.022],
+      "bounds_max": [0.022, 0.021, 0.022],
+      "collider": null,
+      "attach": {
+        "wrist": [0, -0.095, 0]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = elbow (kitten_upper_arm.attach.elbow). Bends forward only (negative)."
+    },
+    "kitten_front_paw": {
+      "file": "models/kitten_front_paw.obj",
+      "category": "character",
+      "verts": 144,
+      "tris": 280,
+      "size": [0.052, 0.058, 0.078],
+      "bounds_min": [-0.026, -0.04, -0.029],
+      "bounds_max": [0.026, 0.018, 0.049],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = wrist (kitten_forearm.attach.wrist), 0.04 m above the floor. Toes +Z."
+    },
+    "kitten_thigh": {
+      "file": "models/kitten_thigh.obj",
+      "category": "character",
+      "verts": 96,
+      "tris": 188,
+      "size": [0.1, 0.16, 0.112],
+      "bounds_min": [-0.05, -0.113, -0.056],
+      "bounds_max": [0.05, 0.047, 0.056],
+      "collider": null,
+      "attach": {
+        "knee": [0, -0.09, 0]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = hip; hangs down -Y. Swing it about X."
+    },
+    "kitten_shank": {
+      "file": "models/kitten_shank.obj",
+      "category": "character",
+      "verts": 72,
+      "tris": 140,
+      "size": [0.046, 0.124, 0.046],
+      "bounds_min": [-0.023, -0.102, -0.023],
+      "bounds_max": [0.023, 0.022, 0.023],
+      "collider": null,
+      "attach": {
+        "hock": [0, -0.085, 0]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = knee (kitten_thigh.attach.knee). Bends backward (positive)."
+    },
+    "kitten_hind_paw": {
+      "file": "models/kitten_hind_paw.obj",
+      "category": "character",
+      "verts": 144,
+      "tris": 280,
+      "size": [0.052, 0.063, 0.083],
+      "bounds_min": [-0.026, -0.045, -0.029],
+      "bounds_max": [0.026, 0.018, 0.054],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = hock (kitten_shank.attach.hock), 0.045 m above the floor. Toes +Z."
+    },
+    "kitten_tail_base": {
+      "file": "models/kitten_tail_base.obj",
+      "category": "character",
+      "verts": 72,
+      "tris": 140,
+      "size": [0.052, 0.144, 0.052],
+      "bounds_min": [-0.026, -0.024, -0.026],
+      "bounds_max": [0.026, 0.12, 0.026],
+      "collider": null,
+      "attach": {
+        "mid": [0, 0.1, 0]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = tail root (kitten_hips.attach.tail); stands up +Y. Sweep it about X and Z."
+    },
+    "kitten_tail_mid": {
+      "file": "models/kitten_tail_mid.obj",
+      "category": "character",
+      "verts": 72,
+      "tris": 140,
+      "size": [0.042, 0.128, 0.042],
+      "bounds_min": [-0.021, -0.02, -0.021],
+      "bounds_max": [0.021, 0.108, 0.021],
+      "collider": null,
+      "attach": {
+        "tip": [0, 0.09, 0]
+      },
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = kitten_tail_base.attach.mid; stands up +Y."
+    },
+    "kitten_tail_tip": {
+      "file": "models/kitten_tail_tip.obj",
+      "category": "character",
+      "verts": 111,
+      "tris": 206,
+      "size": [0.06, 0.119, 0.06],
+      "bounds_min": [-0.03, -0.018, -0.026],
+      "bounds_max": [0.03, 0.101, 0.034],
+      "collider": null,
+      "attach": {},
+      "instanced": false,
+      "notes": "Kitten v2 (concept sheet). Faces +Z; pivot = kitten_tail_mid.attach.tip; stands up +Y, a fluffy end."
     }
   }
 }
