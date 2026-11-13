@@ -697,6 +697,155 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK_THAT(hipsNew, Catch::Matchers::WithinAbs(
                                 static_cast<double>(CharacterRig::kRootHeight), 1e-5));
     }
+    SECTION("a crash seats the runner behind where it hit, breathing, until the next run") {
+        // M4.15e, the game's side of it: on the game-over screen the rig is told it crashed and
+        // is stepped on. The runner's fifteen draws are told from everything else by their
+        // VAOs, taken from this frame, where nothing else stands in the box at its feet; the
+        // pelvis and the head are the hips' pivot and the highest one.
+        std::set<GLuint> runnerVaos;
+        GLuint pelvisVao = 0;
+        GLuint headVao = 0;
+        {
+            const math::Vec3 feet = game.player().position();
+            const std::vector<Draw> parts = drawsAtFeet(feet);
+            REQUIRE(parts.size() == CharacterRig::kPartCount);
+            const Draw* pelvis = findPelvis(parts, feet);
+            REQUIRE(pelvis != nullptr);
+            pelvisVao = pelvis->vao;
+            float top = -1.0e9F;
+            for (const Draw& d : parts) {
+                runnerVaos.insert(d.vao);
+                if (translationOf(d.matrix).y > top) {
+                    top = translationOf(d.matrix).y;
+                    headVao = d.vao;
+                }
+            }
+        }
+        struct Seen {
+            math::Vec3 hips;
+            math::Mat4 head;
+            float lowest{1.0e9F}; // the lowest pivot over the floor: an ankle or a wrist
+            std::size_t parts{0};
+        };
+        const auto look = [&] {
+            g.modelMatrices.clear();
+            g.drawVaos.clear();
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+            const math::Vec3 feet = game.player().position();
+            Seen seen;
+            for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
+                if (!runnerVaos.contains(g.drawVaos[i])) {
+                    continue;
+                }
+                ++seen.parts;
+                const math::Vec3 t = translationOf(g.modelMatrices[i]);
+                seen.lowest = std::min(seen.lowest, t.y - feet.y);
+                if (g.drawVaos[i] == pelvisVao) {
+                    seen.hips = t - feet;
+                } else if (g.drawVaos[i] == headVao) {
+                    seen.head = g.modelMatrices[i];
+                }
+            }
+            REQUIRE(seen.parts == CharacterRig::kPartCount);
+            return seen;
+        };
+        const Seen running = look();
+        CHECK_THAT(running.hips.z, Catch::Matchers::WithinAbs(0.0, 1e-5)); // over its feet
+
+        game.endRun();
+        REQUIRE(game.state() == GameState::GameOver);
+        const math::Vec3 where = game.player().position();
+        const float time = game.runTime();
+        advance(game, 6); // a tenth of a second: hit, and going back
+        const Seen hit = look();
+        CHECK(hit.hips.z > 0.02F);
+        CHECK(hit.hips.y > 0.5F); // still up
+        advance(game, 84);        // a second and a half in all: down
+        const Seen seated = look();
+        CHECK_THAT(seated.hips.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(CharacterRig::kFallShift), 1e-4));
+        CHECK(seated.hips.y < 0.25F);
+        CHECK(seated.hips.y > CharacterRig::kSeatDepth - 1e-4F);
+        CHECK(seated.lowest > 0.05F); // nothing through the floor: the lowest pivot is an ankle
+        CHECK_THAT(seated.hips.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
+        // The run itself has stopped where it was: the fall is the rig's, not the player's.
+        CHECK(game.player().position() == where);
+        CHECK(game.runTime() == time);
+
+        // And it goes on: ten seconds later the hips have not moved and the head has, and a
+        // quarter of a second after that it has moved again.
+        advance(game, 600);
+        const Seen later = look();
+        CHECK(later.hips == seated.hips);
+        CHECK(!(later.head == seated.head));
+        advance(game, 15);
+        const Seen breath = look();
+        CHECK(breath.hips == seated.hips);
+        CHECK(!(breath.head == later.head));
+        CHECK(std::fabs(translationOf(breath.head).y - translationOf(later.head).y) < 0.05F);
+
+        // The next run stands up at once.
+        game.update(kDt, Input{.menu = {.confirm = true}});
+        REQUIRE(game.state() == GameState::Running);
+        const Seen again = look();
+        CHECK_THAT(again.hips.z, Catch::Matchers::WithinAbs(0.0, 1e-6));
+        CHECK_THAT(again.hips.y, Catch::Matchers::WithinAbs(
+                                     static_cast<double>(CharacterRig::kRootHeight), 1e-5));
+    }
+    SECTION("a crash in the air comes down before it sits") {
+        game.update(kDt, Input{.play = {.jump = true}});
+        while (game.player().verticalSpeed() > 0.3F * game.player().tuning().takeoffSpeed()) {
+            advance(game, 1); // well off the ground and still rising
+        }
+        REQUIRE(game.player().state() == PlayerState::Airborne);
+        const math::Vec3 where = game.player().position();
+        const float floor = game.track().floorAt(where.z);
+        REQUIRE(where.y > floor + 0.5F);
+        game.endRun();
+
+        float highest = where.y;
+        int frames = 0;
+        while (game.player().state() == PlayerState::Airborne && frames < 600) {
+            advance(game, 1);
+            ++frames;
+            highest = std::max(highest, game.player().y());
+        }
+        // Down within the time a jump takes, never higher than where it was hit, and nowhere
+        // but straight down.
+        CHECK(frames < 40);
+        CHECK(frames > 5);
+        CHECK(highest == where.y);
+        CHECK(game.player().y() == floor);
+        CHECK(game.player().x() == where.x);
+        CHECK(game.player().z() == where.z);
+
+        // The blend follows it down: half way through a step the feet are between the two.
+        game.endRun(); // idempotent: still one game over
+        REQUIRE(game.state() == GameState::GameOver);
+        advance(game, 90);
+        g.modelMatrices.clear();
+        g.drawVaos.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        game.render(renderer);
+        (void)renderer.endFrame();
+        // Seated on the floor: the lowest pivot near the runner is an ankle on it, and no
+        // pivot of the fifteen is left up where the jump was.
+        float lowest = 1.0e9F;
+        std::size_t nearby = 0;
+        for (const math::Mat4& m : g.modelMatrices) {
+            const math::Vec3 t = translationOf(m);
+            if (std::fabs(t.x - where.x) < 0.4F && t.z > where.z - 0.3F && t.z < where.z + 1.2F &&
+                t.y > floor + 0.05F && t.y < floor + 1.0F) {
+                lowest = std::min(lowest, t.y - floor);
+                ++nearby;
+            }
+        }
+        CHECK(nearby >= CharacterRig::kPartCount);
+        CHECK_THAT(lowest, Catch::Matchers::WithinAbs(
+                               static_cast<double>(CharacterRig::kAnkleHeight), 2e-3));
+    }
     SECTION("the same again on the game-over screen") {
         game.endRun();
         renderer.beginFrame(1280, 720, game.camera());

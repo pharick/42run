@@ -191,7 +191,10 @@ void Game::update(float deltaTime, const Input& input) {
         }
     } break;
     case GameState::GameOver: {
-        // The player is frozen; the companion comes to a stop beside it and sits down
+        // The run is over and the scene lives on. A crash in the air comes down, the runner
+        // falls back onto its seat and breathes, and the companion stops beside it and sits.
+        player_.fall(deltaTime);
+        characterRig_.update(deltaTime, {.state = player_.state(), .crashed = true});
         companionRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
         if (input.menu.confirm) {
             restart();

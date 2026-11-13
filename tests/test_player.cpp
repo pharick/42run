@@ -1,6 +1,6 @@
-// M2.2: game::Player, pure logic. Lane stepping and clamping, frame-rate independent easing,
-// the jump derived from (height, duration), landing exactly on the ground, and the collision box
-// every hit test is given.
+// M2.2, M4.15e: game::Player, pure logic. Lane stepping and clamping, frame-rate independent
+// easing, the jump derived from (height, duration), landing exactly on the ground, the collision
+// box every hit test is given, and the fall of a player whose run has ended.
 
 #include "engine/math/vec.hpp"
 #include "game/aabb.hpp"
@@ -414,6 +414,101 @@ TEST_CASE(
 }
 
 // ------------------------------------------------------------------ the collision box
+// ------------------------------------------------------------------ fall (M4.15e)
+TEST_CASE("Player::fall brings a player whose run has ended down, and does nothing else",
+          "[game][player]") {
+    Player player;
+
+    SECTION("on the ground it changes nothing") {
+        player.moveForward(3.0F);
+        player.fall(k60Hz);
+        CHECK(player.y() == 0.0F);
+        CHECK(player.verticalSpeed() == 0.0F);
+        CHECK(player.state() == PlayerState::Grounded);
+        CHECK(player.z() == -3.0F);
+    }
+    SECTION("coming down it is the jump's own arc: the same landing, on the same step") {
+        Player twin;
+        player.update(k120Hz, PlayInput{.jump = true});
+        twin.update(k120Hz, PlayInput{.jump = true});
+        while (player.verticalSpeed() > 0.0F) {
+            player.update(k120Hz, PlayInput{});
+            twin.update(k120Hz, PlayInput{});
+        }
+        int steps = 0;
+        while (twin.state() == PlayerState::Airborne) {
+            player.fall(k120Hz);
+            twin.update(k120Hz, PlayInput{});
+            CHECK(player.y() == twin.y());
+            CHECK(player.verticalSpeed() == twin.verticalSpeed());
+            REQUIRE(++steps < 1000);
+        }
+        CHECK(player.state() == PlayerState::Grounded);
+        CHECK(player.y() == 0.0F);
+        CHECK(player.verticalSpeed() == 0.0F);
+        player.fall(k120Hz); // and it stays there
+        CHECK(player.y() == 0.0F);
+        CHECK(player.state() == PlayerState::Grounded);
+    }
+    SECTION("going up, the rise is cut short: the hit stopped the jump") {
+        player.update(k120Hz, PlayInput{.jump = true});
+        advance(player, 5, k120Hz);
+        REQUIRE(player.verticalSpeed() > 4.0F);
+        const float hitAt = player.y();
+        player.fall(k120Hz);
+        CHECK(player.y() < hitAt);
+        CHECK(player.verticalSpeed() < 0.0F);
+        CHECK_THAT(player.verticalSpeed(),
+                   Catch::Matchers::WithinAbs(
+                       static_cast<double>(-player.tuning().gravity() * k120Hz), 1e-4));
+        float highest = player.y();
+        int steps = 0;
+        while (player.state() == PlayerState::Airborne) {
+            player.fall(k120Hz);
+            highest = std::max(highest, player.y());
+            REQUIRE(++steps < 1000);
+        }
+        CHECK(highest < hitAt);
+        CHECK(player.y() == 0.0F);
+    }
+    SECTION("x, z and the lane stay: a lane change under way is not carried on") {
+        player.update(k120Hz, PlayInput{.right = true, .jump = true});
+        advance(player, 10, k120Hz);
+        player.moveForward(5.0F);
+        const float x = player.x();
+        REQUIRE(x > 0.1F);
+        REQUIRE(x < 1.9F); // on its way to the lane at +2
+        const int lane = player.lane();
+        for (int i = 0; i < 200; ++i) {
+            player.fall(k120Hz);
+        }
+        CHECK(player.x() == x);
+        CHECK(player.z() == -5.0F);
+        CHECK(player.lane() == lane);
+        CHECK(player.state() == PlayerState::Grounded);
+    }
+    SECTION("it lands on the floor it was given, not at 0") {
+        player.setGround(0.5F);
+        player.update(k120Hz, PlayInput{.jump = true});
+        advance(player, 20, k120Hz);
+        for (int i = 0; i < 200; ++i) {
+            player.fall(k120Hz);
+        }
+        CHECK(player.y() == 0.5F);
+        CHECK(player.state() == PlayerState::Grounded);
+    }
+    SECTION("a zero step moves nothing") {
+        player.update(k120Hz, PlayInput{.jump = true});
+        advance(player, 40, k120Hz); // past the apex
+        REQUIRE(player.verticalSpeed() < 0.0F);
+        const float y = player.y();
+        const float speed = player.verticalSpeed();
+        player.fall(0.0F);
+        CHECK(player.y() == y);
+        CHECK(player.verticalSpeed() == speed);
+    }
+}
+
 TEST_CASE("Player::box is kSize around the player, shrunk by the skin", "[game][player]") {
     STATIC_CHECK(Player::kSkin > 0.0F);
     STATIC_CHECK(Player::kSkin < 0.1F);

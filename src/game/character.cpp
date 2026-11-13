@@ -38,6 +38,28 @@ SidePose legTo(float forward, float rise, float pitch, float hipHeight, float le
     return {.thigh = leg.thigh - lean, .knee = leg.knee, .foot = pitch - (leg.thigh + leg.knee)};
 }
 
+/** Where a leg has its foot, as legTo takes it. */
+struct FootTarget {
+    float forward; // m, the ankle ahead of the hip
+    float rise;    // m, the sole above the feet point
+    float pitch;   // radians, toe down
+};
+
+/** legTo backward: where the leg of `side` has its foot, under the same hips and lean. */
+FootTarget footOf(const SidePose& side, float hipHeight, float lean,
+                  const CharacterSkeleton& skeleton) noexcept {
+    const float thigh = side.thigh + lean; // from straight down, positive back
+    const float shin = thigh + side.knee;
+    const float thighLength = math::length(skeleton.knee);
+    const float shinLength = math::length(skeleton.ankle);
+    const float down = (thighLength * std::cos(thigh)) + (shinLength * std::cos(shin));
+    return {
+        .forward = (-thighLength * std::sin(thigh)) - (shinLength * std::sin(shin)),
+        .rise = hipHeight - CharacterRig::kAnkleHeight - down,
+        .pitch = side.foot + shin,
+    };
+}
+
 /** legTo for the run: `u` is the leg's place in the cycle in [0, 1), 0 as its foot lands. */
 SidePose legAt(float u, float hipHeight, float lean, const CharacterSkeleton& skeleton) noexcept {
     const float half = CharacterRig::kContactLength / 2.0F;
@@ -204,11 +226,208 @@ SidePose lerp(const SidePose& a, const SidePose& b, float t) noexcept {
     };
 }
 
+/**
+ * A moment of the fall as targets: how the body is held and where the feet are. The hips are not
+ * in it: they follow one arc from the hit to the floor. Four of them make the fall, blended by
+ * its clock.
+ */
+struct FallKey {
+    float pelvis;    // radians, forward lean
+    float chest;     // radians, forward lean on top
+    float head;      // radians, nod down
+    float arms;      // radians, both upper arms; negative is forward and up
+    float elbow;     // radians, negative bends
+    float spread;    // radians, arms away from the body
+    float backLeft;  // m, the left ankle behind the feet point
+    float riseLeft;  // m, the left sole above the feet point
+    float backRight; // m
+    float riseRight; // m
+};
+
+/**
+ * The hit: the hips have stopped and the rest has not. The chest and the head go on, and the
+ * forearms come up in front of the face. Nothing reaches far ahead: the obstacle is there.
+ */
+constexpr FallKey kImpact{
+    .pelvis = math::radians(-4.0F),
+    .chest = math::radians(16.0F),
+    .head = math::radians(18.0F),
+    .arms = math::radians(-40.0F),
+    .elbow = math::radians(-105.0F),
+    .spread = math::radians(18.0F),
+    .backLeft = 0.0F,
+    .riseLeft = 0.0F,
+    .backRight = 0.22F,
+    .riseRight = 0.05F,
+};
+/** Thrown back: the spine arched, the arms flung up and out, one foot off the floor. */
+constexpr FallKey kRecoil{
+    .pelvis = math::radians(-24.0F),
+    .chest = math::radians(-14.0F),
+    .head = math::radians(-12.0F),
+    .arms = math::radians(-115.0F),
+    .elbow = math::radians(-25.0F),
+    .spread = math::radians(40.0F),
+    .backLeft = 0.05F,
+    .riseLeft = 0.0F,
+    .backRight = 0.05F,
+    .riseRight = 0.16F,
+};
+/** The seat meets the floor: rocked back, the knees up, the hands down behind to catch. */
+constexpr FallKey kSeat{
+    .pelvis = math::radians(-20.0F),
+    .chest = math::radians(-20.0F),
+    .head = math::radians(10.0F),
+    .arms = math::radians(56.0F),
+    .elbow = math::radians(-9.0F),
+    .spread = math::radians(12.0F),
+    .backLeft = CharacterRig::kFallFeet,
+    .riseLeft = 0.0F,
+    .backRight = CharacterRig::kFallFeet,
+    .riseRight = 0.0F,
+};
+/**
+ * At rest: the chest fallen forward over the knees, the head hanging, the arms draped outside
+ * the legs with the hands by the shins. Nothing above the seat touches the floor, so the breath
+ * can move all of it.
+ */
+constexpr FallKey kSlump{
+    .pelvis = math::radians(-8.0F),
+    .chest = math::radians(34.0F),
+    .head = math::radians(30.0F),
+    .arms = math::radians(-30.0F),
+    .elbow = math::radians(-30.0F),
+    .spread = math::radians(8.0F),
+    .backLeft = CharacterRig::kFallFeet,
+    .riseLeft = 0.0F,
+    .backRight = CharacterRig::kFallFeet,
+    .riseRight = 0.0F,
+};
+
+FallKey lerp(const FallKey& a, const FallKey& b, float t) noexcept {
+    return {
+        .pelvis = std::lerp(a.pelvis, b.pelvis, t),
+        .chest = std::lerp(a.chest, b.chest, t),
+        .head = std::lerp(a.head, b.head, t),
+        .arms = std::lerp(a.arms, b.arms, t),
+        .elbow = std::lerp(a.elbow, b.elbow, t),
+        .spread = std::lerp(a.spread, b.spread, t),
+        .backLeft = std::lerp(a.backLeft, b.backLeft, t),
+        .riseLeft = std::lerp(a.riseLeft, b.riseLeft, t),
+        .backRight = std::lerp(a.backRight, b.backRight, t),
+        .riseRight = std::lerp(a.riseRight, b.riseRight, t),
+    };
+}
+
+/**
+ * The seated hips above the floor, m, for a pelvis leaned `lean` radians: its underside rests on
+ * the floor, and on its rear edge when it tips back.
+ */
+float seatHeight(float lean) noexcept {
+    return (CharacterRig::kSeatDepth * std::cos(lean)) +
+           (CharacterRig::kSeatBack * std::sin(std::fabs(lean)));
+}
+
+/** The pose of one fall key with the hips `hipHeight` m above the feet point and `shift` behind. */
+CharacterPose fallKeyPose(const FallKey& key, float hipHeight, float shift,
+                          const CharacterSkeleton& skeleton) noexcept {
+    // The feet are held where the key puts them on the floor, level, while the hips travel:
+    // against the hips an ankle is ahead by what the hips have gone back past it.
+    SidePose left =
+        legTo(shift - key.backLeft, key.riseLeft, 0.0F, hipHeight, key.pelvis, skeleton);
+    SidePose right =
+        legTo(shift - key.backRight, key.riseRight, 0.0F, hipHeight, key.pelvis, skeleton);
+    for (SidePose* side : {&left, &right}) {
+        side->upperArm = key.arms;
+        side->armSpread = key.spread;
+        side->elbow = key.elbow;
+    }
+    return {
+        .lift = hipHeight - CharacterRig::kRootHeight,
+        .shift = shift,
+        .pelvis = key.pelvis,
+        .chest = key.chest,
+        .head = key.head, // the gaze goes where the fall throws it
+        .left = left,
+        .right = right,
+    };
+}
+
+/**
+ * The fall at `time` seconds on its clock, from the joints `hit` it started with. Four beats:
+ * the impact, the recoil, the seat and the slump.
+ */
+CharacterPose fallPose(float time, const CharacterPose& hit,
+                       const CharacterSkeleton& skeleton) noexcept {
+    if (time < CharacterRig::kImpactTime) {
+        // The hit: from whatever the body was doing, fast at first and then held. The hips have
+        // not moved back yet.
+        const float left = 1.0F - (time / CharacterRig::kImpactTime);
+        const float ease = 1.0F - (left * left);
+        CharacterPose pose =
+            lerp(hit, fallKeyPose(kImpact, CharacterRig::kImpactHips, 0.0F, skeleton), ease);
+
+        // The legs are not mixed angle by angle: a leg half way between two bent poses is
+        // longer than either, and would go through the floor. Each foot goes straight from
+        // where the hit left it to where the key wants it, and its leg is solved again.
+        const float hipHeight = CharacterRig::kRootHeight + pose.lift;
+        const float hitHeight = CharacterRig::kRootHeight + hit.lift;
+        const auto leg = [&](SidePose& side, const SidePose& from, float back, float rise) {
+            const FootTarget foot = footOf(from, hitHeight, hit.pelvis, skeleton);
+            const SidePose solved =
+                legTo(std::lerp(foot.forward, -back, ease), std::lerp(foot.rise, rise, ease),
+                      std::lerp(foot.pitch, 0.0F, ease), hipHeight, pose.pelvis, skeleton);
+            side.thigh = solved.thigh;
+            side.knee = solved.knee;
+            side.foot = solved.foot;
+        };
+        leg(pose.left, hit.left, kImpact.backLeft, kImpact.riseLeft);
+        leg(pose.right, hit.right, kImpact.backRight, kImpact.riseRight);
+        return pose;
+    }
+
+    // How the body is held. The impact and the recoil are both extremes, so the way between
+    // them starts and ends gently. The way down does not: the arms come down faster and faster
+    // and stop on the floor. Then the chest and the head settle forward.
+    FallKey key{};
+    if (time < CharacterRig::kRecoilTime) {
+        key = lerp(kImpact, kRecoil,
+                   math::smoothstep((time - CharacterRig::kImpactTime) /
+                                    (CharacterRig::kRecoilTime - CharacterRig::kImpactTime)));
+    } else if (time < CharacterRig::kSeatTime) {
+        const float down = (time - CharacterRig::kRecoilTime) /
+                           (CharacterRig::kSeatTime - CharacterRig::kRecoilTime);
+        key = lerp(kRecoil, kSeat, down * down);
+    } else {
+        key = lerp(kSeat, kSlump,
+                   math::smoothstep((time - CharacterRig::kSeatTime) /
+                                    (CharacterRig::kSlumpTime - CharacterRig::kSeatTime)));
+    }
+
+    // The hips are thrown off the obstacle and fall: back at a steady speed, down faster and
+    // faster, like anything thrown. They meet the floor at full speed and stop there.
+    const float travel = std::min((time - CharacterRig::kImpactTime) /
+                                      (CharacterRig::kSeatTime - CharacterRig::kImpactTime),
+                                  1.0F);
+    float hipHeight = 0.0F;
+    if (time < CharacterRig::kSeatTime) {
+        hipHeight = std::lerp(CharacterRig::kImpactHips, seatHeight(kSeat.pelvis), travel * travel);
+    } else {
+        // Seated: the pelvis rests on the floor however it is tipped, after one small rebound
+        // that rises and dies away.
+        const float since = (time - CharacterRig::kSeatTime) * CharacterRig::kBounceRate;
+        hipHeight =
+            seatHeight(key.pelvis) + (CharacterRig::kSeatBounce * since * std::exp(1.0F - since));
+    }
+    return fallKeyPose(key, hipHeight, CharacterRig::kFallShift * travel, skeleton);
+}
+
 } // namespace
 
 CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noexcept {
     return {
         .lift = std::lerp(a.lift, b.lift, t),
+        .shift = std::lerp(a.shift, b.shift, t),
         .pelvis = std::lerp(a.pelvis, b.pelvis, t),
         .chest = std::lerp(a.chest, b.chest, t),
         .twist = std::lerp(a.twist, b.twist, t),
@@ -301,6 +520,24 @@ CharacterPose CharacterRig::joints() const noexcept {
         lerp(CharacterPose{}, runPose(phase_, dip, skeleton_), math::smoothstep(runWeight_));
     pose = lerp(pose, airPose(rise_, dip, skeleton_), math::smoothstep(jumpWeight_));
 
+    if (crashed_) {
+        // The fall takes the body over from the pose at the hit. Once it sits, the breath lies
+        // on the slump, deep while the runner pants and shallower as it calms. Breathing in
+        // lifts the chest and the shoulders; the arms give most of the chest's turn back, so
+        // they hang and do not wave; the head gives some of it back a little late.
+        pose = fallPose(fallTime_, hitPose_, skeleton_);
+        const float seated = math::smoothstep((fallTime_ - kSeatTime) / (kSlumpTime - kSeatTime));
+        const float calm = math::smoothstep((fallTime_ - kSeatTime) / kCalmTime);
+        const float depth = seated * std::lerp(kPantChest, kBreathChest, calm);
+        const float breath = depth * std::sin(breathPhase_);
+        pose.chest -= breath;
+        pose.head += kBreathHead * depth * std::sin(breathPhase_ - kBreathLag);
+        for (SidePose* side : {&pose.left, &pose.right}) {
+            side->upperArm += kBreathArm * breath;
+            side->armSpread += kBreathShrug * breath;
+        }
+    }
+
     // The lean lies on top of every pose. The head's spring holds its lean in the world, and
     // the joint is that against the chest's: the head trails the chest into the lean and out.
     pose.roll = roll_.value;
@@ -310,6 +547,42 @@ CharacterPose CharacterRig::joints() const noexcept {
 
 void CharacterRig::update(float deltaTime, const CharacterMotion& motion) noexcept {
     const bool airborne = motion.state == PlayerState::Airborne;
+
+    if (motion.crashed) {
+        if (!crashed_) {
+            hitPose_ = joints(); // before the flag: the pose the run or the jump left
+            crashed_ = true;
+        }
+        // The fall's clock. A crash in the air waits in the recoil until the feet point is
+        // down, so the seat lands on the floor and not above it.
+        fallTime_ += deltaTime;
+        if (airborne) {
+            fallTime_ = std::min(fallTime_, kRecoilTime);
+        }
+        // The breath's clock: panting as the seat lands, calmer with every breath. The rate
+        // changes, so the phase is added up step by step and never worked out from the time.
+        // Only the part of the step after the seat counts, at the rate of its middle: then a
+        // long step and many short ones add up to the same breath.
+        const float seated = std::min(fallTime_ - kSeatTime, deltaTime);
+        if (seated > 0.0F) {
+            const float middle = fallTime_ - kSeatTime - (seated / 2.0F);
+            const float calm = math::smoothstep(middle / kCalmTime);
+            breathPhase_ += std::lerp(kPantRate, kBreathRate, calm) * seated;
+            breathPhase_ = math::wrapTau(breathPhase_);
+        }
+        // The stride and the jump are over. What was still swinging comes to rest: the lean
+        // lies on top of the fall as on every pose.
+        airborne_ = airborne;
+        dip_.update(0.0F, kDipRate, deltaTime);
+        roll_.update(0.0F, kRollRate, deltaTime);
+        headRoll_.update(roll_.value, kHeadRate, deltaTime);
+        return;
+    }
+    if (crashed_) {
+        crashed_ = false;
+        fallTime_ = 0.0F;
+        breathPhase_ = 0.0F;
+    }
 
     // Update the walk cycle phase based on distance traveled when grounded
     if (!airborne) {
@@ -353,6 +626,10 @@ void CharacterRig::reset() noexcept {
     runWeight_ = 0.0F;
     rise_ = 0.0F;
     airborne_ = false;
+    crashed_ = false;
+    fallTime_ = 0.0F;
+    breathPhase_ = 0.0F;
+    hitPose_ = {};
     dip_ = {};
     roll_ = {};
     headRoll_ = {};
@@ -364,7 +641,7 @@ CharacterRig::pose(math::Vec3 feet, const CharacterPose& joints) const noexcept 
 
     // The meshes face +z and the run goes toward -z: the root turns around, and every joint
     // angle after it is in model space.
-    const math::Vec3 hips = feet + math::Vec3(0.0F, kRootHeight + joints.lift, 0.0F);
+    const math::Vec3 hips = feet + math::Vec3(0.0F, kRootHeight + joints.lift, joints.shift);
     const math::Mat4 pelvis =
         math::translate(hips) * math::rotateY(math::kPi) * math::rotateX(joints.pelvis);
     // The chest leans sideways from the waist first, then twists and leans forward.
@@ -420,6 +697,14 @@ float CharacterRig::jumpWeight() const noexcept {
 
 float CharacterRig::runWeight() const noexcept {
     return runWeight_;
+}
+
+float CharacterRig::fallTime() const noexcept {
+    return fallTime_;
+}
+
+float CharacterRig::breathPhase() const noexcept {
+    return breathPhase_;
 }
 
 CharacterRig::CharacterRig(const CharacterSkeleton& skeleton,

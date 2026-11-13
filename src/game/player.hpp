@@ -47,6 +47,11 @@ public:
      * Applies one frame of input (`deltaTime` in seconds): lane change, jump, gravity, lane easing.
      */
     void update(float deltaTime, const PlayInput& input) noexcept;
+    /**
+     * Gravity alone for `deltaTime` seconds, for a player whose run has ended: an airborne one
+     * comes down and lands, and a rise is cut short. Reads no input; x, z and the lane stay.
+     */
+    void fall(float deltaTime) noexcept;
     /** Moves `distance` metres along the track, toward -z. */
     void moveForward(float distance) noexcept;
     /** Back to the origin, middle lane, grounded. */
@@ -71,6 +76,9 @@ public:
     [[nodiscard]] const PlayerTuning& tuning() const noexcept;
 
 private:
+    /** One step of the jump's arc for an airborne player: the speed, the height, the landing. */
+    void applyGravity(float deltaTime) noexcept;
+
     PlayerTuning tuning_;
     int lane_{0};
     float x_{0.0F};

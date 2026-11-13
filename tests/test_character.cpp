@@ -1,12 +1,15 @@
-// M3.3, M4.15a-c: the character rig - sockets from kit.txt, a pose as joint angles, the tree
-// that turns a pose into fifteen part matrices, two-bone leg IK, a distance-driven run cycle
+// M3.3, M4.15a-c, M4.15e: the character rig - sockets from kit.txt, a pose as joint angles, the
+// tree that turns a pose into fifteen part matrices, two-bone leg IK, a distance-driven run cycle
 // whose planted foot does not slip, the jump's launch, tuck and reach, the hips' dip on take-off
-// and landing, and the lean into a lane change. Pure math, no GL.
+// and landing, the lean into a lane change, and the fall after a crash: four beats on a clock,
+// then a breath that goes on. Pure math, no GL.
 
 #include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
+#include "engine/mesh_data.hpp"
+#include "engine/obj.hpp"
 #include "game/character.hpp"
 #include "game/kit.hpp"
 #include "game/player.hpp"
@@ -28,6 +31,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace fs = std::filesystem;
 using Catch::Matchers::WithinAbs;
@@ -96,16 +100,17 @@ void checkVec(math::Vec3 got, math::Vec3 want, double eps = kEps) {
     CHECK_THAT(got.z, within(want.z, eps));
 }
 
-// Every field of a pose in declaration order: nineteen floats. A field added to either struct
+// Every field of a pose in declaration order: twenty floats. A field added to either struct
 // changes the size and stops the build here, before a test can forget it.
-constexpr std::size_t kPoseFields = 19;
+constexpr std::size_t kPoseFields = 20;
 static_assert(sizeof(SidePose) == 6 * sizeof(float));
 static_assert(sizeof(CharacterPose) == kPoseFields * sizeof(float));
 std::array<float, kPoseFields> fieldsOf(const CharacterPose& p) {
-    return {p.lift,        p.pelvis,      p.chest,         p.twist,          p.roll,
-            p.head,        p.headRoll,    p.left.upperArm, p.left.armSpread, p.left.elbow,
-            p.left.thigh,  p.left.knee,   p.left.foot,     p.right.upperArm, p.right.armSpread,
-            p.right.elbow, p.right.thigh, p.right.knee,    p.right.foot};
+    return {p.lift,          p.shift,          p.pelvis,         p.chest,
+            p.twist,         p.roll,           p.head,           p.headRoll,
+            p.left.upperArm, p.left.armSpread, p.left.elbow,     p.left.thigh,
+            p.left.knee,     p.left.foot,      p.right.upperArm, p.right.armSpread,
+            p.right.elbow,   p.right.thigh,    p.right.knee,     p.right.foot};
 }
 
 constexpr float deg(float degrees) {
@@ -491,18 +496,18 @@ TEST_CASE("CharacterSkeleton::fromKit names each socket that is missing", "[game
 
 // ------------------------------------------------------------------ poses as data
 TEST_CASE("lerp blends every field of a pose", "[game][character]") {
-    // Two poses with nineteen different values each, so a field copied from the wrong side or
+    // Two poses with twenty different values each, so a field copied from the wrong side or
     // left out shows.
     CharacterPose a;
     CharacterPose b;
     {
         const auto pointers = [](CharacterPose& p) {
             return std::array<float*, kPoseFields>{
-                &p.lift,           &p.pelvis,         &p.chest,           &p.twist,
-                &p.roll,           &p.head,           &p.headRoll,        &p.left.upperArm,
-                &p.left.armSpread, &p.left.elbow,     &p.left.thigh,      &p.left.knee,
-                &p.left.foot,      &p.right.upperArm, &p.right.armSpread, &p.right.elbow,
-                &p.right.thigh,    &p.right.knee,     &p.right.foot};
+                &p.lift,          &p.shift,          &p.pelvis,         &p.chest,
+                &p.twist,         &p.roll,           &p.head,           &p.headRoll,
+                &p.left.upperArm, &p.left.armSpread, &p.left.elbow,     &p.left.thigh,
+                &p.left.knee,     &p.left.foot,      &p.right.upperArm, &p.right.armSpread,
+                &p.right.elbow,   &p.right.thigh,    &p.right.knee,     &p.right.foot};
         };
         const std::array<float*, kPoseFields> fa = pointers(a);
         const std::array<float*, kPoseFields> fb = pointers(b);
@@ -759,6 +764,16 @@ TEST_CASE("Each joint turns the way its comment says", "[game][character]") {
             const auto p = static_cast<Part>(i);
             checkVec(pivot(m, p), pivot(rest, p) + math::Vec3(0.0F, 0.25F, 0.0F));
         }
+    }
+    SECTION("shift takes the hips back, toward +z and away from what is ahead, and all with them") {
+        const Matrices m = rig.pose(kOrigin, spine(&CharacterPose::shift, 0.4F));
+        for (std::size_t i = 0; i < CharacterRig::kPartCount; ++i) {
+            const auto p = static_cast<Part>(i);
+            checkVec(pivot(m, p), pivot(rest, p) + math::Vec3(0.0F, 0.0F, 0.4F));
+        }
+        // The runner faces -z, so +z is behind it: the nose stays where it pointed.
+        checkVec(math::transformDirection(part(m, Part::Pelvis), math::Vec3(0.0F, 0.0F, 1.0F)),
+                 math::Vec3(0.0F, 0.0F, -1.0F));
     }
 }
 
@@ -1735,6 +1750,684 @@ TEST_CASE("A lane change leans the chest into it, and the head follows", "[game]
     }
 }
 
+// ------------------------------------------------------------------ the fall (M4.15e)
+namespace {
+
+constexpr float kImpactTime = CharacterRig::kImpactTime;
+constexpr float kRecoilTime = CharacterRig::kRecoilTime;
+constexpr float kSeatTime = CharacterRig::kSeatTime;
+constexpr float kSlumpTime = CharacterRig::kSlumpTime;
+constexpr CharacterMotion kCrashed{.crashed = true};
+
+// Steps a rig through `seconds` of a crash on the ground, `hz` steps a second.
+void fall(CharacterRig& rig, float seconds, float hz = 1000.0F) {
+    const int steps = static_cast<int>(std::lround(seconds * hz));
+    for (int i = 0; i < steps; ++i) {
+        rig.update(1.0F / hz, kCrashed);
+    }
+}
+
+// A runner that hit something `cycles` into its stride, `seconds` ago.
+CharacterRig fallenAt(float seconds, float cycles = 0.3F, float hz = 1000.0F) {
+    CharacterRig rig = runningAt(cycles);
+    fall(rig, seconds, hz);
+    return rig;
+}
+
+// The hips above the floor, m, for a rig whose feet point is on it.
+float hipHeight(const CharacterPose& joints) {
+    return CharacterRig::kRootHeight + joints.lift;
+}
+
+// What the rig says a seated pelvis needs under its hip joints, m, at this lean.
+float seatHeight(float lean) {
+    return (CharacterRig::kSeatDepth * std::cos(lean)) +
+           (CharacterRig::kSeatBack * std::sin(std::fabs(lean)));
+}
+
+// The runner's real meshes, as the vertices of each part: where the body is, not only the
+// joints.
+struct Body {
+    std::array<std::vector<math::Vec3>, CharacterRig::kPartCount> parts;
+
+    // The lowest point of one posed part, world y.
+    [[nodiscard]] float lowestOf(const Matrices& m, Part p) const {
+        float low = 1.0e9F;
+        for (const math::Vec3& v : parts.at(static_cast<std::size_t>(p))) {
+            low = std::min(low, math::transformPoint(part(m, p), v).y);
+        }
+        return low;
+    }
+    [[nodiscard]] float lowest(const Matrices& m) const {
+        float low = 1.0e9F;
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            low = std::min(low, lowestOf(m, static_cast<Part>(i)));
+        }
+        return low;
+    }
+    // The point of the posed runner furthest ahead, world z: the smallest, the run goes to -z.
+    [[nodiscard]] float foremost(const Matrices& m) const {
+        float front = 1.0e9F;
+        for (std::size_t i = 0; i < parts.size(); ++i) {
+            for (const math::Vec3& v : parts.at(i)) {
+                front = std::min(front, math::transformPoint(m.at(i), v).z);
+            }
+        }
+        return front;
+    }
+};
+
+// The shipped kit's runner and its body. Read once: nine OBJ files.
+struct RealRunner {
+    CharacterRig rig;
+    Body body;
+};
+const RealRunner& realRunner() {
+    static const RealRunner runner = [] {
+        const fs::path root = platform::fs::assetRoot();
+        Kit kit;
+        if (!kit.load(root / "kit.txt")) {
+            std::abort();
+        }
+        const std::optional<CharacterRig> rig = CharacterRig::create(kit);
+        if (!rig) {
+            std::abort();
+        }
+        Body body;
+        for (std::size_t i = 0; i < CharacterRig::kPartCount; ++i) {
+            const std::optional<engine::MeshData> mesh =
+                engine::loadObj(root / kit.assets()[rig->meshes().at(i)].file);
+            if (!mesh) {
+                std::abort();
+            }
+            for (const engine::Vertex& v : mesh->vertices) {
+                body.parts.at(i).push_back(v.position);
+            }
+        }
+        return RealRunner{.rig = *rig, .body = std::move(body)};
+    }();
+    return runner;
+}
+
+// A real runner in its stride, `cycles` in, about to be told it crashed.
+CharacterRig realRunningAt(float cycles) {
+    CharacterRig rig = realRunner().rig;
+    rig.update(1.0F, {.distance = 1.0e-6F});
+    rig.update(0.0F, {.distance = CharacterRig::kStrideLength * cycles});
+    return rig;
+}
+
+} // namespace
+
+TEST_CASE("A crash starts the fall's clock, and nothing else does", "[game][character]") {
+    SECTION("no clock while the run goes on, on the ground or in the air") {
+        CharacterRig rig = runningAt(0.4F);
+        CHECK(rig.fallTime() == 0.0F);
+        rig.update(0.3F, {.distance = 2.0F, .rise = 0.5F, .state = PlayerState::Airborne});
+        CHECK(rig.fallTime() == 0.0F);
+        CHECK(rig.breathPhase() == 0.0F);
+        CHECK(rig.joints().shift == 0.0F);
+    }
+    SECTION("the hit keeps the pose it finds: the fall starts from where the body was") {
+        // To a thousandth of a radian: the legs are solved again from where their feet were.
+        const auto same = [](const CharacterRig& rig, const std::array<float, kPoseFields>& want) {
+            const std::array<float, kPoseFields> got = fieldsOf(rig.joints());
+            for (std::size_t i = 0; i < kPoseFields; ++i) {
+                INFO("field " << i);
+                CHECK_THAT(got.at(i), within(want.at(i), 1e-3));
+            }
+        };
+        for (const float cycles : {0.0F, 0.2F, 0.55F, 0.9F}) {
+            INFO("hit " << cycles << " of a cycle into the stride");
+            CharacterRig rig = runningAt(cycles);
+            const std::array<float, kPoseFields> before = fieldsOf(rig.joints());
+            rig.update(0.0F, kCrashed);
+            same(rig, before);
+        }
+        // From a jump too: the tuck is what the fall starts with.
+        CharacterRig rig = runningRig();
+        rig.update(0.2F, {.distance = 1.0F, .rise = 0.1F, .state = PlayerState::Airborne});
+        const std::array<float, kPoseFields> before = fieldsOf(rig.joints());
+        rig.update(0.0F, {.state = PlayerState::Airborne, .crashed = true});
+        same(rig, before);
+        // And from standing, with both legs straight: the solver's hardest case.
+        CharacterRig standing = makeRig();
+        standing.update(0.0F, kCrashed);
+        same(standing, std::array<float, kPoseFields>{});
+    }
+    SECTION("time runs the clock; the distance does nothing any more") {
+        CharacterRig rig = runningAt(0.3F);
+        const float phase = rig.phase();
+        rig.update(0.05F, kCrashed);
+        CHECK_THAT(rig.fallTime(), within(0.05F));
+        rig.update(0.25F, {.distance = 3.0F, .crashed = true});
+        CHECK_THAT(rig.fallTime(), within(0.3F));
+        CHECK(rig.phase() == phase); // the stride is over
+        // Two rigs, one of them still told it covers ground: the same fall.
+        CharacterRig still = fallenAt(0.3F);
+        CharacterRig moving = runningAt(0.3F);
+        for (int i = 0; i < 300; ++i) {
+            moving.update(1.0e-3F, {.distance = 0.01F, .lateralSpeed = 0.0F, .crashed = true});
+        }
+        const std::array<float, kPoseFields> a = fieldsOf(still.joints());
+        const std::array<float, kPoseFields> b = fieldsOf(moving.joints());
+        for (std::size_t i = 0; i < kPoseFields; ++i) {
+            INFO("field " << i);
+            CHECK_THAT(a.at(i), within(b.at(i), 1e-4));
+        }
+    }
+    SECTION("a crash in the air waits in the recoil until the feet point is down") {
+        CharacterRig rig = runningRig();
+        rig.update(0.2F, {.distance = 1.0F, .rise = 0.1F, .state = PlayerState::Airborne});
+        const CharacterMotion falling{.state = PlayerState::Airborne, .crashed = true};
+        for (int i = 0; i < 100; ++i) {
+            rig.update(0.01F, falling);
+        }
+        CHECK(rig.fallTime() == kRecoilTime);
+        CHECK(rig.breathPhase() == 0.0F);
+        // Still up on its legs' length, far from seated.
+        CHECK(hipHeight(rig.joints()) > 0.5F);
+        // It lands, and the rest of the fall plays from there.
+        rig.update(0.1F, kCrashed);
+        CHECK_THAT(rig.fallTime(), within(kRecoilTime + 0.1F));
+        fall(rig, 1.0F);
+        CHECK_THAT(rig.joints().shift, within(CharacterRig::kFallShift));
+    }
+    SECTION("a short hop of a crash: under the recoil the clock is not held back") {
+        CharacterRig rig = runningRig();
+        const CharacterMotion falling{.state = PlayerState::Airborne, .crashed = true};
+        rig.update(0.05F, falling);
+        CHECK_THAT(rig.fallTime(), within(0.05F));
+    }
+    SECTION("the flag taken back: the clocks are cleared and the run's pose returns") {
+        CharacterRig rig = runningAt(0.3F);
+        const std::array<float, kPoseFields> running = fieldsOf(rig.joints());
+        fall(rig, 2.0F);
+        REQUIRE(rig.breathPhase() > 0.0F);
+        rig.update(0.0F, {});
+        CHECK(rig.fallTime() == 0.0F);
+        CHECK(rig.breathPhase() == 0.0F);
+        // No time passed and no ground was covered: the run weight and the phase are as they
+        // were.
+        CHECK(fieldsOf(rig.joints()) == running);
+    }
+}
+
+TEST_CASE("The fall in beats: the impact, the recoil, the seat and the slump",
+          "[game][character]") {
+    const CharacterRig run = runningAt(0.3F);
+    const CharacterPose running = run.joints();
+
+    SECTION("the impact: the hips stop where they are, the chest and the head go on") {
+        const CharacterPose j = fallenAt(kImpactTime).joints();
+        CHECK_THAT(j.shift, within(0.0F, 1e-3));
+        CHECK_THAT(hipHeight(j), within(CharacterRig::kImpactHips, 2e-3));
+        CHECK(j.chest > math::radians(10.0F)); // the chest still forward over stopped hips
+        CHECK(j.pelvis < running.pelvis);      // which have straightened under it
+        CHECK(j.head > math::radians(10.0F));  // the head thrown down and forward
+        CHECK(j.head > running.head + math::radians(20.0F));
+        // The forearms come up in front of the face: the elbows shut, on both sides alike.
+        CHECK(j.left.elbow < math::radians(-90.0F));
+        CHECK_THAT(j.left.elbow, within(j.right.elbow, 1e-3));
+        CHECK_THAT(j.left.upperArm, within(j.right.upperArm, 1e-3));
+    }
+    SECTION("the impact is sudden: half of it is done in under a third of its time") {
+        const CharacterPose third = fallenAt(kImpactTime * 0.3F, 0.3F, 10000.0F).joints();
+        const CharacterPose full = fallenAt(kImpactTime, 0.3F, 10000.0F).joints();
+        const float done = (third.head - running.head) / (full.head - running.head);
+        CHECK(done > 0.5F);
+        CHECK(done < 0.52F); // 1 - 0.7^2: fast at first, then held
+    }
+    SECTION("the recoil: thrown back, the spine arched, the arms flung up") {
+        const CharacterRig rig = fallenAt(kRecoilTime);
+        const CharacterPose j = rig.joints();
+        CHECK(j.pelvis < math::radians(-15.0F));
+        CHECK(j.chest < 0.0F);
+        CHECK(j.head < 0.0F); // the head back
+        CHECK(j.shift > 0.1F);
+        CHECK(hipHeight(j) < CharacterRig::kImpactHips - 0.03F);
+        CHECK(hipHeight(j) > 0.5F); // and still a long way to fall
+        const Matrices m = rig.pose(kOrigin);
+        for (const Part hand : {Part::HandLeft, Part::HandRight}) {
+            CHECK(pivot(m, hand).y > pivot(m, Part::Head).y); // above the neck
+        }
+        // One foot has come off the floor.
+        CHECK_THAT(pivot(m, Part::FootLeft).y, within(kSole, 1e-3));
+        CHECK(pivot(m, Part::FootRight).y > kSole + 0.1F);
+    }
+    SECTION("the seat: the hips on the floor behind the feet, the knees up, the hands back") {
+        const CharacterRig rig = fallenAt(kSeatTime);
+        const CharacterPose j = rig.joints();
+        CHECK_THAT(j.shift, within(CharacterRig::kFallShift, 1e-3));
+        CHECK_THAT(hipHeight(j), within(seatHeight(j.pelvis), 2e-3));
+        CHECK(j.pelvis + j.chest < math::radians(-30.0F)); // rocked back
+        const Matrices m = rig.pose(kOrigin);
+        for (const Part foot : {Part::FootLeft, Part::FootRight}) {
+            // Both ankles dragged back by kFallFeet, soles level on the floor.
+            CHECK_THAT(pivot(m, foot).z, within(CharacterRig::kFallFeet, 2e-3));
+            CHECK_THAT(pivot(m, foot).y, within(kSole, 2e-3));
+            CHECK_THAT(pointOf(m, foot, math::Vec3(0.0F, -kSole, kToe)).y, within(0.0F, 2e-3));
+        }
+        for (const Part shin : {Part::ShinLeft, Part::ShinRight}) {
+            CHECK(pivot(m, shin).y > pivot(m, Part::Pelvis).y + 0.1F); // the knees up
+        }
+        for (const Part hand : {Part::HandLeft, Part::HandRight}) {
+            CHECK(pivot(m, hand).z > pivot(m, Part::Pelvis).z + 0.2F); // behind the hips
+            CHECK(pivot(m, hand).y < 0.15F);                           // and down
+        }
+    }
+    SECTION("the slump: the chest over the knees, the head hanging, the arms forward") {
+        CharacterRig rig = fallenAt(kSlumpTime);
+        const CharacterPose j = rig.joints();
+        CHECK(j.pelvis + j.chest > math::radians(15.0F));
+        CHECK(j.head > math::radians(20.0F));
+        CHECK_THAT(j.shift, within(CharacterRig::kFallShift));
+        const Matrices m = rig.pose(kOrigin);
+        for (const Part hand : {Part::HandLeft, Part::HandRight}) {
+            CHECK(pivot(m, hand).z < pivot(m, Part::Pelvis).z - 0.1F); // ahead of the hips
+        }
+        // The feet have not moved since the seat.
+        const Matrices seat = fallenAt(kSeatTime).pose(kOrigin);
+        checkVec(pivot(m, Part::FootLeft), pivot(seat, Part::FootLeft), 2e-3);
+        checkVec(pivot(m, Part::FootRight), pivot(seat, Part::FootRight), 2e-3);
+    }
+    SECTION("the runner falls back, never forward, and stays facing the way it ran") {
+        float last = 0.0F;
+        CharacterRig rig = runningAt(0.3F);
+        for (int i = 0; i < 1500; ++i) {
+            rig.update(1.0e-3F, kCrashed);
+            const CharacterPose j = rig.joints();
+            CHECK(j.shift >= last);
+            last = j.shift;
+            if (rig.fallTime() >= kImpactTime) {
+                CHECK(j.twist == 0.0F); // the stride's twist is gone with the stride
+            }
+        }
+    }
+    SECTION("the fall is the same whatever the stride was, once the impact is over") {
+        const std::array<float, kPoseFields> a = fieldsOf(fallenAt(0.3F, 0.1F).joints());
+        const std::array<float, kPoseFields> b = fieldsOf(fallenAt(0.3F, 0.65F).joints());
+        for (std::size_t i = 0; i < kPoseFields; ++i) {
+            INFO("field " << i);
+            CHECK_THAT(a.at(i), within(b.at(i), 1e-5));
+        }
+    }
+}
+
+TEST_CASE("The hips fall like a thrown thing and stop on the floor", "[game][character]") {
+    const float flight = kSeatTime - kImpactTime;
+    const auto hipsAt = [&](float share) {
+        return fallenAt(kImpactTime + (flight * share), 0.3F, 10000.0F).joints();
+    };
+
+    SECTION("back at a steady speed: equal times, equal distances") {
+        for (const float share : {0.25F, 0.5F, 0.75F}) {
+            INFO("share " << share);
+            CHECK_THAT(hipsAt(share).shift, within(CharacterRig::kFallShift * share, 2e-3));
+        }
+    }
+    SECTION("down faster and faster: a quarter of the drop in the first half of the time") {
+        const float drop = CharacterRig::kImpactHips - hipHeight(hipsAt(1.0F));
+        REQUIRE(drop > 0.5F);
+        for (const float share : {0.25F, 0.5F, 0.75F}) {
+            INFO("share " << share);
+            CHECK_THAT(CharacterRig::kImpactHips - hipHeight(hipsAt(share)),
+                       within(drop * share * share, 3e-3));
+        }
+    }
+    SECTION("they meet the floor at full speed: no easing into it") {
+        const float drop = CharacterRig::kImpactHips - hipHeight(hipsAt(1.0F));
+        const float last = hipHeight(hipsAt(0.98F)) - hipHeight(hipsAt(1.0F));
+        // A parabola covers 1 - 0.98^2 of its drop in its last fiftieth; an S-curve next to none.
+        CHECK_THAT(last, within(drop * (1.0F - (0.98F * 0.98F)), 2e-3));
+    }
+    SECTION("then one small rebound that rises and dies away") {
+        CharacterRig rig = fallenAt(kSeatTime);
+        float peak = 0.0F;
+        float peakAt = 0.0F;
+        for (int i = 1; i <= 1000; ++i) {
+            rig.update(1.0e-3F, kCrashed);
+            const CharacterPose j = rig.joints();
+            const float above = hipHeight(j) - seatHeight(j.pelvis);
+            CHECK(above > -1.0e-5F); // never into the floor
+            if (above > peak) {
+                peak = above;
+                peakAt = static_cast<float>(i) * 1.0e-3F;
+            }
+        }
+        CHECK_THAT(peak, within(CharacterRig::kSeatBounce, 2e-4));
+        CHECK_THAT(peakAt, within(1.0F / CharacterRig::kBounceRate, 3e-3));
+        const CharacterPose rest = rig.joints();
+        CHECK_THAT(hipHeight(rest), within(seatHeight(rest.pelvis), 1e-4)); // died away
+    }
+    SECTION("seated, the pelvis lies on the floor however it is tipped") {
+        const RealRunner& real = realRunner();
+        // The rig's two seat constants are the mesh's own: its underside and its rear edge.
+        float under = 0.0F;
+        float rear = 0.0F;
+        for (const math::Vec3& v : real.body.parts.at(static_cast<std::size_t>(Part::Pelvis))) {
+            under = std::min(under, v.y);
+            rear = std::min(rear, v.z); // the meshes face +z
+        }
+        CHECK_THAT(-under, within(CharacterRig::kSeatDepth, 1e-3));
+        CHECK_THAT(-rear, within(CharacterRig::kSeatBack, 1e-3));
+        for (const float seconds : {kSeatTime, 0.6F, kSlumpTime, 4.0F}) {
+            INFO("seconds " << seconds);
+            CharacterRig rig = realRunningAt(0.3F);
+            fall(rig, seconds);
+            const float bounce =
+                hipHeight(rig.joints()) - seatHeight(rig.joints().pelvis); // not yet died away
+            // The mesh is bevelled, so a tipped pelvis rests a little above its sharp edge.
+            const float rest = real.body.lowestOf(rig.pose(kOrigin), Part::Pelvis) - bounce;
+            CHECK(rest > -1.0e-4F);
+            CHECK(rest < 0.012F);
+        }
+    }
+}
+
+TEST_CASE("As the seat lands the hands are on the floor behind it", "[game][character]") {
+    const RealRunner& real = realRunner();
+    CharacterRig rig = realRunningAt(0.3F);
+    fall(rig, kSeatTime);
+    const Matrices m = rig.pose(kOrigin);
+    for (const Part hand : {Part::HandLeft, Part::HandRight}) {
+        CHECK_THAT(real.body.lowestOf(m, hand), within(0.0F, 0.01));
+        CHECK(real.body.lowestOf(m, hand) > -1.0e-3F);
+    }
+    // Then they come off it: in the slump nothing above the seat touches the floor.
+    fall(rig, kSlumpTime - kSeatTime);
+    const Matrices slumped = rig.pose(kOrigin);
+    for (const Part hand : {Part::HandLeft, Part::HandRight}) {
+        CHECK(real.body.lowestOf(slumped, hand) > 0.02F);
+    }
+}
+
+namespace {
+
+// One crash on the ground, followed for three seconds against the real meshes.
+void wholeFall(const RealRunner& real, float cycles) {
+    INFO("hit " << cycles << " of a cycle into the stride");
+    CharacterRig rig = realRunningAt(cycles);
+    const float reachAtHit = real.body.foremost(rig.pose(kOrigin));
+    for (int i = 1; i <= 720; ++i) {
+        rig.update(1.0F / 240.0F, kCrashed);
+        const float t = rig.fallTime();
+        const Matrices m = rig.pose(kOrigin);
+        INFO("t = " << t);
+        // The floor: nothing goes under it, from the hit on. A millimetre for the floats.
+        CHECK(real.body.lowest(m) > -1.0e-3F);
+        // What is ahead. The fall reaches no further than the run did at the hit or than the
+        // braced forearms do, half a metre, give or take the arc an arm swings on. It is well
+        // behind that by the recoil, and seated the whole body is behind the feet point.
+        const float front = real.body.foremost(m);
+        CHECK(front > std::min(reachAtHit, -0.5F) - 0.02F);
+        if (t >= kRecoilTime) {
+            CHECK(front > -0.2F);
+        }
+        if (t >= kSeatTime) {
+            CHECK(front > 0.0F);
+        }
+        // The left foot is never lifted: its sole is on the floor from the impact on.
+        if (t >= kImpactTime) {
+            CHECK_THAT(real.body.lowestOf(m, Part::FootLeft), within(0.0F, 1e-3));
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("Through the whole fall the body stays out of the floor and out of the obstacle",
+          "[game][character]") {
+    const RealRunner& real = realRunner();
+    SECTION("a crash on the ground, at six points of the stride") {
+        for (const float cycles : {0.0F, 0.13F, 0.3F, 0.5F, 0.63F, 0.8F}) {
+            wholeFall(real, cycles);
+        }
+    }
+    SECTION("a crash in the air: the same against the feet point as it comes down") {
+        CharacterRig rig = realRunner().rig;
+        rig.update(1.0F, {.distance = 1.0e-6F});
+        rig.update(0.2F, {.distance = 1.0F, .rise = -0.2F, .state = PlayerState::Airborne});
+        for (int i = 1; i <= 480; ++i) {
+            // 0.25 s still in the air, then down.
+            rig.update(1.0F / 240.0F,
+                       {.state = i <= 60 ? PlayerState::Airborne : PlayerState::Grounded,
+                        .crashed = true});
+            INFO("step " << i);
+            CHECK(real.body.lowest(rig.pose(kOrigin)) > -0.03F);
+        }
+        CHECK_THAT(rig.joints().shift, within(CharacterRig::kFallShift));
+    }
+}
+
+TEST_CASE("The fall is continuous and does not depend on the frame rate", "[game][character]") {
+    SECTION("no joint jumps: not at the hit, not between two beats, not as the seat lands") {
+        for (const float cycles : {0.0F, 0.3F, 0.7F}) {
+            CharacterRig rig = runningAt(cycles);
+            std::array<float, kPoseFields> last = fieldsOf(rig.joints());
+            for (int i = 0; i < 6000; ++i) {
+                rig.update(1.0e-3F, kCrashed);
+                const std::array<float, kPoseFields> now = fieldsOf(rig.joints());
+                for (std::size_t f = 0; f < kPoseFields; ++f) {
+                    INFO("field " << f << " at step " << i << ", hit at " << cycles);
+                    // The first two fields are metres: the hips land at 3 m/s. The rest are
+                    // radians, and the fastest is an arm on its way down to the seat: 30 a
+                    // second for a moment. In the impact a leg that was straight buckles, and
+                    // there a bend grows like a square root: steep for a moment, never a jump.
+                    const bool buckling = rig.fallTime() < kImpactTime + 1.0e-3F;
+                    const float angle = buckling ? 0.4F : 0.045F;
+                    const float most = f < 2 ? 0.004F : angle;
+                    CHECK(std::isfinite(now.at(f)));
+                    CHECK(std::fabs(now.at(f) - last.at(f)) < most);
+                }
+                last = now;
+            }
+        }
+    }
+    SECTION("the hit itself is no jump: the shorter the first step, the smaller the change") {
+        for (const float cycles : {0.0F, 0.17F, 0.3F, 0.5F, 0.7F}) {
+            float before = 1.0e9F;
+            for (const float dt : {1.0e-3F, 1.0e-5F, 1.0e-7F}) {
+                CharacterRig rig = runningAt(cycles);
+                const std::array<float, kPoseFields> hit = fieldsOf(rig.joints());
+                rig.update(dt, kCrashed);
+                const std::array<float, kPoseFields> now = fieldsOf(rig.joints());
+                float change = 0.0F;
+                for (std::size_t f = 0; f < kPoseFields; ++f) {
+                    change = std::max(change, std::fabs(now.at(f) - hit.at(f)));
+                }
+                INFO("hit at " << cycles << ", first step " << dt << " s");
+                CHECK(change < before);
+                before = change;
+            }
+            CHECK(before < 0.01F);
+        }
+    }
+    SECTION("the same fall at 30, 60, 144 and 1000 steps a second") {
+        for (const float seconds : {0.1F, 0.3F, 0.5F, 1.0F, 3.0F, 9.0F}) {
+            for (const float hz : {30.0F, 60.0F, 144.0F}) {
+                // Whole steps only: the nearest count, and the fine rig stepped to that time.
+                const int steps = static_cast<int>(std::lround(seconds * hz));
+                const float reached = static_cast<float>(steps) / hz;
+                CharacterRig coarse = runningAt(0.3F);
+                for (int i = 0; i < steps; ++i) {
+                    coarse.update(1.0F / hz, kCrashed);
+                }
+                CharacterRig match = fallenAt(0.0F);
+                const int fineSteps = static_cast<int>(std::lround(reached * 10000.0F));
+                for (int i = 0; i < fineSteps; ++i) {
+                    match.update(1.0e-4F, kCrashed);
+                }
+                const std::array<float, kPoseFields> a = fieldsOf(coarse.joints());
+                const std::array<float, kPoseFields> b = fieldsOf(match.joints());
+                for (std::size_t f = 0; f < kPoseFields; ++f) {
+                    INFO("field " << f << " after " << seconds << " s at " << hz << " Hz");
+                    CHECK_THAT(a.at(f), within(b.at(f), 2e-3));
+                }
+                CHECK_THAT(std::remainder(coarse.breathPhase() - match.breathPhase(), kTau),
+                           within(0.0F, 5e-3));
+            }
+        }
+    }
+}
+
+TEST_CASE("Seated, the runner goes on breathing", "[game][character]") {
+    SECTION("the breath waits for the seat") {
+        CharacterRig rig = runningAt(0.3F);
+        fall(rig, kSeatTime - 0.005F);
+        CHECK(rig.breathPhase() == 0.0F);
+        fall(rig, 0.105F);
+        // A tenth of a second in, at the panting rate.
+        CHECK_THAT(rig.breathPhase(), within(CharacterRig::kPantRate * 0.1F, 0.02));
+    }
+    SECTION("a step that straddles the seat breathes only for its part after it") {
+        CharacterRig rig = runningAt(0.3F);
+        rig.update(kSeatTime - 0.1F, kCrashed);
+        rig.update(0.15F, kCrashed); // 0.05 s of it seated
+        CHECK_THAT(rig.breathPhase(), within(CharacterRig::kPantRate * 0.05F, 0.01));
+    }
+    SECTION("panting first, then calm: the clock slows to the resting rate and stays there") {
+        CharacterRig rig = fallenAt(kSeatTime);
+        float last = rig.breathPhase();
+        float lastRate = 1.0e9F;
+        for (int i = 1; i <= 80; ++i) {
+            fall(rig, 0.1F);
+            const float rate = math::wrapTau(rig.breathPhase() - last) / 0.1F;
+            last = rig.breathPhase();
+            INFO("at " << 0.1F * static_cast<float>(i) << " s after the seat: " << rate);
+            CHECK(rate < lastRate + 1.0e-3F); // never faster again
+            CHECK(rate < CharacterRig::kPantRate + 1.0e-3F);
+            CHECK(rate > CharacterRig::kBreathRate - 1.0e-3F);
+            if (static_cast<float>(i) * 0.1F > CharacterRig::kCalmTime + 0.1F) {
+                CHECK_THAT(rate, within(CharacterRig::kBreathRate, 2e-3));
+            }
+            lastRate = rate;
+        }
+        CHECK(rig.breathPhase() >= 0.0F);
+        CHECK(rig.breathPhase() < kTau);
+    }
+    SECTION("the clock never jumps while its rate drops, and stays in [0, 2π) for an hour") {
+        CharacterRig rig = fallenAt(kSeatTime);
+        float last = rig.breathPhase();
+        for (int i = 0; i < 6000; ++i) {
+            rig.update(1.0e-3F, kCrashed);
+            const float step = math::wrapTau(rig.breathPhase() - last);
+            CHECK(step < (CharacterRig::kPantRate * 1.0e-3F) + 1.0e-4F);
+            CHECK(step > (CharacterRig::kBreathRate * 1.0e-3F) - 1.0e-4F);
+            last = rig.breathPhase();
+        }
+        for (int i = 0; i < 3600 * 30; ++i) {
+            rig.update(1.0F / 30.0F, kCrashed);
+        }
+        CHECK(rig.breathPhase() >= 0.0F);
+        CHECK(rig.breathPhase() < kTau);
+        CHECK(std::isfinite(rig.joints().chest));
+    }
+
+    // Ten seconds after the crash, calm: one whole breath, sampled.
+    CharacterRig rig = fallenAt(10.0F);
+    const Matrices start = rig.pose(kOrigin);
+    const float period = kTau / CharacterRig::kBreathRate;
+    float chestLow = 1.0e9F;
+    float chestHigh = -1.0e9F;
+    float chestHighAt = 0.0F;
+    float headHighAt = 0.0F;
+    float headHigh = -1.0e9F;
+    float heldLow = 1.0e9F; // the chest's turn plus what the upper arm gives back of it
+    float heldHigh = -1.0e9F;
+    float spreadLow = 1.0e9F;
+    float spreadHigh = -1.0e9F;
+    const int samples = static_cast<int>(period * 1000.0F);
+    for (int i = 0; i < samples; ++i) {
+        rig.update(1.0e-3F, kCrashed);
+        const CharacterPose j = rig.joints();
+        const Matrices m = rig.pose(kOrigin);
+        const float t = static_cast<float>(i) * 1.0e-3F;
+        chestLow = std::min(chestLow, j.chest);
+        if (j.chest > chestHigh) {
+            chestHigh = j.chest;
+            chestHighAt = t;
+        }
+        // The head's own joint moves against the chest's: its low is the chest's high.
+        if (-j.head > headHigh) {
+            headHigh = -j.head;
+            headHighAt = t;
+        }
+        spreadLow = std::min(spreadLow, j.left.armSpread);
+        spreadHigh = std::max(spreadHigh, j.left.armSpread);
+        const float held = j.chest + (j.left.upperArm / CharacterRig::kBreathArm);
+        heldLow = std::min(heldLow, held);
+        heldHigh = std::max(heldHigh, held);
+
+        // What sits on the floor does not move at all.
+        for (const Part still : {Part::Pelvis, Part::ThighLeft, Part::ShinLeft, Part::FootLeft,
+                                 Part::ThighRight, Part::ShinRight, Part::FootRight}) {
+            REQUIRE(part(m, still) == part(start, still));
+        }
+        CHECK(j.left.upperArm == j.right.upperArm); // both sides breathe alike
+        CHECK(j.left.armSpread == j.right.armSpread);
+    }
+
+    SECTION("the chest still rises and sinks, by kBreathChest each way") {
+        CHECK_THAT(chestHigh - chestLow, within(2.0F * CharacterRig::kBreathChest, 2e-4));
+    }
+    SECTION("the head gives a share of it back, a little late") {
+        // Later than the chest by kBreathLag of the clock.
+        const float late = headHighAt - chestHighAt;
+        const float lag = CharacterRig::kBreathLag / CharacterRig::kBreathRate;
+        CHECK_THAT(std::remainder(late - lag, period), within(0.0F, 5e-3));
+    }
+    SECTION("the arms hang: they give kBreathArm of the chest's turn back, in step with it") {
+        CHECK_THAT(heldHigh - heldLow, within(0.0F, 1e-5));
+        // And they shrug: out as the chest lifts, in as it sinks.
+        CHECK_THAT(spreadHigh - spreadLow,
+                   within(2.0F * CharacterRig::kBreathShrug * CharacterRig::kBreathChest, 2e-4));
+    }
+    SECTION("it shows: the shoulders travel a few centimetres, the head more") {
+        CharacterRig probe = fallenAt(10.0F);
+        math::Vec3 lowS(1e9F, 1e9F, 1e9F);
+        math::Vec3 highS(-1e9F, -1e9F, -1e9F);
+        float headLow = 1e9F;
+        float headTop = -1e9F;
+        for (int i = 0; i < samples; i += 5) {
+            fall(probe, 0.005F);
+            const Matrices m = probe.pose(kOrigin);
+            const math::Vec3 shoulder = pivot(m, Part::UpperArmLeft);
+            lowS = math::Vec3(std::min(lowS.x, shoulder.x), std::min(lowS.y, shoulder.y),
+                              std::min(lowS.z, shoulder.z));
+            highS = math::Vec3(std::max(highS.x, shoulder.x), std::max(highS.y, shoulder.y),
+                               std::max(highS.z, shoulder.z));
+            const float crown = pointOf(m, Part::Head, math::Vec3(0.0F, 0.4F, 0.0F)).y;
+            headLow = std::min(headLow, crown);
+            headTop = std::max(headTop, crown);
+        }
+        CHECK(math::length(highS - lowS) > 0.03F);
+        CHECK(math::length(highS - lowS) < 0.08F);
+        CHECK(headTop - headLow > 0.01F);
+    }
+}
+
+TEST_CASE("Right after the fall the runner pants: deeper breaths, and faster",
+          "[game][character]") {
+    // The first whole breath after the slump against one ten seconds later.
+    const auto swing = [](float from, float seconds) {
+        CharacterRig rig = fallenAt(from);
+        float low = 1.0e9F;
+        float high = -1.0e9F;
+        for (int i = 0; i < static_cast<int>(seconds * 500.0F); ++i) {
+            rig.update(2.0e-3F, kCrashed);
+            low = std::min(low, rig.joints().chest);
+            high = std::max(high, rig.joints().chest);
+        }
+        return high - low;
+    };
+    const float early = swing(kSlumpTime, 1.0F);
+    const float late = swing(12.0F, 3.0F);
+    CHECK_THAT(late, within(2.0F * CharacterRig::kBreathChest, 5e-4));
+    CHECK(early > late * 1.3F);
+    CHECK(early < (2.0F * CharacterRig::kPantChest) + 1.0e-4F);
+}
+
 TEST_CASE("CharacterRig::reset returns to phase 0, standing and at rest", "[game][character]") {
     CharacterRig rig = runningAt(0.2F);
     rig.update(
@@ -1744,11 +2437,20 @@ TEST_CASE("CharacterRig::reset returns to phase 0, standing and at rest", "[game
     REQUIRE(rig.jumpWeight() > 0.0F);
     REQUIRE(rig.runWeight() == 1.0F);
     REQUIRE(rig.joints().roll != 0.0F);
+    // And a crash on top, long enough to be seated and breathing.
+    for (int i = 0; i < 240; ++i) {
+        rig.update(1.0F / 120.0F, {.crashed = true});
+    }
+    REQUIRE(rig.fallTime() > CharacterRig::kSlumpTime);
+    REQUIRE(rig.breathPhase() > 0.0F);
+    REQUIRE(rig.joints().shift > 0.0F);
 
     rig.reset();
     CHECK(rig.phase() == 0.0F);
     CHECK(rig.jumpWeight() == 0.0F);
     CHECK(rig.runWeight() == 0.0F);
+    CHECK(rig.fallTime() == 0.0F);
+    CHECK(rig.breathPhase() == 0.0F);
     CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
     CHECK(rig.pose(kOrigin) == makeRig().pose(kOrigin));
     // And nothing is left moving: a step later it still stands, with no dip and no lean.
@@ -1782,6 +2484,12 @@ TEST_CASE("CharacterRig::update, joints, pose and lerp never allocate", "[game][
         CHECK(leg.knee > 0.0F);
         CHECK(m.at(0).at(3, 3) == 1.0F);
         CHECK(bent.at(14).at(3, 3) == 1.0F);
+    }
+    // A crash, the fall and ten seconds of breathing.
+    for (int i = 0; i < 600; ++i) {
+        rig.update(1.0F / 60.0F, {.crashed = true});
+        const Matrices m = rig.pose(feet);
+        CHECK(m.at(0).at(3, 3) == 1.0F);
     }
     CHECK(g_allocations == before);
 }

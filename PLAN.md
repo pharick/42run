@@ -21,7 +21,7 @@ and scaffolds glue only.
   a post-process pass, the jointed runner and the jointed kitten. Open: M4.3, M4.4, M4.8,
   M4.9, M4.11b, M4.15d (the runner's slide pose).
 - **M5** has not started.
-- 37 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 39 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 
 > **2026-11-12 note (revision):** this section and "What is next" are new. The sections from
@@ -1552,6 +1552,54 @@ pooling, interleaved vs separate vertex buffers.
       - [ ] **M4.15d Slide pose** (after M4.8). The `slide` reference pose, hips at 0.32 m,
         blended in and out over 0.1 s with the same smoothstep. **Done when** the runner's
         silhouette fits under the 0.8 m slide box for the whole slide.
+      - [x] **M4.15e Fall** (added 2026-11-13). A crash plays a fall instead of freezing the
+        run pose. The runner is knocked back, never forward: the obstacle is ahead, the track
+        behind is empty, and the chase camera looks from behind. Four keys as targets, like
+        the jump's, on a clock of seconds since the hit: **impact** (the hips stop, the chest
+        and the head go on), **recoil** (the arms up, the hips falling back), **seat** (the
+        hips on the floor behind the feet, the hands back) and **slump** (the chest and the
+        head hanging). The hips' drop accelerates and stops dead, and the `dip_` spring gives
+        the bounce. The feet are held by `solveLeg`. New: `CharacterPose::shift` (hips behind
+        the feet point), `CharacterMotion::crashed`, `CharacterRig::fallTime()`, and
+        `Player::fall(deltaTime)` so a crash in the air comes down. `Game` updates the rig in
+        GameOver. Once seated the runner keeps **breathing**: a clock of its own moves the
+        chest, with the head a little behind it and the arms giving the chest's turn back so
+        the hands stay on the floor. It starts as panting and calms down, so the clock is an
+        accumulated phase, not rate times time. **Done when** a crash on the ground and a crash
+        in the air both end seated on the floor, no part goes under the floor or ahead of the
+        feet point at the hit, the fall is the same at 60 and 1000 steps per second, the
+        seated runner still moves ten seconds later with its hips and feet fixed and its hands
+        within 1 cm, and a retry stands up at once.
+        Left for later: a crash that lands on top of an obstacle, and a trip forward over a
+        hop.
+> **2026-11-13 note (M4.15e, as built):** written by Claude at the user's request ("implement
+> this step for me"), the same day it was asked for.
+> - The beats are at 0.07, 0.22, 0.42 and 1.0 s. The first is a blend from the joints at the
+>   hit, fast and then held; the others blend the keys' targets and solve the legs.
+> - The hips are not in the keys. They follow one arc: back at a steady speed to `kFallShift`
+>   0.72 m, down as the square of the time. So the recoil is no stop on their way.
+> - Deviation: the rebound is a closed form of the clock, `kSeatBounce * x * exp(1 - x)`, not
+>   a kick on `dip_`. A dip goes down, and the seat is already on the floor.
+> - Deviation: no `kSeatHeight`. The seated hip height follows the pelvis' tilt from two
+>   numbers of the mesh, `kSeatDepth` and `kSeatBack`, and a test ties both to the OBJ.
+> - Deviation: in the impact the legs are solved again from where the feet were, not mixed
+>   angle by angle. Mixed, a foot went 3 cm under the floor for 25 ms. Solved, a leg that was
+>   straight buckles with a square root's steep start, which the continuity test allows for.
+> - Deviation: the slump does not keep the hands on the floor. They touch it as the seat
+>   lands, then the arms drape outside the legs. So the "hands within 1 cm" check is gone:
+>   nothing above the seat touches anything, and the breath can move all of it.
+> - The breath is deeper than first proposed, so it shows from the chase camera: the chest
+>   turns 6 degrees each way while panting and 3.5 at rest, which moves the shoulders 4.5 cm.
+>   The arms give 0.8 of it back and shrug by half of it; the head gives half back, 0.6
+>   radians of the clock late. The clock adds up the rate of each step's middle, and only the
+>   part of a step after the seat counts, so 30 and 1000 steps a second agree.
+> - A crash in the air: `Player::fall` cuts the rise and brings the feet point down, and the
+>   rig's clock waits at the recoil until it is. `player_.update` would not do: its lane ease
+>   would carry the body sideways into what it hit.
+> - Seated, every vertex is behind the feet point by 5 cm. The fall reaches no further ahead
+>   than the run did at the hit.
+> - Seen: two strips of the real fall, from the side and from behind. Not seen: the game,
+>   where only the menu can be reached without playing.
 > **2026-11-13 note (M4.15a, done):**
 > - `CharacterSkeleton` holds the ten sockets, and `fromKit` prints one line per missing one:
 >   `game: runner_thigh has no 'knee' attach line`.

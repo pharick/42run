@@ -2,6 +2,7 @@
 
 #include "game/lanes.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace game {
@@ -42,21 +43,31 @@ void Player::update(float deltaTime, const PlayInput& input) noexcept {
         state_ = PlayerState::Airborne;
     }
 
-    // Update vertical position and speed
-    if (state_ == PlayerState::Airborne) {
-        verticalSpeed_ -= tuning_.gravity() * deltaTime;
-        y_ += verticalSpeed_ * deltaTime;
-
-        if (y_ <= groundY_ && verticalSpeed_ < 0.0F) {
-            y_ = groundY_;
-            verticalSpeed_ = 0.0F;
-            state_ = PlayerState::Grounded;
-        }
-    }
+    applyGravity(deltaTime);
 
     // Smoothly interpolate x position towards the target lane position
     const float deltaX = laneX(lane_) - x_;
     x_ += deltaX * (1.0F - std::exp(-tuning_.laneEase * deltaTime));
+}
+
+void Player::fall(float deltaTime) noexcept {
+    // The hit stopped the jump: whatever was left of the rise is gone
+    verticalSpeed_ = std::min(verticalSpeed_, 0.0F);
+    applyGravity(deltaTime);
+}
+
+void Player::applyGravity(float deltaTime) noexcept {
+    if (state_ != PlayerState::Airborne) {
+        return;
+    }
+    verticalSpeed_ -= tuning_.gravity() * deltaTime;
+    y_ += verticalSpeed_ * deltaTime;
+
+    if (y_ <= groundY_ && verticalSpeed_ < 0.0F) {
+        y_ = groundY_;
+        verticalSpeed_ = 0.0F;
+        state_ = PlayerState::Grounded;
+    }
 }
 
 void Player::moveForward(float distance) noexcept {

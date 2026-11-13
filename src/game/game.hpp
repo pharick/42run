@@ -110,10 +110,10 @@ public:
      * Menu: `confirm` starts the loaded run, `back` asks to quit. Running: `pause` pauses, else
      * the run advances: player input, speed from the difficulty curve, the move split into
      * sub-steps of at most kMaxStep with a collision test after each, then the camera. Paused:
-     * `confirm` resumes, `back` goes to the menu. GameOver: `confirm` retries with the next seed,
-     * `back` goes to the menu. The inspect toggle works in any state, and `back` leaves the
-     * orbit walk. Keeps the feet and the camera it started from, so render() and camera() can
-     * blend from them. Never allocates.
+     * `confirm` resumes, `back` goes to the menu. GameOver: the runner falls and the companion
+     * sits; `confirm` retries with the next seed, `back` goes to the menu. The inspect toggle works
+     * in any state, and `back` leaves the orbit walk. Keeps the feet and the camera it started
+     * from, so render() and camera() can blend from them. Never allocates.
      */
     void update(float deltaTime, const Input& input);
     /**

@@ -49,6 +49,7 @@ struct SidePose {
 /** A whole-body pose as joint angles, radians; all zero stands straight with the soles at y = 0. */
 struct CharacterPose {
     float lift{0.0F};     // m, hips above kRootHeight
+    float shift{0.0F};    // m, hips behind the feet point, toward +z
     float pelvis{0.0F};   // positive leans forward
     float chest{0.0F};    // positive leans forward
     float twist{0.0F};    // about y, the chest against the pelvis
@@ -88,13 +89,15 @@ struct CharacterMotion {
      */
     float rise{0.0F};
     PlayerState state{PlayerState::Grounded};
+    bool crashed{false}; // the run ended on an obstacle: fall back and stay down
 };
 
 /**
  * The fifteen-part runner, posed around a feet point: standing, a distance-driven run cycle whose
  * planted foot does not slip, a jump that tucks and reaches for the ground, a dip of the hips on
  * take-off and on landing, and a lean into a lane change. The cycle's phase is 0 as the left
- * foot lands and pi as the right one does.
+ * foot lands and pi as the right one does. A crash knocks it back onto its seat, where it sits
+ * slumped and goes on breathing.
  */
 class CharacterRig {
 public:
@@ -143,6 +146,30 @@ public:
     static constexpr float kRollRate{20.0F};               // 1/s, the spring of the chest's lean
     static constexpr float kHeadRate{10.0F}; // 1/s, the spring of the head following it
 
+    /** The fall's beats, seconds on its clock, which starts at the hit. */
+    static constexpr float kImpactTime{0.07F}; // the hips stopped, the chest thrown forward
+    static constexpr float kRecoilTime{0.22F}; // the arms up, the hips falling back
+    static constexpr float kSeatTime{0.42F};   // the seat meets the floor
+    static constexpr float kSlumpTime{1.0F};   // slumped, at rest
+
+    static constexpr float kImpactHips{0.74F}; // m, hips above the feet point at the impact
+    static constexpr float kSeatDepth{0.16F};  // m, the pelvis' underside below the hip joints
+    static constexpr float kSeatBack{0.13F};   // m, the pelvis' rear edge behind the hip joints
+    static constexpr float kFallShift{0.72F};  // m, hips behind the feet point, seated
+    static constexpr float kFallFeet{0.25F};   // m, ankles behind the feet point, seated
+    static constexpr float kSeatBounce{0.02F}; // m, the hips' rebound off the floor
+    static constexpr float kBounceRate{25.0F}; // 1/s, how fast the rebound comes and goes
+
+    static constexpr float kPantRate{9.0F};   // radians/s, the breath clock right after the fall
+    static constexpr float kBreathRate{2.5F}; // radians/s, the breath clock at rest
+    static constexpr float kCalmTime{4.0F};   // s after the seat for the panting to calm
+    static constexpr float kPantChest{math::radians(6.0F)};   // radians each way, panting
+    static constexpr float kBreathChest{math::radians(3.5F)}; // radians each way, at rest
+    static constexpr float kBreathArm{0.8F};   // share of the breath the upper arms give back
+    static constexpr float kBreathShrug{0.5F}; // share of it that spreads the arms: a shrug
+    static constexpr float kBreathHead{0.5F};  // share of the breath the head gives back
+    static constexpr float kBreathLag{0.6F};   // radians of the clock the head trails by
+
     /**
      * Reads the ten sockets and the fifteen part assets from `kit`. Prints the reason and returns
      * nullopt when a socket or an asset is missing.
@@ -152,7 +179,8 @@ public:
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
     /**
      * The joint angles of this frame: standing eased into the run cycle by runWeight(), then
-     * into the jump by jumpWeight(), with the hips' dip under both and the lean on top.
+     * into the jump by jumpWeight(), with the hips' dip under both and the lean on top. After a
+     * crash: the fall at fallTime(), from the pose at the hit, with the breath on the slump.
      */
     [[nodiscard]] CharacterPose joints() const noexcept;
 
@@ -160,9 +188,11 @@ public:
      * One step of `deltaTime` seconds. Advances the cycle by the distance when grounded; moves
      * the run and jump weights; dips the hips as the state changes between ground and air; and
      * pulls the lean toward the sideways speed. Time drives the blends and the springs only.
+     * With `motion.crashed` the cycle and the jump stop: the first such step keeps the pose it
+     * finds, and time runs the fall's clock and then the breath's.
      */
     void update(float deltaTime, const CharacterMotion& motion) noexcept;
-    /** Returns to phase 0, standing. */
+    /** Returns to phase 0, standing, with no fall. */
     void reset() noexcept;
 
     /**
@@ -179,20 +209,31 @@ public:
     [[nodiscard]] float jumpWeight() const noexcept;
     /** Returns the weight of the run cycle against standing, in [0, 1]. */
     [[nodiscard]] float runWeight() const noexcept;
+    /**
+     * Returns the fall's clock, seconds since the hit; 0 while the run goes on. It waits at
+     * kRecoilTime while a crash in the air is still coming down.
+     */
+    [[nodiscard]] float fallTime() const noexcept;
+    /** Returns the breath clock, radians in [0, 2π); it runs once the seat has landed. */
+    [[nodiscard]] float breathPhase() const noexcept;
 
 private:
     CharacterRig(const CharacterSkeleton& skeleton,
                  const std::array<AssetId, kPartCount>& meshes) noexcept;
 
     CharacterSkeleton skeleton_;
-    float phase_{0.0F};      // radians in [0, 2π)
-    float jumpWeight_{0.0F}; // 0 run, 1 jump pose
-    float runWeight_{0.0F};  // 0 standing, 1 run cycle
-    float rise_{0.0F};       // the last airborne step's CharacterMotion::rise, in [-1, 1]
-    bool airborne_{false};   // the last step's state
-    math::Spring dip_;       // m, the hips below their pose; kicked on take-off and landing
-    math::Spring roll_;      // radians, the chest's lean into a lane change
-    math::Spring headRoll_;  // radians, the head's lean in the world, following the chest's
+    float phase_{0.0F};       // radians in [0, 2π)
+    float jumpWeight_{0.0F};  // 0 run, 1 jump pose
+    float runWeight_{0.0F};   // 0 standing, 1 run cycle
+    float rise_{0.0F};        // the last airborne step's CharacterMotion::rise, in [-1, 1]
+    bool airborne_{false};    // the last step's state
+    bool crashed_{false};     // the last step's CharacterMotion::crashed
+    float fallTime_{0.0F};    // seconds on the fall's clock
+    float breathPhase_{0.0F}; // radians in [0, 2π)
+    CharacterPose hitPose_;   // the joints at the hit, what the fall starts from
+    math::Spring dip_;        // m, the hips below their pose; kicked on take-off and landing
+    math::Spring roll_;       // radians, the chest's lean into a lane change
+    math::Spring headRoll_;   // radians, the head's lean in the world, following the chest's
     std::array<AssetId, kPartCount> meshes_{};
 };
 

@@ -32,7 +32,7 @@ parent: pelvis `waist`/`hip_l`/`hip_r`, chest `neck`/`shoulder_l`/`shoulder_r`, 
 `elbow`, forearm `wrist`, thigh `knee`, shin `ankle`.
 
 ```
-pelvis   = T(feet + (0, 0.80 + bob, 0)) * Ry(180°) * Rx(lean)
+pelvis   = T(feet + (0, 0.80 + lift, shift)) * Ry(180°) * Rx(lean)   // shift: hips behind the feet, a fall
 chest    = pelvis * T(waist) * Rz(roll) * Ry(twist) * Rx(chestLean)   // roll: the lean into a lane change
 head     = chest  * T(neck)  * Rz(headRoll) * Rx(nod)
 upperArm = chest  * T(shoulder) * Rz(spread) * Rx(swing)
@@ -44,6 +44,19 @@ foot     = shin   * T(ankle) * Rx(footPitch)
 ```
 `uv run tools/blender_render.py runner` renders the reference poses (rest, run, passing, jump,
 slide) from front, side and behind into `build/renders/blender_runner_sheet.png`.
+
+**The fall (M4.15e).** A crash knocks the runner back onto its seat, on a clock of seconds since
+the hit. Four keys as targets: the impact at 0.07 s (the hips stopped, the chest and the head
+thrown on, the forearms up before the face), the recoil at 0.22 s (the spine arched back, the
+arms flung up, one foot off the floor), the seat at 0.42 s (the hips on the floor, the knees up,
+the hands down behind) and the slump at 1.0 s (the chest over the knees, the head hanging, the
+arms draped outside the legs). The hips follow one arc of their own: back at a steady speed to
+0.72 m behind the feet point, down as the square of the time, then one 2 cm rebound. The seated
+hip height follows the pelvis' tilt, `0.16 cos(lean) + 0.13 sin|lean|`, from the mesh's own
+underside and rear edge. The feet are held on the floor by the leg solver and end 0.25 m behind
+the feet point, so the seated body is clear of what it hit. Then the runner breathes: the chest
+turns 6 degrees each way while it pants, 3.5 at rest, on a clock that slows from 9 to 2.5
+radians a second over four seconds.
 
 ## Kitten v2 (M4.16, from the concept sheet's companion)
 
