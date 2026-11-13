@@ -1,6 +1,6 @@
-// M3.3, M4.15a: the character rig - sockets from kit.txt, a pose as joint angles, the tree
-// that turns a pose into fifteen part matrices, a distance-driven walk cycle and the jump blend.
-// Pure math, no GL.
+// M3.3, M4.15a, M4.15b: the character rig - sockets from kit.txt, a pose as joint angles, the
+// tree that turns a pose into fifteen part matrices, two-bone leg IK, a distance-driven run
+// cycle whose planted foot does not slip, and the stand, run and jump blends. Pure math, no GL.
 
 #include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
@@ -34,6 +34,7 @@ using game::CharacterPose;
 using game::CharacterRig;
 using game::CharacterSkeleton;
 using game::Kit;
+using game::LegAngles;
 using game::PlayerState;
 using game::SidePose;
 using Part = game::CharacterRig::Part;
@@ -231,6 +232,33 @@ CharacterRig makeRig() {
         std::abort();
     }
     return *rig;
+}
+
+// A rig in the run: the run weight at 1, the phase all but 0 (the left foot landing).
+CharacterRig runningRig() {
+    CharacterRig rig = makeRig();
+    rig.update(1.0F, 1.0e-6F, PlayerState::Grounded);
+    return rig;
+}
+
+// A running rig `cycles` of a cycle on: no time passes, so only the phase moves.
+CharacterRig runningAt(float cycles) {
+    CharacterRig rig = runningRig();
+    rig.update(0.0F, CharacterRig::kStrideLength * cycles, PlayerState::Grounded);
+    return rig;
+}
+
+// The share of the cycle one foot is planted for: from its landing, at phase 0 for the left
+// foot and pi for the right one.
+constexpr float kContact = CharacterRig::kContactLength / CharacterRig::kStrideLength;
+
+// Where the leg's own maths puts the ankle against the hip: forward and down, m, from the two
+// angles solveLeg returns (the thigh from straight down, positive back; the knee's bend).
+std::pair<float, float> ankleOf(LegAngles leg) {
+    const float forward =
+        (-kThigh * std::sin(leg.thigh)) - (kShin * std::sin(leg.thigh + leg.knee));
+    const float down = (kThigh * std::cos(leg.thigh)) + (kShin * std::cos(leg.thigh + leg.knee));
+    return {forward, down};
 }
 
 // Each part with the part it hangs from and the socket between them. The pelvis is the root.
@@ -741,7 +769,77 @@ TEST_CASE("A joint moves the parts below it and no other", "[game][character]") 
     }
 }
 
-// ------------------------------------------------------------------ the walk cycle
+// ------------------------------------------------------------------ the leg solver
+TEST_CASE("solveLeg puts the ankle where it is asked to", "[game][character]") {
+    SECTION("straight down at full reach: a straight leg") {
+        const LegAngles leg = game::solveLeg(kThigh, kShin, 0.0F, kThigh + kShin);
+        CHECK_THAT(leg.thigh, within(0.0, 1e-3));
+        CHECK_THAT(leg.knee, within(0.0, 1e-3));
+    }
+    SECTION("under the hip and lifted: the knee folds and comes forward") {
+        const LegAngles leg = game::solveLeg(kThigh, kShin, 0.0F, 0.5F);
+        CHECK(leg.thigh < deg(-30.0F)); // the thigh swings forward
+        CHECK(leg.knee > deg(60.0F));
+        const auto [forward, down] = ankleOf(leg);
+        CHECK_THAT(forward, within(0.0, 1e-4));
+        CHECK_THAT(down, within(0.5, 1e-4));
+    }
+    SECTION("every point in reach is met, and the knee only ever bends one way") {
+        for (int i = -8; i <= 8; ++i) {
+            for (int j = 3; j <= 14; ++j) {
+                const float forward = 0.05F * static_cast<float>(i);
+                const float down = 0.05F * static_cast<float>(j);
+                if (std::hypot(forward, down) > kThigh + kShin - 0.01F) {
+                    continue;
+                }
+                INFO("forward " << forward << " down " << down);
+                const LegAngles leg = game::solveLeg(kThigh, kShin, forward, down);
+                const auto [gotForward, gotDown] = ankleOf(leg);
+                CHECK_THAT(gotForward, within(forward, 1e-4));
+                CHECK_THAT(gotDown, within(down, 1e-4));
+                CHECK(leg.knee >= 0.0F);
+                CHECK(leg.knee <= math::kPi);
+                // The knee points forward: it is ahead of the line from the hip to the ankle.
+                const float kneeForward = -kThigh * std::sin(leg.thigh);
+                const float kneeDown = kThigh * std::cos(leg.thigh);
+                CHECK((kneeForward * down) - (kneeDown * forward) >= -1e-5F);
+            }
+        }
+    }
+    SECTION("out of reach: a straight leg along the line to the point") {
+        for (const auto& [forward, down] : {std::pair{0.6F, 0.6F}, std::pair{-0.9F, 0.3F},
+                                            std::pair{0.0F, 2.0F}, std::pair{0.5F, 0.52F}}) {
+            INFO("forward " << forward << " down " << down);
+            const LegAngles leg = game::solveLeg(kThigh, kShin, forward, down);
+            CHECK_THAT(leg.knee, within(0.0, 2e-3));
+            const auto [gotForward, gotDown] = ankleOf(leg);
+            const float scale = (kThigh + kShin) / std::hypot(forward, down);
+            CHECK_THAT(gotForward, within(forward * scale, 1e-3));
+            CHECK_THAT(gotDown, within(down * scale, 1e-3));
+        }
+    }
+    SECTION("no point gives a NaN: the hip itself, behind it, above it") {
+        for (const auto& [forward, down] :
+             {std::pair{0.0F, 0.0F}, std::pair{1.0e-9F, -1.0e-9F}, std::pair{0.0F, -0.4F},
+              std::pair{0.01F, 0.01F}, std::pair{-0.3F, -0.3F}, std::pair{50.0F, 0.0F}}) {
+            INFO("forward " << forward << " down " << down);
+            const LegAngles leg = game::solveLeg(kThigh, kShin, forward, down);
+            CHECK(std::isfinite(leg.thigh));
+            CHECK(std::isfinite(leg.knee));
+            CHECK(leg.knee >= 0.0F);
+        }
+    }
+    SECTION("unequal bones: the solver takes the lengths it is given") {
+        const LegAngles leg = game::solveLeg(0.5F, 0.2F, 0.2F, 0.5F);
+        const float forward =
+            (-0.5F * std::sin(leg.thigh)) - (0.2F * std::sin(leg.thigh + leg.knee));
+        const float down = (0.5F * std::cos(leg.thigh)) + (0.2F * std::cos(leg.thigh + leg.knee));
+        CHECK_THAT(forward, within(0.2, 1e-4));
+        CHECK_THAT(down, within(0.5, 1e-4));
+    }
+}
+
+// ------------------------------------------------------------------ the phase
 TEST_CASE("CharacterRig::update drives the phase by distance, not time", "[game][character]") {
     CharacterRig rig = makeRig();
     constexpr float kDt = 1.0F / 60.0F;
@@ -774,93 +872,352 @@ TEST_CASE("CharacterRig::update drives the phase by distance, not time", "[game]
             CHECK(rig.phase() < kTau);
         }
     }
-    SECTION("a 60 Hz run at 8 m/s cycles every 0.2 s") {
-        // 66 frames = 1.1 s = 8.8 m = 5.5 strides: the fifth wrap is well inside the window and
-        // the sixth well outside it, so float rounding at the 2π boundary cannot move the count.
+    SECTION("at 8 m/s the runner takes about five steps a second") {
+        // Two steps to a cycle. The old 1.6 m stride was ten steps a second, a blur.
+        const float stepsPerSecond = 2.0F * 8.0F / CharacterRig::kStrideLength;
+        CHECK(stepsPerSecond >= 4.0F);
+        CHECK(stepsPerSecond <= 6.0F);
+        // Counted on the rig: wraps of the phase over 2.75 cycles, so float rounding at the 2π
+        // boundary cannot move the count.
+        const int frames = 240;
+        const float distance = 2.75F * CharacterRig::kStrideLength;
         int wraps = 0;
         float last = rig.phase();
-        for (int i = 0; i < 66; ++i) {
-            rig.update(kDt, 8.0F * kDt, PlayerState::Grounded);
+        for (int i = 0; i < frames; ++i) {
+            rig.update(kDt, distance / static_cast<float>(frames), PlayerState::Grounded);
             if (rig.phase() < last) {
                 ++wraps;
             }
             last = rig.phase();
         }
-        CHECK(wraps == 5);
-        CHECK_THAT(rig.phase(), within(math::kPi, 1e-3)); // half a stride into the sixth
+        CHECK(wraps == 2);
+        CHECK_THAT(rig.phase(), within(0.75F * kTau, 1e-3));
     }
 }
 
-TEST_CASE("The limbs swing with the phase: legs opposite each other, arms opposite the legs",
-          "[game][character]") {
+// ------------------------------------------------------------------ standing and running
+TEST_CASE("The runner stands until it moves, and eases into the run", "[game][character]") {
     CharacterRig rig = makeRig();
-    const math::Vec3 feet(0.0F, 0.0F, 0.0F);
-    const math::Vec3 hips(0.0F, CharacterRig::kRootHeight, 0.0F);
+    const float step = 0.1F; // m, any positive distance
 
-    rig.update(0.0F, CharacterRig::kStrideLength / 4.0F, PlayerState::Grounded); // phase π/2
-    const CharacterPose joints = rig.joints();
-    const Matrices m = rig.pose(feet);
-
-    SECTION("full amplitude at the quarter cycle: thighs and upper arms, nothing else yet") {
-        // M4.15a keeps the v2 motion on the new skeleton: straight limbs on one sine.
-        CharacterPose want;
-        want.lift = CharacterRig::kBob;
-        want.left.thigh = CharacterRig::kLegSwing;
-        want.right.thigh = -CharacterRig::kLegSwing;
-        want.left.upperArm = -CharacterRig::kArmSwing;
-        want.right.upperArm = CharacterRig::kArmSwing;
-        const std::array<float, kPoseFields> got = fieldsOf(joints);
-        const std::array<float, kPoseFields> expected = fieldsOf(want);
+    SECTION("a new rig stands: the rest pose, whatever the phase says") {
+        CHECK(rig.runWeight() == 0.0F);
+        CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
+        rig.update(0.0F, CharacterRig::kStrideLength / 3.0F, PlayerState::Grounded);
+        REQUIRE(rig.phase() > 1.0F);
+        CHECK(rig.runWeight() == 0.0F); // no time passed, so no blend
+        CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
+    }
+    SECTION("the weight rises at kPoseBlend per second while the runner covers ground") {
+        rig.update(0.5F / CharacterRig::kPoseBlend, step, PlayerState::Grounded);
+        CHECK_THAT(rig.runWeight(), within(0.5));
+        rig.update(1.0F, step, PlayerState::Grounded);
+        CHECK(rig.runWeight() == 1.0F); // clamped
+    }
+    SECTION("it rises in the air too: a jump is still a run") {
+        rig.update(0.5F / CharacterRig::kPoseBlend, step, PlayerState::Airborne);
+        CHECK_THAT(rig.runWeight(), within(0.5));
+    }
+    SECTION("it falls when the runner stands, and clamps at 0") {
+        rig.update(1.0F, step, PlayerState::Grounded);
+        rig.update(0.25F / CharacterRig::kPoseBlend, 0.0F, PlayerState::Grounded);
+        CHECK_THAT(rig.runWeight(), within(0.75));
+        rig.update(1.0F, 0.0F, PlayerState::Grounded);
+        CHECK(rig.runWeight() == 0.0F);
+    }
+    SECTION("half way in, every angle is half the run's") {
+        CharacterRig full = makeRig();
+        full.update(1.0F, step, PlayerState::Grounded);
+        rig.update(0.5F / CharacterRig::kPoseBlend, step, PlayerState::Grounded);
+        REQUIRE(rig.phase() == full.phase());
+        const std::array<float, kPoseFields> half = fieldsOf(rig.joints());
+        const std::array<float, kPoseFields> run = fieldsOf(full.joints());
         for (std::size_t i = 0; i < kPoseFields; ++i) {
             INFO("field " << i);
-            CHECK_THAT(got.at(i), within(expected.at(i)));
+            CHECK_THAT(half.at(i), within(run.at(i) / 2.0F, 1e-5));
         }
+    }
+    SECTION("at 60 Hz the run is in within about 1/15 s") {
+        int frames = 0;
+        while (rig.runWeight() < 1.0F && frames < 60) {
+            rig.update(1.0F / 60.0F, 8.0F / 60.0F, PlayerState::Grounded);
+            ++frames;
+        }
+        CHECK(frames == 4); // ceil(60 / 15)
+    }
+}
+
+// ------------------------------------------------------------------ the run cycle
+TEST_CASE("A planted foot stays where it landed", "[game][character]") {
+    // The done-when of M4.15b, measured in the world: the runner is moved down the track by the
+    // same distance the rig is fed, and the sole of each foot is watched through its contact.
+    const auto [speed, hz] = GENERATE(table<float, float>({
+        {8.0F, 120.0F},  // the game's fixed step at the base speed
+        {16.0F, 120.0F}, // and at the top speed
+        {8.0F, 1000.0F}, // finely, so the edges of a contact are seen
+        {3.0F, 60.0F},
+    }));
+    INFO("speed " << speed << " m/s at " << hz << " Hz");
+    CharacterRig rig = runningRig();
+    const float dt = 1.0F / hz;
+    const float floorY = 0.5F;
+    const math::Vec3 sole(0.0F, -kSole, 0.0F);
+
+    struct Contact {
+        bool open{false};
+        float zMin{0.0F};
+        float zMax{0.0F};
+        int samples{0};
+    };
+    std::array<Contact, 2> feet{};
+    int contacts = 0;
+    double distance = 0.0;
+    const double total = 6.0 * static_cast<double>(CharacterRig::kStrideLength);
+    while (distance < total) {
+        rig.update(dt, speed * dt, PlayerState::Grounded);
+        distance += static_cast<double>(speed * dt);
+        const Matrices m =
+            rig.pose(math::Vec3(0.0F, floorY, static_cast<float>(-distance))); // toward -z
+        const float u = rig.phase() / kTau;
+        const std::array<float, 2> place{u, u < 0.5F ? u + 0.5F : u - 0.5F}; // left, right
+        const std::array<Part, 2> foot{Part::FootLeft, Part::FootRight};
+        for (std::size_t side = 0; side < 2; ++side) {
+            Contact& contact = feet.at(side);
+            // A margin of one sample at each edge: the step that crosses an edge is on neither
+            // side of it.
+            const float margin = (speed * dt) / CharacterRig::kStrideLength;
+            const bool planted = place.at(side) > margin && place.at(side) < kContact - margin;
+            if (!planted) {
+                if (contact.open && contact.samples >= 2) {
+                    INFO("foot " << side << ", contact with " << contact.samples << " samples");
+                    // The plan allows 5 cm. The path makes it nothing but float noise.
+                    CHECK(contact.zMax - contact.zMin < 0.005F);
+                    ++contacts;
+                }
+                contact = Contact{};
+                continue;
+            }
+            const math::Vec3 at = pointOf(m, foot.at(side), sole);
+            CHECK_THAT(at.y, within(floorY, 2e-3)); // on the floor, not in it or over it
+            if (!contact.open) {
+                contact = Contact{.open = true, .zMin = at.z, .zMax = at.z, .samples = 0};
+            }
+            contact.zMin = std::min(contact.zMin, at.z);
+            contact.zMax = std::max(contact.zMax, at.z);
+            ++contact.samples;
+        }
+    }
+    // Six cycles: about a dozen contacts, six a foot. At 16 m/s and 120 Hz a contact is under
+    // four steps long, still enough to measure.
+    CHECK(contacts >= 9);
+}
+
+TEST_CASE("The run cycle bends: straight to land, folded to swing, flat on the ground",
+          "[game][character]") {
+    constexpr int kSamples = 400;
+    const math::Vec3 sole(0.0F, -kSole, 0.0F);
+
+    SECTION("the knee is almost straight as the foot lands and leaves, and gives in between") {
+        CHECK(runningAt(0.0F).joints().left.knee < deg(15.0F));
+        CHECK(runningAt(kContact * 0.999F).joints().left.knee < deg(15.0F));
+        CHECK(runningAt(kContact * 0.5F).joints().left.knee > deg(25.0F));
+        // And the right leg the same, half a cycle on.
+        CHECK(runningAt(0.5F).joints().right.knee < deg(15.0F));
+        CHECK(runningAt(0.5F + (kContact * 0.5F)).joints().right.knee > deg(25.0F));
+    }
+    SECTION("the knee folds through the swing and never bends backward") {
+        float deepest = 0.0F;
+        for (int i = 0; i < kSamples; ++i) {
+            const CharacterPose joints =
+                runningAt(static_cast<float>(i) / static_cast<float>(kSamples)).joints();
+            CHECK(joints.left.knee >= 0.0F);
+            CHECK(joints.right.knee >= 0.0F);
+            deepest = std::max(deepest, joints.left.knee);
+        }
+        CHECK(deepest > deg(80.0F));
+        CHECK(deepest < deg(150.0F));
+    }
+    SECTION("a planted sole is level: the foot gives back what the leg turned") {
+        for (const float cycles : {0.0F, kContact * 0.3F, kContact * 0.7F, kContact * 0.99F}) {
+            INFO("at " << cycles << " of the cycle");
+            const Matrices m = runningAt(cycles).pose(kOrigin);
+            const math::Vec3 up =
+                math::transformDirection(part(m, Part::FootLeft), math::Vec3(0.0F, 1.0F, 0.0F));
+            checkVec(up, math::Vec3(0.0F, 1.0F, 0.0F), 1e-4);
+        }
+    }
+    SECTION("no foot goes through the floor at any point of the cycle") {
+        // The sole under the ankle, the toe and the heel of each foot.
+        const std::array<math::Vec3, 3> points{sole, math::Vec3(0.0F, -kSole, kToe),
+                                               math::Vec3(0.0F, -kSole, -0.088F)};
+        for (int i = 0; i < kSamples; ++i) {
+            const float cycles = static_cast<float>(i) / static_cast<float>(kSamples);
+            INFO("at " << cycles << " of the cycle");
+            const Matrices m = runningAt(cycles).pose(kOrigin);
+            for (const Part foot : {Part::FootLeft, Part::FootRight}) {
+                for (const math::Vec3& point : points) {
+                    CHECK(pointOf(m, foot, point).y > -0.01F);
+                }
+            }
+        }
+    }
+    SECTION("the swinging foot is lifted clear, by about kFootLift") {
+        float highest = 0.0F;
+        for (int i = 0; i < kSamples; ++i) {
+            const Matrices m =
+                runningAt(static_cast<float>(i) / static_cast<float>(kSamples)).pose(kOrigin);
+            highest = std::max(highest, pointOf(m, Part::FootLeft, sole).y);
+        }
+        CHECK(highest > CharacterRig::kFootLift * 0.7F);
+        CHECK(highest < CharacterRig::kFootLift + 0.1F);
+    }
+    SECTION("there is a flight phase: for part of the cycle neither foot is down") {
+        STATIC_CHECK(kContact > 0.05F);
+        STATIC_CHECK(kContact < 0.5F); // at 0.5 one foot lands as the other leaves
+        const Matrices m = runningAt((kContact + 0.5F) / 2.0F).pose(kOrigin);
+        CHECK(pointOf(m, Part::FootLeft, sole).y > 0.03F);
+        CHECK(pointOf(m, Part::FootRight, sole).y > 0.03F);
+    }
+    SECTION("the cycle is continuous: no joint jumps, at the edges of a contact or at the wrap") {
+        // The sharpest moment is a knee leaving a fully straight leg, where the bend grows like
+        // a square root: about four degrees in a two-thousandth of a cycle, then gently.
+        constexpr int kFine = 2000;
+        std::array<float, kPoseFields> last =
+            fieldsOf(runningAt(static_cast<float>(kFine - 1) / static_cast<float>(kFine)).joints());
+        for (int i = 0; i < kFine; ++i) {
+            const std::array<float, kPoseFields> now =
+                fieldsOf(runningAt(static_cast<float>(i) / static_cast<float>(kFine)).joints());
+            for (std::size_t f = 0; f < kPoseFields; ++f) {
+                INFO("field " << f << " at step " << i);
+                CHECK(std::isfinite(now.at(f)));
+                CHECK(std::abs(now.at(f) - last.at(f)) < 0.1F);
+            }
+            last = now;
+        }
+    }
+    SECTION("the right side is the left side half a cycle later") {
+        for (const float cycles : {0.0F, 0.07F, 0.21F, 0.4F}) {
+            INFO("at " << cycles << " of the cycle");
+            const CharacterPose a = runningAt(cycles).joints();
+            const CharacterPose b = runningAt(cycles + 0.5F).joints();
+            CHECK_THAT(b.right.thigh, within(a.left.thigh, 1e-4));
+            CHECK_THAT(b.right.knee, within(a.left.knee, 1e-4));
+            CHECK_THAT(b.right.foot, within(a.left.foot, 1e-4));
+            CHECK_THAT(b.right.upperArm, within(a.left.upperArm, 1e-4));
+            CHECK_THAT(b.right.elbow, within(a.left.elbow, 1e-4));
+            CHECK_THAT(b.twist, within(-a.twist, 1e-4)); // the chest turns the other way
+            CHECK_THAT(b.lift, within(a.lift, 1e-5));    // and the hips bob twice a cycle
+        }
+    }
+}
+
+TEST_CASE("The upper body in the run: a lean, a level gaze, arms against the legs",
+          "[game][character]") {
+    constexpr int kSamples = 200;
+
+    SECTION("the pelvis and the chest lean forward, and the head gives both back") {
+        const CharacterPose joints = runningAt(0.3F).joints();
+        CHECK(joints.pelvis == CharacterRig::kPelvisLean);
+        CHECK(joints.chest == CharacterRig::kChestLean);
+        STATIC_CHECK(CharacterRig::kPelvisLean > 0.0F);
+        STATIC_CHECK(CharacterRig::kChestLean > 0.0F);
+        for (int i = 0; i < kSamples; ++i) {
+            const Matrices m =
+                runningAt(static_cast<float>(i) / static_cast<float>(kSamples)).pose(kOrigin);
+            // The gaze stays level: the head's forward axis has no y. Exactly none with a square
+            // chest; the twist turns about a spine the pelvis has leaned, which leaves a
+            // tenth of a degree at the full twist.
+            const math::Vec3 gaze =
+                math::transformDirection(part(m, Part::Head), math::Vec3(0.0F, 0.0F, 1.0F));
+            CHECK_THAT(gaze.y, within(0.0, 5e-3));
+            CHECK(gaze.z < -0.9F); // and down the track
+            // The neck is ahead of the hips: the body leans into the run.
+            CHECK(pivot(m, Part::Head).z < pivot(m, Part::Pelvis).z - 0.05F);
+        }
+    }
+    SECTION("the hips ride low, lowest in mid-stance and highest in mid-flight") {
+        STATIC_CHECK(CharacterRig::kRideHeight < 0.0F);
+        STATIC_CHECK(CharacterRig::kBob > 0.0F);
+        for (int i = 0; i < kSamples; ++i) {
+            const float lift =
+                runningAt(static_cast<float>(i) / static_cast<float>(kSamples)).joints().lift;
+            CHECK(lift >= CharacterRig::kRideHeight - CharacterRig::kBob - 1e-5F);
+            CHECK(lift <= CharacterRig::kRideHeight + CharacterRig::kBob + 1e-5F);
+        }
+        const float low = CharacterRig::kRideHeight - CharacterRig::kBob;
+        const float high = CharacterRig::kRideHeight + CharacterRig::kBob;
+        CHECK_THAT(runningAt(kContact / 2.0F).joints().lift, within(low, 1e-4));
+        CHECK_THAT(runningAt(0.5F + (kContact / 2.0F)).joints().lift, within(low, 1e-4));
+        CHECK_THAT(runningAt(0.25F + (kContact / 2.0F)).joints().lift, within(high, 1e-4));
+    }
+    SECTION("each arm swings against its own leg, and with the other one") {
+        // Over a cycle: how far each ankle and each elbow is ahead of the hips, as a product
+        // summed. Opposite motion sums negative.
+        double leftArmLeftLeg = 0.0;
+        double leftArmRightLeg = 0.0;
+        double arms = 0.0;
+        for (int i = 0; i < kSamples; ++i) {
+            const Matrices m =
+                runningAt(static_cast<float>(i) / static_cast<float>(kSamples)).pose(kOrigin);
+            const auto ahead = [&](Part child, Part parent) {
+                return static_cast<double>(pivot(m, parent).z - pivot(m, child).z); // -z is ahead
+            };
+            const double legL = ahead(Part::FootLeft, Part::ThighLeft);
+            const double legR = ahead(Part::FootRight, Part::ThighRight);
+            const double armL = ahead(Part::ForearmLeft, Part::UpperArmLeft);
+            const double armR = ahead(Part::ForearmRight, Part::UpperArmRight);
+            leftArmLeftLeg += armL * legL;
+            leftArmRightLeg += armL * legR;
+            arms += armL * armR;
+        }
+        CHECK(leftArmLeftLeg < 0.0);
+        CHECK(leftArmRightLeg > 0.0);
+        CHECK(arms < 0.0);
+    }
+    SECTION("the chest turns with its arms: the shoulder goes back with its elbow") {
+        const float lead = kContact + 0.5F; // the left leg furthest forward, the left arm back
+        const Matrices m = runningAt(lead).pose(kOrigin);
+        CHECK(runningAt(lead).joints().left.upperArm > 0.0F);
+        CHECK(pivot(m, Part::UpperArmLeft).z > pivot(m, Part::UpperArmRight).z); // +z is back
+        CHECK_THAT(std::abs(runningAt(lead).joints().twist), within(CharacterRig::kTwist, 1e-4));
+        // A quarter of a cycle on, the chest is square.
+        CHECK_THAT(runningAt(lead + 0.25F).joints().twist, within(0.0, 1e-4));
+    }
+    SECTION("the elbows stay bent, closing as the arm comes forward") {
+        float forwardElbow = 0.0F;
+        float backElbow = 0.0F;
+        for (int i = 0; i < kSamples; ++i) {
+            const CharacterPose joints =
+                runningAt(static_cast<float>(i) / static_cast<float>(kSamples)).joints();
+            for (const SidePose* side : {&joints.left, &joints.right}) {
+                CHECK(side->elbow < deg(-45.0F));
+                CHECK(side->elbow > deg(-110.0F));
+                CHECK_THAT(side->armSpread, within(CharacterRig::kArmSpread));
+                CHECK(std::abs(side->upperArm) <= CharacterRig::kArmSwing + 1e-5F);
+            }
+            if (joints.left.upperArm < -0.9F * CharacterRig::kArmSwing) {
+                forwardElbow = joints.left.elbow;
+            }
+            if (joints.left.upperArm > 0.9F * CharacterRig::kArmSwing) {
+                backElbow = joints.left.elbow;
+            }
+        }
+        CHECK(forwardElbow < CharacterRig::kElbowBend);
+        CHECK(backElbow > CharacterRig::kElbowBend);
     }
     SECTION("pose(feet) is the tree walked with joints()") {
-        CHECK(m == rig.pose(feet, joints));
-    }
-    SECTION("mirror pairs: left leg against right leg, and against the left arm") {
-        CHECK(joints.left.thigh == -joints.right.thigh);
-        CHECK(joints.left.upperArm == -joints.right.upperArm);
-        CHECK((joints.left.upperArm > 0.0F) != (joints.left.thigh > 0.0F));
-        // In the world: the left knee is behind the hips, the right one in front.
-        CHECK(pivot(m, Part::ShinLeft).z > 0.1F);
-        CHECK_THAT(pivot(m, Part::ShinLeft).z, within(-pivot(m, Part::ShinRight).z));
-        CHECK_THAT(pivot(m, Part::ForearmLeft).z, within(-pivot(m, Part::ForearmRight).z));
-        CHECK(pivot(m, Part::ForearmLeft).z < 0.0F);
-    }
-    SECTION("the swinging foot lifts off the floor, the body bobs up") {
-        const float leg = kThigh + kShin + kSole;
-        const float rise = leg * (1.0F - std::cos(CharacterRig::kLegSwing));
-        CHECK_THAT(pointOf(m, Part::FootLeft, math::Vec3(0.0F, -kSole, 0.0F)).y,
-                   within(CharacterRig::kBob + rise));
-        CHECK_THAT(pivot(m, Part::Pelvis).y, within(hips.y + CharacterRig::kBob));
-    }
-    SECTION("the bob is upward only and vanishes when the legs pass") {
-        float lowest = 10.0F;
-        float highest = 0.0F;
-        CharacterRig sweep = makeRig();
-        for (int i = 0; i < 200; ++i) {
-            sweep.update(0.0F, CharacterRig::kStrideLength / 100.0F, PlayerState::Grounded);
-            const float y = pivot(sweep.pose(feet), Part::Pelvis).y;
-            lowest = std::min(lowest, y);
-            highest = std::max(highest, y);
-        }
-        CHECK_THAT(lowest, within(hips.y, 1e-3));
-        CHECK_THAT(highest, within(hips.y + CharacterRig::kBob, 1e-4));
-        sweep.reset();
-        sweep.update(0.0F, CharacterRig::kStrideLength / 2.0F, PlayerState::Grounded); // π
-        CHECK_THAT(pivot(sweep.pose(feet), Part::Pelvis).y, within(hips.y, 1e-6));
+        const CharacterRig rig = runningAt(0.37F);
+        CHECK(rig.pose(kOrigin) == rig.pose(kOrigin, rig.joints()));
     }
 }
 
 // ------------------------------------------------------------------ the jump pose
 TEST_CASE("CharacterRig blends into the jump pose in the air and back on the ground",
           "[game][character]") {
-    CharacterRig rig = makeRig();
+    CharacterRig rig = runningAt(0.3F);
     const math::Vec3 feet(0.0F, 0.0F, 0.0F);
-    rig.update(0.0F, CharacterRig::kStrideLength / 4.0F, PlayerState::Grounded); // legs apart
     REQUIRE(rig.jumpWeight() == 0.0F);
+    REQUIRE(rig.runWeight() == 1.0F);
 
     SECTION("the weight ramps at kPoseBlend per second and clamps at 1") {
         rig.update(0.5F / CharacterRig::kPoseBlend, 0.0F, PlayerState::Airborne);
@@ -875,28 +1232,28 @@ TEST_CASE("CharacterRig blends into the jump pose in the air and back on the gro
     SECTION("at a 60 Hz frame rate the pose settles within about 1/15 s") {
         int frames = 0;
         while (rig.jumpWeight() < 1.0F && frames < 60) {
-            rig.update(1.0F / 60.0F, 0.0F, PlayerState::Airborne);
+            rig.update(1.0F / 60.0F, 8.0F / 60.0F, PlayerState::Airborne);
             ++frames;
         }
         CHECK(frames == 4); // ceil(60 / 15)
     }
     SECTION("at weight 1 every joint is straight whatever the phase: the rest pose") {
-        rig.update(1.0F, 0.0F, PlayerState::Airborne);
+        rig.update(1.0F, 0.1F, PlayerState::Airborne);
+        REQUIRE(rig.runWeight() == 1.0F); // still running, under the jump
         CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
         CHECK(rig.pose(feet) == rig.pose(feet, CharacterPose{}));
     }
-    SECTION("half way every angle is half the run's, the bob too") {
-        const CharacterPose run = rig.joints();
-        rig.update(0.5F / CharacterRig::kPoseBlend, 0.0F, PlayerState::Airborne);
-        const CharacterPose half = rig.joints();
-        CHECK_THAT(half.left.thigh, within(run.left.thigh / 2.0F));
-        CHECK_THAT(half.right.thigh, within(run.right.thigh / 2.0F));
-        CHECK_THAT(half.left.upperArm, within(run.left.upperArm / 2.0F));
-        CHECK_THAT(half.right.upperArm, within(run.right.upperArm / 2.0F));
-        CHECK_THAT(half.lift, within(run.lift / 2.0F));
+    SECTION("half way every angle is half the run's, the lift too") {
+        const std::array<float, kPoseFields> run = fieldsOf(rig.joints());
+        rig.update(0.5F / CharacterRig::kPoseBlend, 0.1F, PlayerState::Airborne);
+        const std::array<float, kPoseFields> half = fieldsOf(rig.joints());
+        for (std::size_t i = 0; i < kPoseFields; ++i) {
+            INFO("field " << i);
+            CHECK_THAT(half.at(i), within(run.at(i) / 2.0F, 1e-5));
+        }
     }
     SECTION("the feet stay at `feet` while airborne: the jump height comes from the player") {
-        rig.update(1.0F, 0.0F, PlayerState::Airborne);
+        rig.update(1.0F, 0.1F, PlayerState::Airborne);
         const math::Vec3 up(0.0F, 0.7F, -40.0F);
         const Matrices m = rig.pose(up);
         checkVec(pivot(m, Part::Pelvis), up + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F));
@@ -904,22 +1261,24 @@ TEST_CASE("CharacterRig blends into the jump pose in the air and back on the gro
     }
 }
 
-TEST_CASE("CharacterRig::reset returns to phase 0 and the run pose", "[game][character]") {
-    CharacterRig rig = makeRig();
-    rig.update(0.1F, 0.7F, PlayerState::Grounded);
-    rig.update(1.0F, 0.0F, PlayerState::Airborne);
+TEST_CASE("CharacterRig::reset returns to phase 0, standing", "[game][character]") {
+    CharacterRig rig = runningAt(0.2F);
+    rig.update(1.0F, 0.1F, PlayerState::Airborne);
     REQUIRE(rig.phase() > 0.0F);
     REQUIRE(rig.jumpWeight() == 1.0F);
+    REQUIRE(rig.runWeight() == 1.0F);
 
     rig.reset();
     CHECK(rig.phase() == 0.0F);
     CHECK(rig.jumpWeight() == 0.0F);
+    CHECK(rig.runWeight() == 0.0F);
     CHECK(rig.pose(kOrigin) == makeRig().pose(kOrigin));
+    CHECK(rig.pose(kOrigin) == rig.pose(kOrigin, CharacterPose{}));
 }
 
 // ------------------------------------------------------------------ per frame cost
 TEST_CASE("CharacterRig::update, joints, pose and lerp never allocate", "[game][character]") {
-    CharacterRig rig = makeRig();
+    CharacterRig rig = runningRig();
     const math::Vec3 feet(-2.0F, 0.0F, -12.0F);
 
     const std::size_t before = g_allocations;
@@ -929,6 +1288,8 @@ TEST_CASE("CharacterRig::update, joints, pose and lerp never allocate", "[game][
         const CharacterPose joints = rig.joints();
         const Matrices m = rig.pose(feet);
         const Matrices bent = rig.pose(feet, lerp(joints, kRunPose, 0.5F));
+        const LegAngles leg = game::solveLeg(kThigh, kShin, 0.1F, 0.6F);
+        CHECK(leg.knee > 0.0F);
         CHECK(m.at(0).at(3, 3) == 1.0F);
         CHECK(bent.at(14).at(3, 3) == 1.0F);
     }

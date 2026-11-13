@@ -36,9 +36,9 @@ In this order. Each line is the short form; the full entry sits under its milest
 1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-2. **M4.15 Runner v3 rig** (yours; the assets are in). The hierarchy is done (M4.15a). Open:
-   b, a run cycle that bends; c, easing and secondary motion; d, the slide pose, once M4.8 is
-   in. Done when the run reads at 8 m/s and the planted foot does not slip.
+2. **M4.15 Runner v3 rig** (yours; the assets are in). The hierarchy and the run cycle are
+   done (M4.15a, b). Open: c, easing and secondary motion, with a real jump pose; d, the slide
+   pose, once M4.8 is in.
 3. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
 4. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
@@ -1471,7 +1471,7 @@ pooling, interleaved vs separate vertex buffers.
         `T(feet + (0, 0.8 + bob, 0)) * Ry(180°) * Rx(pelvis)`. Claude then drops the v2 `char_*`
         parts from the kit and updates `test_character`. **Done when** the all-zero pose stands
         with both soles on the floor (y = 0 within 1 cm) and the game draws the v3 runner.
-      - [ ] **M4.15b Run cycle with bends.** Curves of the distance-driven phase p, not one sine
+      - [x] **M4.15b Run cycle with bends.** Curves of the distance-driven phase p, not one sine
         per limb: thigh `-A sin p` plus a forward bias; knee `K0 + K1 max(0, sin(p + φ))`, so it
         folds through the swing and is almost straight at contact; foot `-(thigh + knee)` while
         the foot is down, so the sole stays flat, then a toe-off kick; elbows held at about -75°
@@ -1481,6 +1481,41 @@ pooling, interleaved vs separate vertex buffers.
         the gaze stays level. **Done when** it reads as a run at 8 m/s from the gameplay camera
         and the planted foot slips less than 5 cm per contact (Claude's test measures it in
         world space; `kStrideLength` is retuned to match).
+> **2026-11-13 note (M4.15b, the approach):** the legs are solved, not curve-fitted. Each
+> foot follows a path relative to the hips: while planted, a straight line on the floor moving
+> back at exactly the ground speed; in the swing, an arc. Two-bone inverse kinematics (the law
+> of cosines) turns the ankle's position into the thigh and knee angles. A thigh on a sine
+> slides the planted foot about 9 cm each way at a 35 degree swing, so the sines above cannot
+> meet the 5 cm check; with the path, the slip is zero by construction and the knee's fold in
+> the swing and its give in mid-stance fall out of the geometry. A scratch prototype with
+> stride 3.2 m, contact 0.5 m, foot lift 0.28 m and the hips riding 3 to 6 cm low gave: slip
+> 0, knee 7 degrees at contact, 47 at mid-stance, 117 at mid-swing. The stride doubles from
+> 1.6 m: at 8 m/s that is 5 steps a second, not 10, with a flight phase between contacts.
+> Left out: the pelvis yaw. `CharacterPose` has no field for it and the chest twist carries
+> the counter-rotation. Added: a stand-to-run weight, so the menu shows a standing runner.
+> **2026-11-13 note (M4.15b, as built):**
+> - `solveLeg(thigh, shin, forward, down)` is the two-bone solver, a free function so the
+>   tests call it directly. `legAt` and `runPose` in `character.cpp` hold the foot path and
+>   the body curves; `joints()` blends standing into the run by `runWeight()`, then toward the
+>   jump pose.
+> - The swing is a cubic that leaves the ground and meets it again at the ground's own speed,
+>   so the foot trails after it lifts and reaches past its landing point. An eased line from
+>   back to front was tried first: correct, but the feet never got far apart and it read as a
+>   trot.
+> - The phase is 0 as the left foot lands. `kStrideLength` is 3.2 m, `kContactLength` 0.5 m.
+>   `kLegSwing` is gone: the leg angles come out of the solver.
+> - The pelvis lean turns the legs with it, so the thigh joint is the solver's angle less the
+>   lean, and the foot gives back thigh and knee to keep a planted sole level.
+> - The arms and the chest turn against the legs on one cosine; the elbow closes as its arm
+>   comes forward. The head gives both leans back; the twist on a leaned spine leaves the
+>   gaze a tenth of a degree off level.
+> - Measured by the tests: a planted sole moves under 5 mm along the track through a contact,
+>   at 8 and 16 m/s, and stays within 2 mm of the floor. Knee 7 degrees at contact, 47 in
+>   mid-stance, over 100 in the swing. No foot goes through the floor anywhere in the cycle.
+> - One sharp moment remains: a knee leaving a fully straight leg bends about four degrees in
+>   a two-thousandth of a cycle. It is continuous, and the natural look of a leg unlocking.
+> - Seen: a strip of eight poses drawn from the real rig's matrices, from the side and from
+>   behind. Not seen: the game itself at speed, which is the first done-when and yours to judge.
       - [ ] **M4.15c Easing and secondary motion.** The jump blend goes through smoothstep, not a
         straight line. A jump in four beats: a crouch on take-off (anticipation, about 0.08 s),
         the tuck rising to the apex, legs reaching down on the way down, and a landing squash

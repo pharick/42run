@@ -45,6 +45,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -219,6 +220,14 @@ const Draw* findPart(const std::vector<Draw>& draws, math::Vec3 at, float slackY
     return nullptr;
 }
 
+// The runner's pelvis among `draws`: the pivot over the feet, between the lowest the run rides
+// and the standing height.
+const Draw* findPelvis(const std::vector<Draw>& draws, math::Vec3 feet) {
+    const float lowest = CharacterRig::kRootHeight + CharacterRig::kRideHeight - CharacterRig::kBob;
+    return findPart(draws, feet + math::Vec3(0.0F, lowest, 0.0F),
+                    CharacterRig::kRootHeight - lowest);
+}
+
 } // namespace
 
 // ------------------------------------------------------------------ type contract
@@ -348,42 +357,32 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
 
     SECTION("fifteen draws are the character, hung from the player's feet") {
         // The renderer sorts draws by mesh, so the parts are found by where they stand: the
-        // pelvis pivot is the hips, kRootHeight above the feet plus the bob of the stride, at
-        // the player's x and z; the other fourteen hang from it, socket by socket
+        // pelvis pivot is the hips, at the player's x and z, kRootHeight above the feet less
+        // what the run rides low by; the other fourteen hang from it, socket by socket
         // (test_character walks that tree).
         const math::Vec3 feet = game.player().position();
         REQUIRE(g.modelMatrices.size() == g.drawVaos.size()); // one upload per draw
         const std::vector<Draw> parts = drawsAtFeet(feet);
         REQUIRE(parts.size() == CharacterRig::kPartCount);
-        const Draw* pelvis = findPart(
-            parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F), CharacterRig::kBob);
+        const Draw* pelvis = findPelvis(parts, feet);
         REQUIRE(pelvis != nullptr);
         const math::Vec3 hips = translationOf(pelvis->matrix);
-        CHECK(hips.y <= feet.y + CharacterRig::kRootHeight + CharacterRig::kBob + 1e-5F);
+        CHECK(hips.y < feet.y + CharacterRig::kRootHeight); // ten frames in, the run is on
 
-        // Facing -z: the model's +z axis points down the track, +x is mirrored.
-        CHECK_THAT(pelvis->matrix.at(2, 2), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+        // Facing -z: the model's +x axis is mirrored, and its +z axis points down the track,
+        // tipped by the run's forward lean.
         CHECK_THAT(pelvis->matrix.at(0, 0), Catch::Matchers::WithinAbs(-1.0, 1e-5));
+        CHECK(pelvis->matrix.at(2, 2) < -0.9F);
 
-        // The sockets of assets/kit.txt: the chest on the waist, the thighs on the hips (the
-        // turn mirrors x), the head and the shoulders on the chest.
-        const math::Vec3 waist = hips + math::Vec3(0.0F, 0.12F, 0.0F);
-        const Draw* chest = findPart(parts, waist);
-        const Draw* head = findPart(parts, waist + math::Vec3(0.0F, 0.52F, 0.0F));
-        const Draw* armL = findPart(parts, waist + math::Vec3(0.25F, 0.37F, 0.0F));
-        const Draw* armR = findPart(parts, waist + math::Vec3(-0.25F, 0.37F, 0.0F));
+        // The thighs hang from the hips, which the lean turns about and does not move (the
+        // turn mirrors x).
         const Draw* legL = findPart(parts, hips + math::Vec3(0.1F, 0.0F, 0.0F));
         const Draw* legR = findPart(parts, hips + math::Vec3(-0.1F, 0.0F, 0.0F));
-        REQUIRE(chest != nullptr);
-        REQUIRE(head != nullptr);
-        REQUIRE(armL != nullptr);
-        REQUIRE(armR != nullptr);
         REQUIRE(legL != nullptr);
         REQUIRE(legR != nullptr);
 
         // Nine meshes for fifteen parts: the pelvis, the chest and the head once, and the six
         // limb meshes twice each, left and right.
-        CHECK(armL->vao == armR->vao);
         CHECK(legL->vao == legR->vao);
         std::map<GLuint, int> uses;
         for (const Draw& d : parts) {
@@ -391,8 +390,8 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         }
         CHECK(uses.size() == 9);
         CHECK(uses[pelvis->vao] == 1);
-        CHECK(uses[chest->vao] == 1);
-        CHECK(uses[head->vao] == 1);
+        CHECK(uses[legL->vao] == 2);
+        CHECK(std::ranges::count_if(uses, [](const auto& use) { return use.second == 1; }) == 3);
         CHECK(std::ranges::count_if(uses, [](const auto& use) { return use.second == 2; }) == 6);
     }
     SECTION("the character follows the player into the right lane and up into a jump") {
@@ -410,8 +409,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         const std::vector<Draw> parts = drawsAtFeet(feet);
         // In the lane and up in the air, not on the floor at x = 0.
         CHECK(parts.size() == CharacterRig::kPartCount);
-        CHECK(findPart(parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F),
-                       CharacterRig::kBob) != nullptr);
+        CHECK(findPelvis(parts, feet) != nullptr);
     }
     SECTION("three draws are the cat: left of the player, a step behind, on the floor") {
         const math::Vec3 feet = game.player().position();
@@ -477,9 +475,9 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(findPart(drawsNear(newCat, 0.3F), newCat, CompanionRig::kBob) !=
               nullptr); // ...and so is the cat
     }
-    SECTION("the legs swing while running and hang straight after a restart") {
-        // Over ten frames at 8 m/s the phase is well into the stride: rotateX tilts the thighs'
-        // y axis, by the same angle in opposite directions.
+    SECTION("the legs stride while running and hang straight after a restart") {
+        // Ten frames at 8 m/s are well into the stride: the two thighs are turned, each its
+        // own way. A restart stands the runner up again.
         const auto legs = [&]() {
             g.modelMatrices.clear();
             g.drawVaos.clear();
@@ -488,27 +486,29 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             const std::vector<Draw> parts = drawsAtFeet(feet);
-            const Draw* pelvis =
-                findPart(parts, feet + math::Vec3(0.0F, CharacterRig::kRootHeight, 0.0F),
-                         CharacterRig::kBob);
+            const Draw* pelvis = findPelvis(parts, feet);
             REQUIRE(pelvis != nullptr);
             const math::Vec3 hips = translationOf(pelvis->matrix);
             const Draw* legL = findPart(parts, hips + math::Vec3(0.1F, 0.0F, 0.0F));
             const Draw* legR = findPart(parts, hips + math::Vec3(-0.1F, 0.0F, 0.0F));
             REQUIRE(legL != nullptr);
             REQUIRE(legR != nullptr);
-            return std::pair{legL->matrix, legR->matrix};
+            return std::tuple{legL->matrix, legR->matrix, hips.y - feet.y};
         };
-        const auto [leftRun, rightRun] = legs();
-        CHECK(std::fabs(leftRun.at(1, 1) - rightRun.at(1, 1)) < 1e-6F); // same |angle| ...
-        CHECK(std::fabs(leftRun.at(2, 1) + rightRun.at(2, 1)) < 1e-6F); // ... opposite sign
-        CHECK(std::fabs(leftRun.at(2, 1)) > 0.01F);                     // and not zero
+        // Row 2 of the y column: how far the thigh's own up axis tips along the track.
+        const auto [leftRun, rightRun, hipsRun] = legs();
+        CHECK(std::fabs(leftRun.at(2, 1)) > 0.01F);
+        CHECK(std::fabs(rightRun.at(2, 1)) > 0.01F);
+        CHECK(std::fabs(leftRun.at(2, 1) - rightRun.at(2, 1)) > 0.05F); // not side by side
+        CHECK(hipsRun < CharacterRig::kRootHeight);                     // riding low
 
         game.endRun();
         game.update(kDt, Input{.menu = {.confirm = true}}); // startRun resets the rig
-        const auto [leftNew, rightNew] = legs();
-        CHECK(std::fabs(leftNew.at(2, 1)) < 1e-6F); // phase 0: vertical
+        const auto [leftNew, rightNew, hipsNew] = legs();
+        CHECK(std::fabs(leftNew.at(2, 1)) < 1e-6F); // standing: vertical
         CHECK(std::fabs(rightNew.at(2, 1)) < 1e-6F);
+        CHECK_THAT(hipsNew, Catch::Matchers::WithinAbs(
+                                static_cast<double>(CharacterRig::kRootHeight), 1e-5));
     }
     SECTION("the same again on the game-over screen") {
         game.endRun();

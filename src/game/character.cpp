@@ -16,6 +16,83 @@ constexpr std::array<std::string_view, CharacterRig::kPartCount> kPartAssets{
     "runner_hand",   "runner_upper_arm", "runner_forearm", "runner_hand",      "runner_thigh",
     "runner_shin",   "runner_foot",      "runner_thigh",   "runner_shin",      "runner_foot"};
 
+constexpr float kMinReach{1.0e-3F}; // m, the shortest hip-to-ankle line solveLeg accepts
+/** How far the elbow closes with the arm's forward swing, as a share of the swing's angle. */
+constexpr float kElbowFollow{0.3F};
+/** The share of the cycle one foot is planted for. */
+constexpr float kContact{CharacterRig::kContactLength / CharacterRig::kStrideLength};
+
+/**
+ * One leg's thigh, knee and foot at `u`, its place in the cycle in [0, 1) with 0 as its foot
+ * lands; the arm fields stay zero. `hipHeight` is the hips above the floor, m, and `lean` the
+ * pelvis' forward lean, radians, which the leg hangs from.
+ */
+SidePose legAt(float u, float hipHeight, float lean, const CharacterSkeleton& skeleton) noexcept {
+    const float half = CharacterRig::kContactLength / 2.0F;
+    float forward = 0.0F; // m, the ankle ahead of the hip
+    float rise = 0.0F;    // m, the ankle above its planted height
+    float pitch = 0.0F;   // radians, the sole from level, toe down
+    if (u < kContact) {
+        // Planted: the hips pass over the foot at the ground speed, so against the hips the
+        // ankle moves back by the distance covered. The slope is the stride, exactly.
+        forward = half - (CharacterRig::kStrideLength * u);
+    } else {
+        // The swing: from behind to ahead, lifted and toe down in the middle. A cubic that leaves
+        // the ground and meets it again at the ground's own speed: the foot goes on trailing
+        // after it lifts, and reaches past its landing point before it comes down.
+        const float t = (u - kContact) / (1.0F - kContact);
+        const float ease = (3.0F - (2.0F * t)) * t * t;                       // 0 to 1, flat ends
+        const float speed = -CharacterRig::kStrideLength * (1.0F - kContact); // m per unit t
+        const float arc = std::sin(math::kPi * t);
+        forward = (half * ((2.0F * ease) - 1.0F)) + (speed * (t - ease));
+        rise = CharacterRig::kFootLift * arc;
+        pitch = CharacterRig::kToePitch * arc;
+    }
+
+    const LegAngles leg = solveLeg(math::length(skeleton.knee), math::length(skeleton.ankle),
+                                   forward, hipHeight - CharacterRig::kAnkleHeight - rise);
+    // solveLeg's angles are from straight down. The thigh hangs from the leaned pelvis, and the
+    // foot from the shin: each joint gives back what its parents already turned.
+    return {.thigh = leg.thigh - lean, .knee = leg.knee, .foot = pitch - (leg.thigh + leg.knee)};
+}
+
+/** The run cycle at `phase`, radians: the left foot lands at 0, the right one at pi. */
+CharacterPose runPose(float phase, const CharacterSkeleton& skeleton) noexcept {
+    // The hips ride low so a planted leg reaches its contact point, lowest in mid-stance and
+    // highest in mid-flight: twice a cycle.
+    const float midStance = math::kPi * kContact;
+    const float lift =
+        CharacterRig::kRideHeight - (CharacterRig::kBob * std::cos(2.0F * (phase - midStance)));
+    const float hipHeight = CharacterRig::kRootHeight + lift;
+    const float lean = CharacterRig::kPelvisLean;
+
+    const float u = phase / math::kTau;
+    SidePose left = legAt(u, hipHeight, lean, skeleton);
+    SidePose right = legAt(u < 0.5F ? u + 0.5F : u - 0.5F, hipHeight, lean, skeleton);
+
+    // The upper body turns against the legs. `counter` is 1 as the left foot leaves the ground,
+    // its leg furthest back, and -1 half a cycle later with that leg furthest forward. Then the
+    // left arm and shoulder are forward and back in turn, the right ones the other way.
+    const float counter = std::cos(phase - (math::kTau * kContact));
+    left.upperArm = -CharacterRig::kArmSwing * counter;
+    right.upperArm = CharacterRig::kArmSwing * counter;
+    for (SidePose* side : {&left, &right}) {
+        side->armSpread = CharacterRig::kArmSpread;
+        // The elbow closes as its arm comes forward and opens as it goes back.
+        side->elbow = CharacterRig::kElbowBend + (kElbowFollow * side->upperArm);
+    }
+
+    return {
+        .lift = lift,
+        .pelvis = lean,
+        .chest = CharacterRig::kChestLean,
+        .twist = CharacterRig::kTwist * counter,
+        .head = -(lean + CharacterRig::kChestLean), // against both leans: the gaze stays level
+        .left = left,
+        .right = right,
+    };
+}
+
 SidePose lerp(const SidePose& a, const SidePose& b, float t) noexcept {
     return {
         .upperArm = std::lerp(a.upperArm, b.upperArm, t),
@@ -39,6 +116,29 @@ CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noex
         .left = lerp(a.left, b.left, t),
         .right = lerp(a.right, b.right, t),
     };
+}
+
+LegAngles solveLeg(float thighLength, float shinLength, float forward, float down) noexcept {
+    // The hip, the knee and the ankle are a triangle with two known sides. A point out of reach
+    // shortens the third side to a straight leg; a point at the hip itself keeps it above zero.
+    const float reach = std::clamp(std::hypot(forward, down), kMinReach, thighLength + shinLength);
+
+    // The law of cosines, twice: the inner angle at the knee, and the angle at the hip between
+    // the thigh and the line to the ankle. The clamps keep a float a hair outside [-1, 1] from
+    // turning into NaN.
+    const float atKnee = std::acos(
+        std::clamp(((thighLength * thighLength) + (shinLength * shinLength) - (reach * reach)) /
+                       (2.0F * thighLength * shinLength),
+                   -1.0F, 1.0F));
+    const float atHip = std::acos(
+        std::clamp(((thighLength * thighLength) + (reach * reach) - (shinLength * shinLength)) /
+                       (2.0F * thighLength * reach),
+                   -1.0F, 1.0F));
+
+    // The line to the ankle, from straight down and positive back. The knee points forward, so
+    // the thigh is ahead of that line; a straight leg has an inner angle of pi and no bend.
+    const float line = std::atan2(-forward, down);
+    return {.thigh = line - atHip, .knee = math::kPi - atKnee};
 }
 
 /* CharacterSkeleton */
@@ -92,15 +192,10 @@ const std::array<AssetId, CharacterRig::kPartCount>& CharacterRig::meshes() cons
 }
 
 CharacterPose CharacterRig::joints() const noexcept {
-    // The run: straight limbs on one sine, the arms opposite the legs, the hips bobbing up.
-    const float swing = std::sin(phase_);
-    const CharacterPose run{
-        .lift = kBob * std::abs(swing),
-        .left = {.upperArm = -swing * kArmSwing, .thigh = swing * kLegSwing},
-        .right = {.upperArm = swing * kArmSwing, .thigh = -swing * kLegSwing},
-    };
-    // The jump pose is the rest pose: every joint straight.
-    return lerp(run, CharacterPose{}, jumpWeight_);
+    // Standing into the run by the run weight, then toward the jump pose, which is the rest
+    // pose: every joint straight.
+    const CharacterPose moving = lerp(CharacterPose{}, runPose(phase_, skeleton_), runWeight_);
+    return lerp(moving, CharacterPose{}, jumpWeight_);
 }
 
 void CharacterRig::update(float deltaTime, float distanceDelta, PlayerState state) noexcept {
@@ -116,11 +211,20 @@ void CharacterRig::update(float deltaTime, float distanceDelta, PlayerState stat
     } else {
         jumpWeight_ = std::max(jumpWeight_ - (deltaTime * kPoseBlend), 0.0F);
     }
+
+    // The run weight rises while the runner covers ground, in the air too, and falls when it
+    // stands.
+    if (distanceDelta > 0.0F) {
+        runWeight_ = std::min(runWeight_ + (deltaTime * kPoseBlend), 1.0F);
+    } else {
+        runWeight_ = std::max(runWeight_ - (deltaTime * kPoseBlend), 0.0F);
+    }
 }
 
 void CharacterRig::reset() noexcept {
     phase_ = 0.0F;
     jumpWeight_ = 0.0F;
+    runWeight_ = 0.0F;
 }
 
 std::array<math::Mat4, CharacterRig::kPartCount>
@@ -178,6 +282,10 @@ float CharacterRig::phase() const noexcept {
 
 float CharacterRig::jumpWeight() const noexcept {
     return jumpWeight_;
+}
+
+float CharacterRig::runWeight() const noexcept {
+    return runWeight_;
 }
 
 CharacterRig::CharacterRig(const CharacterSkeleton& skeleton,

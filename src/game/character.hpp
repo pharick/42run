@@ -60,8 +60,25 @@ struct CharacterPose {
 [[nodiscard]] CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noexcept;
 
 /**
- * The fifteen-part runner: a distance-driven walk cycle and a jump pose,
- * posed around a feet point.
+ * A leg's two angles, radians from straight down: the thigh positive back, the knee positive bent.
+ */
+struct LegAngles {
+    float thigh{0.0F}; // from straight down
+    float knee{0.0F};  // 0 straight
+};
+
+/**
+ * Two-bone inverse kinematics in the leg's plane: the angles that put the ankle `forward` m ahead
+ * of the hip and `down` m below it. A point out of reach is pulled in along its line, so the leg
+ * is straight. Never allocates.
+ */
+[[nodiscard]] LegAngles solveLeg(float thighLength, float shinLength, float forward,
+                                 float down) noexcept;
+
+/**
+ * The fifteen-part runner, posed around a feet point: standing, a distance-driven run cycle whose
+ * planted foot does not slip, and a jump pose. The cycle's phase is 0 as the left foot lands and
+ * pi as the right one does.
  */
 class CharacterRig {
 public:
@@ -85,31 +102,43 @@ public:
     };
 
     static constexpr std::size_t kPartCount{15};
-    static constexpr float kRootHeight{0.8F};               // m, hips above the feet
-    static constexpr float kStrideLength{1.6F};             // m per full cycle
-    static constexpr float kLegSwing{math::radians(35.0F)}; // radians, amplitude
-    static constexpr float kArmSwing{math::radians(30.0F)}; // radians, amplitude
-    static constexpr float kBob{0.03F};                     // m, upward only
-    static constexpr float kPoseBlend{15.0F};               // 1/s, run <-> jump pose
+    static constexpr float kRootHeight{0.8F};    // m, hips above the feet, standing
+    static constexpr float kPoseBlend{15.0F};    // 1/s, stand <-> run <-> jump pose
+    static constexpr float kAnkleHeight{0.085F}; // m, ankle above the sole
+
+    static constexpr float kStrideLength{3.2F};  // m per full cycle, two steps
+    static constexpr float kContactLength{0.5F}; // m the hips travel over a planted foot
+    static constexpr float kFootLift{0.28F};     // m, the ankle's rise in mid-swing
+    static constexpr float kRideHeight{-0.03F};  // m, mean hip height against kRootHeight
+    static constexpr float kBob{0.03F};          // m, each way; lowest in mid-stance
+    static constexpr float kPelvisLean{math::radians(8.0F)};  // radians, forward
+    static constexpr float kChestLean{math::radians(12.0F)};  // radians, on top of the pelvis
+    static constexpr float kTwist{math::radians(10.0F)};      // chest against the leading leg
+    static constexpr float kArmSwing{math::radians(35.0F)};   // radians, amplitude
+    static constexpr float kElbowBend{math::radians(-75.0F)}; // radians, mean of the swing
+    static constexpr float kArmSpread{math::radians(10.0F)};  // radians, away from the body
+    static constexpr float kToePitch{math::radians(30.0F)};   // toe down in mid-swing
 
     /**
-     * Reads the torso sockets and the six part assets from `kit`. Prints the reason and returns
+     * Reads the ten sockets and the fifteen part assets from `kit`. Prints the reason and returns
      * nullopt when a socket or an asset is missing.
      */
     [[nodiscard]] static std::optional<CharacterRig> create(const Kit& kit);
     /** The part meshes, indexed by Part. */
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
     /**
-     * The joint angles of this frame: the run cycle blended toward the jump pose by jumpWeight().
+     * The joint angles of this frame: standing blended into the run cycle by runWeight(), then
+     * toward the jump pose by jumpWeight().
      */
     [[nodiscard]] CharacterPose joints() const noexcept;
 
     /**
-     * Advances the cycle by `distanceDelta` m when grounded and blends toward the jump pose when
-     * airborne; `deltaTime` in seconds drives only the blend.
+     * Advances the cycle by `distanceDelta` m when grounded, blends toward the jump pose when
+     * airborne, and into the run while `distanceDelta` is positive; `deltaTime` in seconds drives
+     * only the blends.
      */
     void update(float deltaTime, float distanceDelta, PlayerState state) noexcept;
-    /** Returns to phase 0 and the run pose. */
+    /** Returns to phase 0, standing. */
     void reset() noexcept;
 
     /**
@@ -124,6 +153,8 @@ public:
     [[nodiscard]] float phase() const noexcept;
     /** Returns the weight of the jump pose, in [0, 1]. */
     [[nodiscard]] float jumpWeight() const noexcept;
+    /** Returns the weight of the run cycle against standing, in [0, 1]. */
+    [[nodiscard]] float runWeight() const noexcept;
 
 private:
     CharacterRig(const CharacterSkeleton& skeleton,
@@ -132,6 +163,7 @@ private:
     CharacterSkeleton skeleton_;
     float phase_{0.0F};      // radians in [0, 2π)
     float jumpWeight_{0.0F}; // 0 run, 1 jump pose
+    float runWeight_{0.0F};  // 0 standing, 1 run cycle
     std::array<AssetId, kPartCount> meshes_{};
 };
 
