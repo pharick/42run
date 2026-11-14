@@ -1613,6 +1613,15 @@ pooling, interleaved vs separate vertex buffers.
 >   than the run did at the hit.
 > - Seen: two strips of the real fall, from the side and from behind. Not seen: the game,
 >   where only the menu can be reached without playing.
+> **2026-11-14 note (M4.15e, the tests checked):** the code of the fall was broken on purpose 48
+> ways in a scratch copy, one at a time, to see which breakages the tests notice. 47 were
+> caught. One passed: on the game-over screen the rig was not told whether the player is in
+> the air, which is what holds the fall's clock at the recoil until a crash in mid-jump has
+> come down. `test_game` now checks that: eight frames after the touchdown the hips are still
+> coming down, six more and they rest. A second finding: with gravity removed from
+> `Player::update` three loops in `test_player` and four in `test_game` waited for a landing
+> that never came. They are bounded now, so a broken integrator fails in seconds instead of
+> hanging the job.
 > **2026-11-13 note (M4.15a, done):**
 > - `CharacterSkeleton` holds the ten sockets, and `fromKit` prints one line per missing one:
 >   `game: runner_thigh has no 'knee' attach line`.

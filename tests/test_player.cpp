@@ -193,9 +193,11 @@ TEST_CASE("Space jumps 1.25 m in about 0.6 s and lands exactly on the ground", "
     }
     SECTION("y never goes below the ground during the flight") {
         player.update(k60Hz, PlayInput{.jump = true});
+        int frames = 0;
         while (player.state() == PlayerState::Airborne) {
             CHECK(player.y() >= 0.0F);
             player.update(k60Hz, PlayInput{});
+            REQUIRE(++frames < 1000); // never lands: a broken integrator must not hang the suite
         }
     }
 }
@@ -216,8 +218,10 @@ TEST_CASE("No double jump, but lanes can change mid-air", "[game][player]") {
         player.update(k60Hz, PlayInput{.left = true});
         CHECK(player.lane() == -1);
         CHECK(player.state() == PlayerState::Airborne);
+        int frames = 0;
         while (player.state() == PlayerState::Airborne) {
             player.update(k60Hz, PlayInput{});
+            REQUIRE(++frames < 1000); // never lands: fail, do not hang
         }
         advance(player, 120, k60Hz);
         CHECK_THAT(player.x(), Catch::Matchers::WithinAbs(-2.0, 1e-3));
@@ -431,11 +435,13 @@ TEST_CASE("Player::fall brings a player whose run has ended down, and does nothi
         Player twin;
         player.update(k120Hz, PlayInput{.jump = true});
         twin.update(k120Hz, PlayInput{.jump = true});
+        int steps = 0;
         while (player.verticalSpeed() > 0.0F) {
             player.update(k120Hz, PlayInput{});
             twin.update(k120Hz, PlayInput{});
+            REQUIRE(++steps < 1000); // never reaches the apex: fail, do not hang
         }
-        int steps = 0;
+        steps = 0;
         while (twin.state() == PlayerState::Airborne) {
             player.fall(k120Hz);
             twin.update(k120Hz, PlayInput{});

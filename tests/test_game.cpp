@@ -487,8 +487,11 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
             return lowest;
         };
         game.update(kDt, Input{.play = {.jump = true}});
+        // Every loop of this flight is bounded: a broken integrator must fail, not hang.
+        int frames = 0;
         while (game.player().verticalSpeed() > 0.0F) { // to the apex
             advance(game, 1);
+            REQUIRE(++frames < 600);
         }
         REQUIRE(game.player().state() == PlayerState::Airborne);
         CHECK(lowestOverFeet() > CharacterRig::kAnkleHeight + 0.08F);
@@ -497,6 +500,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         const float takeoff = game.player().tuning().takeoffSpeed();
         while (game.player().verticalSpeed() > -0.8F * takeoff) {
             advance(game, 1);
+            REQUIRE(++frames < 600);
         }
         REQUIRE(game.player().state() == PlayerState::Airborne);
         {
@@ -517,6 +521,7 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         }
         while (game.player().state() == PlayerState::Airborne) {
             advance(game, 1);
+            REQUIRE(++frames < 600);
         }
         // Back in the run a foot is planted for a few frames of every step: over a third of a
         // second the lowest ankle seen is a planted one.
@@ -795,9 +800,18 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
                                      static_cast<double>(CharacterRig::kRootHeight), 1e-5));
     }
     SECTION("a crash in the air comes down before it sits") {
+        // The pelvis among the draws, by its VAO, from the frame above: the hips' pivot.
+        const math::Vec3 start = game.player().position();
+        const std::vector<Draw> standing = drawsAtFeet(start);
+        const Draw* pelvis = findPelvis(standing, start);
+        REQUIRE(pelvis != nullptr);
+        const GLuint pelvisVao = pelvis->vao;
+
         game.update(kDt, Input{.play = {.jump = true}});
+        int rising = 0;
         while (game.player().verticalSpeed() > 0.3F * game.player().tuning().takeoffSpeed()) {
-            advance(game, 1); // well off the ground and still rising
+            advance(game, 1);        // well off the ground and still rising
+            REQUIRE(++rising < 600); // never slows: fail, do not hang
         }
         REQUIRE(game.player().state() == PlayerState::Airborne);
         const math::Vec3 where = game.player().position();
@@ -820,6 +834,34 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         CHECK(game.player().y() == floor);
         CHECK(game.player().x() == where.x);
         CHECK(game.player().z() == where.z);
+
+        // The rig is told the runner is in the air, so the fall's clock waits at the recoil
+        // until the touchdown: the flight is longer than kRecoilTime, and without the wait the
+        // runner would be seated the moment it lands. The seat comes kSeatTime - kRecoilTime
+        // after the touchdown: 8 frames on the hips are still coming down, 6 more and they rest.
+        REQUIRE(static_cast<float>(frames) * kDt > CharacterRig::kRecoilTime);
+        const auto hipsOverFloor = [&] {
+            g.modelMatrices.clear();
+            g.drawVaos.clear();
+            renderer.beginFrame(1280, 720, game.camera());
+            game.render(renderer);
+            (void)renderer.endFrame();
+            float up = -1.0F;
+            for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
+                if (g.drawVaos[i] == pelvisVao) {
+                    up = translationOf(g.modelMatrices[i]).y - floor;
+                }
+            }
+            REQUIRE(up > 0.0F); // the pelvis was drawn
+            return up;
+        };
+        advance(game, 8);
+        const float comingDown = hipsOverFloor();
+        advance(game, 6);
+        const float resting = hipsOverFloor();
+        CHECK(comingDown > 0.28F);
+        CHECK(comingDown > resting + 0.05F);
+        CHECK(resting < 0.25F);
 
         // The blend follows it down: half way through a step the feet are between the two.
         game.endRun(); // idempotent: still one game over
