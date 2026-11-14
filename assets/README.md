@@ -239,6 +239,28 @@ the rooms change together.
 
 `preview.py` uses the same ramp, so the PNGs are a fair prediction of the in-game look.
 
+## Interface font (`fonts/`, M4.17b)
+
+`fonts/ui.bmp` is a distance-field atlas of ASCII 32 to 126 in Barlow Condensed SemiBold, built
+by `tools/fontgen.py`. Every texel says how far it is from the glyph's outline: 0.5 on it, more
+inside, less outside, reaching 0 and 1 eight texels away. Read through a linear filter that is a
+smooth distance at any scale, so the one atlas is sharp at 20 pixels and at 300. `fonts/ui.txt`
+is the metrics, one `font` line and one `glyph` line per character; its header explains every
+field. Lengths there are in em, and one em is 64 texels in the atlas.
+
+```
+distance in texels = (0.5 - value) * 2 * spread        positive outside the glyph
+font   64 8 1024 512   1.0000 0.2012 0.7012 0.5117      em, spread, atlas, ascent, descent, cap, x
+glyph  65 <x y w h>    <left> <bottom> <advance>         cell in texels, y from the bottom row
+```
+
+A capital is 0.7012 em high, so text whose capitals are `h` canvas units high has an em of
+`h / 0.7012`. Moving the 0.5 threshold makes the face lighter or bolder without a second atlas;
+about 0.02 em each way stays clean, the stems are 0.11 em wide. The tool writes no kerning:
+the pen moves by `advance` alone.
+
+Barlow Condensed is under the SIL Open Font License 1.1: `fonts/OFL.txt`.
+
 ## What is NOT here yet
 
 * Stairs/split-level chunks, an "entrance" chunk with the spirit house + gable as hero props.

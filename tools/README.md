@@ -12,6 +12,7 @@ Renders are local output in `../build/renders/`, which git ignores; none are che
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; measures each chunk's `daylightFactor` from its placements and the kit's `envelope` entries (M4.10); `--check` validates both and fails on a stale factor | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, one-lane obstacle and light lines per asset) from `kit.json`; `--check` validates, including the M3.9 obstacle bands (hop 0.5 m, hurdle 1.0 m, dodge >= 1.8 m) | — |
 | `digits.py`                      | `assets/hud/digit_{0-9,m}.obj` (M2.8) and `letter_{a-z}.obj` (M4.7): HUD glyphs on a 3 x 5 grid of square and 45-degree half cells, the style of the official 42 logo (`docs/kit/42_logo.svg`, traced as `LOGO_42` in `kit_concept.py`) | — |
+| `fontgen.py`                     | `assets/fonts/ui.bmp` and `ui.txt` (M4.17b): a distance-field atlas of ASCII 32 to 126 from `fonts/BarlowCondensed-SemiBold.ttf` (SIL Open Font License, `fonts/OFL.txt`) and one metrics line per glyph; `--proof out.png` draws the mockups' strings from the atlas the way `ui.frag` will | numpy, pillow |
 | `preview.py`                     | `build/renders/preview_*.png` (quick software raster)  | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `build/renders/blender_*.png` (the ground-truth look)  | `bpy`                     |
@@ -27,6 +28,7 @@ uv sync --group blender                   # + bpy 5.2 (Blender as a module, ~400
 uv run tools/kitgen.py && uv run tools/json2kit.py      # meshes, palette, mask, kit.json, then kit.txt
 uv run tools/png2bmp.py                                  # palette.png, emissive_light_mask.png -> images/*.bmp
 uv run tools/json2chunk.py                               # chunks.json -> assets/chunks/*.chunk
+uv run tools/fontgen.py                                  # the interface font -> assets/fonts/ui.bmp, ui.txt
 uv run tools/blender_check.py             # mesh validation in real Blender
 uv run tools/blender_render.py all        # reference renders -> build/renders/
 uv run ruff format tools                  # formatter
