@@ -19,10 +19,11 @@ and scaffolds glue only.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, daylight per room, the
   gradient sky with a day cycle, blended glass, a post-process pass with an outline, the
   runner's fall, and the interface v2: the menu, the pause and the game over as panels in a
-  distance-field font. Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d, M4.17d, M4.18
-  and the housekeeping of M4.19. Optional: M4.6f, M4.9, M4.13, M4.17e.
+  distance-field font, with the run hud in the same font. Open: M4.3, M4.4, M4.6d, M4.6e,
+  M4.8, M4.11b, M4.15d, M4.18 and the housekeeping of M4.19. Optional: M4.6f, M4.9, M4.13,
+  M4.17e.
 - **M5** has not started.
-- 40 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 39 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -31,9 +32,9 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.19 Housekeeping** (both). Six steps from the audit of 2026-11-15, the third of which
-   is M4.17d: the run's meter in the interface font, after which the glyph meshes and the HUD
-   pass go.
+1. **M4.19 Housekeeping** (both). Six steps from the audit of 2026-11-15. The first three are
+   done, M4.17d among them. Left: the test support headers, the tools and CI, then the
+   parsers and `Game::render`.
 2. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
 3. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
 4. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
@@ -59,7 +60,7 @@ inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player
 panel).
 
 Why this order: the housekeeping comes first because the next steps build on the interface
-pass, and M4.17d lets a whole older layer go before more is drawn through it. The story's
+pass, and M4.17d let a whole older layer go before more is drawn through it. The story's
 bubble needs the interface's quads and text. Then the slide finishes the obstacle taxonomy.
 The post keys come before the art pass because that pass is where the look and the pattern
 set get tuned by play. Instancing comes before shadows, which double the draw calls it
@@ -106,7 +107,7 @@ step's number, says what changed and why.
 | Mesh format              | OBJ (triangulated, `v/vt/vn`), own parser; faces after `usemtl glass` are drawn blended                                                                          | The asset kit already exports it                                                      |
 | Texture format           | 24-bit uncompressed **BMP**, own loader: the palette, a mask (red emissive, green opacity) and the font atlas                                                    | PNG needs inflate; the palette is 128×96 px, the atlas one grey channel               |
 | Chunk data               | Own line-based `.chunk` text format converted from `chunks.json` by Python                                                                                       | Avoids a JSON library in C++                                                          |
-| Text                     | A distance-field atlas of Barlow Condensed (`tools/fontgen.py`) drawn as interface quads; the run's meter is still glyph meshes (`tools/digits.py`) until M4.17d | No font library; sharp at any size from one texture                                   |
+| Text                     | A distance-field atlas of Barlow Condensed (`tools/fontgen.py`) drawn as interface quads: the three screens and the run hud                                      | No font library; sharp at any size from one texture                                   |
 | Assets at runtime        | `assets/` copied next to the binary; path resolved relative to the executable                                                                                    | Same code on all OSes, incl. the `.app` bundle                                        |
 | Time step                | Fixed 120 Hz update (`engine::FixedStep`); render blends the last two steps                                                                                      | The same run at any frame rate; a seed replays exactly                                |
 | Tuning                   | `assets/tuning.txt`, own `section.key value` lines, reloaded on save                                                                                             | Balance without a rebuild; the obstacle patterns are data                             |
@@ -141,12 +142,12 @@ Dependencies point one way: **game → engine → platform → OS**.
 42run/
 ├─ CMakeLists.txt CMakePresets.json Makefile CLAUDE.md PLAN.md README.md pyproject.toml
 ├─ cmake/            warnings.cmake, backend.cmake, tidy.cmake
-├─ assets/           models/*.obj, hud/*.obj, images/*.bmp, fonts/ui.{bmp,txt}, chunks/*.chunk,
+├─ assets/           models/*.obj, images/*.bmp, fonts/ui.{bmp,txt}, chunks/*.chunk,
 │                    kit.txt, tuning.txt, shaders/{objects,sky,post,ui}.{vert,frag}; kit.json
 │                    and chunks.json are the tooling's sources, palette.png and the mask PNG
 │                    its images
 ├─ tools/            kitgen.py (+ kit_concept.py, kit_campus.py, kit_runner.py, kit_cat.py),
-│                    digits.py, fontgen.py (+ fonts/), json2kit.py, json2chunk.py, png2bmp.py,
+│                    fontgen.py (+ fonts/), json2kit.py, json2chunk.py, png2bmp.py,
 │                    preview.py, blender_check.py, blender_render.py
 ├─ third_party/      KHR/ GL/ (Khronos spec headers), catch2/ (tests only)
 ├─ src/
@@ -161,9 +162,9 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 character, companion, hud, screens, sky, daylight, inspector, input, tags
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 40 suites; support/ (fake GL, interface quad capture,
+├─ tests/            test_<topic>.cpp, 39 suites; support/ (fake GL, interface quad capture,
 │                    temp dir, stderr capture, allocation counter, fixture paths); fixtures/
-├─ docs/             HISTORY.md (the as-built notes), the concept image, the three interface
+├─ docs/             HISTORY.md (the as-built notes), the concept image, the four interface
 │                    mockups, portraits/ (the eight faces of M4.18)
 └─ .github/workflows/ci.yml
 ```
@@ -676,10 +677,9 @@ pooling, interleaved vs separate vertex buffers.
       Done when: the sky is visible through `open_space`'s walls and a pane seen edge-on is
       not invisible.
 - [ ] **M4.13 Multisampled window** (optional). No backend asks for multisampling, so what is
-      drawn onto the window as triangles and lines is stair-stepped: the meter's glyph meshes
-      and the inspector's wireframes. The interface quads of M4.17 smooth their own edges, so
-      once M4.17d has moved the meter to them only the wireframes are left, and this step is
-      worth it only if they bother. Ask for 4 samples in each pixel format: Cocoa
+      drawn onto the window as triangles and lines is stair-stepped. Since M4.17d that is the
+      inspector's wireframes alone: the interface quads smooth their own edges, and the run
+      hud is made of them. This step is worth it only if the wireframes bother. Ask for 4 samples in each pixel format: Cocoa
       (`NSOpenGLPFASampleBuffers`, `NSOpenGLPFASamples`), WGL (`WGL_SAMPLE_BUFFERS_ARB`,
       `WGL_SAMPLES_ARB`), GLX (`GLX_SAMPLE_BUFFERS`, `GLX_SAMPLES`), and fall back to none
       when the format is refused. The scene lives in the off-screen target and stays as it is. A multisampled
@@ -837,12 +837,16 @@ pooling, interleaved vs separate vertex buffers.
         4:3 to 21:9. The screens' post looks are retuned: the panel carries the text now, so
         the scene needs less dimming. **Done when** each screen beside its mockup at 16:9
         reads as the same design.
-      - **M4.17d Run HUD in the new font** and **M4.17e Menu shot**: open, listed after
-        this entry.
-- [ ] **M4.17d Run HUD in the new font** (yours; the removal's tools and tests Claude's). The
-      distance and the coins in the top right, drawn with `engine::Font` as interface quads:
-      numbers grouped as on the screens, each with its small label. It is step c of the
-      housekeeping in M4.19, because of what it lets go once nothing draws a glyph mesh:
+      - **M4.17d Run HUD in the new font** and **M4.17e Menu shot**: listed after this
+        entry.
+- [x] **M4.17d Run HUD in the new font** (yours; the removal's tools and tests Claude's). The
+      run's meter after `docs/ui_hud.png`: a dark plate in the top right with two cut corners,
+      the distance in cream with a small "m", a thin vertical rule, the coin mark and the
+      coins in amber. All of it is interface quads and `engine::Font`; the digits sit in cells
+      of one width, so the line holds still while it counts, and the plate grows to the left
+      when a number gains a digit. The portrait and the bubble on the left of the mockup are
+      M4.18. It is step c of the housekeeping in M4.19, because of what it lets go once
+      nothing draws a glyph mesh:
       `game::Hud`, `Renderer::submitHud` with its list, its pass and `FrameStats::hudElements`,
       the 37 files of `assets/hud/`, `tools/digits.py` and `tests/test_hud.cpp`. The number
       clamp moves to one place: today `Hud::kMaxValue` and `screens::kMaxNumber` hold the same
@@ -901,7 +905,7 @@ pooling, interleaved vs separate vertex buffers.
         keep or drop: `toonRamp` with its five constants, `math::transformDirection`,
         `cellGlyph`, `Kit::attachments`, `Generator::producedChunks`. Six constants written
         `= x` where the rest is `{x}`. **Done when** each is fixed or kept on purpose.
-      - [ ] **c. M4.17d**, then the removal it allows. See that entry.
+      - [x] **c. M4.17d**, then the removal it allows. See that entry.
       - [ ] **d. Test support** (Claude's; after c, so nothing about to go is tidied). The
         approximate matchers, three copies, into `support/approx.hpp`; the uniform name
         table, three copies, into one header; the shipped kit, tuning, font and renderer
@@ -987,7 +991,7 @@ Mandatory elements:
 - [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 94 meshes and twelve chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`, and from the campus photos `food_arcade`, `parking`, `gate_lobby`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
 - [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); a rigged runner in place of the box since M3.3
 - [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB test of the player box against the spawned obstacles (`ObstacleField::hit`), `endRun()` on a hit, Space retries (M2.6, M2.7, M3.6, M4.7, M4.17c)
-- [x] A distance meter — `Hud::drawDistance`, glyph meshes on the logo's 3 x 5 grid in an orthographic pass (M2.8); the screens show it in the interface font (M4.17c)
+- [x] A distance meter — `screens::drawRunHud`, a plate of interface quads in the top-right corner with the distance and the coins (M2.8, M4.17d); the screens show it too (M4.17c)
 
 Technical constraints:
 

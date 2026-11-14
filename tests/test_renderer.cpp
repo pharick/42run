@@ -671,11 +671,11 @@ std::vector<Mat4> uploadsAt(GLint location) {
     return out;
 }
 
-// The VAO binds of the three submit lists: every BindVertexArray of the frame but those of the
+// The VAO binds of the two mesh lists: every BindVertexArray of the frame but those of the
 // renderer's own meshes. Its triangle: the sky's pair (the triangle, then 0), which opens
 // endFrame, and the post pass's bind of it between the lit list and the overlays. Its unit quad
 // (M4.17a): the interface pass's pair (the quad, then 0), made with the interface program
-// current, between the wireframes and the HUD glyphs.
+// current, after the wireframes.
 std::vector<GLuint> listVaoBinds() {
     std::vector<GLuint> out;
     for (std::size_t i = 0; i < g.vaoBinds.size(); ++i) {
@@ -900,7 +900,7 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
         s.renderer.beginFrame(1600, 900, s.camera);
         (void)s.renderer.endFrame();
         const std::vector<Mat4> vp = uploadsAt(kLocViewProjection);
-        REQUIRE(vp.size() == 2); // the camera for the world, then the HUD canvas
+        REQUIRE(vp.size() == 1); // the camera for the world; the canvas has its own uniform
         CHECK(approxEq(s.camera.viewProjection(1600.0F / 900.0F), vp[0].m));
     }
     SECTION("a 0 x 0 framebuffer (minimised window) draws nothing and keeps the aspect sane") {
@@ -913,7 +913,7 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
         CHECK(g.skyDraws.empty());
         CHECK(g.postDraws.empty());
         CHECK(uploadsAt(kLocViewProjection).empty());
-        CHECK(s.renderer.hudWidth() == Renderer::kHudHeight); // aspect 1, not a division by 0
+        CHECK(s.renderer.canvasWidth() == Renderer::kCanvasHeight); // aspect 1, not a division by 0
     }
 }
 
@@ -958,7 +958,9 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         }
         CHECK(g.draws[0].count == s.a.indexCount());
         CHECK(g.draws[2].count == s.b.indexCount());
-        CHECK(listVaoBinds() == std::vector<GLuint>{vaoA, vaoB, 0});
+        // The lists unbind nothing themselves; the interface pass, the frame's last, leaves
+        // no VAO bound.
+        CHECK(listVaoBinds() == std::vector<GLuint>{vaoA, vaoB});
         CHECK(g.boundVao == 0);
     }
     SECTION("per-draw uniforms follow the sorted order; normal matrices match the models") {
@@ -982,9 +984,9 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
     }
     SECTION("per-frame uniforms and both textures are set once, after use()") {
         // The sky program, the objects program, the post program, the objects program again for
-        // the wireframes, the interface program (M4.17a) and the objects program for the HUD.
-        CHECK(countTrace("UseProgram") == 6);
-        CHECK(uploadsAt(kLocViewProjection).size() == 2); // world camera + HUD canvas
+        // the wireframes and the interface program (M4.17a). The HUD pass went with M4.17d.
+        CHECK(countTrace("UseProgram") == 5);
+        CHECK(uploadsAt(kLocViewProjection).size() == 1); // the world camera
         // Three vec3s: the light direction, the eye for the fog and the fog color.
         REQUIRE(g.vec3s.size() == 3);
         CHECK(g.vec3s[0].first == kLocLightDirection);
@@ -1053,12 +1055,11 @@ TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the s
         CHECK(floatsAt(kLocFogStart) == std::vector<float>{Renderer::kNoFog, Renderer::kNoFog});
         CHECK(floatsAt(kLocFogEnd) == std::vector<float>{Renderer::kNoFog, Renderer::kNoFog});
     }
-    SECTION("setFog is the solids' pass; the wireframe and HUD passes get kNoFog") {
+    SECTION("setFog is the solids' pass; the wireframe pass gets kNoFog") {
         s.renderer.setFog(35.0F, 75.0F);
         s.renderer.beginFrame(800, 600, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
         s.renderer.submitWireframe(s.a, Mat4::identity());
-        s.renderer.submitHud(s.b, Mat4::identity());
         (void)s.renderer.endFrame();
         CHECK(floatsAt(kLocFogStart) == std::vector<float>{35.0F, Renderer::kNoFog});
         CHECK(floatsAt(kLocFogEnd) == std::vector<float>{75.0F, Renderer::kNoFog});
@@ -1193,14 +1194,15 @@ TEST_CASE("submitWireframe draws after the solids as lines with culling off, the
     CHECK(wireDraw < fill);
     CHECK(g.enabled.contains(GL_CULL_FACE)); // re-enabled for the next frame
     // The overlay is an x-ray: colliders inside solid geometry (the player's skinned box) must
-    // still show, so depth testing is off for the lines and back on afterwards.
+    // still show, so depth testing is off for the lines. It stays off to the frame's end, and
+    // the next beginFrame turns it back on.
     // The frame's first Disable(GL_DEPTH_TEST) is the sky's, before the solids: this is the
     // next one, after the solid draw.
     const auto depthOff =
         std::find(solidDraw, g.trace.end(), "Disable " + std::to_string(GL_DEPTH_TEST));
     REQUIRE(depthOff != g.trace.end());
     CHECK(depthOff < wireDraw);
-    CHECK(g.enabled.contains(GL_DEPTH_TEST));
+    CHECK_FALSE(g.enabled.contains(GL_DEPTH_TEST));
     CHECK(g.boundVao == 0); // no VAO left bound for the next frame
 
     SECTION("the wireframe list is per frame too") {
@@ -1214,79 +1216,25 @@ TEST_CASE("submitWireframe draws after the solids as lines with culling off, the
     }
 }
 
-// ------------------------------------------------------------------ M2.8: HUD pass
-TEST_CASE("submitHud draws last, in canvas space, with depth testing off",
+// ------------------------------------------------------------------ the interface canvas
+// M2.8 drew glyph meshes on this canvas in a pass of their own; M4.17d let that pass go, and the
+// interface quads are what is left on it.
+TEST_CASE("The interface canvas is kCanvasHeight units high and as wide as the window's aspect",
           "[engine][renderer][assets]") {
     installFakeGl();
     Scene s = makeScene();
+    STATIC_CHECK(Renderer::kCanvasHeight == 100.0F);
 
     s.renderer.beginFrame(1600, 900, s.camera);
-    CHECK_THAT(s.renderer.hudWidth(), Catch::Matchers::WithinAbs(100.0 * 16.0 / 9.0, 1e-3));
-    s.renderer.submitHud(s.b, math::translate(v3(150, 90, 0)));
-    s.renderer.submitMesh(s.a, Mat4::identity());
-    s.renderer.submitWireframe(s.a, Mat4::identity());
-    s.renderer.submitHud(s.b, math::translate(v3(160, 90, 0)));
-    const FrameStats stats = s.renderer.endFrame();
+    CHECK_THAT(s.renderer.canvasWidth(), Catch::Matchers::WithinAbs(100.0 * 16.0 / 9.0, 1e-3));
+    (void)s.renderer.endFrame();
+    s.renderer.beginFrame(800, 600, s.camera);
+    CHECK_THAT(s.renderer.canvasWidth(), Catch::Matchers::WithinAbs(100.0 * 4.0 / 3.0, 1e-3));
+    (void)s.renderer.endFrame();
 
-    CHECK(stats.submitted == 1);
-    CHECK(stats.wireframes == 1);
-    CHECK(stats.hudElements == 2);
-    CHECK(stats.drawCalls == 4);
-    REQUIRE(g.draws.size() == 4);
-    CHECK(g.draws[0].vao == s.a.vao()); // solid
-    CHECK(g.draws[1].vao == s.a.vao()); // wireframe
-    CHECK(g.draws[2].vao == s.b.vao()); // HUD, last
-    CHECK(g.draws[3].vao == s.b.vao());
-
-    SECTION("the HUD items see an orthographic view-projection over the 100-unit canvas") {
-        const std::vector<Mat4> vps = uploadsAt(kLocViewProjection);
-        REQUIRE(vps.size() == 2); // the camera once, the canvas once
-        const Mat4 expected = math::orthographic(0.0F, s.renderer.hudWidth(), 0.0F,
-                                                 Renderer::kHudHeight, -1.0F, 1.0F);
-        CHECK(approxEq(expected, vps[1].m));
-        // ...and it is uploaded after the wireframe draw and before the first HUD draw.
-        const auto wireDraw =
-            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.a.vao()));
-        const auto hudDraw =
-            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.b.vao()));
-        auto secondVp =
-            std::ranges::find(g.trace, "UniformMatrix4fv " + std::to_string(kLocViewProjection));
-        secondVp = std::find(secondVp + 1, g.trace.end(),
-                             "UniformMatrix4fv " + std::to_string(kLocViewProjection));
-        REQUIRE(secondVp != g.trace.end());
-        CHECK(wireDraw < secondVp);
-        CHECK(secondVp < hudDraw);
-    }
-    SECTION("depth testing is off for the HUD and back on afterwards") {
-        const auto hudDraw =
-            std::ranges::find(g.trace, "DrawElements " + std::to_string(s.b.vao()));
-        // The last Disable(GL_DEPTH_TEST) before the HUD draw is not followed by an Enable before
-        // it.
-        const std::string off = "Disable " + std::to_string(GL_DEPTH_TEST);
-        const std::string on = "Enable " + std::to_string(GL_DEPTH_TEST);
-        bool depthOn = true;
-        for (auto it = g.trace.begin(); it != hudDraw; ++it) {
-            if (*it == off) {
-                depthOn = false;
-            }
-            if (*it == on) {
-                depthOn = true;
-            }
-        }
-        CHECK_FALSE(depthOn);
-        CHECK(g.enabled.contains(GL_DEPTH_TEST)); // restored by the end of the frame
-        CHECK(g.enabled.contains(GL_CULL_FACE));
-        CHECK(g.boundVao == 0);
-    }
-    SECTION("the HUD list is per frame") {
-        s.renderer.beginFrame(1600, 900, s.camera);
-        const FrameStats next = s.renderer.endFrame();
-        CHECK(next.hudElements == 0);
-        CHECK(next.drawCalls == 0);
-    }
     SECTION("a zero-height framebuffer gives a square canvas, not a NaN") {
         s.renderer.beginFrame(0, 0, s.camera);
-        CHECK_THAT(s.renderer.hudWidth(), Catch::Matchers::WithinAbs(100.0, 1e-3));
+        CHECK_THAT(s.renderer.canvasWidth(), Catch::Matchers::WithinAbs(100.0, 1e-3));
     }
 }
 
@@ -1343,7 +1291,7 @@ UiQuad buttonQuad() {
 
 } // namespace
 
-TEST_CASE("submitUi draws the interface's rectangles between the wireframes and the HUD glyphs",
+TEST_CASE("submitUi draws the interface's rectangles last, after the wireframes",
           "[engine][renderer][assets]") {
     installFakeGl();
     Scene s = makeScene();
@@ -1352,29 +1300,26 @@ TEST_CASE("submitUi draws the interface's rectangles between the wireframes and 
 
     // Submitted between the other lists on purpose: the pass order is the renderer's.
     s.renderer.beginFrame(1600, 900, s.camera);
-    s.renderer.submitHud(s.b, math::translate(v3(150, 90, 0)));
     s.renderer.submitUi(panel);
     s.renderer.submitMesh(s.a, Mat4::identity());
     s.renderer.submitWireframe(s.b, Mat4::identity());
     s.renderer.submitUi(button);
     const FrameStats stats = s.renderer.endFrame();
 
-    // The lit mesh, the wireframe, the two quads, the glyph.
-    REQUIRE(g.draws.size() == 5);
+    // The lit mesh, the wireframe, the two quads.
+    REQUIRE(g.draws.size() == 4);
     const DrawCall& lit = g.draws[0];
     const DrawCall& wire = g.draws[1];
     const DrawCall& first = g.draws[2];
     const DrawCall& second = g.draws[3];
-    const DrawCall& glyph = g.draws[4];
     REQUIRE(g.skyDraws.size() == 1);
     REQUIRE(g.postDraws.size() == 1);
 
     SECTION("stats: each submit is counted, and each quad is one more draw call") {
         CHECK(stats.uiQuads == 2);
-        CHECK(stats.drawCalls == 5);
+        CHECK(stats.drawCalls == 4);
         CHECK(stats.submitted == 1);
         CHECK(stats.wireframes == 1);
-        CHECK(stats.hudElements == 1);
         CHECK(stats.blendedDraws == 0); // that counter is the glass pass's
         CHECK(s.renderer.lastFrameStats().uiQuads == 2);
     }
@@ -1412,7 +1357,7 @@ TEST_CASE("submitUi draws the interface's rectangles between the wireframes and 
         CHECK(g.blendSource == GL_SRC_ALPHA);
         CHECK(g.blendDestination == GL_ONE_MINUS_SRC_ALPHA);
     }
-    SECTION("the order: the post pass, the wireframes, the quads, the glyphs") {
+    SECTION("the order: the post pass, the wireframes, the quads") {
         const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
         // By reference: MSVC's checked iterators are not cheap to copy, and clang-tidy says so.
         const auto after = [](const auto& from, const std::string& entry) {
@@ -1423,36 +1368,35 @@ TEST_CASE("submitUi draws the interface's rectangles between the wireframes and 
         const auto postDraw = after(at(triangleDraw), triangleDraw);
         const auto fill = at("PolygonMode FILL"); // the wireframes are over
         const auto quadDraw = at("DrawElements " + std::to_string(first.vao));
-        // Mesh b is drawn twice too: the wireframe, then the glyph.
-        const std::string meshDraw = "DrawElements " + std::to_string(s.b.vao());
-        const auto wireDraw = at(meshDraw);
-        const auto glyphDraw = after(wireDraw, meshDraw);
-        for (const auto& it : {postDraw, fill, quadDraw, wireDraw, glyphDraw}) {
+        const auto wireDraw = at("DrawElements " + std::to_string(s.b.vao()));
+        for (const auto& it : {postDraw, fill, quadDraw, wireDraw}) {
             REQUIRE(it != g.trace.end());
         }
         CHECK(postDraw < wireDraw);
         CHECK(wireDraw < fill);
         CHECK(fill < quadDraw); // drawn filled, not as lines
-        CHECK(quadDraw < glyphDraw);
         CHECK(wire.vao == s.b.vao());
-        CHECK(glyph.vao == s.b.vao());
+        // Nothing is drawn over the interface: its quads are the frame's last draws.
+        CHECK(after(quadDraw, "DrawElements " + std::to_string(s.b.vao())) == g.trace.end());
+        CHECK(after(quadDraw, "DrawElements " + std::to_string(s.a.vao())) == g.trace.end());
     }
-    SECTION("the glyphs after it draw as before: the objects program, their own VAO, unblended") {
-        // The pass changes the program, the VAO and the blend state under the HUD list. A list
-        // that trusted the last VAO it saw would draw the glyph with the quad's.
-        CHECK(glyph.vao == s.b.vao());
-        CHECK(glyph.program == lit.program);
-        CHECK_FALSE(glyph.blend);
-        CHECK_FALSE(glyph.depthTest);
-        CHECK(glyph.cullFace);
-        CHECK(glyph.count == s.b.indexCount());
-        // And the frame ends as it did: nothing bound, no blending, depth test and writes on.
+    SECTION("the pass leaves nothing behind, and the next frame's solids are depth-tested") {
         CHECK(g.boundVao == 0);
         CHECK_FALSE(g.enabled.contains(GL_BLEND));
-        CHECK(g.enabled.contains(GL_DEPTH_TEST));
         CHECK(g.enabled.contains(GL_CULL_FACE));
         CHECK(g.depthMask);
-        CHECK(g.currentProgram == lit.program);
+        CHECK(g.currentProgram == g.uiProgram); // the interface pass is the frame's last
+        // The depth test goes off for the post pass and stays off to the end of the frame: the
+        // HUD pass that used to turn it back on is gone (M4.17d). beginFrame does it now.
+        CHECK_FALSE(g.enabled.contains(GL_DEPTH_TEST));
+        s.renderer.beginFrame(1600, 900, s.camera);
+        CHECK(g.enabled.contains(GL_DEPTH_TEST));
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+        REQUIRE(g.draws.size() == 5);
+        CHECK(g.draws[4].vao == s.a.vao()); // not the quad's VAO, which the pass unbound
+        CHECK(g.draws[4].depthTest);
+        CHECK_FALSE(g.draws[4].blend);
     }
     SECTION("the wireframe before it is not blended and not drawn with the interface program") {
         CHECK_FALSE(wire.blend);
@@ -1533,18 +1477,17 @@ TEST_CASE("submitUi draws the interface's rectangles between the wireframes and 
     SECTION("the canvas projection and the size of a pixel go up once a frame, before the quads") {
         const std::vector<Mat4> projections = uploadsAt(kLocUiProjection);
         REQUIRE(projections.size() == 1);
-        // The HUD's canvas: kHudHeight units high, as wide as the aspect makes it, origin
-        // bottom-left. A quad and a glyph at the same coordinates land on the same pixels.
-        CHECK(approxEq(math::orthographic(0.0F, s.renderer.hudWidth(), 0.0F, Renderer::kHudHeight,
-                                          -1.0F, 1.0F),
+        // The canvas: kCanvasHeight units high, as wide as the aspect makes it, origin bottom-left.
+        CHECK(approxEq(math::orthographic(0.0F, s.renderer.canvasWidth(), 0.0F,
+                                          Renderer::kCanvasHeight, -1.0F, 1.0F),
                        projections[0].m));
         const auto projectionAt =
             std::ranges::find(g.trace, "UniformMatrix4fv " + std::to_string(kLocUiProjection));
         const auto quadDraw =
             std::ranges::find(g.trace, "DrawElements " + std::to_string(first.vao));
         CHECK(projectionAt < quadDraw);
-        // The glyphs keep their own upload of the same matrix, under the objects program's name.
-        CHECK(uploadsAt(kLocViewProjection).size() == 2);
+        // The objects program's matrix is the world camera's alone.
+        CHECK(uploadsAt(kLocViewProjection).size() == 1);
 
         // uPixel: canvas units per framebuffer pixel, what the shader's edge ramp is one of.
         const std::vector<UiUpload> pixels = uiUploadsAt(kLocUiPixel);
@@ -1607,7 +1550,7 @@ TEST_CASE("submitUi keeps the quad it is given and the order it is given in",
     }
     SECTION("a frame with no quads draws none and counts none") {
         s.renderer.beginFrame(1280, 720, s.camera);
-        s.renderer.submitHud(s.a, Mat4::identity());
+        s.renderer.submitMesh(s.a, Mat4::identity());
         const FrameStats stats = s.renderer.endFrame();
         CHECK(stats.uiQuads == 0);
         CHECK(stats.drawCalls == 1);
@@ -1722,7 +1665,6 @@ TEST_CASE("setBrightnessZones feeds the vertex shader's zone array for the solid
         s.renderer.beginFrame(800, 600, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
         s.renderer.submitWireframe(s.b, Mat4::identity());
-        s.renderer.submitHud(s.b, Mat4::identity());
         (void)s.renderer.endFrame();
 
         CHECK(vec3UploadAt(kLocBrightnessZones) ==
@@ -1730,7 +1672,7 @@ TEST_CASE("setBrightnessZones feeds the vertex shader's zone array for the solid
         CHECK(intsAt(kLocBrightnessZoneCount) == std::vector<int>{2, 0});
 
         // The 2 goes up after use() and before the solid draw; the 0 between the solid draw and
-        // the wireframe draw, so the overlay and the HUD see no zones.
+        // the wireframe draw, so the overlay sees no zones.
         const std::string countUpload = "Uniform1i " + std::to_string(kLocBrightnessZoneCount);
         const auto first = std::ranges::find(g.trace, countUpload);
         REQUIRE(first != g.trace.end());
@@ -1807,7 +1749,6 @@ TEST_CASE("setPointLights feeds the fragment shader's light arrays for the solid
         s.renderer.beginFrame(800, 600, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
         s.renderer.submitWireframe(s.b, Mat4::identity());
-        s.renderer.submitHud(s.b, Mat4::identity());
         (void)s.renderer.endFrame();
 
         CHECK(vec4UploadAt(kLocPointLightPositions) ==
@@ -1865,7 +1806,6 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
     s.renderer.beginFrame(1600, 900, s.camera);
     s.renderer.submitMesh(s.a, Mat4::identity());
     s.renderer.submitWireframe(s.b, Mat4::identity());
-    s.renderer.submitHud(s.b, Mat4::identity());
     const FrameStats stats = s.renderer.endFrame();
 
     SECTION("one DrawArrays of three vertices, on a mesh of the renderer's own") {
@@ -1879,12 +1819,10 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         CHECK(draw.vao != s.b.vao());
         CHECK_FALSE(draw.depthTest); // behind everything by being first, not by its depth
         CHECK(g.enabled.contains(GL_CULL_FACE));
-        // The sky is not one of the three lists: the counters are what was submitted. The
-        // wireframe and the HUD item share mesh b, and it is bound twice: the interface pass
-        // (M4.17a) sits between them with a quad of its own.
-        CHECK(stats.drawCalls == 3);
-        CHECK(stats.vaoBinds == 3);
-        CHECK(g.draws.size() == 3);
+        // The sky is not one of the lists: the counters are what was submitted.
+        CHECK(stats.drawCalls == 2);
+        CHECK(stats.vaoBinds == 2);
+        CHECK(g.draws.size() == 2);
     }
     SECTION("the order: depth off, sky program, its uniforms, the draw, depth on, the scene") {
         const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
@@ -1916,7 +1854,7 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         // Four programs, each current for its own pass.
         REQUIRE(g.livePrograms.size() == 4);
         CHECK(g.livePrograms.contains(g.skyDraws.front().program));
-        CHECK(g.currentProgram != g.skyDraws.front().program); // the objects program drew last
+        CHECK(g.currentProgram != g.skyDraws.front().program); // the interface's was last
     }
     SECTION("the three colors are the sky's, each uploaded once") {
         REQUIRE(g.skyColors.size() == 3);
@@ -2087,7 +2025,7 @@ TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blen
         // The wall sorts last, so it is still bound when the glass pass reaches it; the two plain
         // meshes it skips on the way are not bound again.
         CHECK(stats.vaoBinds == 3);
-        CHECK(listVaoBinds() == std::vector<GLuint>{s.a.vao(), s.b.vao(), wall.vao(), 0});
+        CHECK(listVaoBinds() == std::vector<GLuint>{s.a.vao(), s.b.vao(), wall.vao()});
         // One model and one normal matrix per draw, none for a skipped item.
         CHECK(uploadsAt(kLocModel).size() == 4);
         CHECK(uploadsAt(kLocNormal).size() == 4);
@@ -2109,15 +2047,14 @@ TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blen
         }
     }
 
-    SECTION("wireframes and the HUD draw the whole mesh, tail included, unblended") {
+    SECTION("a wireframe draws the whole mesh, tail included, unblended") {
         s.renderer.beginFrame(1280, 720, s.camera);
         s.renderer.submitWireframe(wall, Mat4::identity());
-        s.renderer.submitHud(wall, Mat4::identity());
         const FrameStats stats = s.renderer.endFrame();
 
-        CHECK(stats.drawCalls == 2);
+        CHECK(stats.drawCalls == 1);
         CHECK(stats.blendedDraws == 0);
-        REQUIRE(g.draws.size() == 2);
+        REQUIRE(g.draws.size() == 1);
         for (const DrawCall& d : g.draws) {
             CHECK(d.count == wall.indexCount());
             CHECK(d.count == 9);
@@ -2132,7 +2069,6 @@ TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blen
             s.renderer.beginFrame(1280, 720, s.camera);
             s.renderer.submitMesh(wall, Mat4::identity());
             s.renderer.submitWireframe(s.a, Mat4::identity());
-            s.renderer.submitHud(s.b, Mat4::identity());
             s.renderer.endFrame();
             CHECK_FALSE(g.enabled.contains(GL_BLEND));
             CHECK(g.depthMask);
@@ -2140,10 +2076,10 @@ TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blen
         // glClear obeys the depth mask: left off, no frame after the first clears its depth.
         CHECK(g.clears.size() == 3);
         CHECK(g.clearsWithDepthMaskOff == 0);
-        // Per frame: the wall's front, its tail, the wireframe, the glyph. Only the tail blends.
-        REQUIRE(g.draws.size() == 12);
+        // Per frame: the wall's front, its tail, the wireframe. Only the tail blends.
+        REQUIRE(g.draws.size() == 9);
         for (std::size_t i = 0; i < g.draws.size(); ++i) {
-            CHECK(g.draws[i].blend == (i % 4 == 1));
+            CHECK(g.draws[i].blend == (i % 3 == 1));
         }
     }
 }
@@ -2158,11 +2094,10 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
     s.renderer.beginFrame(1600, 900, s.camera);
     s.renderer.submitMesh(s.a, Mat4::identity());
     s.renderer.submitWireframe(s.b, Mat4::identity());
-    s.renderer.submitHud(s.b, Mat4::identity());
     const FrameStats stats = s.renderer.endFrame();
     REQUIRE(g.liveFramebuffers.size() == 1);
     const GLuint target = *g.liveFramebuffers.begin();
-    REQUIRE(g.draws.size() == 3); // the lit mesh, the wireframe, the glyph
+    REQUIRE(g.draws.size() == 2); // the lit mesh, the wireframe
     REQUIRE(g.skyDraws.size() == 1);
     REQUIRE(g.postDraws.size() == 1);
 
@@ -2193,7 +2128,8 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
         CHECK_FALSE(post.blend);
     }
     SECTION("the post shader samples the scene's color texture on a unit of its own") {
-        // Units 0 and 1 are the palette and the mask, and the HUD still needs them afterwards.
+        // Units 0 and 1 are the palette and the mask, and the wireframes still need them
+        // afterwards.
         const auto sampler = std::ranges::find_if(
             g.ints, [](const auto& upload) { return upload.first == kLocScene; });
         REQUIRE(sampler != g.ints.end());
@@ -2243,21 +2179,18 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
         REQUIRE(g.textureFormats.contains(sceneTexture));
         CHECK(g.textureFormats.at(depthTexture) == GL_DEPTH_COMPONENT24);
         CHECK(g.textureFormats.at(sceneTexture) == GL_RGBA8);
-        // The palette and the mask keep their units for the HUD.
+        // The palette and the mask keep their units for the wireframes.
         CHECK(g.textureFormats.at(heldBy(0)) != GL_DEPTH_COMPONENT24);
         CHECK(g.textureFormats.at(heldBy(1)) != GL_DEPTH_COMPONENT24);
     }
-    SECTION("the overlays are drawn onto the window after it, by the objects program") {
-        for (const std::size_t i : {std::size_t{1}, std::size_t{2}}) {
-            INFO("draw " << i);
-            CHECK(g.draws[i].framebuffer == 0);
-            CHECK(g.draws[i].vao == s.b.vao());
-            CHECK(g.draws[i].program == g.draws[0].program); // not the post program
-            CHECK_FALSE(g.draws[i].depthTest);
-            CHECK_FALSE(g.draws[i].blend);
-        }
+    SECTION("the overlay is drawn onto the window after it, by the objects program") {
+        CHECK(g.draws[1].framebuffer == 0);
+        CHECK(g.draws[1].vao == s.b.vao());
+        CHECK(g.draws[1].program == g.draws[0].program); // not the post program
+        CHECK_FALSE(g.draws[1].depthTest);
+        CHECK_FALSE(g.draws[1].blend);
     }
-    SECTION("the order: target, clear, sky, lit list, window, post triangle, overlays") {
+    SECTION("the order: target, clear, sky, lit list, window, post triangle, overlay") {
         const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
         const auto after = [](const auto& from, const std::string& entry) {
             return std::find(from + 1, g.trace.end(), entry);
@@ -2280,14 +2213,15 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
         CHECK(bindWindow < post);
         CHECK(post < overlay);
     }
-    SECTION("the frame ends on the window, with the counters of the three lists only") {
+    SECTION("the frame ends on the window, with the counters of the lists only") {
         CHECK(g.boundFramebuffer == 0);
-        CHECK(stats.drawCalls == 3); // neither full-screen triangle is one of the lists
+        CHECK(stats.drawCalls == 2); // neither full-screen triangle is one of the lists
         CHECK(stats.submitted == 1);
         CHECK(stats.wireframes == 1);
-        CHECK(stats.hudElements == 1);
-        CHECK(g.enabled.contains(GL_DEPTH_TEST));
+        CHECK(stats.uiQuads == 0);
+        // Depth writes are on for the next clear; the test itself comes back with beginFrame.
         CHECK(g.depthMask);
+        CHECK_FALSE(g.enabled.contains(GL_DEPTH_TEST));
         CHECK_FALSE(g.enabled.contains(GL_BLEND));
     }
     SECTION("an overlay that shares the last lit mesh still gets its VAO bound") {
@@ -2296,7 +2230,7 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
         clearRecording();
         s.renderer.beginFrame(1600, 900, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
-        s.renderer.submitHud(s.a, Mat4::identity());
+        s.renderer.submitWireframe(s.a, Mat4::identity());
         (void)s.renderer.endFrame();
         REQUIRE(g.draws.size() == 2);
         CHECK(g.draws[0].vao == s.a.vao());
@@ -2425,7 +2359,6 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
         clearRecording();
         s.renderer.beginFrame(1600, 900, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
-        s.renderer.submitHud(s.b, Mat4::identity());
         (void)s.renderer.endFrame();
     };
     // The one upload of `location` this frame.

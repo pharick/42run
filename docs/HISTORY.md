@@ -1295,6 +1295,28 @@ taken: a multi-channel field, which keeps corners sharp at any size but needs an
 tracer in the tool and a median in the shader. Not seen on screen by Claude: the capture
 could not bring the game's window in front of a full-screen editor.
 
+**2026-11-15 note (M4.17d, the run hud):** redesigned on the way, after `docs/ui_hud.png`: a
+dark plate in the top-right corner with two cut corners, the distance in cream with a small
+"m", a thin rule, a coin mark and the coins in amber. It is `screens::drawRunHud`, a fourth
+function beside the three screens, and the one piece that hangs from the canvas' right edge.
+The numbers were measured off the mockup at 9 pixels to the canvas unit. The font's digits
+are proportional, 0.27 em for a 1 and 0.46 em for a 4, so a number that counts ten times a
+second would shimmer: every digit is centred in a cell as wide as the widest, and the line
+is laid out from the right. Quads draw in submit order, so the content is measured first and
+the plate submitted before it; the plate is 44 units at the least, which holds "9,999 m"
+with "999" coins, and grows to the left past that. The coin mark is a square quad with four
+equal cuts, a regular octagon like the coin in the scene, with a ring and a "42". The user
+wrote the constants, the three helpers for steady digits and the calls; `coinMark` and the
+body of `drawRunHud` were written by Claude on request. Gone with it: `game::Hud`,
+`Renderer::submitHud` with its list and pass, `FrameStats::hudElements`, the 37 glyph
+meshes of `assets/hud/`, `tools/digits.py` and `tests/test_hud.cpp`; 39 suites are left.
+The frame has five `UseProgram` calls where it had six. One thing the HUD pass did on the
+side went with it: it turned the depth test back on at the end of the frame. `beginFrame`
+enables it for every frame anyway, so the tests now say that the test is off from the post
+pass to the frame's end. The canvas kept its getter, since the run hud needs the right
+edge and the renderer the projection, under names that say what it is: `kCanvasHeight` and
+`canvasWidth()` for `kHudHeight` and `hudWidth()`. Not seen on screen by Claude.
+
 ### The order of the steps
 
 **2026-11-12 note (order, revised):** with M4.10 to M4.12 done, the order of everything

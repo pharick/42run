@@ -99,7 +99,6 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
 
     drawList_.clear();
     wireframeList_.clear();
-    hudList_.clear();
     uiQuads_.clear();
 
     lastFrameStats_ = {};
@@ -113,11 +112,6 @@ void Renderer::submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix) {
 void Renderer::submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix) {
     wireframeList_.push_back({.mesh = &mesh, .modelMatrix = modelMatrix});
     ++lastFrameStats_.wireframes;
-}
-
-void Renderer::submitHud(const Mesh& mesh, const math::Mat4& modelMatrix) {
-    hudList_.push_back({.mesh = &mesh, .modelMatrix = modelMatrix});
-    ++lastFrameStats_.hudElements;
 }
 
 void Renderer::submitUi(const UiQuad& quad) {
@@ -261,9 +255,9 @@ void Renderer::renderUi() {
     GL_CHECK(gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
 
     uiShaderProgram_.use();
-    uiShaderProgram_.setMat4("uProjectionMatrix",
-                             math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
-    uiShaderProgram_.setFloat("uPixel", kHudHeight / static_cast<float>(framebufferHeight_));
+    uiShaderProgram_.setMat4("uProjectionMatrix", math::orthographic(0.0F, canvasWidth(), 0.0F,
+                                                                     kCanvasHeight, -1.0F, 1.0F));
+    uiShaderProgram_.setFloat("uPixel", kCanvasHeight / static_cast<float>(framebufferHeight_));
     uiShaderProgram_.setFloat("uSpread", kUiAtlasSpread);
 
     uiFontMap_.bind(4);
@@ -292,20 +286,6 @@ void Renderer::renderUi() {
     GL_CHECK(gl::BindVertexArray(0));
 }
 
-void Renderer::renderHud() {
-    objectsShaderProgram_.use();
-    objectsShaderProgram_.setMat4(
-        "uViewProjectionMatrix",
-        math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
-
-    GLuint boundVao{0};
-    drawList(hudList_, IndexRange::All, boundVao);
-
-    GL_CHECK(gl::BindVertexArray(0));
-    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
-    GL_CHECK(gl::DepthMask(GL_TRUE));
-}
-
 FrameStats Renderer::endFrame() {
     if (!sceneTarget_) {
         return lastFrameStats_;
@@ -318,7 +298,6 @@ FrameStats Renderer::endFrame() {
     renderPostProcessing(target);
     renderWireframes();
     renderUi();
-    renderHud();
 
     return lastFrameStats_;
 }
@@ -327,8 +306,8 @@ const FrameStats& Renderer::lastFrameStats() const noexcept {
     return lastFrameStats_;
 }
 
-float Renderer::hudWidth() const noexcept {
-    return kHudHeight * aspectRatio_;
+float Renderer::canvasWidth() const noexcept {
+    return kCanvasHeight * aspectRatio_;
 }
 
 void Renderer::setSky(const Sky& sky) noexcept {
@@ -349,7 +328,6 @@ Renderer::Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderPr
       emissiveLightMask_{std::move(emissiveLightMask)}, uiFontMap_{std::move(uiFontMap)} {
     drawList_.reserve(kDefaultDrawListCapacity);
     wireframeList_.reserve(kDefaultDrawListCapacity);
-    hudList_.reserve(kDefaultDrawListCapacity);
     uiQuads_.reserve(kDefaultDrawListCapacity);
 }
 

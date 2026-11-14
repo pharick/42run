@@ -16,9 +16,8 @@ a quick software raster for a sanity check. The commands, in the order to run th
 [tools/README.md](../tools/README.md).
 
 Beside the kit this directory holds what else the game loads: `shaders/` (four programs, see
-"Shaders and passes"), `fonts/` (the interface font), `hud/` (the 37 glyph meshes of the run's
-meter, from `tools/digits.py`; they go with M4.17d), `images/` (the palette and the mask as BMP)
-and `tuning.txt` (every number that shapes a run, reloaded on save).
+"Shaders and passes"), `fonts/` (the interface font), `images/` (the palette and the mask as
+BMP) and `tuning.txt` (every number that shapes a run, reloaded on save).
 
 ## Runner v3 (M4.15, from the concept sheet's character)
 
@@ -104,8 +103,7 @@ tools/blender_render.py cat` renders the reference poses into `build/renders/ble
 * **Vivid pass (M3.11)**: light ceilings, white desks, `wall_accent` in place of plain walls, teal
   floor stripes, the dark cluster floor in `desk_area`.
 * **The official 42 logo**: traced into eight convex pieces (`LOGO_42` in `tools/kit_concept.py`) and extruded
-  onto `pillar_42`, the hoodie, the `sign` and the `banner_stand`. The HUD digits and capitals
-  (`tools/digits.py`) are redrawn in its style on a 3 x 5 grid of square and 45-degree half cells.
+  onto `pillar_42`, the hoodie, the `sign` and the `banner_stand`.
 * **Glass**: `bridge_roof`, `speed_gate` and the pane of `wall_window` join `wall_glass`,
   `railing` and `turnstile` as meshes with a blended tail (see Palette below). The window pane
   was an emissive panel before; it now shows the sky behind the wall.
@@ -183,10 +181,10 @@ target the size of the window, the rest onto the window itself.
 | Post       | `post`    | scene colour (2), scene depth (3) | the target onto the window: outline, saturation, contrast, tint, vignette |
 | Wireframes | `objects` | palette (0), mask (1)             | the inspector's collider boxes as lines; no fog, zones or lights          |
 | Interface  | `ui`      | font atlas (4)                    | each `engine::UiQuad` on one unit quad, blended, in submit order (M4.17)  |
-| HUD        | `objects` | palette (0), mask (1)             | the run's meter as glyph meshes on the canvas; goes with M4.17d           |
 
-Nothing after the post pass is graded. The interface and the HUD share one canvas, 100 units
-high whatever the window, origin bottom-left.
+Nothing after the post pass is graded. The interface draws on a canvas 100 units high
+whatever the window, origin bottom-left: the three screens and the run hud in the top-right
+corner (M4.17d). Until that step the hud was glyph meshes in a seventh pass of its own.
 
 ### `objects.vert` / `objects.frag`: everything submitted as a mesh
 
@@ -228,8 +226,9 @@ keeps its width around a corner. A quad whose `source` is `Glyph` takes that dis
 font atlas instead (see the font section below), so a letter gets the same edge, outline and
 blending as a rectangle.
 
-- Once a frame: `uProjectionMatrix` (the canvas), `uPixel` (`kHudHeight` over the framebuffer's
-  height: one pixel in canvas units), `uSpread` (the atlas' spread in texels), `uFontMap`.
+- Once a frame: `uProjectionMatrix` (the canvas), `uPixel` (`kCanvasHeight` over the
+  framebuffer's height: one pixel in canvas units), `uSpread` (the atlas' spread in texels),
+  `uFontMap`.
 - For each quad, from `engine::UiQuad`: `uRect` (x, y, width, height), `uFillLeft` and
   `uFillRight`, `uBorder`, `uBorderWidth`, `uRadius`, `uCut` (top left, top right, bottom right,
   bottom left), `uSource` (0 shape, 1 glyph), `uCell` (the glyph's rectangle in the atlas) and
@@ -279,10 +278,10 @@ the pen moves by `advance` alone.
 `engine::Font` reads the metrics and turns a string into quads: `width(text, capHeight)`
 measures a line and `draw(...)` queues one glyph quad per inked character along a baseline,
 left, centred or right against its anchor. Text is sized by the height of a capital in canvas
-units, as the HUD's glyph meshes are. A character outside ASCII 32 to 126 draws as `?`. The
-renderer binds the atlas on texture unit 4 with a linear filter; the shader turns a texel's value
-into texels of distance with `Renderer::kUiAtlasSpread`, and `Font` refuses a metrics file whose
-spread differs from it.
+units. A character outside ASCII 32 to 126 draws as `?`. The renderer binds the atlas on
+texture unit 4 with a linear filter; the shader turns a texel's value into texels of distance
+with `Renderer::kUiAtlasSpread`, and `Font` refuses a metrics file whose spread differs from
+it.
 
 Barlow Condensed is under the SIL Open Font License 1.1: `fonts/OFL.txt`.
 

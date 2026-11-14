@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cstddef>
+#include <ranges>
 #include <string_view>
 
 namespace game::screens {
@@ -34,13 +35,13 @@ void box(Renderer& renderer, math::Vec2 origin, math::Vec2 size, math::Vec4 colo
  */
 void panel(Renderer& renderer) {
     box(renderer, math::Vec2(0.0F, 0.0F),
-        math::Vec2(kPanelSolid + kPanelOverlap, Renderer::kHudHeight), kPanelColor);
+        math::Vec2(kPanelSolid + kPanelOverlap, Renderer::kCanvasHeight), kPanelColor);
     // To the same colour with no alpha, not to black: a fade to black would show a dark band.
     math::Vec4 clear = kPanelColor;
     clear.w = 0.0F;
     renderer.submitUi({
         .origin = math::Vec2(kPanelSolid, 0.0F),
-        .size = math::Vec2(kPanelFade, Renderer::kHudHeight),
+        .size = math::Vec2(kPanelFade, Renderer::kCanvasHeight),
         .fill = kPanelColor,
         .fillRight = clear,
         .border = kNone,
@@ -138,6 +139,80 @@ float secondColumn(float firstEnd) noexcept {
     return std::max(kColumn, firstEnd + kColumnGap);
 }
 
+/** The width of one digit cell: the widest of '0' to '9' with capitals `cap` high. */
+float digitCell(const Font& font, float cap) noexcept {
+    float maxWidth{0.0F};
+    for (char c = '0'; c <= '9'; ++c) {
+        maxWidth = std::max(maxWidth, font.width(std::string_view(&c, 1), cap));
+    }
+    return maxWidth;
+}
+
+/** The width of `text` with every digit in a digitCell; other characters keep their own. */
+float steadyWidth(const Font& font, std::string_view text, float cap) noexcept {
+    float width{0.0F};
+    const float cell = digitCell(font, cap);
+    for (const char c : text) {
+        if (c >= '0' && c <= '9') {
+            width += cell;
+        } else {
+            width += font.width(std::string_view(&c, 1), cap);
+        }
+    }
+    return width;
+}
+
+/** Draws `text` ending at `right.x` on the baseline `right.y`, each digit centred in its cell. */
+void steadyNumber(Renderer& renderer, const Font& font, std::string_view text, math::Vec2 right,
+                  float cap, math::Vec4 color) {
+    const float cell = digitCell(font, cap);
+    float x = right.x;
+    for (char c : std::ranges::reverse_view(text)) {
+        const float w = (c >= '0' && c <= '9') ? cell : font.width(std::string_view(&c, 1), cap);
+        x -= w;
+        font.draw(renderer, std::string_view(&c, 1), math::Vec2(x + (0.5F * w), right.y), cap,
+                  color, Font::Align::Center);
+    }
+}
+
+constexpr float kOctagonCut{0.2929F};    // a regular octagon's cut over its width: 1 / (2 + sqrt 2)
+constexpr float kCoinRingInset{0.4F};    // canvas units from the mark's edge to its ring
+constexpr float kCoinRingWidth{0.25F};   // canvas units
+constexpr float kCoinTextWeight{0.012F}; // em, bolder: the "42" is a few pixels high
+
+/** A regular octagon in a square of side `size`; `ring` wide in `border` when above 0. */
+void octagon(Renderer& renderer, math::Vec2 origin, float size, math::Vec4 fill, math::Vec4 border,
+             float ring) {
+    const float cut = kOctagonCut * size;
+    renderer.submitUi({
+        .origin = origin,
+        .size = math::Vec2(size, size),
+        .fill = fill,
+        .fillRight = fill,
+        .border = border,
+        .borderWidth = ring,
+        .cut = math::Vec4(cut, cut, cut, cut),
+    });
+}
+
+/** The coin mark with its bottom-left corner at `origin`: an amber octagon, a ring, "42". */
+void coinMark(Renderer& renderer, const Font& font, math::Vec2 origin) {
+    const math::Vec4 shade(kAmber.x * kRunCoinShade, kAmber.y * kRunCoinShade,
+                           kAmber.z * kRunCoinShade, 1.0F);
+
+    // The rim, then a smaller octagon whose outline is the ring: the cut follows the size, so
+    // the two stay parallel.
+    octagon(renderer, origin, kRunCoinSize, kAmber, kNone, 0.0F);
+    octagon(renderer, math::Vec2(origin.x + kCoinRingInset, origin.y + kCoinRingInset),
+            kRunCoinSize - (2.0F * kCoinRingInset), kAmber, shade, kCoinRingWidth);
+
+    // Text is placed by its baseline: half a capital under the middle centres the digits.
+    const float middle = 0.5F * kRunCoinSize;
+    font.draw(renderer, "42",
+              math::Vec2(origin.x + middle, origin.y + middle - (0.5F * kRunCoinCap)), kRunCoinCap,
+              shade, Font::Align::Center, kCoinTextWeight);
+}
+
 } // namespace
 
 std::string_view groupedNumber(std::array<char, kMaxNumberText>& buffer, int value) noexcept {
@@ -230,6 +305,49 @@ void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, i
     }
 
     buttons(renderer, font, kRetry, kQuit, kCoral);
+}
+
+void drawRunHud(Renderer& renderer, const Font& font, int meters, int coins) {
+    std::array<char, kMaxNumberText> distanceBuffer{};
+    std::array<char, kMaxNumberText> coinsBuffer{};
+    const std::string_view distance = groupedNumber(distanceBuffer, meters);
+    const std::string_view count = groupedNumber(coinsBuffer, coins);
+
+    // Measured before anything is drawn: quads draw in submit order, so the plate goes first,
+    // and its width depends on the numbers.
+    const float distanceWidth = steadyWidth(font, distance, kRunDistanceCap);
+    const float unitWidth = font.width(kMeterUnit, kRunUnitCap);
+    const float countWidth = steadyWidth(font, count, kRunCoinsCap);
+    const float content = distanceWidth + kRunUnitGap + unitWidth + kRunRuleGap + kRunRuleSize.x +
+                          kRunRuleGap + kRunCoinSize + kRunCoinGap + countWidth;
+    const float width = std::max(kRunPlateWidth, content + (2.0F * kRunPadding));
+
+    const float right = renderer.canvasWidth() - kRunRight;
+    const float bottom = Renderer::kCanvasHeight - kRunTop - kRunPlateHeight;
+    const float middle = bottom + (0.5F * kRunPlateHeight);
+    const float baseline = bottom + kRunBaseline;
+
+    renderer.submitUi({
+        .origin = math::Vec2(right - width, bottom),
+        .size = math::Vec2(width, kRunPlateHeight),
+        .fill = kPanelColor,
+        .fillRight = kPanelColor,
+        .border = kNone,
+        .cut = math::Vec4(kRunPlateCut, 0.0F, kRunPlateCut, 0.0F),
+    });
+
+    // The content, from the plate's right edge to the left: `pen` is where the next piece ends.
+    float pen = right - kRunPadding;
+    steadyNumber(renderer, font, count, math::Vec2(pen, baseline), kRunCoinsCap, kAmber);
+    pen -= countWidth + kRunCoinGap + kRunCoinSize;
+    coinMark(renderer, font, math::Vec2(pen, middle - (0.5F * kRunCoinSize)));
+    pen -= kRunRuleGap + kRunRuleSize.x;
+    box(renderer, math::Vec2(pen, middle - (0.5F * kRunRuleSize.y)), kRunRuleSize, kOutline);
+    pen -= kRunRuleGap;
+    font.draw(renderer, kMeterUnit, math::Vec2(pen, baseline), kRunUnitCap, kCream,
+              Font::Align::Right);
+    pen -= unitWidth + kRunUnitGap;
+    steadyNumber(renderer, font, distance, math::Vec2(pen, baseline), kRunDistanceCap, kCream);
 }
 
 } // namespace game::screens

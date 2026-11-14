@@ -2,6 +2,8 @@
 // and text. The numbers' text and the grid are checked without a renderer. The draw cases read
 // every quad of a frame back from the uniforms the renderer uploads (support/ui_capture.hpp) and
 // turn the glyph quads back into the text they spell, with the shipped font.
+// M4.17d: the run hud, a plate in the top-right corner after docs/ui_hud.png. It is laid out from
+// its right edge to the left, with every digit in a cell of one width.
 
 #include "engine/camera.hpp"
 #include "engine/font.hpp"
@@ -34,11 +36,12 @@ namespace screens = game::screens;
 
 namespace {
 
-constexpr std::array<std::string_view, 16> kEveryWord{
+constexpr std::array<std::string_view, 17> kEveryWord{
     screens::kTitleLead,  screens::kTitleTail, screens::kEdition,       screens::kPaused,
     screens::kGameOver,   screens::kBestLabel, screens::kDistanceLabel, screens::kCoinsLabel,
     screens::kBestPrefix, screens::kNewBest,   screens::kStart,         screens::kResume,
     screens::kRetry,      screens::kQuit,      screens::kConfirmKey,    screens::kBackKey,
+    screens::kMeterUnit,
 };
 
 std::array<float, 4> asArray(math::Vec4 v) {
@@ -112,6 +115,14 @@ std::vector<Quad> alone(Renderer& renderer, const Font& font, std::string_view t
                         math::Vec2 anchor, float cap, Font::Align align = Font::Align::Left) {
     return frame(renderer,
                  [&](Renderer& r) { font.draw(r, text, anchor, cap, screens::kCream, align); });
+}
+
+// The glyph quads of `quads` from the left of the canvas to the right. The run hud submits its
+// line from the right, so this is the order it reads in.
+std::vector<Quad> leftToRight(const std::vector<Quad>& quads) {
+    std::vector<Quad> glyphs = glyphsOf(quads);
+    std::ranges::sort(glyphs, {}, [](const Quad& quad) { return quad.left(); });
+    return glyphs;
 }
 
 std::vector<Quad> shapesOf(const std::vector<Quad>& quads) {
@@ -293,11 +304,11 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
 
             SECTION("the panel comes first: solid from the left edge, then a fade to nothing") {
                 CHECK(sameRect(quads[0], 0.0F, 0.0F, screens::kPanelSolid + screens::kPanelOverlap,
-                               Renderer::kHudHeight));
+                               Renderer::kCanvasHeight));
                 CHECK(quads[0].fill == asArray(screens::kPanelColor));
                 CHECK(quads[0].fillRight == asArray(screens::kPanelColor));
                 CHECK(sameRect(quads[1], screens::kPanelSolid, 0.0F, screens::kPanelFade,
-                               Renderer::kHudHeight));
+                               Renderer::kCanvasHeight));
                 CHECK(quads[1].fill == asArray(screens::kPanelColor));
                 // To the same colour with no alpha: a fade to black would show a dark band.
                 CHECK(quads[1].fillRight[0] == screens::kPanelColor.x);
@@ -668,5 +679,182 @@ TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW 
         }
         CHECK(spelled(quads, cells) == "GAMEOVERDISTANCE999,999,999mCOINS999,999,999BEST"
                                        "999,999,999mRetryrunSpaceQuitgameQ");
+    }
+}
+
+TEST_CASE("screens::drawRunHud: a plate with the distance, a rule, the coin mark and the coins",
+          "[game][screens][assets]") {
+    uicapture::install();
+    Renderer renderer = makeRenderer();
+    const Font font = shippedFont();
+    const auto cells = cellsOf(renderer, font);
+
+    constexpr float kWide = 100.0F * 1600.0F / 900.0F; // the canvas' width at 16:9
+    constexpr float kPlateBottom = 100.0F - screens::kRunTop - screens::kRunPlateHeight;
+    constexpr float kPlateMiddle = kPlateBottom + (0.5F * screens::kRunPlateHeight);
+    const auto hud = [&](int meters, int coins, int width = 1600, int height = 900) {
+        return frame(
+            renderer, [&](Renderer& r) { screens::drawRunHud(r, font, meters, coins); }, width,
+            height);
+    };
+
+    SECTION("the plate goes first, in the corner, with two cut corners") {
+        const std::vector<Quad> quads = hud(33, 12);
+        REQUIRE(!quads.empty());
+        const Quad& plate = quads.front(); // under everything: quads draw in submit order
+        CHECK_FALSE(plate.glyph());
+        CHECK(sameRect(plate, kWide - screens::kRunRight - screens::kRunPlateWidth, kPlateBottom,
+                       screens::kRunPlateWidth, screens::kRunPlateHeight));
+        CHECK(plate.fill == asArray(screens::kPanelColor));
+        CHECK(plate.fillRight == asArray(screens::kPanelColor));
+        CHECK(plate.cut ==
+              std::array<float, 4>{screens::kRunPlateCut, 0.0F, screens::kRunPlateCut, 0.0F});
+        CHECK(plate.borderWidth == 0.0F);
+    }
+    SECTION("it reads as the mockup does: the distance, m, the mark's 42, the coins") {
+        CHECK(spelled(leftToRight(hud(33, 12)), cells) == "33m4212");
+        CHECK(spelled(leftToRight(hud(1782, 245)), cells) == "1,782m42245");
+        CHECK(spelled(leftToRight(hud(0, 0)), cells) == "0m420");
+    }
+    SECTION("the distance and its m are cream, the coins amber, both on one baseline") {
+        const std::vector<Quad> glyphs = leftToRight(hud(1782, 245));
+        REQUIRE(glyphs.size() == 11); // 1,782 m 42 245
+        for (std::size_t i = 0; i < 6; ++i) {
+            CHECK(glyphs[i].fill == asArray(screens::kCream));
+        }
+        for (std::size_t i = 8; i < 11; ++i) {
+            CHECK(glyphs[i].fill == asArray(screens::kAmber));
+        }
+        // The last digit of each number, against the same digit drawn alone on the baseline.
+        const float baseline = kPlateBottom + screens::kRunBaseline;
+        const Quad two =
+            alone(renderer, font, "2", math::Vec2(50.0F, baseline), screens::kRunDistanceCap)
+                .front();
+        CHECK(about(glyphs[4].bottom(), two.bottom()));
+        CHECK(about(glyphs[4].rect[3], two.rect[3]));
+        const Quad five =
+            alone(renderer, font, "5", math::Vec2(50.0F, baseline), screens::kRunCoinsCap).front();
+        CHECK(about(glyphs[10].bottom(), five.bottom()));
+        CHECK(about(glyphs[10].rect[3], five.rect[3]));
+        // The m is smaller than the digits beside it.
+        CHECK(glyphs[5].rect[3] < glyphs[4].rect[3]);
+    }
+    SECTION("the coin mark: an amber octagon, a ring inside it, 42 in its middle") {
+        const std::vector<Quad> quads = hud(33, 12);
+        const std::vector<Quad> shapes = shapesOf(quads);
+        REQUIRE(shapes.size() == 4); // the plate, the mark's rim and ring, the rule
+        const Quad& rim = shapes[1];
+        const Quad& ring = shapes[2];
+        CHECK(about(rim.rect[2], screens::kRunCoinSize));
+        CHECK(about(rim.rect[3], screens::kRunCoinSize));
+        CHECK(about(rim.bottom() + (0.5F * rim.rect[3]), kPlateMiddle));
+        CHECK(rim.fill == asArray(screens::kAmber));
+        // A regular octagon: four equal cuts of 1 / (2 + sqrt 2) of the width.
+        CHECK(about(rim.cut[0], screens::kRunCoinSize * 0.2929F));
+        CHECK(rim.cut == std::array<float, 4>{rim.cut[0], rim.cut[0], rim.cut[0], rim.cut[0]});
+        // The ring is a smaller octagon with the same middle, outlined in a darker amber.
+        CHECK(ring.left() > rim.left());
+        CHECK(ring.right() < rim.right());
+        CHECK(about(ring.left() + ring.right(), rim.left() + rim.right()));
+        CHECK(about(ring.bottom() + ring.top(), rim.bottom() + rim.top()));
+        CHECK(about(ring.cut[0], ring.rect[2] * 0.2929F));
+        CHECK(ring.borderWidth > 0.0F);
+        CHECK(about(ring.border[0], screens::kAmber.x * screens::kRunCoinShade));
+        CHECK(about(ring.border[1], screens::kAmber.y * screens::kRunCoinShade));
+        // The 42 sits inside the ring.
+        const std::vector<Quad> glyphs = leftToRight(quads);
+        REQUIRE(glyphs.size() == 7); // 33 m 42 12
+        for (const std::size_t i : {std::size_t{3}, std::size_t{4}}) {
+            CHECK(glyphs[i].left() > rim.left());
+            CHECK(glyphs[i].right() < rim.right());
+            CHECK(glyphs[i].bottom() > rim.bottom());
+            CHECK(glyphs[i].top() < rim.top());
+        }
+    }
+    SECTION("the rule stands between the m and the mark, centred on the plate") {
+        const std::vector<Quad> quads = hud(33, 12);
+        const std::vector<Quad> shapes = shapesOf(quads);
+        REQUIRE(shapes.size() == 4);
+        const Quad& rim = shapes[1];
+        const Quad& rule = shapes[3];
+        CHECK(about(rule.rect[2], screens::kRunRuleSize.x));
+        CHECK(about(rule.rect[3], screens::kRunRuleSize.y));
+        CHECK(about(rule.bottom() + (0.5F * rule.rect[3]), kPlateMiddle));
+        CHECK(about(rim.left() - rule.right(), screens::kRunRuleGap));
+        const std::vector<Quad> glyphs = leftToRight(quads);
+        REQUIRE(glyphs.size() == 7);
+        CHECK(glyphs[2].right() < rule.left()); // the m
+        CHECK(glyphs[2].right() > rule.left() - screens::kRunRuleGap - 1.0F);
+    }
+    SECTION("the digits hold still while the last one counts") {
+        // 1 is the narrowest digit of the font and 4 the widest: without cells of one width
+        // everything left of the changed digit would move.
+        const std::vector<Quad> one = hud(1781, 241);
+        const std::vector<Quad> four = hud(1784, 244);
+        CHECK(one.front().rect == four.front().rect); // the plate
+        const std::vector<Quad> a = leftToRight(one);
+        const std::vector<Quad> b = leftToRight(four);
+        REQUIRE(a.size() == b.size());
+        std::size_t changed{0};
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            if (a[i].cell == b[i].cell) {
+                INFO("glyph " << i);
+                CHECK(about(a[i].left(), b[i].left()));
+                CHECK(about(a[i].bottom(), b[i].bottom()));
+            } else {
+                ++changed;
+                // The two digits share a cell: their middles are close, not a digit apart.
+                CHECK(about(a[i].left() + a[i].right(), b[i].left() + b[i].right(), 0.5F));
+            }
+        }
+        CHECK(changed == 2);
+        CHECK(shapesOf(one)[1].rect == shapesOf(four)[1].rect); // the coin mark
+    }
+    SECTION("every piece is on the plate, with room at both ends") {
+        for (const auto& [meters, coins] :
+             {std::pair{0, 0}, std::pair{33, 12}, std::pair{9999, 999},
+              std::pair{screens::kMaxNumber, screens::kMaxNumber}}) {
+            INFO(meters << " m, " << coins << " coins");
+            const std::vector<Quad> quads = hud(meters, coins);
+            const Quad& plate = quads.front();
+            for (std::size_t i = 1; i < quads.size(); ++i) {
+                // A glyph's quad starts its cell's margin outside the ink: the padding holds it.
+                CHECK(quads[i].left() > plate.left() + 1.0F);
+                CHECK(quads[i].right() < plate.right() - 1.0F);
+                CHECK(quads[i].bottom() > plate.bottom());
+                CHECK(quads[i].top() < plate.top());
+            }
+        }
+    }
+    SECTION("the plate grows to the left, and only when the numbers need it") {
+        const Quad smallest = hud(0, 0).front();
+        const Quad usual = hud(9999, 999).front();
+        const Quad longest = hud(screens::kMaxNumber, screens::kMaxNumber).front();
+        CHECK(about(smallest.rect[2], screens::kRunPlateWidth));
+        CHECK(about(usual.rect[2], screens::kRunPlateWidth)); // a long run still fits
+        CHECK(longest.rect[2] > screens::kRunPlateWidth + 10.0F);
+        CHECK(about(longest.right(), smallest.right()));
+        CHECK(about(longest.right(), kWide - screens::kRunRight));
+        // Values past the clamp draw as the clamp.
+        CHECK(hud(screens::kMaxNumber, 5).front().rect == hud(2'000'000'000, 5).front().rect);
+        CHECK(spelled(leftToRight(hud(-7, -3)), cells) == "0m420");
+    }
+    SECTION("it hangs from the right edge of any window, and fits the narrowest") {
+        constexpr float kNarrow = 100.0F * 4.0F / 3.0F;
+        const std::vector<Quad> quads = hud(screens::kMaxNumber, screens::kMaxNumber, 800, 600);
+        const Quad& plate = quads.front();
+        CHECK(about(plate.right(), kNarrow - screens::kRunRight));
+        CHECK(about(plate.bottom(), kPlateBottom));
+        CHECK(plate.left() > 0.0F);
+        // The same plate at 4K: the canvas is 100 units high whatever the window.
+        CHECK(hud(33, 12, 3840, 2160).front().rect == hud(33, 12).front().rect);
+    }
+    SECTION("a frame of it allocates nothing") {
+        renderer.beginFrame(1600, 900, engine::Camera{});
+        const std::size_t before = g_allocations;
+        screens::drawRunHud(renderer, font, 1782, 245);
+        CHECK(g_allocations == before);
+        uicapture::quads.reserve(256);
+        (void)renderer.endFrame();
     }
 }

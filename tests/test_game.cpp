@@ -14,7 +14,6 @@
 #include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
-#include "game/hud.hpp"
 #include "game/input.hpp"
 #include "game/inspector.hpp"
 #include "game/kit.hpp"
@@ -58,7 +57,6 @@ using game::CharacterRig;
 using game::CompanionRig;
 using game::Game;
 using game::GameState;
-using game::Hud;
 using game::Input;
 using game::Obstacle;
 using game::ObstacleField;
@@ -134,10 +132,23 @@ game::LightTuning lightAt(const Game& game, game::LightTuning light) {
     return light;
 }
 
-// How many characters of `text` Hud::drawText has a mesh for: capitals and digits.
 // How many quads Font::draw queues for `text`: one per character but the spaces (M4.17c).
 int inked(std::string_view text) {
     return static_cast<int>(text.size() - static_cast<std::size_t>(std::ranges::count(text, ' ')));
+}
+
+// How many quads screens::drawRunHud queues (M4.17d): the plate, the coin mark's rim and ring and
+// the rule, then one per character of the distance, its "m", the mark's "42" and the coins.
+int runHudQuads(int meters, int coins) {
+    std::array<char, game::screens::kMaxNumberText> buffer{};
+    const int distance = inked(game::screens::groupedNumber(buffer, meters));
+    const int count = inked(game::screens::groupedNumber(buffer, coins));
+    return 4 + distance + inked(game::screens::kMeterUnit) + inked("42") + count;
+}
+
+// What the run hud submits for `game` as it stands.
+int runHudQuads(const Game& game) {
+    return runHudQuads(static_cast<int>(game.distance()), game.score());
 }
 
 Renderer makeRenderer() {
@@ -146,12 +157,6 @@ Renderer makeRenderer() {
         std::abort();
     }
     return std::move(*renderer);
-}
-
-// A digit buffer for Hud::digitsOf when only the count matters.
-std::array<int, Hud::kMaxDigits>& scratchDigits() {
-    static std::array<int, Hud::kMaxDigits> digits{};
-    return digits;
 }
 
 // zStart of the nearest slot: the chunk behind the player.
@@ -355,12 +360,12 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
     // The kit chunks' placements plus the character's fifteen parts; every mesh switch is one VAO
     // bind.
     CHECK(stats.submitted >= 2 + 15);
-    CHECK(stats.hudElements == 3); // "0 m" and the score "0"
+    CHECK(stats.uiQuads == runHudQuads(constGame)); // the run hud and nothing else
     // One draw per item, and a second one for each mesh with a blended tail (M4.12): the run
     // opens in the entrance chunk, behind glass walls.
     CHECK(stats.blendedDraws > 0);
-    CHECK(stats.drawCalls == stats.submitted + stats.blendedDraws + stats.hudElements);
-    CHECK(stats.vaoBinds >= 9 + 2 + 2); // the character's nine meshes, two tiles, two HUD glyphs
+    CHECK(stats.drawCalls == stats.submitted + stats.blendedDraws + stats.uiQuads);
+    CHECK(stats.vaoBinds >= 9 + 2); // the character's nine meshes, two tiles
     CHECK(stats.vaoBinds <= stats.drawCalls);
     CHECK(g.drawCalls == stats.drawCalls);
     CHECK(game.runTime() == before);
@@ -372,7 +377,10 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         // what the run rides low by; the other fourteen hang from it, socket by socket
         // (test_character walks that tree).
         const math::Vec3 feet = game.player().position();
-        REQUIRE(g.modelMatrices.size() == g.drawVaos.size()); // one upload per draw
+        // One upload per mesh draw. The run hud's quads come last and carry no model matrix,
+        // so the two recordings still line up index by index.
+        REQUIRE(g.modelMatrices.size() + static_cast<std::size_t>(stats.uiQuads) ==
+                g.drawVaos.size());
         const std::vector<Draw> parts = drawsAtFeet(feet);
         REQUIRE(parts.size() == CharacterRig::kPartCount);
         const Draw* pelvis = findPelvis(parts, feet);
@@ -1430,7 +1438,7 @@ TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game
         const FrameStats on = frame();
         CHECK(static_cast<std::size_t>(on.wireframes) == 1 + game.obstacles().liveCount());
         CHECK(game.obstacles().liveCount() > 0);
-        CHECK(on.drawCalls == on.submitted + on.blendedDraws + on.wireframes + on.hudElements);
+        CHECK(on.drawCalls == on.submitted + on.blendedDraws + on.wireframes + on.uiQuads);
         game.update(kDt, Input{.inspect = {.toggleWireframe = true}});
         CHECK_FALSE(game.inspector().wireframes());
         CHECK(frame().wireframes == 0);
@@ -1560,7 +1568,9 @@ TEST_CASE("The sky is the clock's in every state", "[game][assets]") {
         CHECK(g.skyDraws == before + 2);
         CHECK(g.skyDrawsWithDepthTest == 0);
         CHECK(g.skyDrawsAfterScene == 0);
-        CHECK(g.depthTest); // on again when the frame ends
+        // Off again from the post pass to the frame's end; the next beginFrame turns it on
+        // for the scene (M4.17d: the HUD pass that restored it is gone).
+        CHECK_FALSE(g.depthTest);
     }
 }
 
@@ -1657,51 +1667,40 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
 }
 
 // ------------------------------------------------------------------ M2.8: the distance meter
-TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
+// M4.17d: the meter is the run hud of game::screens, interface quads in the top-right corner.
+// Which digit is where is test_screens' business; here the count of quads tells what the game
+// hands it.
+TEST_CASE("The run hud shows the distance while the run goes", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
 
-    const auto hudGlyphs = [&] {
+    const auto uiQuads = [&] {
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
-        return renderer.endFrame().hudElements;
+        return renderer.endFrame().uiQuads;
     };
 
-    // The HUD is drawn last: the distance row first ('m' first), then the score row. Distinct
-    // digits use distinct meshes (VAOs), which is how "16 m" is told apart from "00 m". With the
-    // score at 0 the frame ends with the distance glyphs followed by one '0'.
-    const auto distinctDistanceVaos = [&](int glyphs) {
-        const auto end = g.drawVaos.end() - 1; // skip the score's single '0'
-        std::set<GLuint> vaos(end - glyphs, end);
-        return vaos.size();
-    };
-
-    CHECK(hudGlyphs() == 3); // "0 m" and "0" before the first update
-    CHECK(distinctDistanceVaos(2) == 2);
+    CHECK(uiQuads() == runHudQuads(0, 0)); // "0 m" and "0" before the first update
     advance(game, 60 * 2); // 2 s at 8 m/s = 16 m, still inside the obstacle-free start chunks
     REQUIRE(game.state() == GameState::Running);
     CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(16.0, 0.5));
-    const std::size_t scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
-    g.drawVaos.clear();
-    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits)); // "16 m" plus the score
-    CHECK(g.drawVaos[g.drawVaos.size() - 1 - scoreDigits] !=
-          g.drawVaos[g.drawVaos.size() - 2 - scoreDigits]); // '6' != '1'
+    REQUIRE(static_cast<int>(game.distance()) == 16);
+    CHECK(uiQuads() == runHudQuads(16, game.score())); // a digit more than "0 m"
+    CHECK(runHudQuads(16, game.score()) == runHudQuads(0, game.score()) + 1);
 
     game.endRun();
     // M4.17c: the game over screen is a panel that shows the distance and the coins itself, so
-    // the run's meter goes. No glyph mesh is drawn, and the screen's quads are: its eight
-    // shapes and the letters of "16 m" among them.
-    REQUIRE(static_cast<int>(game.distance()) == 16);
-    CHECK(hudGlyphs() == 0);
-    CHECK(renderer.lastFrameStats().uiQuads > 8 + inked(game::screens::kGameOver) + inked("16 m"));
+    // the run hud goes. The screen's quads are its eight shapes and the letters of "16 m" among
+    // them; "Game: each state draws its own screen" counts them exactly.
+    CHECK(uiQuads() > 8 + inked(game::screens::kGameOver) + inked("16 m"));
     advance(game, 60);
-    CHECK(hudGlyphs() == 0);
+    CHECK(uiQuads() > 8 + inked(game::screens::kGameOver) + inked("16 m"));
 
     game.update(kDt, Input{.menu = {.confirm = true}});
     CHECK(game.distance() < 1.0F);
     CHECK(game.score() == 0);
-    CHECK(hudGlyphs() == 3); // back to "0 m" and "0"
+    CHECK(uiQuads() == runHudQuads(0, 0)); // back to "0 m" and "0"
 }
 
 // ------------------------------------------------------------------ M3.5: collectibles
@@ -1800,7 +1799,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         CHECK(collected >= 1);
         CHECK(game.score() >= collected); // every event is worth at least a coin
     }
-    SECTION("the HUD grows with the score") {
+    SECTION("the run hud grows with the score") {
         const std::optional<std::uint32_t> seed = seedThatScores(600);
         REQUIRE(seed.has_value());
         Game game = makeGame(seed.value_or(1));
@@ -1809,11 +1808,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         REQUIRE(game.score() > 0);
         renderer.beginFrame(1280, 720, game.camera());
         game.render(renderer);
-        const int hud = renderer.endFrame().hudElements;
-        const std::size_t distanceDigits =
-            Hud::digitsOf(static_cast<int>(game.distance()), scratchDigits());
-        const std::size_t scoreDigits = Hud::digitsOf(game.score(), scratchDigits());
-        CHECK(static_cast<std::size_t>(hud) == distanceDigits + 1 + scoreDigits);
+        CHECK(renderer.endFrame().uiQuads == runHudQuads(game));
     }
 }
 
@@ -2197,7 +2192,7 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
     frame();
     CHECK(g.brightnessZoneUpload == game::Track::kChunkCount);
     CHECK(uploaded() == expected());
-    // The count goes up for the solids and back to 0 for the overlay and HUD passes.
+    // The count goes up for the solids and back to 0 for the overlay pass.
     REQUIRE(g.brightnessZoneCounts.size() == 2);
     CHECK(std::cmp_equal(g.brightnessZoneCounts[0], game::Track::kChunkCount));
     CHECK(g.brightnessZoneCounts[1] == 0);
@@ -2394,7 +2389,7 @@ TEST_CASE("Game::render hands the renderer the lamps and screens in the ring, ne
 
     drawAndCheckLights(renderer, game);
     CHECK(g.pointLightUpload > 0); // the opening chunks have strip lights
-    // The count goes up for the solids and back to 0 for the overlay and HUD passes.
+    // The count goes up for the solids and back to 0 for the overlay pass.
     REQUIRE(g.pointLightCounts.size() == 2);
     CHECK(std::cmp_equal(g.pointLightCounts[0], g.pointLightUpload));
     CHECK(g.pointLightCounts[1] == 0);
@@ -2516,8 +2511,8 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
     CHECK(g.postDrawsWithDepthTest == 0);
     CHECK(g.postDrawsBeforeScene == 0);
     CHECK(g.drawsToTarget > 0);
-    // The HUD (the distance and the score) is drawn onto the window, after the post pass: the
-    // digits are not graded or vignetted with the scene.
+    // The run hud (the distance and the coins) is drawn onto the window, after the post pass:
+    // the digits are not graded or vignetted with the scene.
     CHECK(g.drawsToWindow > 0);
     CHECK(g.overlayDrawsBeforePost == 0);
     CHECK(g.drawsToWindow + g.drawsToTarget == g.drawCalls);
@@ -2705,7 +2700,7 @@ TEST_CASE("Game blends the feet and the chase camera between the last two steps"
         for (std::size_t i = 0; i < end.size(); ++i) {
             const float shift = end[i].m[14] - start[i].m[14];
             if (shift == 0.0F) {
-                CHECK(half[i].m[14] == end[i].m[14]); // a chunk, an obstacle, a coin, the HUD
+                CHECK(half[i].m[14] == end[i].m[14]); // a chunk, an obstacle, a coin
                 continue;
             }
             ++moved;
@@ -3057,13 +3052,6 @@ Frozen freeze(const Game& game) {
                   .seed = game.seed()};
 }
 
-// What the meter in the corner submits for `game`: the distance digits, the 'm', the score.
-int meterGlyphs(const Game& game) {
-    std::array<int, Hud::kMaxDigits> digits{};
-    return static_cast<int>(Hud::digitsOf(static_cast<int>(game.distance()), digits)) + 1 +
-           static_cast<int>(Hud::digitsOf(game.score(), digits));
-}
-
 } // namespace
 
 TEST_CASE("Game starts on the menu with the first run loaded behind it", "[game][assets][states]") {
@@ -3401,11 +3389,11 @@ TEST_CASE("The best distance rises on game over only, in whole metres", "[game][
         CHECK(game.bestDistance() == reached + 1);
         CHECK_FALSE(game.newBest());
     }
-    SECTION("setBestDistance clamps to what the HUD shows") {
+    SECTION("setBestDistance clamps to what the run hud shows") {
         game.setBestDistance(-5);
         CHECK(game.bestDistance() == 0);
         game.setBestDistance(2'000'000'000);
-        CHECK(game.bestDistance() == Hud::kMaxValue);
+        CHECK(game.bestDistance() == game::screens::kMaxNumber);
     }
     SECTION("endRun on the menu is a no-op: there is no run to end") {
         Game waiting = makeMenuGame(7);
@@ -3454,25 +3442,22 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
 
     SECTION("menu: the title and the buttons, no meter, the best once there is one") {
         const FrameStats first = frame();
-        CHECK(first.hudElements == 0);
-        CHECK(first.uiQuads == menuText);
-        CHECK(first.submitted > 9); // the loaded run is the backdrop
+        CHECK(first.uiQuads == menuText); // to the quad: no run hud among them
+        CHECK(first.submitted > 9);       // the loaded run is the backdrop
         CHECK(g.lastClearColor == g.lastSkyHorizon);
         CHECK(g.lastFogColor == g.lastSkyHorizon);
 
         game.setBestDistance(1234);
         const FrameStats best = frame();
         CHECK(best.uiQuads == menuText + inked(screens::kBestLabel) + inked("1,234 m"));
-        CHECK(best.hudElements == 0);
     }
-    SECTION("running: the meter alone, and no quad of the interface") {
+    SECTION("running: the run hud alone, and no screen") {
         game.update(kDt, kConfirm);
         const FrameStats stats = frame();
-        CHECK(stats.hudElements == meterGlyphs(game));
-        CHECK(stats.uiQuads == 0);
+        CHECK(stats.uiQuads == runHudQuads(game));
         CHECK(g.lastClearColor == game::skyAt(game.timeOfDay()).colors.horizon);
     }
-    SECTION("paused: the pause screen with the run's numbers, and the meter gone") {
+    SECTION("paused: the pause screen with the run's numbers, and the run hud gone") {
         game.update(kDt, kConfirm);
         advance(game, 120); // 2 s: 16 m, still on the obstacle-free start
         game.update(kDt, kEscape);
@@ -3482,7 +3467,7 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         REQUIRE(static_cast<int>(game.distance()) >= 10);
         REQUIRE(game.score() < 10);
         const FrameStats stats = frame();
-        CHECK(stats.hudElements == 0); // the panel shows the same numbers
+        // To the quad: the panel shows the same numbers, so the run hud is gone.
         CHECK(stats.uiQuads == pauseText(static_cast<int>(game.distance()), game.score()));
         CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
@@ -3492,7 +3477,6 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.endRun();
         REQUIRE(game.newBest());
         const FrameStats stats = frame();
-        CHECK(stats.hudElements == 0);
         CHECK(stats.uiQuads ==
               overText(static_cast<int>(game.distance()), game.score()) + inked(screens::kNewBest));
         CHECK(g.lastClearColor == g.lastSkyHorizon);
@@ -3504,19 +3488,17 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.endRun();
         REQUIRE_FALSE(game.newBest());
         const FrameStats stats = frame();
-        CHECK(stats.hudElements == 0);
         CHECK(stats.uiQuads == overText(static_cast<int>(game.distance()), game.score()) +
                                    inked(screens::kBestPrefix) + inked("5,000 m"));
     }
-    SECTION("the orbit walk hides the screen and keeps the meter") {
+    SECTION("the orbit walk hides the screen and keeps the run hud") {
         game.update(kDt, kConfirm);
         advance(game, 30);
         game.update(kDt, kEscape);
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
         const FrameStats stats = frame();
-        CHECK(stats.hudElements == meterGlyphs(game));
-        CHECK(stats.uiQuads == 0);
+        CHECK(stats.uiQuads == runHudQuads(game));
         // The walk sees the sky as the run does.
         CHECK(g.lastSkyHorizon == game::skyAt(game.timeOfDay()).colors.horizon);
     }

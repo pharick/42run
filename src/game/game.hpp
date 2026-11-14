@@ -9,7 +9,6 @@
 #include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/generator.hpp"
-#include "game/hud.hpp"
 #include "game/input.hpp"
 #include "game/inspector.hpp"
 #include "game/kit.hpp"
@@ -38,11 +37,11 @@ enum class GameState : std::uint8_t {
 };
 
 /**
- * The whole runner: owns the meshes, kit, chunk library, generator, track, player, HUD and camera.
- * Per fixed step: update(dt, input); per frame: render(renderer, alpha), with `alpha` the part of
- * the next step already elapsed. Starts on the menu; a run ends on a collision and the next one
- * takes the next seed. Keeps the best distance, which main loads and saves. Prints the seed line
- * and the game-over line on std::cout.
+ * The whole runner: owns the meshes, kit, chunk library, generator, track, player, camera and
+ * the interface font. Per fixed step: update(dt, input); per frame: render(renderer, alpha),
+ * with `alpha` the part of the next step already elapsed. Starts on the menu; a run ends on a
+ * collision and the next one takes the next seed. Keeps the best distance, which main loads and
+ * saves. Prints the seed line and the game-over line on std::cout.
  */
 class Game {
 public:
@@ -85,7 +84,7 @@ public:
     };
 
     /**
-     * Loads every asset under `assetRoot` (meshes, kit, chunks, HUD, tuning.txt), loads the first
+     * Loads every asset under `assetRoot` (meshes, kit, chunks, font, tuning.txt), loads the first
      * run with `seed` and shows the menu over it. Prints the reason and returns nullopt on
      * failure. Needs a current GL context.
      */
@@ -179,7 +178,7 @@ private:
     /** The gather cap: lights past it are dropped. */
     static constexpr std::size_t kMaxSceneLights{Track::kChunkCount * 24};
 
-    explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
+    explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit,
                   CharacterRig characterRig, CompanionRig companionRig,
                   CollectibleField collectibles, ObstacleField obstacles, engine::Font font,
                   std::uint32_t seed, GameTuning tuning);
@@ -203,7 +202,6 @@ private:
     MeshRegistry meshes_;
     ChunkLibrary chunkLibrary_;
     Kit kit_;
-    Hud hud_;
     engine::Font font_; // the interface font
 
     CharacterRig characterRig_;

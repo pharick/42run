@@ -104,9 +104,6 @@ run_add_test(test_kit test_kit.cpp ASSETS LIBS game platform)
 # test_player, placement boxes in test_lanes (through the validator), the hit test in test_obstacles.
 run_add_test(test_aabb test_aabb.cpp LIBS game)
 
-# M2.8: the distance meter: glyph meshes from tools/digits.py (assets/hud/), Hud load + layout.
-run_add_test(test_hud test_hud.cpp ASSETS LIBS game platform)
-
 # M2.9: DifficultyTuning (speed and easy-share curves over distance) - header-only, constexpr.
 run_add_test(test_difficulty test_difficulty.cpp LIBS game)
 

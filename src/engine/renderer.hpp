@@ -26,7 +26,6 @@ struct FrameStats {
     int blendedDraws{}; // of drawCalls, the glass pass
     int vaoBinds{};     // VAO switches; low when meshes sort well
     int wireframes{};   // submitWireframe calls
-    int hudElements{};  // submitHud calls
     int uiQuads{};      // submitUi calls
 };
 
@@ -68,7 +67,7 @@ enum class UiSource : std::uint8_t {
     Glyph, // the font atlas' distance inside `cell`
 };
 
-/** One rectangle of the interface, in HUD canvas units, origin bottom-left. */
+/** One rectangle of the interface, in canvas units, origin bottom-left. */
 struct UiQuad {
     math::Vec2 origin;       // bottom-left corner
     math::Vec2 size;         // width and height
@@ -90,15 +89,15 @@ struct UiQuad {
  * full-screen sky triangle, then the lit meshes sorted by VAO in two passes, every opaque index
  * range and then the blended tails with blending on and depth writes off. Onto the window: that
  * picture through the post shader, then debug wireframes, then the interface quads in submit
- * order with blending on and the HUD glyphs over them, both on a virtual canvas kHudHeight units
- * high. The post pass touches none of the three. Per frame: beginFrame, submit*, endFrame.
+ * order with blending on, on a virtual canvas kCanvasHeight units high. The post pass touches
+ * neither of the two. Per frame: beginFrame, submit*, endFrame.
  * Submitted meshes are referenced, not copied, and must outlive endFrame; interface quads are
  * copied. Needs a current GL context.
  */
 class Renderer {
 public:
     static constexpr int kDefaultDrawListCapacity{2048}; // reserved per list; frames never allocate
-    static constexpr float kHudHeight{100.0F}; // HUD canvas height; width is kHudHeight * aspect
+    static constexpr float kCanvasHeight{100.0F}; // interface canvas height; width is this * aspect
     static constexpr std::size_t kMaxBrightnessZones{16}; // the shader's array size
     static constexpr float kBrightnessBlend{4.0F};        // m, total width of the zone edge
     static constexpr std::size_t kMaxPointLights{64};     // the shader's array size
@@ -135,15 +134,7 @@ public:
     void submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix);
     /** Queues a mesh drawn as lines, no depth test or culling, on top of the scene. */
     void submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix);
-    /**
-     * Queues a mesh in HUD canvas units: x in [0, hudWidth()], y in [0, kHudHeight], origin
-     * bottom-left.
-     */
-    void submitHud(const Mesh& mesh, const math::Mat4& modelMatrix);
-    /**
-     * Queues a rectangle of the interface, drawn in submit order under the HUD glyphs.
-     * The quad is copied.
-     */
+    /** Queues a rectangle of the interface, drawn last, in submit order. The quad is copied. */
     void submitUi(const UiQuad& quad);
     /**
      * The zones the next endFrame lights its meshes with; copied, the first kMaxBrightnessZones
@@ -164,14 +155,14 @@ public:
     void setPost(const PostSettings& post) noexcept;
     /**
      * Draws the sky and the lit list into the target, the target through the post shader onto
-     * the window, then the wireframe list, the interface quads and the HUD list on top; returns
-     * this frame's counters.
+     * the window, then the wireframe list and the interface quads on top; returns this frame's
+     * counters.
      */
     FrameStats endFrame();
 
     [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
-    /** HUD canvas width in canvas units: kHudHeight * aspect of the last beginFrame. */
-    [[nodiscard]] float hudWidth() const noexcept;
+    /** The interface canvas' width, canvas units: kCanvasHeight * aspect of the last beginFrame. */
+    [[nodiscard]] float canvasWidth() const noexcept;
 
     /** The sky the next endFrame draws behind everything and fogs toward. */
     void setSky(const Sky& sky) noexcept;
@@ -206,7 +197,7 @@ private:
     void renderObjects();
     /**
      * Binds the window's framebuffer and draws `target` through the post shader. Leaves the depth
-     * test off for the three passes after it.
+     * test off for the two passes after it; beginFrame turns it back on.
      */
     void renderPostProcessing(const RenderTarget& target);
     /**
@@ -215,15 +206,10 @@ private:
      */
     void renderWireframes();
     /**
-     * Draws the interface quads in submit order on the HUD canvas, with blending on. Leaves
-     * blending off and no VAO bound.
+     * Draws the interface quads in submit order on the interface canvas, with blending on.
+     * Leaves blending off and no VAO bound.
      */
     void renderUi();
-    /**
-     * Draws the HUD glyphs with the objects program on the HUD canvas. Turns the depth test and
-     * depth writes back on for the next frame.
-     */
-    void renderHud();
 
     ShaderProgram objectsShaderProgram_;
     ShaderProgram skyShaderProgram_;
@@ -240,7 +226,6 @@ private:
     math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
     std::vector<DrawItem> drawList_;
     std::vector<DrawItem> wireframeList_;
-    std::vector<DrawItem> hudList_;
     std::vector<UiQuad> uiQuads_;
     FrameStats lastFrameStats_{};
     math::Vec3 lightDirection_{kDefaultLightDirection};

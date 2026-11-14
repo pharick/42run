@@ -7,7 +7,6 @@ add_library(game STATIC
     companion.cpp
     game.cpp
     generator.cpp
-    hud.cpp
     inspector.cpp
     kit.cpp
     lane_occupancy.cpp

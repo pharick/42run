@@ -9,12 +9,13 @@
 #include <string_view>
 
 /**
- * The three screens over the scene: menu, pause and game over, after docs/ui_*.png. A dark panel
- * on the left, fading into the scene, carries a heading, a separator, the run's numbers and two
- * buttons. Everything hangs from the canvas' left edge: lengths are HUD canvas units, y up from
- * the bottom edge, and nothing here depends on the canvas' width. Each screen has one accent:
- * teal on the menu and the pause, coral on game over. The top-left corner stays free for the
- * portrait and the speech bubble of M4.18.
+ * The interface over the scene, after docs/ui_*.png: the three screens (menu, pause and game
+ * over) and the run hud. A screen is a dark panel on the left, fading into the scene, with a
+ * heading, a separator, the run's numbers and two buttons; it hangs from the canvas' left edge
+ * and does not depend on the canvas' width. The run hud is a plate in the top-right corner and
+ * hangs from the right edge. Lengths are interface canvas units, y up from the bottom edge.
+ * Each screen has one accent: teal on the menu and the pause, coral on game over. The top-left
+ * corner stays free for the portrait and the speech bubble of M4.18.
  */
 namespace game::screens {
 
@@ -36,6 +37,7 @@ inline constexpr std::string_view kRetry{"Retry run"};
 inline constexpr std::string_view kQuit{"Quit game"};
 inline constexpr std::string_view kConfirmKey{"Space"};
 inline constexpr std::string_view kBackKey{"Q"};
+inline constexpr std::string_view kMeterUnit{"m"}; // after the run hud's distance
 
 /* Colours: rgba, straight alpha */
 
@@ -110,6 +112,26 @@ inline constexpr float kChipInset{1.9F}; // from the button's right edge
 inline constexpr float kChipRadius{0.4F};
 inline constexpr float kChipCap{1.6F};
 
+/* The run hud: a plate in the top-right corner, after docs/ui_hud.png */
+
+inline constexpr float kRunRight{6.0F}; // from the canvas' right edge to the plate
+inline constexpr float kRunTop{5.0F};   // from the canvas' top edge to the plate
+inline constexpr float kRunPlateHeight{9.0F};
+inline constexpr float kRunPlateWidth{44.0F}; // at the least; it grows left with the numbers
+inline constexpr float kRunPlateCut{1.3F};    // its top-left and bottom-right corners
+inline constexpr float kRunPadding{2.7F};     // from the plate's side edges to the content
+inline constexpr float kRunBaseline{2.4F};    // above the plate's bottom, both numbers
+inline constexpr float kRunDistanceCap{4.9F};
+inline constexpr float kRunUnitCap{2.4F}; // the "m"
+inline constexpr float kRunUnitGap{1.4F}; // between the distance and its "m"
+inline constexpr float kRunCoinsCap{4.2F};
+inline constexpr math::Vec2 kRunRuleSize{math::Vec2(0.2F, 6.0F)}; // the vertical rule
+inline constexpr float kRunRuleGap{3.0F};                         // on each side of the rule
+inline constexpr float kRunCoinSize{3.6F};                        // the coin mark, an octagon
+inline constexpr float kRunCoinGap{2.0F};                         // between the mark and the coins
+inline constexpr float kRunCoinCap{1.2F};                         // the "42" on the mark
+inline constexpr float kRunCoinShade{0.55F}; // the mark's ring and its "42": amber times this
+
 inline constexpr int kMaxNumber{999'999'999};    // larger values clamp to it
 inline constexpr std::size_t kMaxNumberText{16}; // "999,999,999 m" fits
 
@@ -139,5 +161,12 @@ void drawPause(engine::Renderer& renderer, const engine::Font& font, int meters,
  */
 void drawGameOver(engine::Renderer& renderer, const engine::Font& font, int meters, int coins,
                   int bestMeters, bool newBest);
+/**
+ * Submits the run hud in the top-right corner: a plate with the distance, "1,782 m", a rule,
+ * the coin mark and the coins. Digits sit in cells of one width, so the line holds still while
+ * it counts; the plate grows to the left when the numbers need more than kRunPlateWidth. Never
+ * allocates.
+ */
+void drawRunHud(engine::Renderer& renderer, const engine::Font& font, int meters, int coins);
 
 } // namespace game::screens

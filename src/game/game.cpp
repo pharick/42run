@@ -104,11 +104,6 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt;
     }
 
-    std::optional<Hud> hud = Hud::load(assetRoot);
-    if (!hud) {
-        return std::nullopt; // Hud::load printed the reason
-    }
-
     const std::optional<CharacterRig> characterRig = CharacterRig::create(kit);
     if (!characterRig) {
         return std::nullopt; // CharacterRig::create printed the reason
@@ -138,7 +133,6 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     return Game{std::move(*meshRegistry),
                 std::move(chunkLibrary),
                 std::move(kit),
-                std::move(*hud),
                 *characterRig,
                 *companionRig,
                 *collectibles,
@@ -298,8 +292,7 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
     // Render HUD: the run's meter. A screen shows the same numbers on its panel, so the meter
     // is the run's alone, and the inspector's walk through a stopped run keeps it.
     if (state_ == GameState::Running || (inspector_.active() && state_ != GameState::Menu)) {
-        hud_.drawDistance(renderer, distance());
-        hud_.drawScore(renderer, collectibles_.score());
+        screens::drawRunHud(renderer, font_, wholeMeters(), collectibles_.score());
     }
     if (!inspector_.active()) { // the orbit walk looks at the scene, not at a screen
         switch (state_) {
@@ -427,7 +420,7 @@ void Game::restart() {
 }
 
 void Game::setBestDistance(int meters) noexcept {
-    bestDistance_ = std::clamp(meters, 0, Hud::kMaxValue);
+    bestDistance_ = std::clamp(meters, 0, screens::kMaxNumber);
 }
 
 int Game::bestDistance() const noexcept {
@@ -505,7 +498,7 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
 
 int Game::wholeMeters() const noexcept {
     // Clamp as a float first: a value past INT_MAX must not reach the int conversion.
-    return static_cast<int>(std::clamp(distance(), 0.0F, static_cast<float>(Hud::kMaxValue)));
+    return static_cast<int>(std::clamp(distance(), 0.0F, static_cast<float>(screens::kMaxNumber)));
 }
 
 engine::Camera Game::chaseCamera() const noexcept {
@@ -538,11 +531,11 @@ void Game::rebaseIfFar() noexcept {
     }
 }
 
-Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
-           CharacterRig characterRig, CompanionRig companionRig, CollectibleField collectibles,
-           ObstacleField obstacles, engine::Font font, std::uint32_t seed, GameTuning tuning)
+Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, CharacterRig characterRig,
+           CompanionRig companionRig, CollectibleField collectibles, ObstacleField obstacles,
+           engine::Font font, std::uint32_t seed, GameTuning tuning)
     : meshes_{std::move(meshes)}, chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)},
-      hud_{std::move(hud)}, font_{font}, characterRig_{characterRig}, companionRig_{companionRig},
+      font_{font}, characterRig_{characterRig}, companionRig_{companionRig},
       collectibles_{collectibles}, obstacles_{obstacles},
       chunkPool_{chunkLibrary_.withTag(kKitTag)}, generator_{chunkPool_, seed, tuning.generator},
       player_{tuning.player}, difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky},
