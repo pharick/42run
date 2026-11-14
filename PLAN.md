@@ -19,7 +19,8 @@ and scaffolds glue only.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, the menu, pause and
   game-over screens, daylight per room, the gradient sky with a day cycle, blended glass, and
   a post-process pass, the jointed runner and the jointed kitten. Open: M4.3, M4.4, M4.8,
-  M4.9, M4.11b, M4.15d (the runner's slide pose).
+  M4.9, M4.11b, M4.15d (the runner's slide pose), M4.17 (the interface from the mockups) and
+  M4.18 (the story: portraits and speech bubbles).
 - **M5** has not started.
 - 39 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -34,26 +35,38 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+1. **M4.17a Interface quads** (yours; tests Claude's). One rectangle call for panels, buttons
+   and frames, with its edge from a distance in the shader. Asked for on 2026-11-13 with the
+   story, so both go first.
+2. **M4.17b Text from a distance field** (font tool and atlas Claude's, the rest yours). Mixed
+   case text at any size from one atlas.
+3. **M4.17c The three screens** (yours). Menu, pause and game over as in `docs/ui_*.png`.
+4. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
+5. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
+6. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
+   in the run.
+7. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-2. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
+8. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
    dips and the lean are done (M4.15a to c). The slide pose closes the rig once M4.8 is in.
-3. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+9. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-4. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+10. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-5. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-6. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-7. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-8. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
-9. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-10. **M5 Packaging**, then the evaluation README.
+11. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+12. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+13. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+14. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
+15. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+16. **M5 Packaging**, then the evaluation README.
 
-Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.14 HUD image** (a painted
-title or icons), **M4.6f Outline from normals** (creases the depth line misses).
+Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
+(creases the depth line misses), **M4.17d Run HUD in the new font**, **M4.17e Menu shot** (the
+runner facing the player beside the panel). M4.14 is absorbed by M4.18a.
 
-Why this order: the slide finishes the obstacle taxonomy. The kitten comes after the runner's
+Why this order: the interface and the story were asked for first, and the story's bubble
+needs the interface's quads and text. Then the slide finishes the obstacle taxonomy. The kitten comes after the runner's
 rig, whose leg solver and spring it reuses. The post keys come before the art
 pass because that pass is where the look and the pattern set get tuned by play. Instancing
 comes before shadows, which double the draw calls it removes. The two small polish steps
@@ -1441,7 +1454,7 @@ pooling, interleaved vs separate vertex buffers.
       target is a separate decision: it needs a resolve blit, and the outline reads depth.
       **Done when** the glyph diagonals are smooth on all three OSes and a machine without
       multisampling still opens a window.
-- [ ] **M4.14 HUD image** (optional). One call for a textured quad in the HUD pass, for a
+- [ ] **M4.14 HUD image** (optional; absorbed by M4.18a on 2026-11-13). One call for a textured quad in the HUD pass, for a
       painted title or icons. Needs an alpha source, since the BMP loader reads 24 bits: a
       second BMP as coverage, like the mask, or 32-bit support. Blending on for that draw.
       Text stays glyph meshes: they are sharp at any size and the font is the logo's grid.
@@ -1724,6 +1737,81 @@ pooling, interleaved vs separate vertex buffers.
 > `cat`, the chest, belly and muzzle `chair_black`, the socks `tea_cream`, the eyes `gold`
 > (the sheet's amber, where `cat_eye` is a yellow-green), the inner ears `hair`, the nose
 > `terracotta`. Drawn as parts, it costs 18 draws and 12 mesh binds where the v1 cat costs 3.
+- [ ] **M4.17 Interface v2** (code yours; the font tool, the atlas, tests and docs Claude's).
+      The three screens redrawn from the mockups in `docs/ui_menu.png`, `docs/ui_pause.png` and
+      `docs/ui_game_over.png`: a dark panel on the left that fades into the scene, a condensed
+      mixed-case font, a separator with an accent, labelled numbers, and two buttons with key
+      chips. One accent per screen: teal on the menu and the pause, coral on game over. The
+      scene stays visible on the right, so the fallen runner of M4.15e shows.
+      - [ ] **M4.17a Interface quads.** `Renderer::submitUi(const UiQuad&)`: a rectangle in
+        canvas units with a fill that may blend from left to right, an outline, a corner
+        radius and a 45 degree cut per corner. A new shader pair, `ui.vert` and `ui.frag`, on
+        one shared unit quad, blended, in submit order. The shape's edge comes from a signed
+        distance worked out per pixel in canvas units, so cuts and outlines do not stretch
+        with the rectangle and the edge is smooth without multisampling. **Done when** a
+        fading panel, a filled button with one cut corner, an outlined one and a rounded
+        chip are sharp at 1280 x 720 and at 3840 x 2160, and `FrameStats` counts them.
+      - [ ] **M4.17b Text from a distance field.** `tools/fontgen.py` (Claude's) builds
+        `assets/fonts/ui.bmp`, a distance-field atlas of ASCII 32 to 126, and `ui.txt`, one
+        line per glyph with its atlas rectangle, bearings and advance. The font is Barlow
+        Condensed, under the Open Font License, the nearest free match to the mockups; its
+        license file ships beside the atlas. Engine: a linear filter on `Texture`, and a
+        glyph mode on `UiQuad` that reads coverage from the atlas. Game: `Font` reads the
+        metrics, measures a string and draws it left, centred or right. **Done when** the
+        mockups' strings draw at 2 and at 16 canvas units, sharp at both, and a measured
+        width is the drawn one.
+      - [ ] **M4.17c The three screens.** `game::screens` rewritten to the mockups: panel,
+        title or heading, separator, the numbers with their labels (the coins too, and the
+        best distance), two buttons with key chips. Anchored to the left edge; holds from
+        4:3 to 21:9. The screens' post looks are retuned: the panel carries the text now, so
+        the scene needs less dimming. **Done when** each screen beside its mockup at 16:9
+        reads as the same design.
+      - [ ] **M4.17d Run HUD in the new font** (optional). The distance and the coins in the
+        top right with their labels. The glyph meshes of `assets/hud/` go once nothing draws
+        them.
+      - [ ] **M4.17e Menu shot** (optional). On the menu the camera stands in front of the
+        runner, so she faces the player to the right of the panel with the kitten at her
+        feet, as in the mockup. Needs an idle pose.
+> **2026-11-13 note (M4.17, two earlier decisions reversed):** the note under M4.14 kept text
+> as glyph meshes and the interface out of textures. The mockups ask for small mixed-case
+> text, down to 2 canvas units, which is 22 pixels at 1080p. A mesh has no smoothing there
+> without multisampling, and a bitmap is sharp at one size only. A distance field is neither:
+> one atlas, smooth at every size, and the same per-pixel distance draws the panels, the
+> cut corners and the outlines. So the interface gets one quad shader for shapes, text and
+> pictures. The HUD pass stays where it is, after the post pass, untouched by the grade.
+> M4.13 matters less after this: only the wireframes and what is left of the glyph meshes
+> gain from it.
+- [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
+      draft of the lines, tests and docs Claude's). The runner is Mint, a 42 Bangkok student
+      late for her evaluation. Her face and a speech bubble sit in the top left corner and
+      comment on the run. No ending: the run never reaches the evaluation. The kitten is
+      Norminet.
+      - [ ] **M4.18a Portraits.** `tools/portraits.py` (Claude's) packs the eight paintings in
+        `docs/portraits/` into `assets/images/portraits.bmp`, four by two at 256 pixels:
+        FOCUS, GRIN, OUCH, PANIC, SMUG, TEARY, WOW, YIKES. A picture mode on `UiQuad` reads
+        a rectangle of a texture and masks it with the quad's own shape, so the cut corners
+        need no alpha channel and the 24-bit loader is enough. **Done when** each face
+        shows in a cut-corner frame.
+      - [ ] **M4.18b Bubble.** The framed face, the bubble with its tail and one cut corner,
+        the name in the accent and the line in cream, as on the pause and game-over
+        mockups. The frame and the bubble take the screen's accent. First with one fixed
+        line per screen. **Done when** the pause and game-over screens match their mockups'
+        top left corner.
+      - [ ] **M4.18c Narrator.** `assets/story.txt`: one line per entry with its event, its
+        face and its text. `Narrator` picks a line when something happens: the run starts,
+        every 250 m, a row of coins taken, the speed stepping up, a near miss, the crash, a
+        new best, the pause, the menu. A line stays about three seconds in a run, with a
+        cooldown and no line twice in a row; the choice follows the run's seed, so a run
+        replays the same. In a run the face is smaller than on a screen. **Done when** a
+        run shows a line at its start, at a milestone and at the crash, and two runs of one
+        seed show the same lines.
+      - [ ] **M4.18d Near miss.** An obstacle passed in the next lane, or cleared by a jump
+        with little to spare, raises the event the narrator reads. **Done when** a scripted
+        run that clears a hurdle by 5 cm raises it once and a clean lane does not.
+> **2026-11-13 note (M4.18, the look):** the eight faces are the user's final paintings, sent
+> the same day, 1024 pixels each, opaque with a flat background that carries the mood. They
+> replace the eight sprites of the first concept. The bubble is the mockups' dark panel with
+> an accent outline, not the white "logo cut" panel chosen earlier.
 > **2026-11-12 note (order, revised):** with M4.10 to M4.12 done, the order of everything
 > still open is the list in "What is next" at the top of this file. The note below is how
 > the three got ahead of the rest.
