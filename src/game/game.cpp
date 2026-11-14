@@ -542,11 +542,10 @@ Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
            CharacterRig characterRig, CompanionRig companionRig, CollectibleField collectibles,
            ObstacleField obstacles, engine::Font font, std::uint32_t seed, GameTuning tuning)
     : meshes_{std::move(meshes)}, chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)},
-      hud_{std::move(hud)}, characterRig_{characterRig}, companionRig_{companionRig},
+      hud_{std::move(hud)}, font_{font}, characterRig_{characterRig}, companionRig_{companionRig},
       collectibles_{collectibles}, obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
       generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
-      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light},
-      font_{font} {
+      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 

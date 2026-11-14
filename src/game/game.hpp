@@ -203,6 +203,7 @@ private:
     ChunkLibrary chunkLibrary_;
     Kit kit_;
     Hud hud_;
+    engine::Font font_; // the interface font
 
     CharacterRig characterRig_;
     CompanionRig companionRig_;
@@ -222,7 +223,6 @@ private:
     Inspector inspector_;
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started
-    engine::Font font_;             // the font used for rendering text in the game
     float speed_{difficultyTuning_.baseSpeed};
     float runTime_{0.0F};
     float timeOfDay_{0.0F};     // 0 midnight to 1, 0.5 noon

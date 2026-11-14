@@ -38,7 +38,7 @@ public:
      * Queues one quad per inked character. `anchor` is on the baseline, canvas units.
      * A character outside ASCII 32 to 126 draws as '?'.
      */
-    void draw(engine::Renderer& renderer, std::string_view text, math::Vec2 anchor, float capHeight,
+    void draw(Renderer& renderer, std::string_view text, math::Vec2 anchor, float capHeight,
               math::Vec4 color, Align align = Align::Left, float weight = 0.0F) const;
 
 private:

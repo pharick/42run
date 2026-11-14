@@ -8,9 +8,10 @@
 
 namespace engine {
 
+/** How a texture is read between its texels. */
 enum class TextureFilter : std::uint8_t {
-    Nearest,
-    Linear,
+    Nearest, // the one texel under the sample: a grid of flat swatches stays flat
+    Linear,  // a blend of the four around it: a distance field stays smooth
 };
 
 /**

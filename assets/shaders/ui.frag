@@ -11,7 +11,7 @@ uniform float uRadius;      // every corner, 0 for a sharp one
 uniform float uPixel;       // canvas units per framebuffer pixel
 uniform sampler2D uFontMap; // the font atlas for glyphs
 uniform int uSource;        // 0 - shape, 1 - glyph
-uniform vec4 uCell;         // the glyph's cell: x, y, width, height.
+uniform vec4 uCell;         // a glyph's cell in the font map: x, y, width, height
 uniform float uSpread;      // texels the atlas' distance reaches each way
 uniform float uWeight;      // the glyph's weight; texels, positive is bolder
 
@@ -63,13 +63,13 @@ void main()
 
     float d;
     if (uSource == 1) {
-        /* Glyph */
+        // A glyph: the font map gives texels, and perTexel turns them into canvas units.
         float value = texture(uFontMap, vCell).r;
         float texels = (0.5 - value) * 2.0 * uSpread - uWeight;
         float perTexel = uRect.z / (uCell.z * textureSize(uFontMap, 0).x);
         d = texels * perTexel;
     } else {
-        /* Shape */
+        // A shape: the rectangle's own edge.
         d = shapeDistance(vLocal, halfSize, radius, cut);
     }
 

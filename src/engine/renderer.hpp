@@ -63,9 +63,10 @@ struct PostSettings {
     float outlineEnd{45.0F};                       // m from the eye, no line from here on
 };
 
+/** Where a UiQuad's edge comes from. ui.frag reads it as an int, so the order is part of it. */
 enum class UiSource : std::uint8_t {
-    Shape,
-    Glyph,
+    Shape, // the rectangle's own distance: radius, cuts, outline
+    Glyph, // the font atlas' distance inside `cell`
 };
 
 /** One rectangle of the interface, in HUD canvas units, origin bottom-left. */
@@ -79,9 +80,10 @@ struct UiQuad {
     float radius{0.0F};      // canvas units, every corner
     /** The 45 degree cut of each corner: top left, top right, bottom right, bottom left. */
     math::Vec4 cut;                   // canvas units
-    UiSource source{UiSource::Shape}; // the origin of this quad's content
-    math::Vec4 cell;
-    float weight{0.0F};
+    UiSource source{UiSource::Shape}; // where the edge comes from
+    /** A glyph's cell in the font atlas, in texture coordinates: x, y, width, height. */
+    math::Vec4 cell{math::Vec4(0.0F, 0.0F, 0.0F, 0.0F)};
+    float weight{0.0F}; // a glyph's, atlas texels; positive is bolder
 };
 
 /**
