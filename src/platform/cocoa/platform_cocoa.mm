@@ -48,6 +48,8 @@ std::optional<Key> keyFromKeyCode(unsigned int keyCode) noexcept {
         return Key::Enter;
     case 0x0F:
         return Key::R;
+    case 0x0C:
+        return Key::Q;
     case 0x7A:
         return Key::F1;
     default:

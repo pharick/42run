@@ -10,8 +10,8 @@
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"
-#include "support/fake_gl.hpp"
 #include "support/temp_dir.hpp"
+#include "support/ui_capture.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -300,101 +300,11 @@ TEST_CASE("Font::load reads the shipped metrics and reports a file it cannot rea
 // ------------------------------------------------------------------ the pen: width and draw
 namespace {
 
-// The interface pass's uniforms that tell one quad from another. The shared fake GL does not
-// know ui.vert / ui.frag's names, so they get locations here, far from its own.
-constexpr GLint kLocRect = 100;
-constexpr GLint kLocFillLeft = 101;
-constexpr GLint kLocFillRight = 102;
-constexpr GLint kLocBorder = 103;
-constexpr GLint kLocCell = 104;
-constexpr GLint kLocSource = 105;
-constexpr GLint kLocWeight = 106;
-constexpr GLint kLocBorderWidth = 107;
+using Drawn = uicapture::Quad;
+using uicapture::quads;
 
-// One quad as the shader would get it: the values current at its DrawElements.
-struct Drawn {
-    std::array<float, 4> rect{};      // origin x, y, then width, height
-    std::array<float, 4> fill{};      // uFillLeft
-    std::array<float, 4> fillRight{}; // uFillRight
-    std::array<float, 4> border{};    // uBorder
-    std::array<float, 4> cell{};      // uCell
-    int source{-1};                   // uSource
-    float weight{-1.0F};              // uWeight, atlas texels
-    float borderWidth{-1.0F};         // uBorderWidth
-};
-
-// NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
-// NOLINTBEGIN(bugprone-throwing-static-initialization)
-Drawn current;            // what the uniforms hold now
-std::vector<Drawn> quads; // one entry per DrawElements, in draw order
-// NOLINTEND(bugprone-throwing-static-initialization)
-// NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
-
-GLint APIENTRY uiGetUniformLocation(GLuint program, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 8> kNames{{
-        {"uRect", kLocRect},
-        {"uFillLeft", kLocFillLeft},
-        {"uFillRight", kLocFillRight},
-        {"uBorder", kLocBorder},
-        {"uCell", kLocCell},
-        {"uSource", kLocSource},
-        {"uWeight", kLocWeight},
-        {"uBorderWidth", kLocBorderWidth},
-    }};
-    for (const auto& [uniform, location] : kNames) {
-        if (std::strcmp(uniform, name) == 0) {
-            return location;
-        }
-    }
-    return fakegl::fakeGetUniformLocation(program, name);
-}
-void APIENTRY uiUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
-    const std::array<float, 4> v{value[0], value[1], value[2], value[3]};
-    if (location == kLocRect) {
-        current.rect = v;
-    } else if (location == kLocFillLeft) {
-        current.fill = v;
-    } else if (location == kLocFillRight) {
-        current.fillRight = v;
-    } else if (location == kLocBorder) {
-        current.border = v;
-    } else if (location == kLocCell) {
-        current.cell = v;
-    } else {
-        fakegl::fakeUniform4fv(location, count, value);
-    }
-}
-void APIENTRY uiUniform1i(GLint location, GLint v0) {
-    if (location == kLocSource) {
-        current.source = v0;
-    } else {
-        fakegl::fakeUniform1i(location, v0);
-    }
-}
-void APIENTRY uiUniform1f(GLint location, GLfloat v0) {
-    if (location == kLocWeight) {
-        current.weight = v0;
-    } else if (location == kLocBorderWidth) {
-        current.borderWidth = v0;
-    } else {
-        fakegl::fakeUniform1f(location, v0);
-    }
-}
-void APIENTRY uiDrawElements(GLenum mode, GLsizei count, GLenum type, const void* indices) {
-    quads.push_back(current);
-    fakegl::fakeDrawElements(mode, count, type, indices);
-}
-
-// The shared fake GL with the five entries above on top; the recording starts empty.
 void installUiGl() {
-    fakegl::install();
-    gl::GetUniformLocation = &uiGetUniformLocation;
-    gl::Uniform4fv = &uiUniform4fv;
-    gl::Uniform1i = &uiUniform1i;
-    gl::Uniform1f = &uiUniform1f;
-    gl::DrawElements = &uiDrawElements;
-    current = Drawn{};
-    quads.clear();
+    uicapture::install();
 }
 
 engine::Renderer makeRenderer() {

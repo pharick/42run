@@ -20,8 +20,9 @@ subject checklist with the feature behind each line is its appendix.
 | --- | --- |
 | Left / Right | change lane (one lane per press, also mid-air) |
 | Space | jump (1.25 m, about 0.6 s; clears anything up to 1.05 m) |
-| Enter / Space | start from the menu, resume from pause, retry after a game over (the next run uses `seed + 1`) |
-| Escape | one level up: pause the run, then back to the menu, then quit; also leaves inspect |
+| Space | on a screen: start from the menu, resume from pause, retry after a game over (the next run uses `seed + 1`) |
+| Escape | pause the run, and resume it from the pause; also leaves inspect |
+| Q | to the main menu from a pause or a game over; quit from the menu |
 | F1 | inspect: pause and orbit the slot under the player; F1 again resumes |
 | in inspect: drag / arrows, wheel | orbit the slot, zoom |
 | in inspect: Enter, Space | next slot along the ring, collider wireframes on or off |
@@ -52,7 +53,7 @@ or the presets directly:
 cmake --preset <preset>            # macos-debug | windows-debug | linux-debug (+ -release variants)
 cmake --build --preset <preset>
 ctest --preset <preset>            # Catch2 tests
-./build/<preset>/bin/42run         # Escape on the menu or the close button exits
+./build/<preset>/bin/42run         # Q on the menu or the close button exits
 ```
 
 | OS | Toolchain to install | Notes |

@@ -44,6 +44,8 @@ std::optional<Key> keyFromVirtualKey(WPARAM vk) noexcept {
         return Key::Enter;
     case 'R':
         return Key::R;
+    case 'Q':
+        return Key::Q;
     case VK_F1:
         return Key::F1;
     default:

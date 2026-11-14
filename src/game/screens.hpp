@@ -1,60 +1,144 @@
 #pragma once
 
+#include "engine/font.hpp"
+#include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
-#include "game/hud.hpp"
 
 #include <array>
+#include <cstddef>
 #include <string_view>
 
 /**
- * The three full-screen texts over the scene: menu, pause and game over. Lines are centred on the
- * HUD canvas; heights and rows are canvas units, y up from the bottom edge.
+ * The three screens over the scene: menu, pause and game over, after docs/ui_*.png. A dark panel
+ * on the left, fading into the scene, carries a heading, a separator, the run's numbers and two
+ * buttons. Everything hangs from the canvas' left edge: lengths are HUD canvas units, y up from
+ * the bottom edge, and nothing here depends on the canvas' width. Each screen has one accent:
+ * teal on the menu and the pause, coral on game over. The top-left corner stays free for the
+ * portrait and the speech bubble of M4.18.
  */
 namespace game::screens {
 
-inline constexpr std::string_view kTitle{"42RUN"};
-inline constexpr std::string_view kStartPrompt{"PRESS ENTER"};
-inline constexpr std::string_view kQuitPrompt{"ESC TO QUIT"};
+/* Words */
+
+inline constexpr std::string_view kTitleLead{"42"};  // the title's first half, cream
+inline constexpr std::string_view kTitleTail{"RUN"}; // its second half, in the accent
+inline constexpr std::string_view kEdition{"BANGKOK EDITION"};
 inline constexpr std::string_view kPaused{"PAUSED"};
-inline constexpr std::string_view kResumePrompt{"ENTER TO RESUME"};
-inline constexpr std::string_view kMenuPrompt{"ESC FOR MENU"};
 inline constexpr std::string_view kGameOver{"GAME OVER"};
-inline constexpr std::string_view kRetryPrompt{"ENTER TO RETRY"};
+inline constexpr std::string_view kBestLabel{"PERSONAL BEST"};
+inline constexpr std::string_view kDistanceLabel{"DISTANCE"};
+inline constexpr std::string_view kCoinsLabel{"COINS"};
+inline constexpr std::string_view kBestPrefix{"BEST"}; // before the best distance on game over
 inline constexpr std::string_view kNewBest{"NEW BEST"};
-inline constexpr std::string_view kBestLabel{"BEST"};
+inline constexpr std::string_view kStart{"Start run"};
+inline constexpr std::string_view kResume{"Resume run"};
+inline constexpr std::string_view kRetry{"Retry run"};
+inline constexpr std::string_view kQuit{"Quit game"};
+inline constexpr std::string_view kToMenu{"Main menu"};
+inline constexpr std::string_view kConfirmKey{"Space"};
+inline constexpr std::string_view kBackKey{"Q"};
 
-inline constexpr float kTitleHeight{16.0F};   // the game's name
-inline constexpr float kHeadingHeight{12.0F}; // PAUSED, GAME OVER
-inline constexpr float kValueHeight{8.0F};    // the run's distance on game over
-inline constexpr float kLineHeight{6.0F};     // the best distance
-inline constexpr float kPromptHeight{4.0F};   // what the keys do
+/* Colours: rgba, straight alpha */
 
-inline constexpr float kHeadingRow{68.0F}; // title or heading centre
-inline constexpr float kValueRow{52.0F};   // the run's distance
-inline constexpr float kBestRow{42.0F};    // the best distance, or NEW BEST
-inline constexpr float kPromptRow{26.0F};  // the confirm prompt
-inline constexpr float kBackRow{19.0F};    // the back prompt
+inline constexpr math::Vec4 kPanelColor{math::Vec4(0.065F, 0.105F, 0.13F, 0.97F)};
+inline constexpr math::Vec4 kTeal{math::Vec4(0.31F, 0.88F, 0.84F, 1.0F)}; // menu and pause
+inline constexpr math::Vec4 kCoral{math::Vec4(1.0F, 0.39F, 0.42F, 1.0F)}; // game over
+inline constexpr math::Vec4 kCream{math::Vec4(1.0F, 0.96F, 0.87F, 1.0F)}; // headings, numbers
+inline constexpr math::Vec4 kAmber{math::Vec4(0.95F, 0.79F, 0.3F, 1.0F)}; // coins, the edition
+inline constexpr math::Vec4 kLabelColor{math::Vec4(0.63F, 0.69F, 0.71F, 1.0F)};
+inline constexpr math::Vec4 kInk{math::Vec4(0.065F, 0.105F, 0.13F, 1.0F)};     // text on an accent
+inline constexpr math::Vec4 kLineColor{math::Vec4(0.27F, 0.38F, 0.42F, 1.0F)}; // the separator's
+inline constexpr math::Vec4 kOutline{math::Vec4(0.34F, 0.44F, 0.47F, 1.0F)};
+inline constexpr math::Vec4 kPlainFill{math::Vec4(0.11F, 0.17F, 0.2F, 1.0F)}; // outlined button
+inline constexpr math::Vec4 kPlainChip{math::Vec4(0.2F, 0.28F, 0.32F, 1.0F)}; // its key chip
+inline constexpr float kChipShade{0.3F}; // a filled button's chip: its accent times this
+
+/* The panel */
+
+inline constexpr float kPanelSolid{58.0F};  // x where the solid part ends
+inline constexpr float kPanelFade{31.0F};   // width of the fade after it
+inline constexpr float kPanelOverlap{0.2F}; // the two share this much, so no seam shows
+inline constexpr float kMargin{10.4F};      // x of every left-aligned text
+
+/* Headings: capital height and baseline */
+
+inline constexpr float kTitleCap{14.3F}; // 42RUN
+inline constexpr float kTitleBaseline{61.3F};
+inline constexpr float kEditionCap{2.1F}; // the line under the title
+inline constexpr float kEditionBaseline{57.1F};
+inline constexpr float kPausedCap{10.0F};
+inline constexpr float kGameOverCap{8.2F};      // nine letters: smaller, to stay on the panel
+inline constexpr float kHeadingBaseline{55.5F}; // PAUSED and GAME OVER
+inline constexpr float kHeadingWeight{0.01F};   // em, a little bolder than the font
+
+/* The separator */
+
+inline constexpr float kSeparatorRow{50.5F}; // bottom of the accent
+inline constexpr float kAccentX{9.4F};
+inline constexpr math::Vec2 kAccentSize{math::Vec2(10.0F, 0.9F)}; // its two ends slant
+inline constexpr float kLineX{20.5F};
+inline constexpr float kLineWidth{37.0F};
+inline constexpr float kLineThickness{0.11F};
+
+/* The numbers: a small label over a value */
+
+inline constexpr float kLabelCap{1.6F};
+inline constexpr float kLabelBaseline{45.5F};
+inline constexpr float kHeroLabelBaseline{47.3F}; // game over: the labels clear the hero number
+inline constexpr float kLabelWeight{-0.012F};     // em, lighter than the font
+inline constexpr float kValueBaseline{39.0F};
+inline constexpr float kValueCap{4.2F};     // the menu's best, the pause's numbers, coins
+inline constexpr float kHeroCap{6.8F};      // the distance on game over
+inline constexpr float kValueWeight{0.01F}; // em
+inline constexpr float kColumn{32.6F};      // x of the second column, at the least
+inline constexpr float kColumnGap{4.0F};    // and this far right of the first number's end
+inline constexpr float kBestCap{1.9F};      // BEST 1,782 m, under the coins on game over
+inline constexpr float kBestBaseline{36.9F};
+inline constexpr float kCoinsBaseline{41.6F}; // the coins on game over, above that line
+
+/* The buttons */
+
+inline constexpr float kButtonX{10.3F};
+inline constexpr math::Vec2 kButtonSize{math::Vec2(45.7F, 7.4F)};
+inline constexpr float kConfirmRow{24.2F}; // bottom of the filled button
+inline constexpr float kBackRow{15.3F};    // bottom of the outlined one
+inline constexpr float kButtonCut{1.3F};   // its bottom-right corner
+inline constexpr float kButtonBorder{0.15F};
+inline constexpr float kButtonLabelX{12.9F};
+inline constexpr float kButtonLabelCap{2.2F};
+inline constexpr math::Vec2 kChipSize{math::Vec2(9.6F, 3.8F)};
+inline constexpr float kChipInset{1.9F}; // from the button's right edge
+inline constexpr float kChipRadius{0.4F};
+inline constexpr float kChipCap{1.6F};
+
+inline constexpr int kMaxNumber{999'999'999};    // larger values clamp to it
+inline constexpr std::size_t kMaxNumberText{16}; // "999,999,999 m" fits
 
 /**
- * Submits the title, "BEST <bestMeters> M" when there is a best, and the start and quit
- * prompts. Never allocates.
+ * Writes `value` with a comma between thousands, "1,782", into `buffer` and returns the written
+ * part. `value` is clamped to [0, kMaxNumber]. Never allocates.
  */
-void drawMenu(engine::Renderer& renderer, const Hud& hud, int bestMeters);
-/** Submits PAUSED and the resume and menu prompts. Never allocates. */
-void drawPause(engine::Renderer& renderer, const Hud& hud);
-/**
- * Submits GAME OVER, "<meters> M", then NEW BEST when `newBest`, else "BEST <bestMeters> M",
- * and the retry and menu prompts. Never allocates.
- */
-void drawGameOver(engine::Renderer& renderer, const Hud& hud, int meters, int bestMeters,
-                  bool newBest);
+[[nodiscard]] std::string_view groupedNumber(std::array<char, kMaxNumberText>& buffer,
+                                             int value) noexcept;
+/** groupedNumber followed by " m": "1,782 m". */
+[[nodiscard]] std::string_view metersText(std::array<char, kMaxNumberText>& buffer,
+                                          int meters) noexcept;
 
 /**
- * Writes "<label> <meters> M", or "<meters> M" for an empty `label`, into `buffer` and returns
- * the written part. `meters` is clamped to [0, Hud::kMaxValue]; a label too long to leave room
- * for the number is cut. Never allocates.
+ * Submits the panel, the title, the best distance when `bestMeters` is above 0, and the start
+ * and quit buttons. Never allocates.
  */
-[[nodiscard]] std::string_view metersLine(std::array<char, Hud::kMaxTextLength>& buffer,
-                                          std::string_view label, int meters) noexcept;
+void drawMenu(engine::Renderer& renderer, const engine::Font& font, int bestMeters);
+/**
+ * Submits the panel, PAUSED, the run's distance and coins so far, and the resume and menu
+ * buttons. Never allocates.
+ */
+void drawPause(engine::Renderer& renderer, const engine::Font& font, int meters, int coins);
+/**
+ * Submits the panel, GAME OVER, the run's distance and coins, then NEW BEST when `newBest`, else
+ * "BEST <bestMeters> m", and the retry and menu buttons. Never allocates.
+ */
+void drawGameOver(engine::Renderer& renderer, const engine::Font& font, int meters, int coins,
+                  int bestMeters, bool newBest);
 
 } // namespace game::screens

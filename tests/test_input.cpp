@@ -47,7 +47,7 @@ Outcome runFrames(float frameSeconds, int stepTarget, const Input& first) {
 
 TEST_CASE("mergeInput with a neutral input is the identity", "[game][input]") {
     const Input some{
-        .menu = {.confirm = true, .back = false},
+        .menu = {.confirm = true, .back = false, .resume = true},
         .play = {.left = true, .right = false, .jump = true, .pause = false},
         .inspect = {.nextSlot = true,
                     .toggleWireframe = false,
@@ -63,6 +63,7 @@ TEST_CASE("mergeInput with a neutral input is the identity", "[game][input]") {
         CHECK_FALSE(merged.play.pause);
         CHECK(merged.menu.confirm);
         CHECK_FALSE(merged.menu.back);
+        CHECK(merged.menu.resume);
         CHECK(merged.inspect.nextSlot);
         CHECK_FALSE(merged.inspect.toggleWireframe);
         CHECK(merged.inspect.orbitYaw == 0.25F);
@@ -74,7 +75,7 @@ TEST_CASE("mergeInput with a neutral input is the identity", "[game][input]") {
     const Input neutral = mergeInput(Input{}, Input{});
     CHECK_FALSE((neutral.play.left || neutral.play.right || neutral.play.jump));
     CHECK_FALSE((neutral.play.pause || neutral.inspect.nextSlot));
-    CHECK_FALSE((neutral.menu.confirm || neutral.menu.back));
+    CHECK_FALSE((neutral.menu.confirm || neutral.menu.back || neutral.menu.resume));
     CHECK_FALSE((neutral.inspect.toggleWireframe || neutral.toggleInspect));
     CHECK(neutral.inspect.orbitYaw == 0.0F);
     CHECK(neutral.inspect.orbitPitch == 0.0F);
@@ -88,7 +89,7 @@ TEST_CASE("mergeInput ors the edges, adds the orbit and multiplies the zoom", "[
         .inspect = {.nextSlot = true, .orbitYaw = 0.25F, .orbitPitch = 0.5F, .zoom = 0.5F},
     };
     const Input fresh{
-        .menu = {.confirm = true},
+        .menu = {.confirm = true, .resume = true},
         .play = {.right = true, .pause = true},
         .inspect = {.toggleWireframe = true, .orbitYaw = 0.5F, .orbitPitch = -0.25F, .zoom = 0.5F},
         .toggleInspect = true,
@@ -101,6 +102,7 @@ TEST_CASE("mergeInput ors the edges, adds the orbit and multiplies the zoom", "[
     CHECK(merged.play.pause);
     CHECK(merged.menu.confirm);
     CHECK(merged.menu.back);
+    CHECK(merged.menu.resume); // Escape on a frame with no step still resumes the pause
     CHECK(merged.inspect.nextSlot);
     CHECK(merged.inspect.toggleWireframe);
     CHECK(merged.toggleInspect);

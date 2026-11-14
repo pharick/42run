@@ -72,7 +72,10 @@ constexpr float kDt = 1.0F / 60.0F;
 
 // The key that starts, resumes and retries, and the one that pauses and goes back.
 constexpr Input kConfirm{.menu = {.confirm = true}};
-constexpr Input kEscape{.menu = {.back = true}, .play = {.pause = true}};
+// Escape as main maps it: the run's pause, and the pause's and the inspector's way back.
+constexpr Input kEscape{.menu = {.resume = true}, .play = {.pause = true}};
+// Q: to the main menu from a pause or a game over, and out of the game from the menu.
+constexpr Input kQ{.menu = {.back = true}};
 
 // A game as Game::create leaves it: on the menu, the first run loaded behind it. Game and
 // Renderer are move-only without default constructors, so no value_or: abort on the failure
@@ -131,12 +134,9 @@ game::LightTuning lightAt(const Game& game, game::LightTuning light) {
 }
 
 // How many characters of `text` Hud::drawText has a mesh for: capitals and digits.
-int glyphsOf(std::string_view text) {
-    int count = 0;
-    for (const char c : text) {
-        count += (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? 1 : 0;
-    }
-    return count;
+// How many quads Font::draw queues for `text`: one per character but the spaces (M4.17c).
+int inked(std::string_view text) {
+    return static_cast<int>(text.size() - static_cast<std::size_t>(std::ranges::count(text, ' ')));
 }
 
 Renderer makeRenderer() {
@@ -999,6 +999,13 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     g.floats.reserve(fakegl::kRecordingCapacity);
     frame();
     frame();
+    // M4.17c: the interface program looks up its per-quad uniform names when the first quad is
+    // drawn, and the cache keeps them. In the game that is the menu, on the very first frame.
+    // This fixture starts inside a run, which may end on an obstacle in the frames below and
+    // show the game over screen: one quad here stands in for the menu.
+    renderer.beginFrame(1280, 720, game.camera());
+    renderer.submitUi(engine::UiQuad{});
+    (void)renderer.endFrame();
 
     // 600 frames = 10 s: about 80 m of track, several chunk recycles, lane changes and jumps.
     const std::size_t before = g_allocations;
@@ -1688,15 +1695,14 @@ TEST_CASE("The HUD shows the distance in every state", "[game][assets]") {
           g.drawVaos[g.drawVaos.size() - 2 - scoreDigits]); // '6' != '1'
 
     game.endRun();
-    // The final distance and score stay on game over, under the M4.7 screen: its heading and
-    // prompts, the distance again, and NEW BEST for the first finished run.
-    const int screen = glyphsOf(game::screens::kGameOver) + glyphsOf("16 M") +
-                       glyphsOf(game::screens::kNewBest) + glyphsOf(game::screens::kRetryPrompt) +
-                       glyphsOf(game::screens::kMenuPrompt);
+    // M4.17c: the game over screen is a panel that shows the distance and the coins itself, so
+    // the run's meter goes. No glyph mesh is drawn, and the screen's quads are: its eight
+    // shapes and the letters of "16 m" among them.
     REQUIRE(static_cast<int>(game.distance()) == 16);
-    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits) + screen);
+    CHECK(hudGlyphs() == 0);
+    CHECK(renderer.lastFrameStats().uiQuads > 8 + inked(game::screens::kGameOver) + inked("16 m"));
     advance(game, 60);
-    CHECK(hudGlyphs() == 3 + static_cast<int>(scoreDigits) + screen);
+    CHECK(hudGlyphs() == 0);
 
     game.update(kDt, Input{.menu = {.confirm = true}});
     CHECK(game.distance() < 1.0F);
@@ -2581,27 +2587,31 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         game.endRun();
         REQUIRE(game.state() == GameState::GameOver);
         CHECK(uploaded(Game::kGameOverPost));
-        game.update(kDt, kEscape);
+        game.update(kDt, kQ);
         REQUIRE(game.state() == GameState::Menu);
         CHECK(uploaded(Game::kScreenPost));
     }
-    SECTION("a screen's picture is darker than the run's, and game over is red") {
-        // White text is drawn after the pass, so the picture under it only has to be dark.
+    SECTION("a screen's picture steps back from the run's, and game over leans red") {
+        // M4.17c: the panel carries the text, so the picture beside it only has to be calmer
+        // than the run's: darker, no more vivid, and still in colour. Before the panel it had
+        // to be dark and gray enough for white text to read on it.
         constexpr math::Vec3 screen = Game::kScreenPost.tint;
         STATIC_CHECK(screen.x == screen.y); // gray: no color cast behind the menu and the pause
         STATIC_CHECK(screen.y == screen.z);
-        STATIC_CHECK(screen.x > 0.0F);
-        STATIC_CHECK(screen.x <= 0.6F);
-        STATIC_CHECK(Game::kScreenPost.saturation < 1.0F);
-        STATIC_CHECK(Game::kScreenPost.saturation >= 0.0F);
+        STATIC_CHECK(screen.x >= 0.5F);  // the scene is still there to look at
+        STATIC_CHECK(screen.x <= 0.85F); // and plainly darker than the run's 1
+        STATIC_CHECK(Game::kScreenPost.saturation < Game::kPost.saturation);
+        STATIC_CHECK(Game::kScreenPost.saturation >= 0.5F); // in colour
+        STATIC_CHECK(Game::kScreenPost.vignette >= Game::kPost.vignette);
 
         constexpr math::Vec3 over = Game::kGameOverPost.tint;
-        STATIC_CHECK(over.x <= 0.8F);
-        STATIC_CHECK(over.x >= 2.0F * over.y); // red by a clear margin
-        STATIC_CHECK(over.x >= 2.0F * over.z);
-        STATIC_CHECK(over.y > 0.0F); // not a pure red channel: shapes still read
-        STATIC_CHECK(over.z > 0.0F);
-        STATIC_CHECK(Game::kGameOverPost.saturation < Game::kScreenPost.saturation + 1e-6F);
+        STATIC_CHECK(over.x > over.y); // a lean to red, not a red screen
+        STATIC_CHECK(over.y == over.z);
+        STATIC_CHECK(over.x < 1.5F * over.y);
+        STATIC_CHECK(over.x <= screen.x); // no channel brighter than behind the pause
+        STATIC_CHECK(over.y > 0.0F);
+        STATIC_CHECK(Game::kGameOverPost.saturation < Game::kScreenPost.saturation);
+        STATIC_CHECK(Game::kGameOverPost.saturation > 0.0F); // the fallen runner keeps its colour
     }
     SECTION("the inspect mode shows the true palette: no vignette, no grade") {
         const auto frame = [&] {
@@ -3096,8 +3106,14 @@ TEST_CASE("Game starts on the menu with the first run loaded behind it", "[game]
         CHECK(game.seed() == 7);
     }
     SECTION("back asks to quit and changes nothing else") {
-        game.update(kDt, kEscape);
+        game.update(kDt, kQ);
         CHECK(game.quitRequested());
+        CHECK(game.state() == GameState::Menu);
+        CHECK(freeze(game) == loaded);
+    }
+    SECTION("Escape means nothing on the menu: Q is the way out") {
+        advance(game, 10, kEscape);
+        CHECK_FALSE(game.quitRequested());
         CHECK(game.state() == GameState::Menu);
         CHECK(freeze(game) == loaded);
     }
@@ -3108,7 +3124,7 @@ TEST_CASE("Game starts on the menu with the first run loaded behind it", "[game]
     }
 }
 
-TEST_CASE("Pause freezes the run until confirm resumes it", "[game][assets][states]") {
+TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][assets][states]") {
     fakegl::install();
     Game game = makeGame(7);
     advance(game, 45, Input{});
@@ -3145,8 +3161,26 @@ TEST_CASE("Pause freezes the run until confirm resumes it", "[game][assets][stat
         CHECK(game.player().lane() == running.lane);
         CHECK(game.seed() == running.seed);
     }
-    SECTION("back goes to the menu with the next run loaded; the abandoned one is no record") {
+    SECTION("Escape resumes too: the key that paused the run takes it back") {
         game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Running);
+        CHECK(freeze(game) == running); // the step that resumes does not advance either
+        CHECK_FALSE(game.quitRequested());
+
+        game.update(kDt, Input{});
+        CHECK(game.distance() > running.distance);
+        CHECK(game.seed() == running.seed); // the same run, not the menu's next one
+
+        game.update(kDt, kEscape); // and it pauses again: one press, one toggle
+        CHECK(game.state() == GameState::Paused);
+    }
+    SECTION("the run's pause key alone is not enough: the screen reads its own input") {
+        // main sets both for Escape. A step that only carried the play half must not resume.
+        advance(game, 10, Input{.play = {.pause = true}});
+        CHECK(game.state() == GameState::Paused);
+    }
+    SECTION("back goes to the menu with the next run loaded; the abandoned one is no record") {
+        game.update(kDt, kQ);
         CHECK(game.state() == GameState::Menu);
         CHECK_FALSE(game.quitRequested());
         CHECK(game.seed() == running.seed + 1);
@@ -3167,21 +3201,36 @@ TEST_CASE("Pause freezes the run until confirm resumes it", "[game][assets][stat
     }
 }
 
-TEST_CASE("One press is one transition: Escape climbs a level per step", "[game][assets][states]") {
+TEST_CASE("One press is one transition: Escape toggles the pause, Q climbs to the menu and out",
+          "[game][assets][states]") {
     fakegl::install();
     Game game = makeGame(7);
     advance(game, 30);
 
-    SECTION("three presses from a run: paused, menu, quit") {
+    SECTION("three presses from a run: Escape pauses, Q goes to the menu, Q quits") {
         game.update(kDt, kEscape);
         CHECK(game.state() == GameState::Paused);
         CHECK_FALSE(game.quitRequested());
-        game.update(kDt, kEscape);
+        game.update(kDt, kQ);
         CHECK(game.state() == GameState::Menu);
         CHECK_FALSE(game.quitRequested());
-        game.update(kDt, kEscape);
+        game.update(kDt, kQ);
         CHECK(game.state() == GameState::Menu);
         CHECK(game.quitRequested());
+    }
+    SECTION("Q means nothing in a run: a slip of the finger does not end it") {
+        const float before = game.distance();
+        advance(game, 10, kQ);
+        CHECK(game.state() == GameState::Running);
+        CHECK_FALSE(game.quitRequested());
+        CHECK(game.distance() > before); // and the run went on
+    }
+    SECTION("Escape held over two steps toggles twice: paused, then running again") {
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Paused);
+        game.update(kDt, kEscape);
+        CHECK(game.state() == GameState::Running);
+        CHECK_FALSE(game.quitRequested());
     }
     SECTION("a slow frame runs six steps on one press and still only pauses") {
         // Main's loop: the pending input goes to the first step and is cleared for the rest.
@@ -3193,7 +3242,7 @@ TEST_CASE("One press is one transition: Escape climbs a level per step", "[game]
         CHECK(game.state() == GameState::Paused);
         CHECK_FALSE(game.quitRequested());
     }
-    SECTION("Enter on a slow frame resumes once and does not run on into anything else") {
+    SECTION("Space on a slow frame resumes once and does not run on into anything else") {
         game.update(kDt, kEscape);
         Input pending = game::mergeInput(Input{}, kConfirm);
         const float before = game.distance();
@@ -3217,12 +3266,24 @@ TEST_CASE("One press is one transition: Escape climbs a level per step", "[game]
         game.update(kDt, kEscape);
         CHECK(game.state() == GameState::Paused);
     }
-    SECTION("the orbit walk works over the menu and over a pause, and Enter there is no start") {
+    SECTION("Escape in the walk over a pause leaves the walk and does not resume the run") {
+        game.update(kDt, kEscape);
+        REQUIRE(game.state() == GameState::Paused);
+        game.update(kDt, Input{.toggleInspect = true});
+        REQUIRE(game.inspector().active());
+        game.update(kDt, kEscape); // one level up: out of the walk
+        CHECK_FALSE(game.inspector().active());
+        CHECK(game.state() == GameState::Paused);
+        game.update(kDt, kEscape); // and only the next press resumes
+        CHECK(game.state() == GameState::Running);
+    }
+    SECTION("the orbit walk works over the menu and over a pause, and Space there is no start") {
         game.update(kDt, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         game.update(kDt, Input{.toggleInspect = true});
         CHECK(game.inspector().active());
-        advance(game, 10, kConfirm); // Enter is the next slot while inspecting
+        advance(game, 10, kConfirm); // Space is the wireframe toggle while inspecting
+        advance(game, 10, kQ);       // and Q is nothing there
         CHECK(game.state() == GameState::Paused);
         game.update(kDt, Input{.toggleInspect = true});
         CHECK_FALSE(game.inspector().active());
@@ -3245,6 +3306,12 @@ TEST_CASE("Game over: confirm retries with the next seed, back returns to the me
         CHECK(game.distance() == reached);
         CHECK(game.seed() == 7);
     }
+    SECTION("Escape means nothing either: Q is the way back") {
+        advance(game, 10, kEscape);
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.seed() == 7);
+        CHECK_FALSE(game.quitRequested());
+    }
     SECTION("confirm starts the next seed at once") {
         game.update(kDt, kConfirm);
         CHECK(game.state() == GameState::Running);
@@ -3253,7 +3320,7 @@ TEST_CASE("Game over: confirm retries with the next seed, back returns to the me
         CHECK_FALSE(game.newBest());
     }
     SECTION("back loads the next seed behind the menu; confirm then starts that one") {
-        game.update(kDt, kEscape);
+        game.update(kDt, kQ);
         CHECK(game.state() == GameState::Menu);
         CHECK(game.seed() == 8);
         CHECK(game.distance() == 0.0F);
@@ -3306,7 +3373,7 @@ TEST_CASE("The best distance rises on game over only, in whole metres", "[game][
             CHECK(game.newBest());
         }
         SECTION("the best outlives the way back through the menu") {
-            game.update(kDt, kEscape);
+            game.update(kDt, kQ);
             game.update(kDt, kConfirm);
             CHECK(game.state() == GameState::Running);
             CHECK(game.bestDistance() == reached);
@@ -3353,57 +3420,83 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.render(renderer);
         return renderer.endFrame();
     };
-    const int menuText = glyphsOf(screens::kTitle) + glyphsOf(screens::kStartPrompt) +
-                         glyphsOf(screens::kQuitPrompt);
-    const int pauseText = glyphsOf(screens::kPaused) + glyphsOf(screens::kResumePrompt) +
-                          glyphsOf(screens::kMenuPrompt);
-    const int overText = glyphsOf(screens::kGameOver) + glyphsOf(screens::kRetryPrompt) +
-                         glyphsOf(screens::kMenuPrompt);
+    // M4.17c: a screen is interface quads, not glyph meshes. Every screen has eight shapes
+    // (the panel's two parts, the separator's two, two buttons, two key chips) and one quad per
+    // inked character of its text. The run's meter, glyph meshes still, is the run's alone.
+    constexpr int kShapes = 8;
+    const int menuText = kShapes + inked(screens::kTitleLead) + inked(screens::kTitleTail) +
+                         inked(screens::kEdition) + inked(screens::kStart) + inked(screens::kQuit) +
+                         inked(screens::kConfirmKey) + inked(screens::kBackKey);
+    const int keys = inked(screens::kConfirmKey) + inked(screens::kBackKey);
+    const auto numbers = [&](int meters, int coins) {
+        std::array<char, screens::kMaxNumberText> buffer{};
+        return inked(screens::kDistanceLabel) + inked(screens::metersText(buffer, meters)) +
+               inked(screens::kCoinsLabel) + inked(screens::groupedNumber(buffer, coins));
+    };
+    const auto pauseText = [&](int meters, int coins) {
+        return kShapes + inked(screens::kPaused) + numbers(meters, coins) +
+               inked(screens::kResume) + inked(screens::kToMenu) + keys;
+    };
+    const auto overText = [&](int meters, int coins) {
+        return kShapes + inked(screens::kGameOver) + numbers(meters, coins) +
+               inked(screens::kRetry) + inked(screens::kToMenu) + keys;
+    };
 
-    SECTION("menu: the title and prompts, no meter, the best once there is one") {
+    SECTION("menu: the title and the buttons, no meter, the best once there is one") {
         const FrameStats first = frame();
-        CHECK(first.hudElements == menuText);
+        CHECK(first.hudElements == 0);
+        CHECK(first.uiQuads == menuText);
         CHECK(first.submitted > 9); // the loaded run is the backdrop
         CHECK(g.lastClearColor == g.lastSkyHorizon);
         CHECK(g.lastFogColor == g.lastSkyHorizon);
 
         game.setBestDistance(1234);
-        CHECK(frame().hudElements == menuText + glyphsOf("BEST 1234 M"));
+        const FrameStats best = frame();
+        CHECK(best.uiQuads == menuText + inked(screens::kBestLabel) + inked("1,234 m"));
+        CHECK(best.hudElements == 0);
     }
-    SECTION("running: the meter alone") {
+    SECTION("running: the meter alone, and no quad of the interface") {
         game.update(kDt, kConfirm);
-        CHECK(frame().hudElements == meterGlyphs(game));
+        const FrameStats stats = frame();
+        CHECK(stats.hudElements == meterGlyphs(game));
+        CHECK(stats.uiQuads == 0);
         CHECK(g.lastClearColor == game::skyAt(game.timeOfDay()).colors.horizon);
     }
-    SECTION("paused: the meter and the pause screen") {
+    SECTION("paused: the pause screen with the run's numbers, and the meter gone") {
         game.update(kDt, kConfirm);
-        advance(game, 30);
+        advance(game, 120); // 2 s: 16 m, still on the obstacle-free start
         game.update(kDt, kEscape);
         REQUIRE(game.state() == GameState::Paused);
-        CHECK(frame().hudElements == meterGlyphs(game) + pauseText);
+        // Two digits of distance and one of coins: a screen that showed either number in the
+        // other's place would draw a different count of quads.
+        REQUIRE(static_cast<int>(game.distance()) >= 10);
+        REQUIRE(game.score() < 10);
+        const FrameStats stats = frame();
+        CHECK(stats.hudElements == 0); // the panel shows the same numbers
+        CHECK(stats.uiQuads == pauseText(static_cast<int>(game.distance()), game.score()));
         CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
-    SECTION("game over with a record: the distance and NEW BEST") {
+    SECTION("game over with a record: the distance, the coins and NEW BEST") {
         game.update(kDt, kConfirm);
         advance(game, 30);
         game.endRun();
         REQUIRE(game.newBest());
-        const int meters = static_cast<int>(game.distance());
-        CHECK(frame().hudElements == meterGlyphs(game) + overText +
-                                         glyphsOf(std::to_string(meters) + " M") +
-                                         glyphsOf(screens::kNewBest));
+        const FrameStats stats = frame();
+        CHECK(stats.hudElements == 0);
+        CHECK(stats.uiQuads ==
+              overText(static_cast<int>(game.distance()), game.score()) + inked(screens::kNewBest));
         CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
-    SECTION("game over without one: the distance and the best to beat") {
+    SECTION("game over without one: the distance, the coins and the best to beat") {
         game.setBestDistance(5000);
         game.update(kDt, kConfirm);
         advance(game, 30);
         game.endRun();
         REQUIRE_FALSE(game.newBest());
-        const int meters = static_cast<int>(game.distance());
-        CHECK(frame().hudElements == meterGlyphs(game) + overText +
-                                         glyphsOf(std::to_string(meters) + " M") +
-                                         glyphsOf("BEST 5000 M"));
+        const FrameStats stats = frame();
+        CHECK(stats.hudElements == 0);
+        CHECK(stats.uiQuads == overText(static_cast<int>(game.distance()), game.score()) +
+                                   inked(screens::kBestPrefix) + inked("5,000 m"));
     }
     SECTION("the orbit walk hides the screen and keeps the meter") {
         game.update(kDt, kConfirm);
@@ -3411,7 +3504,9 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
         game.update(kDt, kEscape);
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
-        CHECK(frame().hudElements == meterGlyphs(game));
+        const FrameStats stats = frame();
+        CHECK(stats.hudElements == meterGlyphs(game));
+        CHECK(stats.uiQuads == 0);
         // The walk sees the sky as the run does.
         CHECK(g.lastSkyHorizon == game::skyAt(game.timeOfDay()).colors.horizon);
     }
@@ -3526,7 +3621,7 @@ TEST_CASE("The time of day starts with the run and moves only while it runs",
 
         advance(game, 300);
         game.update(kDt, kEscape);
-        game.update(kDt, kEscape); // paused, then the menu with the next run loaded
+        game.update(kDt, kQ); // paused, then the menu with the next run loaded
         REQUIRE(game.state() == GameState::Menu);
         CHECK(game.timeOfDay() == sky.startTime);
     }

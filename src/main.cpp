@@ -26,7 +26,7 @@ namespace {
 
 /**
  * One frame of game input from the platform's keys and mouse. A key fills every set it has a
- * meaning in (Escape is pause and back, Space is jump, confirm and the wireframe toggle); the
+ * meaning in (Escape is pause and resume, Space is jump, confirm and the wireframe toggle); the
  * game reads the set its state wants. The arrows add orbit at Inspector::kKeySpeed over
  * `deltaTime` seconds, a left-button drag at kMouseSpeed per point, and each wheel notch zooms
  * by kZoomPerNotch.
@@ -43,8 +43,9 @@ game::Input mapInput(const platform::InputState& in, float deltaTime) {
     return game::Input{
         .menu =
             {
-                .confirm = pressed(Key::Enter) || pressed(Key::Space),
-                .back = pressed(Key::Escape),
+                .confirm = pressed(Key::Space),
+                .back = pressed(Key::Q),
+                .resume = pressed(Key::Escape),
             },
         .play =
             {

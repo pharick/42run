@@ -32,6 +32,8 @@ std::optional<Key> keyFromKeysym(KeySym ks) noexcept {
         return Key::Enter;
     case XK_r:
         return Key::R;
+    case XK_q:
+        return Key::Q;
     case XK_F1:
         return Key::F1;
     default:

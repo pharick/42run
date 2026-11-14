@@ -64,20 +64,23 @@ public:
         .contrast = 1.15F,
         .outline = 0.5F,
     };
-    /** Behind the menu and the pause text: the run's picture, darker and nearly gray. */
+    /**
+     * Behind the menu and the pause: the run's picture a little darker and calmer. The panel
+     * carries the text (M4.17c), so the scene only has to step back, not to go gray.
+     */
     static constexpr engine::PostSettings kScreenPost{
-        .vignette = 0.8F,
-        .saturation = 0.3F,
-        .contrast = 1.0F,
-        .tint = math::Vec3(0.45F, 0.45F, 0.45F),
+        .vignette = 0.7F,
+        .saturation = 0.9F,
+        .contrast = 1.05F,
+        .tint = math::Vec3(0.7F, 0.7F, 0.7F),
         .outline = 0.5F,
     };
-    /** Behind the game-over text: gray first, then red. */
+    /** Behind the game over: darker, half its colour gone, and a little red. */
     static constexpr engine::PostSettings kGameOverPost{
         .vignette = 0.8F,
-        .saturation = 0.0F,
-        .contrast = 1.1F,
-        .tint = math::Vec3(0.6F, 0.15F, 0.15F),
+        .saturation = 0.5F,
+        .contrast = 1.05F,
+        .tint = math::Vec3(0.66F, 0.5F, 0.5F),
         .outline = 0.5F,
     };
 
@@ -111,10 +114,10 @@ public:
      * Menu: `confirm` starts the loaded run, `back` asks to quit. Running: `pause` pauses, else
      * the run advances: player input, speed from the difficulty curve, the move split into
      * sub-steps of at most kMaxStep with a collision test after each, then the camera. Paused:
-     * `confirm` resumes, `back` goes to the menu. GameOver: the runner falls and the companion
-     * sits; `confirm` retries with the next seed, `back` goes to the menu. The inspect toggle works
-     * in any state, and `back` leaves the orbit walk. Keeps the feet and the camera it started
-     * from, so render() and camera() can blend from them. Never allocates.
+     * `confirm` or `resume` resumes, `back` goes to the menu. GameOver: the runner falls and the
+     * companion sits; `confirm` retries with the next seed, `back` goes to the menu. The inspect
+     * toggle works in any state, and `resume` leaves the orbit walk. Keeps the feet and the
+     * camera it started from, so render() and camera() can blend from them. Never allocates.
      */
     void update(float deltaTime, const Input& input);
     /**

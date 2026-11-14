@@ -164,7 +164,7 @@ void Game::update(float deltaTime, const Input& input) {
     }
 
     if (inspector_.active()) {
-        if (input.menu.back) {
+        if (input.menu.resume) {
             inspector_.leave(); // Escape goes one level up: out of the walk, the state as it was
             return;
         }
@@ -190,7 +190,8 @@ void Game::update(float deltaTime, const Input& input) {
         }
     } break;
     case GameState::Paused: {
-        if (input.menu.confirm) {
+        // Space, or Escape again: the key that paused the run also takes it back.
+        if (input.menu.confirm || input.menu.resume) {
             state_ = GameState::Running;
         } else if (input.menu.back) {
             enterMenu();
@@ -292,21 +293,23 @@ void Game::render(engine::Renderer& renderer, float alpha) const {
     submitItems(renderer, meshes_, collectibles_);
     collectibles_.submitPops(renderer, meshes_);
 
-    // Render HUD
-    if (state_ != GameState::Menu) {
+    // Render HUD: the run's meter. A screen shows the same numbers on its panel, so the meter
+    // is the run's alone, and the inspector's walk through a stopped run keeps it.
+    if (state_ == GameState::Running || (inspector_.active() && state_ != GameState::Menu)) {
         hud_.drawDistance(renderer, distance());
         hud_.drawScore(renderer, collectibles_.score());
     }
     if (!inspector_.active()) { // the orbit walk looks at the scene, not at a screen
         switch (state_) {
         case GameState::Menu:
-            screens::drawMenu(renderer, hud_, bestDistance_);
+            screens::drawMenu(renderer, font_, bestDistance_);
             break;
         case GameState::Paused:
-            screens::drawPause(renderer, hud_);
+            screens::drawPause(renderer, font_, wholeMeters(), collectibles_.score());
             break;
         case GameState::GameOver:
-            screens::drawGameOver(renderer, hud_, wholeMeters(), bestDistance_, newBest_);
+            screens::drawGameOver(renderer, font_, wholeMeters(), collectibles_.score(),
+                                  bestDistance_, newBest_);
             break;
         case GameState::Running:
             break;
@@ -413,7 +416,7 @@ void Game::endRun() {
     newBest_ = meters > bestDistance_;
     bestDistance_ = std::max(bestDistance_, meters);
     std::cout << "game: over after " << meters << " m, seed " << generator_.seed()
-              << " (Enter to retry)\n";
+              << " (Space to retry)\n";
     state_ = GameState::GameOver;
 }
 

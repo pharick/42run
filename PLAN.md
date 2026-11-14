@@ -35,26 +35,25 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.17c The three screens** (yours). Menu, pause and game over as in `docs/ui_*.png`.
-2. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
-3. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
-4. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
+1. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
+2. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
+3. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
    in the run.
-5. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+4. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-6. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
+5. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
    dips and the lean are done (M4.15a to c). The slide pose closes the rig once M4.8 is in.
-7. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+6. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-8. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+7. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-9. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-10. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-11. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-12. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
-13. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-14. **M5 Packaging**, then the evaluation README.
+8. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+9. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+10. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+11. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
+12. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+13. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.17d Run HUD in the new font**, **M4.17e Menu shot** (the
@@ -1764,7 +1763,7 @@ pooling, interleaved vs separate vertex buffers.
         metrics, measures a string and draws it left, centred or right. **Done when** the
         mockups' strings draw at 2 and at 16 canvas units, sharp at both, and a measured
         width is the drawn one.
-      - [ ] **M4.17c The three screens.** `game::screens` rewritten to the mockups: panel,
+      - [x] **M4.17c The three screens.** `game::screens` rewritten to the mockups: panel,
         title or heading, separator, the numbers with their labels (the coins too, and the
         best distance), two buttons with key chips. Anchored to the left edge; holds from
         4:3 to 21:9. The screens' post looks are retuned: the panel carries the text now, so
@@ -1837,6 +1836,41 @@ pooling, interleaved vs separate vertex buffers.
 > - Tests: `tests/test_font.cpp`, and the atlas' unit, filter and uniforms in `test_renderer`.
 >   The parser was broken 35 ways in a scratch copy and the pen 37 ways. All were caught but
 >   one equivalent change and one that does not compile.
+> **2026-11-14 note (M4.17c, as built):** written by Claude at the user's request ("implement
+> step for me").
+> - `game::screens` draws with `engine::Font` and `submitUi`. A screen is eight shapes (the
+>   panel's two parts, the separator's two, two buttons, two key chips) and one quad per inked
+>   character. The words, the colours and the grid are constants in `screens.hpp`.
+> - The run's meter, still glyph meshes, is drawn while running only. A screen shows the
+>   distance and the coins on its panel. The inspector's walk through a stopped run keeps it.
+> - Numbers get a comma between thousands: `groupedNumber` and `metersText`, into a fixed
+>   buffer. `metersLine` and the capital-only prompts are gone.
+> - Deviation from the mockups: one grid for the lower half of all three screens, where the
+>   mockups differ by a unit or two. The game over keeps a higher label row of its own,
+>   because its distance is taller than the other numbers and would grow up through them.
+> - Deviation: the headings are smaller than in the mockups. Barlow Condensed is wider than
+>   the mockups' face, and at their sizes "42RUN" and "GAME OVER" ran off the solid part of the
+>   panel. Capitals of 14.3, 10 and 8.2 units.
+> - The second column starts at a fixed x, or four units right of the first number when that
+>   is long, so "12,345 m" does not run into the coins.
+> - No best yet: the menu shows no "PERSONAL BEST". A record: "NEW BEST" in the accent, in
+>   place of the best line.
+> - The post looks behind the screens are lighter. The panel carries the text, so the picture
+>   beside it keeps its colour: tint 0.7 and saturation 0.9 behind the menu and the pause, a
+>   lean to red at half saturation behind the game over.
+> - The panel's two parts overlap by 0.2 units, the seam M4.17a's note warns of.
+> - The top-left corner is free for the portrait and the bubble of M4.18.
+> - Seen: the three screens and a record, each forced in a scratch copy, in one window on a
+>   retina display, beside their mockups. Not seen by Claude: 4:3, 21:9, 1280 x 720 and
+>   3840 x 2160, where the tests say the layout does not change, and the screens reached by
+>   playing.
+> **2026-11-14 note (M4.17c, the keys):** asked for by the user after seeing the screens, and
+> written by Claude ("do it for me"). Space alone confirms: start, resume, retry. Escape
+> pauses a run and resumes it from the pause, and does nothing on the menu or on game over. Q
+> goes to the main menu from a pause or a game over and quits from the menu; in a run it does
+> nothing. Enter is left to the inspector's next slot. For that the platform has a `Q` key in
+> its three backends, `MenuInput` a third edge, `resume`, and the key chips read "Space" and
+> "Q". The Win32 and X11 mappings are built and tested by CI only: nobody has pressed Q there.
 - [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
       draft of the lines, tests and docs Claude's). The runner is Mint, a 42 Bangkok student
       late for her evaluation. Her face and a speech bubble sit in the top left corner and

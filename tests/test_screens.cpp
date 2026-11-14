@@ -1,271 +1,673 @@
-// M4.7: game::screens - the menu, pause and game-over texts. The strings and rows are data in the
-// header, so the first cases check them without a renderer; the draw cases count glyphs and read
-// their rows off the fake GL's model matrices.
+// M4.17c: game::screens - the menu, the pause and the game over as a panel of interface quads
+// and text. The numbers' text and the grid are checked without a renderer. The draw cases read
+// every quad of a frame back from the uniforms the renderer uploads (support/ui_capture.hpp) and
+// turn the glyph quads back into the text they spell, with the shipped font.
 
 #include "engine/camera.hpp"
-#include "engine/math/mat4.hpp"
+#include "engine/font.hpp"
+#include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
-#include "game/hud.hpp"
 #include "game/screens.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
-#include "support/fake_gl.hpp"
+#include "support/ui_capture.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <filesystem>
+#include <functional>
+#include <map>
 #include <optional>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-using fakegl::g;
-using game::Hud;
+using engine::Font;
+using engine::Renderer;
+using uicapture::Quad;
 namespace screens = game::screens;
 
 namespace {
 
-constexpr std::array<std::string_view, 10> kEveryText{
-    screens::kTitle,        screens::kStartPrompt, screens::kQuitPrompt, screens::kPaused,
-    screens::kResumePrompt, screens::kMenuPrompt,  screens::kGameOver,   screens::kRetryPrompt,
-    screens::kNewBest,      screens::kBestLabel,
+constexpr std::array<std::string_view, 17> kEveryWord{
+    screens::kTitleLead,  screens::kTitleTail, screens::kEdition,       screens::kPaused,
+    screens::kGameOver,   screens::kBestLabel, screens::kDistanceLabel, screens::kCoinsLabel,
+    screens::kBestPrefix, screens::kNewBest,   screens::kStart,         screens::kResume,
+    screens::kRetry,      screens::kQuit,      screens::kToMenu,        screens::kConfirmKey,
+    screens::kBackKey,
 };
 
-// How many characters of `text` Hud::drawText has a mesh for: capitals and digits.
-constexpr int glyphs(std::string_view text) {
-    int count = 0;
-    for (const char c : text) {
-        count += (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ? 1 : 0;
-    }
-    return count;
+std::array<float, 4> asArray(math::Vec4 v) {
+    return {v.x, v.y, v.z, v.w};
 }
 
-// True when `text` is only what drawText draws or skips on purpose: capitals, digits, spaces.
-constexpr bool drawable(std::string_view text) {
-    return glyphs(text) + static_cast<int>(std::ranges::count(text, ' ')) ==
-           static_cast<int>(text.size());
-}
-
-engine::Renderer makeRenderer() {
-    std::optional<engine::Renderer> renderer = engine::Renderer::create(platform::fs::assetRoot());
+Renderer makeRenderer() {
+    std::optional<Renderer> renderer = Renderer::create(platform::fs::assetRoot());
     if (!renderer) {
-        std::abort();
+        std::abort(); // no value_or for a move-only type
     }
     return std::move(*renderer);
 }
 
-Hud makeHud() {
-    std::optional<Hud> hud = Hud::load(platform::fs::assetRoot());
-    if (!hud) {
+Font shippedFont() {
+    std::optional<Font> font =
+        Font::load(std::filesystem::path(platform::fs::assetRoot()) / "fonts/ui.txt");
+    if (!font) {
         std::abort();
     }
-    return std::move(*hud);
+    return *font;
 }
 
-// What one HUD-only frame submitted.
-struct Drawn {
-    int glyphs{0};              // FrameStats::hudElements
-    std::size_t allocations{0}; // heap allocations inside the draw call itself
+// One frame at `width` x `height` pixels with `draw` in it; returns its quads in submit order.
+std::vector<Quad> frame(Renderer& renderer, const std::function<void(Renderer&)>& draw,
+                        int width = 1600, int height = 900) {
+    uicapture::quads.clear();
+    renderer.beginFrame(width, height, engine::Camera{});
+    draw(renderer);
+    (void)renderer.endFrame();
+    return uicapture::quads;
+}
+
+// Which character each atlas cell is, found by drawing every character once.
+std::map<std::array<float, 4>, char> cellsOf(Renderer& renderer, const Font& font) {
+    std::map<std::array<float, 4>, char> cells;
+    for (char c = '!'; c <= '~'; ++c) {
+        const std::vector<Quad> one = frame(renderer, [&](Renderer& r) {
+            font.draw(r, std::string_view(&c, 1), math::Vec2(10.0F, 10.0F), 2.0F, screens::kCream);
+        });
+        REQUIRE(one.size() == 1);
+        cells[one.front().cell] = c;
+    }
+    REQUIRE(cells.size() == 94);
+    return cells;
+}
+
+// The glyph quads of `quads` as the text they spell, in submit order. Spaces draw nothing, so
+// the words run together: "Start run" reads "Startrun".
+std::string spelled(const std::vector<Quad>& quads,
+                    const std::map<std::array<float, 4>, char>& cells) {
+    std::string text;
+    for (const Quad& quad : quads) {
+        if (quad.glyph()) {
+            const auto found = cells.find(quad.cell);
+            text.push_back(found == cells.end() ? '#' : found->second);
+        }
+    }
+    return text;
+}
+
+std::vector<Quad> glyphsOf(const std::vector<Quad>& quads) {
+    std::vector<Quad> glyphs;
+    std::ranges::copy_if(quads, std::back_inserter(glyphs),
+                         [](const Quad& quad) { return quad.glyph(); });
+    return glyphs;
+}
+
+// The quads of `text` drawn alone at `anchor`: where a screen should have put the same text.
+std::vector<Quad> alone(Renderer& renderer, const Font& font, std::string_view text,
+                        math::Vec2 anchor, float cap, Font::Align align = Font::Align::Left) {
+    return frame(renderer,
+                 [&](Renderer& r) { font.draw(r, text, anchor, cap, screens::kCream, align); });
+}
+
+std::vector<Quad> shapesOf(const std::vector<Quad>& quads) {
+    std::vector<Quad> shapes;
+    std::ranges::copy_if(quads, std::back_inserter(shapes),
+                         [](const Quad& quad) { return !quad.glyph(); });
+    return shapes;
+}
+
+// `near` is a macro in the Windows headers.
+bool about(float a, float b, float tolerance = 1e-3F) {
+    return a - b < tolerance && b - a < tolerance;
+}
+
+bool sameRect(const Quad& quad, float x, float y, float w, float h) {
+    return about(quad.rect[0], x) && about(quad.rect[1], y) && about(quad.rect[2], w) &&
+           about(quad.rect[3], h);
+}
+
+// The eight shapes every screen has, in the order they are submitted.
+struct Chrome {
+    Quad panel;
+    Quad fade;
+    Quad accent;
+    Quad line;
+    Quad confirm;
+    Quad confirmChip;
+    Quad back;
+    Quad backChip;
 };
 
-// One HUD-only frame at `width` x `height`; leaves the glyphs' model matrices in
-// g.modelMatrices. The fake GL's own recording allocates, so only `draw` is measured.
-template <typename Draw>
-Drawn frame(engine::Renderer& renderer, int width, int height, Draw draw) {
-    g.modelMatrices.clear();
-    renderer.beginFrame(width, height, engine::Camera{});
-    const std::size_t before = g_allocations;
-    draw();
-    const std::size_t allocations = g_allocations - before;
-    return Drawn{.glyphs = renderer.endFrame().hudElements, .allocations = allocations};
+Chrome chromeOf(const std::vector<Quad>& quads) {
+    const std::vector<Quad> shapes = shapesOf(quads);
+    REQUIRE(shapes.size() == 8);
+    return {.panel = shapes[0],
+            .fade = shapes[1],
+            .accent = shapes[2],
+            .line = shapes[3],
+            .confirm = shapes[4],
+            .confirmChip = shapes[5],
+            .back = shapes[6],
+            .backChip = shapes[7]};
 }
 
-// The distinct rows of the glyphs drawn last: bottom edge (the matrix's y translation) plus
-// half the glyph height (its y scale), rounded to a tenth of a canvas unit.
-std::set<int> rowsDrawn() {
-    std::set<int> rows;
-    for (const math::Mat4& m : g.modelMatrices) {
-        rows.insert(static_cast<int>(std::lround((m.m[13] + (0.5F * m.m[5])) * 10.0F)));
-    }
-    return rows;
-}
+// The three screens with the mockups' numbers, by name.
+struct Screen {
+    const char* name;
+    std::function<void(Renderer&, const Font&)> draw;
+    math::Vec4 accent;
+    math::Vec4 other; // the accent this screen must not use
+};
 
-int tenths(float row) {
-    return static_cast<int>(std::lround(row * 10.0F));
+std::vector<Screen> everyScreen() {
+    return {
+        {.name = "menu",
+         .draw = [](Renderer& r, const Font& f) { screens::drawMenu(r, f, 1782); },
+         .accent = screens::kTeal,
+         .other = screens::kCoral},
+        {.name = "pause",
+         .draw = [](Renderer& r, const Font& f) { screens::drawPause(r, f, 38, 13); },
+         .accent = screens::kTeal,
+         .other = screens::kCoral},
+        {.name = "game over",
+         .draw = [](Renderer& r,
+                    const Font& f) { screens::drawGameOver(r, f, 71, 22, 1782, false); },
+         .accent = screens::kCoral,
+         .other = screens::kTeal},
+    };
 }
 
 } // namespace
 
-// ------------------------------------------------------------------ the data
-TEST_CASE("Screen texts are capitals, digits and spaces that fit a line", "[game][screens]") {
-    for (const std::string_view text : kEveryText) {
-        INFO(text);
-        CHECK(drawable(text));
-        CHECK(text.size() <= Hud::kMaxTextLength);
-        CHECK(glyphs(text) > 0);
+// ------------------------------------------------------------------ the grid, as data
+// Rows that must not run into each other. The first version of the game over put the labels on
+// the shared row, and the hero number, taller than the others, grew up through them.
+static_assert(screens::kLabelBaseline > screens::kValueBaseline + screens::kValueCap + 0.5F,
+              "a label clears the number under it");
+static_assert(screens::kHeroLabelBaseline > screens::kValueBaseline + screens::kHeroCap + 0.5F,
+              "the game over's labels clear the hero number");
+static_assert(screens::kHeroLabelBaseline > screens::kCoinsBaseline + screens::kValueCap + 0.5F,
+              "and the coins beside it");
+static_assert(screens::kCoinsBaseline > screens::kBestBaseline + screens::kBestCap + 0.5F,
+              "the coins clear the best line under them");
+static_assert(screens::kSeparatorRow > screens::kHeroLabelBaseline + screens::kLabelCap + 0.5F,
+              "the separator clears the highest labels");
+static_assert(screens::kHeadingBaseline > screens::kSeparatorRow + screens::kAccentSize.y + 1.0F,
+              "a heading stands clear above the separator");
+static_assert(screens::kEditionBaseline > screens::kSeparatorRow + screens::kAccentSize.y + 1.0F);
+static_assert(screens::kTitleBaseline > screens::kEditionBaseline + screens::kEditionCap + 1.0F,
+              "the title clears the line under it");
+static_assert(screens::kBestBaseline > screens::kConfirmRow + screens::kButtonSize.y + 2.0F,
+              "the lowest number clears the buttons");
+static_assert(screens::kConfirmRow > screens::kBackRow + screens::kButtonSize.y + 1.0F,
+              "the two buttons do not touch");
+static_assert(screens::kBackRow > 5.0F, "and the lower one is off the canvas' bottom edge");
+// The top-left corner is kept for the portrait and the speech bubble of M4.18.
+static_assert(screens::kTitleBaseline + screens::kTitleCap < 80.0F);
+static_assert(screens::kHeadingBaseline + screens::kPausedCap < 80.0F);
+// The panel's two parts overlap, and a button with its chip stays on the solid part.
+static_assert(screens::kPanelOverlap > 0.0F);
+static_assert(screens::kButtonX + screens::kButtonSize.x < screens::kPanelSolid);
+static_assert(screens::kChipSize.y < screens::kButtonSize.y);
+static_assert(screens::kLineX + screens::kLineWidth < screens::kPanelSolid);
+// One accent a screen, never the two.
+static_assert(!(screens::kTeal == screens::kCoral));
+static_assert(screens::kPanelColor.w < 1.0F && screens::kPanelColor.w > 0.9F,
+              "the panel lets a little of the scene through");
+
+TEST_CASE("The screens' words are ones the font can draw", "[game][screens]") {
+    for (const std::string_view word : kEveryWord) {
+        INFO(word);
+        CHECK(!word.empty());
+        CHECK(std::ranges::all_of(word, [](char c) { return c >= ' ' && c <= '~'; }));
     }
-    STATIC_CHECK(screens::kTitle == "42RUN");
+    STATIC_CHECK(screens::kTitleLead == "42");
+    STATIC_CHECK(screens::kTitleTail == "RUN");
+    // The two keys main maps to a screen's buttons: confirm is Space and back is Q.
+    STATIC_CHECK(screens::kConfirmKey == "Space");
+    STATIC_CHECK(screens::kBackKey == "Q");
 }
 
-TEST_CASE("Screen lines fit a square window and do not overlap", "[game][screens]") {
-    // The canvas is 100 units high and 100 * aspect wide: a square window is the narrowest
-    // the game is expected in. The longest line of each height must fit it with a margin.
-    constexpr float kSquare = engine::Renderer::kHudHeight;
-    constexpr float kSide = 4.0F;
-    CHECK(Hud::textWidth(screens::kTitle.size(), screens::kTitleHeight) < kSquare - kSide);
-    CHECK(Hud::textWidth(screens::kGameOver.size(), screens::kHeadingHeight) < kSquare - kSide);
-    CHECK(Hud::textWidth(screens::kPaused.size(), screens::kHeadingHeight) < kSquare - kSide);
-    CHECK(Hud::textWidth(std::string_view("999999999 M").size(), screens::kValueHeight) <
-          kSquare - kSide);
-    CHECK(Hud::textWidth(std::string_view("BEST 999999999 M").size(), screens::kLineHeight) <
-          kSquare - kSide);
-    for (const std::string_view prompt :
-         {screens::kStartPrompt, screens::kQuitPrompt, screens::kResumePrompt, screens::kMenuPrompt,
-          screens::kRetryPrompt}) {
-        INFO(prompt);
-        CHECK(Hud::textWidth(prompt.size(), screens::kPromptHeight) < kSquare - kSide);
+TEST_CASE("screens::groupedNumber puts a comma between thousands", "[game][screens]") {
+    std::array<char, screens::kMaxNumberText> buffer{};
+
+    SECTION("up to three digits: no comma") {
+        CHECK(screens::groupedNumber(buffer, 0) == "0");
+        CHECK(screens::groupedNumber(buffer, 7) == "7");
+        CHECK(screens::groupedNumber(buffer, 42) == "42");
+        CHECK(screens::groupedNumber(buffer, 999) == "999");
     }
-
-    // Rows from the top down, each clear of the next by half of both glyph heights.
-    STATIC_CHECK(screens::kHeadingRow - (0.5F * screens::kTitleHeight) >
-                 screens::kValueRow + (0.5F * screens::kValueHeight));
-    STATIC_CHECK(screens::kValueRow - (0.5F * screens::kValueHeight) >
-                 screens::kBestRow + (0.5F * screens::kLineHeight));
-    STATIC_CHECK(screens::kBestRow - (0.5F * screens::kLineHeight) >
-                 screens::kPromptRow + (0.5F * screens::kPromptHeight));
-    STATIC_CHECK(screens::kPromptRow - (0.5F * screens::kPromptHeight) >
-                 screens::kBackRow + (0.5F * screens::kPromptHeight));
-    STATIC_CHECK(screens::kBackRow - (0.5F * screens::kPromptHeight) > 0.0F);
-    STATIC_CHECK(screens::kHeadingRow + (0.5F * screens::kTitleHeight) <
-                 engine::Renderer::kHudHeight);
-    // The meter keeps the top-right corner: the heading stays under its two rows.
-    STATIC_CHECK(screens::kHeadingRow + (0.5F * screens::kTitleHeight) <
-                 engine::Renderer::kHudHeight - Hud::kMargin - (2.0F * Hud::kGlyphHeight) -
-                     Hud::kRowGap);
-}
-
-// ------------------------------------------------------------------ metersLine
-TEST_CASE("screens::metersLine writes '<label> <meters> M' without allocating", "[game][screens]") {
-    std::array<char, Hud::kMaxTextLength> buffer{};
-
-    CHECK(screens::metersLine(buffer, "BEST", 1234) == "BEST 1234 M");
-    CHECK(screens::metersLine(buffer, "BEST", 0) == "BEST 0 M");
-    CHECK(screens::metersLine(buffer, {}, 480) == "480 M"); // no label, no leading space
-    CHECK(screens::metersLine(buffer, {}, 0) == "0 M");
-
-    SECTION("the number is clamped to what the HUD shows") {
-        CHECK(screens::metersLine(buffer, "BEST", -7) == "BEST 0 M");
-        CHECK(screens::metersLine(buffer, "BEST", 999'999'999) == "BEST 999999999 M");
-        CHECK(screens::metersLine(buffer, "BEST", 2'147'483'647) == "BEST 999999999 M");
+    SECTION("a comma every three digits, counted from the right") {
+        CHECK(screens::groupedNumber(buffer, 1000) == "1,000");
+        CHECK(screens::groupedNumber(buffer, 1782) == "1,782");
+        CHECK(screens::groupedNumber(buffer, 12345) == "12,345");
+        CHECK(screens::groupedNumber(buffer, 123456) == "123,456");
+        CHECK(screens::groupedNumber(buffer, 1234567) == "1,234,567");
+        CHECK(screens::groupedNumber(buffer, 100000000) == "100,000,000");
     }
-    SECTION("a label too long keeps the number and loses its own tail") {
-        const std::string_view line =
-            screens::metersLine(buffer, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 999'999'999);
-        CHECK(line.size() == Hud::kMaxTextLength);
-        CHECK(line == "ABCDEFGHIJKL 999999999 M");
-        CHECK(screens::metersLine(buffer, "ABCDEFGHIJKLMNOPQRSTUVWXYZ", 5) == "ABCDEFGHIJKL 5 M");
+    SECTION("clamped to [0, kMaxNumber]") {
+        CHECK(screens::groupedNumber(buffer, screens::kMaxNumber) == "999,999,999");
+        CHECK(screens::groupedNumber(buffer, screens::kMaxNumber + 1) == "999,999,999");
+        CHECK(screens::groupedNumber(buffer, 2000000000) == "999,999,999");
+        CHECK(screens::groupedNumber(buffer, -1) == "0");
+        CHECK(screens::groupedNumber(buffer, -1782) == "0");
     }
-    SECTION("the result points into the buffer and every result is drawable") {
-        const std::string_view line = screens::metersLine(buffer, "BEST", 42);
-        CHECK(line.data() == buffer.data());
-        CHECK(drawable(line));
+    SECTION("metersText adds a space and a lower-case m") {
+        CHECK(screens::metersText(buffer, 0) == "0 m");
+        CHECK(screens::metersText(buffer, 71) == "71 m");
+        CHECK(screens::metersText(buffer, 1782) == "1,782 m");
+        CHECK(screens::metersText(buffer, -5) == "0 m");
+    }
+    SECTION("the longest text fits the buffer, and the result points into it") {
+        const std::string_view longest = screens::metersText(buffer, screens::kMaxNumber);
+        CHECK(longest == "999,999,999 m");
+        CHECK(longest.size() <= buffer.size());
+        CHECK(longest.data() == buffer.data());
     }
     SECTION("never allocates") {
         const std::size_t before = g_allocations;
-        const std::string_view line = screens::metersLine(buffer, screens::kBestLabel, 123456);
+        const std::size_t length = screens::metersText(buffer, 1234567).size() +
+                                   screens::groupedNumber(buffer, 987654321).size();
         CHECK(g_allocations == before);
-        CHECK(line == "BEST 123456 M");
+        CHECK(length == 11 + 11);
     }
 }
 
-// ------------------------------------------------------------------ drawing
-TEST_CASE("screens::drawMenu: title, best when there is one, the two prompts",
+TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
           "[game][screens][assets]") {
-    fakegl::install();
-    engine::Renderer renderer = makeRenderer();
-    const Hud hud = makeHud();
-    const int fixed =
-        glyphs(screens::kTitle) + glyphs(screens::kStartPrompt) + glyphs(screens::kQuitPrompt);
+    uicapture::install();
+    Renderer renderer = makeRenderer();
+    const Font font = shippedFont();
 
-    SECTION("no best yet: no best line") {
-        const Drawn drawn =
-            frame(renderer, 1280, 720, [&] { screens::drawMenu(renderer, hud, 0); });
-        CHECK(drawn.glyphs == fixed);
-        CHECK(drawn.allocations == 0);
-        CHECK(rowsDrawn() == std::set<int>{tenths(screens::kHeadingRow),
-                                           tenths(screens::kPromptRow), tenths(screens::kBackRow)});
-    }
-    SECTION("with a best: 'BEST 1234 M' between the title and the prompts") {
-        const Drawn drawn =
-            frame(renderer, 1280, 720, [&] { screens::drawMenu(renderer, hud, 1234); });
-        CHECK(drawn.glyphs == fixed + glyphs("BEST 1234 M"));
-        CHECK(drawn.allocations == 0);
-        CHECK(rowsDrawn() == std::set<int>{tenths(screens::kHeadingRow), tenths(screens::kBestRow),
-                                           tenths(screens::kPromptRow), tenths(screens::kBackRow)});
-    }
-    SECTION("every glyph is on the canvas, in a square window too") {
-        for (const int width : {1280, 720}) {
-            (void)frame(renderer, width, 720,
-                        [&] { screens::drawMenu(renderer, hud, 999'999'999); });
-            const float canvas = renderer.hudWidth();
-            for (const math::Mat4& m : g.modelMatrices) {
-                CHECK(m.m[12] >= 0.0F);
-                CHECK(m.m[12] + (Hud::kGlyphCellWidth * m.m[0]) <= canvas);
-                CHECK(m.m[13] >= 0.0F);
-                CHECK(m.m[13] + m.m[5] <= engine::Renderer::kHudHeight);
+    for (const Screen& screen : everyScreen()) {
+        DYNAMIC_SECTION(screen.name) {
+            const std::vector<Quad> quads =
+                frame(renderer, [&](Renderer& r) { screen.draw(r, font); });
+            const Chrome chrome = chromeOf(quads);
+            const std::array<float, 4> accent = asArray(screen.accent);
+
+            SECTION("the panel comes first: solid from the left edge, then a fade to nothing") {
+                CHECK(sameRect(quads[0], 0.0F, 0.0F, screens::kPanelSolid + screens::kPanelOverlap,
+                               Renderer::kHudHeight));
+                CHECK(quads[0].fill == asArray(screens::kPanelColor));
+                CHECK(quads[0].fillRight == asArray(screens::kPanelColor));
+                CHECK(sameRect(quads[1], screens::kPanelSolid, 0.0F, screens::kPanelFade,
+                               Renderer::kHudHeight));
+                CHECK(quads[1].fill == asArray(screens::kPanelColor));
+                // To the same colour with no alpha: a fade to black would show a dark band.
+                CHECK(quads[1].fillRight[0] == screens::kPanelColor.x);
+                CHECK(quads[1].fillRight[1] == screens::kPanelColor.y);
+                CHECK(quads[1].fillRight[2] == screens::kPanelColor.z);
+                CHECK(quads[1].fillRight[3] == 0.0F);
+                // Two translucent quads that only touch show a seam: these overlap.
+                CHECK(chrome.panel.right() > chrome.fade.left());
+            }
+            SECTION("the separator: a slanted bar in the accent and a thin line") {
+                CHECK(sameRect(chrome.accent, screens::kAccentX, screens::kSeparatorRow,
+                               screens::kAccentSize.x, screens::kAccentSize.y));
+                CHECK(chrome.accent.fill == accent);
+                // Top left and bottom right, by the bar's whole height: a slant, not a notch.
+                CHECK(chrome.accent.cut == std::array<float, 4>{screens::kAccentSize.y, 0.0F,
+                                                                screens::kAccentSize.y, 0.0F});
+                CHECK(chrome.line.rect[3] == screens::kLineThickness);
+                CHECK(chrome.line.left() > chrome.accent.right());
+                CHECK(chrome.line.bottom() > chrome.accent.bottom());
+                CHECK(chrome.line.top() < chrome.accent.top());
+            }
+            SECTION("the confirm button is filled with the accent, the back one outlined") {
+                CHECK(sameRect(chrome.confirm, screens::kButtonX, screens::kConfirmRow,
+                               screens::kButtonSize.x, screens::kButtonSize.y));
+                CHECK(chrome.confirm.fill == accent);
+                CHECK(chrome.confirm.borderWidth == 0.0F);
+                CHECK(sameRect(chrome.back, screens::kButtonX, screens::kBackRow,
+                               screens::kButtonSize.x, screens::kButtonSize.y));
+                CHECK(chrome.back.fill == asArray(screens::kPlainFill));
+                CHECK(chrome.back.border == asArray(screens::kOutline));
+                CHECK(chrome.back.borderWidth == screens::kButtonBorder);
+                for (const Quad& plate : {chrome.confirm, chrome.back}) {
+                    CHECK(plate.cut == std::array<float, 4>{0.0F, 0.0F, screens::kButtonCut, 0.0F});
+                    CHECK(plate.radius == 0.0F);
+                }
+            }
+            SECTION("each button's key sits on a rounded chip, centred in its right end") {
+                const auto check = [](const Quad& chip, const Quad& plate) {
+                    CHECK(about(chip.rect[2], screens::kChipSize.x));
+                    CHECK(about(chip.rect[3], screens::kChipSize.y));
+                    CHECK(chip.radius == screens::kChipRadius);
+                    CHECK(about(plate.right() - chip.right(), screens::kChipInset));
+                    CHECK(about(chip.bottom() - plate.bottom(), plate.top() - chip.top()));
+                    CHECK(chip.fill[3] == 1.0F);
+                };
+                check(chrome.confirmChip, chrome.confirm);
+                check(chrome.backChip, chrome.back);
+                // On the accent the chip is the accent, darker: cream text reads on it.
+                for (std::size_t i = 0; i < 3; ++i) {
+                    CHECK(chrome.confirmChip.fill[i] < 0.5F * accent[i]);
+                    CHECK(chrome.confirmChip.fill[i] > 0.0F);
+                }
+                CHECK(chrome.backChip.fill == asArray(screens::kPlainChip));
+            }
+            SECTION("a button's label and its key are centred on the plate by their capitals") {
+                // Text hangs from its baseline: half a capital under the plate's middle centres
+                // the capitals. The glyphs right after a plate are its label's, and those right
+                // after a chip its key's: each must sit where the same word drawn alone does.
+                const auto after = [&](const Quad& shape) {
+                    const auto at = std::ranges::find_if(
+                        quads, [&](const Quad& quad) { return quad.rect == shape.rect; });
+                    REQUIRE(at != quads.end());
+                    REQUIRE(at + 1 != quads.end());
+                    return *(at + 1);
+                };
+                const std::string all = spelled(quads, cellsOf(renderer, font));
+                const std::vector<Quad> glyphs = glyphsOf(quads);
+                const auto wordAt = [&](const Quad& first) {
+                    // The run of glyphs from `first` to the next shape, as text.
+                    const auto at = std::ranges::find_if(
+                        glyphs, [&](const Quad& quad) { return quad.rect == first.rect; });
+                    REQUIRE(at != glyphs.end());
+                    return static_cast<std::size_t>(at - glyphs.begin());
+                };
+                for (const Quad& plate : {chrome.confirm, chrome.back}) {
+                    const float middle = 0.5F * (plate.bottom() + plate.top());
+                    const Quad first = after(plate);
+                    REQUIRE(first.glyph());
+                    const std::string letter(1, all.at(wordAt(first)));
+                    const std::vector<Quad> expected =
+                        alone(renderer, font, letter,
+                              math::Vec2(screens::kButtonLabelX,
+                                         middle - (0.5F * screens::kButtonLabelCap)),
+                              screens::kButtonLabelCap);
+                    REQUIRE(expected.size() == 1);
+                    CHECK(about(first.rect[0], expected[0].rect[0]));
+                    CHECK(about(first.rect[1], expected[0].rect[1]));
+                    CHECK(about(first.rect[3], expected[0].rect[3]));
+                }
+                const std::array<std::pair<Quad, std::string_view>, 2> keys{{
+                    {chrome.confirmChip, screens::kConfirmKey},
+                    {chrome.backChip, screens::kBackKey},
+                }};
+                for (const auto& [chip, key] : keys) {
+                    const float middle = 0.5F * (chip.bottom() + chip.top());
+                    const std::vector<Quad> expected =
+                        alone(renderer, font, key,
+                              math::Vec2(0.5F * (chip.left() + chip.right()),
+                                         middle - (0.5F * screens::kChipCap)),
+                              screens::kChipCap, Font::Align::Center);
+                    const Quad first = after(chip);
+                    REQUIRE(first.glyph());
+                    CHECK(about(first.rect[0], expected.front().rect[0]));
+                    CHECK(about(first.rect[1], expected.front().rect[1]));
+                    // The key is centred: as much chip left of the word as right of it.
+                    CHECK(first.left() > chip.left());
+                }
+            }
+            SECTION("one accent: the other screen's colour is nowhere") {
+                const std::array<float, 4> other = asArray(screen.other);
+                for (const Quad& quad : quads) {
+                    CHECK(quad.fill != other);
+                    CHECK(quad.border != other);
+                }
+                // At the least the separator's bar and the confirm button.
+                CHECK(std::ranges::count_if(
+                          quads, [&](const Quad& quad) { return quad.fill == accent; }) >= 2);
+            }
+            SECTION("text lies on top: every shape under a glyph was submitted before it") {
+                for (std::size_t i = 0; i < quads.size(); ++i) {
+                    if (!quads[i].glyph()) {
+                        continue;
+                    }
+                    const float x = 0.5F * (quads[i].left() + quads[i].right());
+                    const float y = 0.5F * (quads[i].bottom() + quads[i].top());
+                    for (std::size_t j = i + 1; j < quads.size(); ++j) {
+                        const bool covers = !quads[j].glyph() && x > quads[j].left() &&
+                                            x < quads[j].right() && y > quads[j].bottom() &&
+                                            y < quads[j].top();
+                        INFO("glyph " << i << " under shape " << j);
+                        CHECK(!covers);
+                    }
+                }
+            }
+            SECTION("everything but the panel stays on it, and off the corner kept for M4.18") {
+                for (std::size_t i = 2; i < quads.size(); ++i) {
+                    INFO("quad " << i);
+                    CHECK(quads[i].left() >= 5.0F);
+                    CHECK(quads[i].right() <= screens::kPanelSolid + screens::kPanelFade);
+                    CHECK(quads[i].bottom() >= 5.0F);
+                    CHECK(quads[i].top() <= 82.0F);
+                }
+            }
+            SECTION("the layout hangs from the left edge: the same at 4:3, 16:9 and 21:9") {
+                const auto at = [&](int width, int height) {
+                    return frame(
+                        renderer, [&](Renderer& r) { screen.draw(r, font); }, width, height);
+                };
+                const std::vector<Quad> square = at(1024, 768);
+                const std::vector<Quad> wide = at(2560, 1080);
+                REQUIRE(square.size() == quads.size());
+                REQUIRE(wide.size() == quads.size());
+                for (std::size_t i = 0; i < quads.size(); ++i) {
+                    CHECK(square[i].rect == quads[i].rect);
+                    CHECK(wide[i].rect == quads[i].rect);
+                }
+                // And at 4:3, the narrowest, the whole panel is still on the canvas.
+                CHECK(screens::kPanelSolid + screens::kPanelFade < 100.0F * 4.0F / 3.0F);
+            }
+            SECTION("a frame of it allocates nothing") {
+                renderer.beginFrame(1600, 900, engine::Camera{});
+                const std::size_t before = g_allocations;
+                screen.draw(renderer, font);
+                CHECK(g_allocations == before);
+                uicapture::quads.reserve(256);
+                (void)renderer.endFrame();
             }
         }
     }
 }
 
-TEST_CASE("screens::drawPause: the heading and the two prompts", "[game][screens][assets]") {
-    fakegl::install();
-    engine::Renderer renderer = makeRenderer();
-    const Hud hud = makeHud();
-    const Drawn drawn = frame(renderer, 1280, 720, [&] { screens::drawPause(renderer, hud); });
-    CHECK(drawn.allocations == 0);
-    CHECK(drawn.glyphs ==
-          glyphs(screens::kPaused) + glyphs(screens::kResumePrompt) + glyphs(screens::kMenuPrompt));
-    CHECK(rowsDrawn() == std::set<int>{tenths(screens::kHeadingRow), tenths(screens::kPromptRow),
-                                       tenths(screens::kBackRow)});
+TEST_CASE("screens::drawMenu: the title in two colours, the best distance, start and quit",
+          "[game][screens][assets]") {
+    uicapture::install();
+    Renderer renderer = makeRenderer();
+    const Font font = shippedFont();
+    const auto cells = cellsOf(renderer, font);
+
+    SECTION("with a best: every line of the mockup, in order") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawMenu(r, font, 1782); });
+        CHECK(spelled(quads, cells) ==
+              "42RUNBANGKOKEDITIONPERSONALBEST1,782mStartrunSpaceQuitgameQ");
+    }
+    SECTION("no best yet: no label and no number, the rest unchanged") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawMenu(r, font, 0); });
+        CHECK(spelled(quads, cells) == "42RUNBANGKOKEDITIONStartrunSpaceQuitgameQ");
+        CHECK(shapesOf(quads).size() == 8);
+    }
+    SECTION("the title: 42 in cream, RUN in the accent, one word on one baseline") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawMenu(r, font, 0); });
+        std::vector<Quad> glyphs;
+        std::ranges::copy_if(quads, std::back_inserter(glyphs),
+                             [](const Quad& quad) { return quad.glyph(); });
+        REQUIRE(glyphs.size() >= 5);
+        CHECK(glyphs[0].fill == asArray(screens::kCream));
+        CHECK(glyphs[1].fill == asArray(screens::kCream));
+        for (std::size_t i = 2; i < 5; ++i) {
+            CHECK(glyphs[i].fill == asArray(screens::kTeal));
+        }
+        // RUN starts where 42's pen stopped: the R is as far from the 2 as in one string.
+        const std::vector<Quad> whole = frame(renderer, [&](Renderer& r) {
+            font.draw(r, "42RUN", math::Vec2(screens::kMargin, screens::kTitleBaseline),
+                      screens::kTitleCap, screens::kCream);
+        });
+        REQUIRE(whole.size() == 5);
+        for (std::size_t i = 0; i < 5; ++i) {
+            CHECK(about(glyphs[i].rect[0], whole[i].rect[0]));
+            CHECK(about(glyphs[i].rect[1], whole[i].rect[1]));
+        }
+        // And the whole title stays on the solid part of the panel.
+        CHECK(screens::kMargin + font.width("42RUN", screens::kTitleCap) < screens::kPanelSolid);
+    }
+    SECTION("the headings are bolder than the font, the labels lighter") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawMenu(r, font, 1782); });
+        bool bolder = false;
+        bool lighter = false;
+        for (const Quad& quad : quads) {
+            bolder = bolder || (quad.glyph() && quad.weight > 0.0F);
+            lighter = lighter || (quad.glyph() && quad.weight < 0.0F);
+        }
+        CHECK(bolder);
+        CHECK(lighter);
+    }
 }
 
-TEST_CASE("screens::drawGameOver: the distance, then the best or NEW BEST",
-          "[game][screens][assets]") {
-    fakegl::install();
-    engine::Renderer renderer = makeRenderer();
-    const Hud hud = makeHud();
-    const int fixed =
-        glyphs(screens::kGameOver) + glyphs(screens::kRetryPrompt) + glyphs(screens::kMenuPrompt);
-    const std::set<int> rows{tenths(screens::kHeadingRow), tenths(screens::kValueRow),
-                             tenths(screens::kBestRow), tenths(screens::kPromptRow),
-                             tenths(screens::kBackRow)};
+TEST_CASE("screens::drawPause: the run so far, resume and menu", "[game][screens][assets]") {
+    uicapture::install();
+    Renderer renderer = makeRenderer();
+    const Font font = shippedFont();
+    const auto cells = cellsOf(renderer, font);
 
-    SECTION("an ordinary run shows its distance and the best to beat") {
-        const Drawn drawn = frame(renderer, 1280, 720,
-                                  [&] { screens::drawGameOver(renderer, hud, 480, 1234, false); });
-        CHECK(drawn.allocations == 0);
-        CHECK(drawn.glyphs == fixed + glyphs("480 M") + glyphs("BEST 1234 M"));
-        CHECK(rowsDrawn() == rows);
+    SECTION("every line of the mockup, in order") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 38, 13); });
+        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE38mCOINS13ResumerunSpaceMainmenuQ");
     }
-    SECTION("a record shows NEW BEST in place of the best line") {
-        const Drawn drawn = frame(renderer, 1280, 720,
-                                  [&] { screens::drawGameOver(renderer, hud, 1500, 1500, true); });
-        CHECK(drawn.glyphs == fixed + glyphs("1500 M") + glyphs(screens::kNewBest));
-        CHECK(rowsDrawn() == rows);
+    SECTION("the numbers are the ones given, grouped") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 12345, 1204); });
+        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE12,345mCOINS1,204ResumerunSpaceMainmenuQ");
     }
-    SECTION("the widest numbers still fit a square window") {
-        (void)frame(renderer, 720, 720,
-                    [&] { screens::drawGameOver(renderer, hud, 999'999'999, 999'999'999, false); });
-        for (const math::Mat4& m : g.modelMatrices) {
-            CHECK(m.m[12] >= 0.0F);
-            CHECK(m.m[12] + (Hud::kGlyphCellWidth * m.m[0]) <= renderer.hudWidth());
+    SECTION("the heading stays on the solid part of the panel") {
+        CHECK(screens::kMargin + font.width(screens::kPaused, screens::kPausedCap) <
+              screens::kPanelSolid);
+    }
+    SECTION("the labels stand on the shared label row") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 38, 13); });
+        const std::vector<Quad> glyphs = glyphsOf(quads);
+        const std::size_t at = spelled(quads, cells).find("DISTANCE");
+        REQUIRE(at < glyphs.size());
+        const std::vector<Quad> expected =
+            alone(renderer, font, screens::kDistanceLabel,
+                  math::Vec2(screens::kMargin, screens::kLabelBaseline), screens::kLabelCap);
+        CHECK(about(glyphs[at].rect[0], expected.front().rect[0]));
+        CHECK(about(glyphs[at].rect[1], expected.front().rect[1]));
+    }
+    SECTION("the coins are amber, the distance cream") {
+        const std::vector<Quad> quads =
+            frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 38, 13); });
+        CHECK(std::ranges::count_if(quads, [](const Quad& quad) {
+                  return quad.glyph() && quad.fill == asArray(screens::kAmber);
+              }) == 2); // "13"
+    }
+}
+
+TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW BEST",
+          "[game][screens][assets]") {
+    uicapture::install();
+    Renderer renderer = makeRenderer();
+    const Font font = shippedFont();
+    const auto cells = cellsOf(renderer, font);
+    const std::array<float, 4> coral = asArray(screens::kCoral);
+
+    SECTION("an ordinary run: its distance, its coins and the best to beat") {
+        const std::vector<Quad> quads = frame(
+            renderer, [&](Renderer& r) { screens::drawGameOver(r, font, 71, 22, 1782, false); });
+        CHECK(spelled(quads, cells) ==
+              "GAMEOVERDISTANCE71mCOINS22BEST1,782mRetryrunSpaceMainmenuQ");
+    }
+    SECTION("a record: NEW BEST in the accent, in place of the best line") {
+        const std::vector<Quad> quads = frame(
+            renderer, [&](Renderer& r) { screens::drawGameOver(r, font, 1800, 40, 1800, true); });
+        CHECK(spelled(quads, cells) ==
+              "GAMEOVERDISTANCE1,800mCOINS40NEWBESTRetryrunSpaceMainmenuQ");
+        // GAME OVER and NEW BEST: eight and seven coral letters.
+        CHECK(std::ranges::count_if(quads, [&](const Quad& quad) {
+                  return quad.glyph() && quad.fill == coral;
+              }) == 8 + 7);
+    }
+    SECTION("the heading stays on the solid part of the panel") {
+        CHECK(screens::kMargin + font.width(screens::kGameOver, screens::kGameOverCap) <
+              screens::kPanelSolid);
+    }
+    SECTION("both labels stand on the raised row, clear of the tall distance under them") {
+        // The distance here is taller than any other number. On the shared label row it grew
+        // up through DISTANCE and COINS; the game over has a higher row for the two.
+        const std::vector<Quad> quads = frame(
+            renderer, [&](Renderer& r) { screens::drawGameOver(r, font, 71, 22, 1782, false); });
+        const std::vector<Quad> glyphs = glyphsOf(quads);
+        const std::string text = spelled(quads, cells);
+        const std::size_t distance = text.find("DISTANCE");
+        const std::size_t coins = text.find("COINS");
+        const std::size_t number = text.find("71m");
+        REQUIRE(distance < glyphs.size());
+        REQUIRE(coins < glyphs.size());
+        REQUIRE(number < glyphs.size());
+        const std::vector<Quad> expected =
+            alone(renderer, font, screens::kDistanceLabel,
+                  math::Vec2(screens::kMargin, screens::kHeroLabelBaseline), screens::kLabelCap);
+        CHECK(about(glyphs[distance].rect[0], expected.front().rect[0]));
+        CHECK(about(glyphs[distance].rect[1], expected.front().rect[1]));
+        // COINS on the same row. Round letters dip a texel under the baseline, so a C is
+        // compared with a C, not with the D.
+        const std::vector<Quad> coinsLabel =
+            alone(renderer, font, screens::kCoinsLabel,
+                  math::Vec2(screens::kColumn, screens::kHeroLabelBaseline), screens::kLabelCap);
+        CHECK(about(glyphs[coins].rect[1], coinsLabel.front().rect[1]));
+        // The hero number: capitals kHeroCap high from the value row, which ends under the
+        // labels' baseline.
+        const std::vector<Quad> hero =
+            alone(renderer, font, "7", math::Vec2(screens::kMargin, screens::kValueBaseline),
+                  screens::kHeroCap);
+        CHECK(about(glyphs[number].rect[1], hero.front().rect[1]));
+        CHECK(about(glyphs[number].rect[3], hero.front().rect[3]));
+        CHECK(screens::kValueBaseline + screens::kHeroCap < screens::kHeroLabelBaseline);
+    }
+    SECTION("the second column keeps its place for a short run and moves for a long one") {
+        const auto coinsLabelAt = [&](int meters) {
+            const std::vector<Quad> quads = frame(renderer, [&](Renderer& r) {
+                screens::drawGameOver(r, font, meters, 5, 99, false);
+            });
+            // The C of COINS: the glyph where "COINS" starts in what the frame spells.
+            std::vector<Quad> glyphs;
+            std::ranges::copy_if(quads, std::back_inserter(glyphs),
+                                 [](const Quad& quad) { return quad.glyph(); });
+            const std::size_t at = spelled(quads, cells).find("COINS");
+            REQUIRE(at < glyphs.size());
+            const float x = glyphs[at].left();
+            REQUIRE(x > 0.0F);
+            return x;
+        };
+        std::array<char, screens::kMaxNumberText> buffer{};
+        const float shortRun = coinsLabelAt(71);
+        const float longRun = coinsLabelAt(123456);
+        // Short: the fixed column. A glyph's quad starts its cell's margin left of the pen.
+        CHECK(shortRun < screens::kColumn);
+        CHECK(shortRun > screens::kColumn - 1.0F);
+        // Long: a gap right of where the number ends.
+        const float end =
+            screens::kMargin + font.width(screens::metersText(buffer, 123456), screens::kHeroCap);
+        CHECK(longRun > end);
+        CHECK(longRun < end + screens::kColumnGap);
+        CHECK(longRun > shortRun + 5.0F);
+    }
+    SECTION("the widest numbers still fit a 4:3 canvas, and no line runs into another") {
+        const std::vector<Quad> quads = frame(renderer, [&](Renderer& r) {
+            screens::drawGameOver(r, font, screens::kMaxNumber, screens::kMaxNumber,
+                                  screens::kMaxNumber, false);
+        });
+        for (const Quad& quad : quads) {
+            CHECK(quad.right() < 100.0F * 4.0F / 3.0F);
+            CHECK(quad.left() >= 0.0F);
         }
+        CHECK(spelled(quads, cells) == "GAMEOVERDISTANCE999,999,999mCOINS999,999,999BEST"
+                                       "999,999,999mRetryrunSpaceMainmenuQ");
     }
 }

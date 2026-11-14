@@ -4,8 +4,9 @@ namespace game {
 
 /** The screens' controls, each an edge. */
 struct MenuInput {
-    bool confirm{false}; // Enter or Space: start, resume, retry
-    bool back{false};    // Esc: one level up; quits from menu
+    bool confirm{false}; // Space: start, resume, retry
+    bool back{false};    // Q: to the main menu; out of the game from it
+    bool resume{false};  // Esc: back into the run from the pause; out of the inspector's walk
 };
 
 /** The runner's controls, each an edge (went down this frame). */
@@ -43,6 +44,7 @@ struct Input {
             {
                 .confirm = held.menu.confirm || fresh.menu.confirm,
                 .back = held.menu.back || fresh.menu.back,
+                .resume = held.menu.resume || fresh.menu.resume,
             },
         .play =
             {
