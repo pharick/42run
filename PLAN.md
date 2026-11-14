@@ -1872,6 +1872,17 @@ pooling, interleaved vs separate vertex buffers.
 > is gone. Enter is left to the inspector's next slot. For that the platform has a `Q` key in
 > its three backends, `MenuInput` a third edge, `resume`, and the key chips read "Space" and
 > "Q". The Win32 and X11 mappings are built and tested by CI only: nobody has pressed Q there.
+> **2026-11-15 note (M4.17b, the atlas' resolution):** the user saw artifacts in the N of the
+> title: blunt notches where the diagonal meets the stems. One distance per texel cannot hold a
+> corner sharper than the texels are fine, and the title is drawn at 290 pixels to the em from
+> an atlas of 64 texels to the em. `tools/fontgen.py` now builds 128 texels to the em, in a
+> 1024 x 1024 atlas, 3 MB. A probe that draws the N as the shader does, beside the true
+> outline, counts 83 pixels off by more than a quarter at 64 texels and 17 at 128. The spread
+> stays 8 texels, the renderer's constant, so no engine code changed; it is a sixteenth of an
+> em now, which still covers a weight of 0.02 em and text down to an em of 16 pixels. Not
+> taken: a multi-channel field, which keeps corners sharp at any size but needs an outline
+> tracer in the tool and a median in the shader. Not seen on screen by Claude: the capture
+> could not bring the game's window in front of a full-screen editor.
 - [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
       draft of the lines, tests and docs Claude's). The runner is Mint, a 42 Bangkok student
       late for her evaluation. Her face and a speech bubble sit in the top left corner and

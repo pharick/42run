@@ -37,10 +37,17 @@ ATLAS_FILE = ASSETS / "fonts" / "ui.bmp"
 METRICS_FILE = ASSETS / "fonts" / "ui.txt"
 
 FIRST, LAST = 32, 126  # printable ASCII
-EM = 64  # texels per em in the atlas
+EM = 128  # texels per em in the atlas; see the note on resolution below
 SPREAD = 8  # texels the distance reaches each way from the outline
-SCALE = 8  # the glyph is measured on a picture this many times larger
-ATLAS_SIZE = (1024, 512)  # width, height in texels
+SCALE = 4  # the glyph is measured on a picture this many times larger
+ATLAS_SIZE = (1024, 1024)  # width, height in texels
+
+# Resolution. One distance per texel cannot hold a corner sharper than the texels are fine: the
+# linear filter rounds it. At 64 texels per em the title's N, drawn 290 pixels to the em, had
+# blunt notches where its diagonal meets the stems, and at 128 they are within a pixel of the
+# outline. SPREAD stays 8 texels, the number the renderer gives the shader, so the distance now
+# reaches a sixteenth of an em: enough for a weight of 0.02 em and for text down to an em of
+# about 16 pixels, where a pixel is still inside the spread.
 GUTTER = 1  # empty texels between cells
 
 METRICS_HEADER = """\

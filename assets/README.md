@@ -248,11 +248,14 @@ by `tools/fontgen.py`. Every texel says how far it is from the glyph's outline: 
 inside, less outside, reaching 0 and 1 eight texels away. Read through a linear filter that is a
 smooth distance at any scale, so the one atlas is sharp at 20 pixels and at 300. `fonts/ui.txt`
 is the metrics, one `font` line and one `glyph` line per character; its header explains every
-field. Lengths there are in em, and one em is 64 texels in the atlas.
+field. Lengths there are in em, and one em is 128 texels in the atlas. That resolution is for
+the title: one distance per texel cannot hold a corner sharper than the texels are fine, and at
+64 texels the N of 42RUN, drawn 290 pixels to the em, had blunt notches where its diagonal meets
+the stems.
 
 ```
 distance in texels = (0.5 - value) * 2 * spread        positive outside the glyph
-font   64 8 1024 512   1.0000 0.2012 0.7012 0.5117      em, spread, atlas, ascent, descent, cap, x
+font   128 8 1024 1024   1.0000 0.2012 0.7012 0.5117    em, spread, atlas, ascent, descent, cap, x
 glyph  65 <x y w h>    <left> <bottom> <advance>         cell in texels, y from the bottom row
 ```
 

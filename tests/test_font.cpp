@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -334,6 +335,30 @@ Font shippedFont() {
     return *font;
 }
 
+// The first two numbers of the shipped file's `font` line: the atlas' texels per em, and the
+// texels of margin every cell carries around its glyph. Read here, not through Font, so the
+// tests below hold for whatever resolution tools/fontgen.py builds the atlas at.
+struct AtlasScale {
+    float em{0.0F};     // texels per em
+    float spread{0.0F}; // texels
+};
+
+AtlasScale shippedScale() {
+    std::ifstream file(std::filesystem::path(platform::fs::assetRoot()) / "fonts/ui.txt");
+    AtlasScale scale;
+    for (std::string line; std::getline(file, line);) {
+        if (line.starts_with("font ")) { // the header's comment lines name the word too
+            std::istringstream numbers(line.substr(5));
+            numbers >> scale.em >> scale.spread;
+            break;
+        }
+    }
+    if (scale.em <= 0.0F || scale.spread <= 0.0F) {
+        std::abort();
+    }
+    return scale;
+}
+
 // A font with round numbers. 64 texels per em and capitals 0.5 em high, so text asked for with
 // capitals 5 units high has an em of 10 canvas units and a texel of 10 / 64. Three glyphs with
 // metrics of their own; the rest keep goodLines()' 10 x 10 cell and an advance of half an em.
@@ -610,28 +635,54 @@ TEST_CASE("The shipped font measures and draws the mockups' strings", "[engine][
     SECTION("\"Hi\" with capitals 16 units high, from (10, 50)") {
         const std::vector<Drawn> out = drawn(renderer, font, "Hi", math::Vec2(10.0F, 50.0F), 16.0F);
         REQUIRE(out.size() == 2);
-        // The cells carry eight texels of margin, 2.85 units at this size: both corners sit
-        // that far left of their pen and under the baseline.
-        CHECK_THAT(out[0].rect[0], Catch::Matchers::WithinAbs(7.148, 2e-3));
-        CHECK_THAT(out[0].rect[1], Catch::Matchers::WithinAbs(47.148, 2e-3));
-        CHECK_THAT(out[0].rect[2], Catch::Matchers::WithinAbs(16.757, 2e-3));
-        CHECK_THAT(out[0].rect[3], Catch::Matchers::WithinAbs(21.748, 2e-3));
-        CHECK_THAT(out[1].rect[0], Catch::Matchers::WithinAbs(18.023, 2e-3));
-        CHECK_THAT(out[1].rect[2], Catch::Matchers::WithinAbs(10.696, 2e-3));
+        // A quad is its glyph's cell: the ink and a margin of the atlas' spread around it. Take
+        // the margin off and the ink is left, known from the font's design to within a texel,
+        // whatever the atlas' resolution: the H stands on the baseline, starts at the pen and
+        // is as tall as the capitals asked for.
+        const AtlasScale scale = shippedScale();
+        const float em = 16.0F / 0.7012F; // canvas units
+        const float margin = em * scale.spread / scale.em;
+        const auto texel = static_cast<double>(em / scale.em);
+        const Drawn& capital = out[0];
+        CHECK_THAT(capital.left() + margin, Catch::Matchers::WithinAbs(10.0, texel));
+        CHECK_THAT(capital.bottom() + margin, Catch::Matchers::WithinAbs(50.0, texel));
+        CHECK_THAT(capital.rect[3] - (2.0F * margin), Catch::Matchers::WithinAbs(16.0, texel));
+        // 0.4766 em of advance, less a side bearing each side: the ink is 10.9 units wide.
+        CHECK_THAT(capital.rect[2] - (2.0F * margin),
+                   Catch::Matchers::WithinAbs(10.9, 2.0 * texel));
+        // The i starts where the H's advance left the pen, and is narrower.
+        const float pen = 10.0F + font.width("H", 16.0F);
+        CHECK_THAT(out[1].left() + margin,
+                   Catch::Matchers::WithinAbs(static_cast<double>(pen), 1.0));
+        CHECK(out[1].rect[2] < capital.rect[2]);
         CHECK_THAT(font.width("Hi", 16.0F), Catch::Matchers::WithinAbs(15.776, 2e-3));
     }
     SECTION("every cell lies inside the atlas, and a capital is the height asked for") {
-        // The quad of 'H' is its cell: 16 texels of margin taller than the capital itself.
+        // The quad of 'H' is its cell: two margins taller than the capital itself.
         const std::vector<Drawn> out = drawn(renderer, font, "H", math::Vec2(0.0F, 0.0F), 7.012F);
         REQUIRE(out.size() == 1);
-        const float em = 10.0F;                 // 7.012 / 0.7012
-        const float margin = em * 8.0F / 64.0F; // the spread, in canvas units
-        CHECK_THAT(out[0].rect[3] - (2.0F * margin), Catch::Matchers::WithinAbs(7.012, 0.16));
+        const AtlasScale scale = shippedScale();
+        const float em = 10.0F; // 7.012 / 0.7012
+        const float margin = em * scale.spread / scale.em;
+        CHECK_THAT(out[0].rect[3] - (2.0F * margin),
+                   Catch::Matchers::WithinAbs(7.012, static_cast<double>(em / scale.em)));
         for (const float edge : {out[0].cell[0], out[0].cell[1], out[0].cell[0] + out[0].cell[2],
                                  out[0].cell[1] + out[0].cell[3]}) {
             CHECK(edge >= 0.0F);
             CHECK(edge <= 1.0F);
         }
+    }
+    SECTION("the atlas is fine enough for the title: a texel is under three pixels at 4K") {
+        // One distance per texel cannot hold a corner sharper than the texels are fine. At 64
+        // texels per em the title's N had blunt notches where its diagonal meets the stems.
+        // The title's capitals are 14.3 units, 309 pixels on a 2160-pixel-high window.
+        const AtlasScale scale = shippedScale();
+        const float titleEmPixels = (14.3F / 0.7012F) * (2160.0F / 100.0F);
+        CHECK(titleEmPixels / scale.em < 3.5F);
+        CHECK(scale.em >= 128.0F);
+        // And small text still works: at an em of 16 pixels, half a pixel, the width of the
+        // edge ramp each way, is still inside the spread.
+        CHECK(0.5F * (scale.em / 16.0F) < scale.spread);
     }
     SECTION("all 95 characters draw, each from a cell of its own, but the space") {
         std::string all;
