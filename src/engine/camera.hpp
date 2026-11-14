@@ -27,10 +27,7 @@ struct Camera {
 
 /* OrbitCamera */
 
-/**
- * An eye orbiting `target`: yaw around y, pitch above the horizon. Reserved for the M3.8 orbit
- * walk.
- */
+/** An eye orbiting `target`: yaw around y, pitch above the horizon. */
 struct OrbitCamera {
     math::Vec3 target{math::Vec3(0.0F, 0.4F, 0.0F)}; // m
     float distance{4.5F};                            // m

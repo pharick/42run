@@ -46,8 +46,6 @@ std::optional<Key> keyFromKeyCode(unsigned int keyCode) noexcept {
         return Key::Escape;
     case 0x24:
         return Key::Enter;
-    case 0x0F:
-        return Key::R;
     case 0x0C:
         return Key::Q;
     case 0x7A:

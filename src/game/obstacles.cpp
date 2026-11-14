@@ -2,6 +2,7 @@
 
 #include "engine/math/transform.hpp"
 #include "game/lanes.hpp"
+#include "game/tags.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -158,7 +159,7 @@ std::size_t ObstacleField::gapCellsAfter(const Pattern& pattern, float speed) no
 }
 
 ObstacleContext ObstacleField::contextOf(const ChunkPrefab& prefab) noexcept {
-    return prefab.hasTag("outdoor") ? ObstacleContext::Outdoor : ObstacleContext::Indoor;
+    return prefab.hasTag(kOutdoorTag) ? ObstacleContext::Outdoor : ObstacleContext::Indoor;
 }
 
 bool ObstacleField::fits(const Pattern& pattern, std::size_t metre,
@@ -325,7 +326,7 @@ std::optional<std::size_t> ObstacleField::rollPattern(float progress) noexcept {
         return std::nullopt;
     }
     // draw / 2^32 is in [0, 1); scaled to [0, sum) it walks the weights like an integer roll.
-    constexpr float kDrawRange = 4294967296.0F;
+    constexpr float kDrawRange{4294967296.0F};
     float roll = (static_cast<float>(draw) / kDrawRange) * sum;
     for (std::size_t i = 0; i < set.count; ++i) {
         const float w = effective(i, fallback);

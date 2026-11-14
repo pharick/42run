@@ -1,7 +1,9 @@
 #include "game/game.hpp"
 
 #include "engine/math/transform.hpp"
+#include "game/obstacles.hpp"
 #include "game/screens.hpp"
+#include "game/tags.hpp"
 
 #include <algorithm>
 #include <array>
@@ -81,7 +83,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     if (!chunkLibrary.loadDirectory(assetRoot / "chunks")) {
         return std::nullopt; // loadDirectory printed the reason
     }
-    if (chunkLibrary.withTag("kit").empty()) {
+    if (chunkLibrary.withTag(kKitTag).empty()) {
         std::cerr << "game: no chunks with tag 'kit' found in " << (assetRoot / "chunks").string()
                   << "\n";
         return std::nullopt;
@@ -541,9 +543,10 @@ Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
            ObstacleField obstacles, engine::Font font, std::uint32_t seed, GameTuning tuning)
     : meshes_{std::move(meshes)}, chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)},
       hud_{std::move(hud)}, font_{font}, characterRig_{characterRig}, companionRig_{companionRig},
-      collectibles_{collectibles}, obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
-      generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
-      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light} {
+      collectibles_{collectibles}, obstacles_{obstacles},
+      chunkPool_{chunkLibrary_.withTag(kKitTag)}, generator_{chunkPool_, seed, tuning.generator},
+      player_{tuning.player}, difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky},
+      lightTuning_{tuning.light} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 

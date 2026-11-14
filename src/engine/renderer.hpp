@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine/camera.hpp"
-#include "engine/lighting.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
@@ -105,13 +104,15 @@ public:
     static constexpr std::size_t kMaxPointLights{64};     // the shader's array size
     static constexpr float kNoFog{1.0e9F};                // start and end for an unfogged pass
     static constexpr float kUiAtlasSpread{8.0F}; // the spread of the font atlas in atlas texels
+    /** Unit, world space, from the surface toward the light: normalized (0.4, 0.8, 0.45). */
+    static constexpr math::Vec3 kDefaultLightDirection{math::Vec3(0.3995F, 0.7990F, 0.4494F)};
 
     /** The part of each mesh a list draws. */
     enum class IndexRange : std::uint8_t { All, Opaque, Blended };
 
     /**
-     * Loads the objects, sky and post shaders, the palette and the emissive light mask from
-     * `assetRoot`; prints the reason and returns nullopt on failure.
+     * Loads the objects, sky, post and ui shaders, the font atlas, the palette and the emissive
+     * light mask from `assetRoot`; prints the reason and returns nullopt on failure.
      */
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
@@ -126,8 +127,8 @@ public:
     /**
      * Starts a frame: hot-reloads the shaders if changed, makes the off-screen target or
      * remakes it at a new size, binds and clears it, takes the view-projection from `camera` and
-     * empties the three lists. A 0 x 0 framebuffer (a minimised window) gets no target, and that
-     * frame's endFrame draws nothing.
+     * empties all queued draw lists. A 0 x 0 framebuffer (a minimised window) gets no target, and
+     * that frame's endFrame draws nothing.
      */
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
     /** Queues a lit mesh for endFrame; `mesh` must stay alive until then. */
@@ -163,7 +164,8 @@ public:
     void setPost(const PostSettings& post) noexcept;
     /**
      * Draws the sky and the lit list into the target, the target through the post shader onto
-     * the window, then the wireframe and HUD lists on top; returns this frame's counters.
+     * the window, then the wireframe list, the interface quads and the HUD list on top; returns
+     * this frame's counters.
      */
     FrameStats endFrame();
 
@@ -173,7 +175,8 @@ public:
 
     /** The sky the next endFrame draws behind everything and fogs toward. */
     void setSky(const Sky& sky) noexcept;
-    void setLight(const DirectionalLight& light) noexcept;
+    /** The direction toward the light for the next endFrame: unit length, world space. */
+    void setLightDirection(math::Vec3 direction) noexcept;
 
 private:
     /** One queued draw; `mesh` is borrowed from the caller. */
@@ -240,7 +243,7 @@ private:
     std::vector<DrawItem> hudList_;
     std::vector<UiQuad> uiQuads_;
     FrameStats lastFrameStats_{};
-    DirectionalLight light_{kDefaultLight};
+    math::Vec3 lightDirection_{kDefaultLightDirection};
     std::array<BrightnessZone, kMaxBrightnessZones> brightnessZones_{};
     std::size_t brightnessZoneCount_{0};
     std::array<PointLight, kMaxPointLights> pointLights_{};

@@ -1,10 +1,10 @@
-// M1.8: math::normalMatrix (inverse-transpose for normals), engine::toonRamp (CPU mirror of the
-// fragment shader's 3-step ramp) and the default directional light. The "done when" of the step
-// (rotating spirit_house shows three distinct bands) is checked on the mesh data under the same
-// light and ramp the shader uses, without a GL context.
+// M1.8: math::normalMatrix (inverse-transpose for normals) and the renderer's default directional
+// light. The "done when" of the step (rotating spirit_house shows three distinct bands) is checked
+// on the mesh data, without a GL context, under that light and a mirror of the 3-step ramp in
+// objects.frag. The mirror lives here: the engine has no CPU ramp since M4.19, only the shader
+// draws one.
 
 #include "engine/io.hpp"
-#include "engine/lighting.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
@@ -15,7 +15,6 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
-#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <filesystem>
@@ -27,8 +26,6 @@
 #include <system_error>
 #include <vector>
 
-using engine::kDefaultLight;
-using engine::toonRamp;
 using math::Mat4;
 using math::Vec3;
 
@@ -103,9 +100,21 @@ ApproxMatcher<T> IsApprox(T expected, float tol = kTol) {
     return ApproxMatcher<T>(expected, tol);
 }
 
+// The ramp of objects.frag; the shader contract below pins the same numbers in the shader text.
+constexpr float kRampShadowBelow = 0.25F;
+constexpr float kRampLitAbove = 0.65F;
+constexpr float kRampShadow = 0.35F;
+constexpr float kRampMid = 0.7F;
+constexpr float kRampLit = 1.0F;
+
 // The band a face with world-space normal `n` lands in under the default light.
 float bandOf(Vec3 n) {
-    return toonRamp(std::max(math::dot(math::normalize(n), kDefaultLight.direction), 0.0F));
+    const float cosine = math::dot(math::normalize(n), engine::Renderer::kDefaultLightDirection);
+    const float lambert = cosine > 0.0F ? cosine : 0.0F;
+    if (lambert < kRampShadowBelow) {
+        return kRampShadow;
+    }
+    return lambert < kRampLitAbove ? kRampMid : kRampLit;
 }
 
 std::string readText(const fs::path& path) {
@@ -185,59 +194,22 @@ TEST_CASE("normalMatrix falls back to the linear part for a singular model", "[e
     }
 }
 
-// ------------------------------------------------------------------ toonRamp
-TEST_CASE("toonRamp quantises the Lambert term into three plateaus", "[engine][lighting]") {
-    STATIC_CHECK(toonRamp(0.0F) == engine::kRampShadow);
-    STATIC_CHECK(toonRamp(0.249F) == engine::kRampShadow);
-    STATIC_CHECK(toonRamp(0.25F) == engine::kRampMid);
-    STATIC_CHECK(toonRamp(0.5F) == engine::kRampMid);
-    STATIC_CHECK(toonRamp(0.649F) == engine::kRampMid);
-    STATIC_CHECK(toonRamp(0.65F) == engine::kRampLit);
-    STATIC_CHECK(toonRamp(1.0F) == engine::kRampLit);
-
-    SECTION("plateaus are ordered and the thresholds sit between them") {
-        STATIC_CHECK(0.0F < engine::kRampShadow);
-        STATIC_CHECK(engine::kRampShadow < engine::kRampMid);
-        STATIC_CHECK(engine::kRampMid < engine::kRampLit);
-        STATIC_CHECK(engine::kRampLit == 1.0F);
-        STATIC_CHECK(0.0F < engine::kRampShadowBelow);
-        STATIC_CHECK(engine::kRampShadowBelow < engine::kRampLitAbove);
-        STATIC_CHECK(engine::kRampLitAbove < 1.0F);
-    }
-    SECTION("monotonic, and only the three plateau values ever come out") {
-        float previous = toonRamp(0.0F);
-        std::set<float> seen;
-        for (int i = 0; i <= 100; ++i) {
-            const float d = static_cast<float>(i) / 100.0F;
-            const float band = toonRamp(d);
-            CHECK(band >= previous);
-            previous = band;
-            seen.insert(band);
-        }
-        CHECK(seen == std::set<float>{engine::kRampShadow, engine::kRampMid, engine::kRampLit});
-    }
-    SECTION("inputs outside [0,1] clamp to the end plateaus (the shader max() guards one side)") {
-        CHECK(toonRamp(-0.3F) == engine::kRampShadow);
-        CHECK(toonRamp(1.7F) == engine::kRampLit);
-    }
-}
-
 // ------------------------------------------------------------------ the light
-TEST_CASE("kDefaultLight is a unit vector that lights from above and the +X/+Z side",
+TEST_CASE("the default directional light is a unit vector from above and the +X/+Z side",
           "[engine][lighting]") {
-    const Vec3 l = kDefaultLight.direction;
+    const Vec3 l = engine::Renderer::kDefaultLightDirection;
     CHECK_THAT(math::length(l), IsApprox(1.0F, 1e-3F));
     CHECK(l.y > 0.0F); // from above: Y up
     CHECK(l.x > 0.0F);
     CHECK(l.z > 0.0F);
 
     // The axis-aligned faces of the kit fall into all three bands at once.
-    CHECK(bandOf(v3(0.0F, 1.0F, 0.0F)) == engine::kRampLit);
-    CHECK(bandOf(v3(1.0F, 0.0F, 0.0F)) == engine::kRampMid);
-    CHECK(bandOf(v3(0.0F, 0.0F, 1.0F)) == engine::kRampMid);
-    CHECK(bandOf(v3(-1.0F, 0.0F, 0.0F)) == engine::kRampShadow);
-    CHECK(bandOf(v3(0.0F, 0.0F, -1.0F)) == engine::kRampShadow);
-    CHECK(bandOf(v3(0.0F, -1.0F, 0.0F)) == engine::kRampShadow);
+    CHECK(bandOf(v3(0.0F, 1.0F, 0.0F)) == kRampLit);
+    CHECK(bandOf(v3(1.0F, 0.0F, 0.0F)) == kRampMid);
+    CHECK(bandOf(v3(0.0F, 0.0F, 1.0F)) == kRampMid);
+    CHECK(bandOf(v3(-1.0F, 0.0F, 0.0F)) == kRampShadow);
+    CHECK(bandOf(v3(0.0F, 0.0F, -1.0F)) == kRampShadow);
+    CHECK(bandOf(v3(0.0F, -1.0F, 0.0F)) == kRampShadow);
 }
 
 // ------------------------------------------------------------------ done when
@@ -261,14 +233,13 @@ TEST_CASE("spirit_house shows three distinct bands while it rotates",
         }
         CHECK(bands.size() == 3);
         for (const float band : bands) {
-            CHECK((band == engine::kRampShadow || band == engine::kRampMid ||
-                   band == engine::kRampLit));
+            CHECK((band == kRampShadow || band == kRampMid || band == kRampLit));
         }
     }
 }
 
 // ------------------------------------------------------------------ shader contract
-TEST_CASE("the objects shaders agree with lighting.hpp", "[engine][lighting][assets]") {
+TEST_CASE("the objects shaders agree with the renderer", "[engine][lighting][assets]") {
     const fs::path root = platform::fs::assetRoot();
     const std::string vert = readText(root / "shaders" / "objects.vert");
     const std::string frag = readText(root / "shaders" / "objects.frag");
@@ -323,9 +294,9 @@ TEST_CASE("the objects shaders agree with lighting.hpp", "[engine][lighting][ass
         CHECK(frag.find("max(uFogEnd - uFogStart,") != std::string::npos);
         CHECK(frag.find("mix(mix(litColor, baseColor, emissive), uFogColor,") != std::string::npos);
     }
-    SECTION("the ramp constants in objects.frag are the constants in lighting.hpp") {
-        // A weak but cheap drift check: if a threshold or plateau changes in one place only,
-        // its declaration disappears from the shader text.
+    SECTION("the ramp constants in objects.frag are the ones this file's mirror uses") {
+        // A weak but cheap drift check: if a threshold or plateau changes in the shader, its
+        // declaration disappears from the text and the mirror above needs the new number.
         for (const std::string_view declaration :
              {"const float kRampShadowBelow = 0.25;", "const float kRampLitAbove = 0.65;",
               "const float kRampShadow = 0.35;", "const float kRampMid = 0.7;",
@@ -333,11 +304,11 @@ TEST_CASE("the objects shaders agree with lighting.hpp", "[engine][lighting][ass
             INFO(declaration);
             CHECK(frag.find(declaration) != std::string::npos);
         }
-        STATIC_CHECK(engine::kRampShadowBelow == 0.25F);
-        STATIC_CHECK(engine::kRampLitAbove == 0.65F);
-        STATIC_CHECK(engine::kRampShadow == 0.35F);
-        STATIC_CHECK(engine::kRampMid == 0.7F);
-        STATIC_CHECK(engine::kRampLit == 1.0F);
+        STATIC_CHECK(kRampShadowBelow == 0.25F);
+        STATIC_CHECK(kRampLitAbove == 0.65F);
+        STATIC_CHECK(kRampShadow == 0.35F);
+        STATIC_CHECK(kRampMid == 0.7F);
+        STATIC_CHECK(kRampLit == 1.0F);
     }
     SECTION("an emissive swatch skips the ramp: the mask at vUv mixes toward the base color") {
         // One read of the mask gives both channels (M4.12): red here, green for the glass.

@@ -3,6 +3,7 @@
 #include "engine/io.hpp"
 #include "engine/parsing.hpp"
 #include "game/lane_occupancy.hpp"
+#include "game/tags.hpp"
 
 #include <algorithm>
 #include <iostream>
@@ -182,7 +183,7 @@ int ChunkLibrary::resolveAssets(const Kit& kit) {
             }
         }
 
-        if (chunk.hasTag("kit")) {
+        if (chunk.hasTag(kKitTag)) {
             const auto occupancy = LaneOccupancy::of(chunk);
             if (!occupancy.allFree()) {
                 std::cerr << chunk.name << ": kit chunk must have no obstacles\n";

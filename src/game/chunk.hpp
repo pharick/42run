@@ -71,9 +71,10 @@ private:
 };
 
 /**
- * Parses .chunk text: `tag <word>`, `exitY <n>`, `ceilingY <n>`, `place <asset> <x> <y> <z> <rotY>
- * <scale>`, `#` comments. Needs at least one tag and one placement. `name` labels the diagnostic
- * and becomes the prefab name. Prints the reason and returns nullopt on error.
+ * Parses .chunk text: `tag <word>`, `exitY <n>`, `ramp <z> <length>`, `daylightFactor <n>`,
+ * `ceilingY <n>`, `place <asset> <x> <y> <z> <rotY> <scale>`, `#` comments. Needs at least one tag
+ * and one placement. `name` labels the diagnostic and becomes the prefab name. Prints the reason
+ * and returns nullopt on error.
  */
 [[nodiscard]] std::optional<ChunkPrefab> parseChunk(std::string_view data, std::string_view name);
 /**

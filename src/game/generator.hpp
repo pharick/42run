@@ -5,7 +5,6 @@
 #include <cstdint>
 #include <random>
 #include <span>
-#include <string_view>
 #include <vector>
 
 namespace game {
@@ -22,10 +21,6 @@ struct GeneratorTuning {
  */
 class Generator {
 public:
-    static constexpr std::string_view kStartTag{"start"};     // may open a run
-    static constexpr std::string_view kFeatureTag{"feature"}; // never two in a row
-    static constexpr std::string_view kOutdoorTag{"outdoor"}; // outdoor obstacle kinds
-
     /**
      * `pool` must be non-empty and its prefabs must outlive the generator; the pointers are copied.
      */

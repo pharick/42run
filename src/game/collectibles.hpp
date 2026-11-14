@@ -25,7 +25,7 @@ enum class CollectibleKind : std::uint8_t {
     Emblem,
 };
 
-inline constexpr std::size_t kCollectibleKindCount = 4;
+inline constexpr std::size_t kCollectibleKindCount{4};
 inline constexpr std::array<std::string_view, kCollectibleKindCount> kCollectibleAssets{
     "coin", "thai_tea", "thai_flower", "royal_emblem"};
 inline constexpr std::array<int, kCollectibleKindCount> kCollectibleValues{1, 2, 3, 10};  // points

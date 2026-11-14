@@ -6,7 +6,6 @@
 
 #include "engine/camera.hpp"
 #include "engine/gl/gl.hpp"
-#include "engine/lighting.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
@@ -989,9 +988,8 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         // Three vec3s: the light direction, the eye for the fog and the fog color.
         REQUIRE(g.vec3s.size() == 3);
         CHECK(g.vec3s[0].first == kLocLightDirection);
-        CHECK(g.vec3s[0].second == std::array<float, 3>{engine::kDefaultLight.direction.x,
-                                                        engine::kDefaultLight.direction.y,
-                                                        engine::kDefaultLight.direction.z});
+        const Vec3 sun = engine::Renderer::kDefaultLightDirection;
+        CHECK(g.vec3s[0].second == std::array<float, 3>{sun.x, sun.y, sun.z});
         CHECK(g.vec3s[1].first == kLocCameraPosition);
         CHECK(g.vec3s[2].first == kLocFogColor);
         // The palette on unit 0 and the emissive light mask on unit 1: each sampler uniform
@@ -1135,7 +1133,7 @@ TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
         CHECK(g.draws.empty());
     }
     SECTION("the light and the sky are read every frame") {
-        s.renderer.setLight({.direction = math::normalize(v3(0, 1, 0))});
+        s.renderer.setLightDirection(math::normalize(v3(0, 1, 0)));
         s.renderer.setSky({.zenith = v3(0, 0, 1), .horizon = v3(1, 1, 1), .ground = v3(0, 0, 0)});
         s.renderer.beginFrame(800, 600, s.camera);
         (void)s.renderer.endFrame();

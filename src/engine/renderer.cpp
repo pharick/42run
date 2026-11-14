@@ -172,7 +172,7 @@ void Renderer::renderObjects() {
     objectsShaderProgram_.setInt("uPalette", 0);
     objectsShaderProgram_.setInt("uEmissiveLightMask", 1);
     objectsShaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
-    objectsShaderProgram_.setVec3("uLightDirection", light_.direction);
+    objectsShaderProgram_.setVec3("uLightDirection", lightDirection_);
     objectsShaderProgram_.setVec3("uCameraPosition", cameraPosition_);
     objectsShaderProgram_.setVec3("uFogColor", sky_.horizon);
     objectsShaderProgram_.setFloat("uFogStart", fogStart_);
@@ -335,8 +335,8 @@ void Renderer::setSky(const Sky& sky) noexcept {
     sky_ = sky;
 }
 
-void Renderer::setLight(const DirectionalLight& light) noexcept {
-    light_ = light;
+void Renderer::setLightDirection(math::Vec3 direction) noexcept {
+    lightDirection_ = direction;
 }
 
 Renderer::Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,

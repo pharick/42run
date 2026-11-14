@@ -24,6 +24,7 @@
 #include "game/player.hpp"
 #include "game/screens.hpp"
 #include "game/sky.hpp"
+#include "game/tags.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
 #include "platform/fs/fs.hpp"
@@ -1040,7 +1041,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
                 REQUIRE(slot != nullptr);
                 REQUIRE(slot->prefab != nullptr);
                 CHECK(slot->prefab->exitY == 0.0F);
-                CHECK(slot->prefab->hasTag(game::Generator::kStartTag));
+                CHECK(slot->prefab->hasTag(game::kStartTag));
                 CHECK(slot->baseY == 0.0F);
             }
             CHECK(other.player().y() == 0.0F);

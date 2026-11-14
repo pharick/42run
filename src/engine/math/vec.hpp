@@ -4,7 +4,7 @@
 
 namespace math {
 
-inline constexpr float kEpsilon = 1e-6F; // lengths below this count as zero
+inline constexpr float kEpsilon{1e-6F}; // lengths below this count as zero
 
 /** A 2D vector. */
 struct Vec2 {

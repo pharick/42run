@@ -11,7 +11,7 @@ namespace engine {
 
 namespace {
 
-constexpr std::size_t kHeaderSize = 54; // 14 bytes file header + 40 bytes BITMAPINFOHEADER
+constexpr std::size_t kHeaderSize{54}; // 14 bytes file header + 40 bytes BITMAPINFOHEADER
 
 std::optional<Image> fail(std::string_view name, std::string_view reason) {
     std::cerr << parseError(name, reason) << "\n";

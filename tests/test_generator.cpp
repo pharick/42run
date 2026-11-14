@@ -8,6 +8,7 @@
 
 #include "game/chunk.hpp"
 #include "game/generator.hpp"
+#include "game/tags.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/fixtures.hpp"
@@ -183,9 +184,10 @@ TEST_CASE("The first flatStart picks after every reset are flat start chunks",
     const ChunkLibrary lib = stairsLibrary();
     const std::vector<const ChunkPrefab*> pool = lib.withTag("kit");
     STATIC_CHECK(GeneratorTuning{}.flatStart == 3);
-    STATIC_CHECK(Generator::kFeatureTag == "feature");
-    STATIC_CHECK(Generator::kStartTag == "start");
-    STATIC_CHECK(Generator::kOutdoorTag == "outdoor");
+    STATIC_CHECK(game::kKitTag == "kit");
+    STATIC_CHECK(game::kFeatureTag == "feature");
+    STATIC_CHECK(game::kStartTag == "start");
+    STATIC_CHECK(game::kOutdoorTag == "outdoor");
 
     // The slot behind the start line, the one under the player and the one ahead: with all
     // three flat the spawn floor is 0 and the first 24 m have no ramp.

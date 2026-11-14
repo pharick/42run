@@ -6,13 +6,16 @@ glad or GLEW: the window, the GL context, input, timing and the GL function load
 repository.
 
 Status: **M3 is in, M4 is under way.** The game plays on the 42 Bangkok kit: twelve chunk prefabs,
-a rigged runner with a cat beside it, coins, obstacle patterns read from a tuning file, lamps and
-screens that light the rooms. M4 so far: distance fog, a fixed 120 Hz step, origin rebasing, menu,
-pause and game-over screens with a best distance, daylight per room, a gradient sky with a day
-cycle, transparent glass, and a post-process pass with a vignette and a color grade. Still open:
-the M3.8 art pass, then the slide, instancing and a shadow map. The last tag is `v0.2-mandatory`: every mandatory element of the subject,
-on colored cubes. The milestones and their "done when" checks are in [PLAN.md](PLAN.md); the
-subject checklist with the feature behind each line is its appendix.
+a jointed runner with a kitten beside her, coins, obstacle patterns read from a tuning file, lamps
+and screens that light the rooms. M4 so far: distance fog, a fixed 120 Hz step, origin rebasing,
+daylight per room, a gradient sky with a day cycle, transparent glass, a post-process pass with
+an outline and a color grade, a fall when a run ends, and the menu, pause and game-over screens
+as panels in a distance-field font, with a best distance. Still open: a round of housekeeping,
+the story (portraits and speech bubbles), the slide, the M3.8 art pass, instancing and a shadow
+map. The last tag is `v0.2-mandatory`: every mandatory element of the subject, on colored cubes.
+The milestones and their "done when" checks are in [PLAN.md](PLAN.md), with the subject
+checklist and the feature behind each line as its appendix; how each finished step was really
+built is in [docs/HISTORY.md](docs/HISTORY.md).
 
 ## Play
 
@@ -84,12 +87,12 @@ src/platform/   platform.hpp + one backend per OS (cocoa/, win32/, x11/, stub/),
 src/engine/     portable rendering + math (OpenGL 4.1 core only, no OS calls)
 src/game/       the runner: pure logic + draw submission
 src/app/        the executable's own logic: command line, stats line, best.txt (sees engine only)
-src/main.cpp    the only file that sees all three layers
-assets/         42 Bangkok kit v0.3 (OBJ meshes, palette, chunk prefabs)
+src/main.cpp    the only file that sees every layer
+assets/         the 42 Bangkok kit (OBJ meshes, palette, chunk prefabs), shaders, the interface font, tuning.txt
 tools/          Python kit generators (uv run ...)
 tests/          Catch2 (vendored amalgamation in third_party/catch2)
 third_party/    Khronos GL/KHR spec headers, Catch2 (test-only)
-docs/           concept images: the kit's board, the screens' mockups, Mint's portraits
+docs/           HISTORY.md (as-built notes) and concept images: the kit's board, the screens' mockups, Mint's portraits
 ```
 
 Dependencies point one way: game → engine → platform → OS. `game/` and `engine/` never include an

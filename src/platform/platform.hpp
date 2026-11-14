@@ -33,21 +33,20 @@ struct WindowDesc {
 //   Space    kVK_Space          VK_SPACE       XK_space
 //   Escape   kVK_Escape         VK_ESCAPE      XK_Escape
 //   Enter    kVK_Return         VK_RETURN      XK_Return
-//   R        kVK_ANSI_R         'R'            XK_r
 //   Q        kVK_ANSI_Q         'Q'            XK_q
 //   F1       kVK_F1             VK_F1          XK_F1
 
 /** The keys the game reads; Count is the array size, not a key. */
-enum class Key : std::uint8_t { Left, Right, Up, Down, Space, Escape, Enter, R, Q, F1, Count };
+enum class Key : std::uint8_t { Left, Right, Up, Down, Space, Escape, Enter, Q, F1, Count };
 
-inline constexpr std::size_t kKeyCount = static_cast<std::size_t>(Key::Count);
+inline constexpr std::size_t kKeyCount{static_cast<std::size_t>(Key::Count)};
 
 /** The index of `key` in the InputState arrays. */
 constexpr std::size_t keyIndex(Key key) noexcept {
     return static_cast<std::size_t>(key);
 }
 
-/** Mouse position and motion in window points; reserved for the M3.8 orbit walk. */
+/** Mouse position and motion in window points. */
 struct MouseState {
     float x{0.0F};
     float y{0.0F};

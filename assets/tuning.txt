@@ -23,7 +23,7 @@ difficulty.rampDistance 600
 difficulty.obstacleDensityStart 0.22
 difficulty.obstacleDensityEnd 0.5
 
-# --- generator: applies from the next restart (R)
+# --- generator: applies from the next restart
 # first picks are flat start chunks, under open sky
 generator.flatStart 3
 

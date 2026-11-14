@@ -1,5 +1,7 @@
 #include "game/generator.hpp"
 
+#include "game/tags.hpp"
+
 #include <vector>
 
 namespace game {

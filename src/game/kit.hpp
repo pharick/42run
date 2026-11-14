@@ -91,9 +91,10 @@ public:
 private:
     /**
      * Parses `asset <name> <file> <triangles> <min xyz> <max xyz> <none|box|sphere [radius]>`,
-     * `light <asset> <offset xyz> <color rgb> <radius>` and `attach <asset> <point> <offset xyz>`
-     * lines, ignoring blank lines and `#` comments; names must be unique. Prints "<name>:<line>:
-     * <reason>" and returns false on error. An attach or light line must follow its asset's line.
+     * `light <asset> <offset xyz> <color rgb> <radius>`, `attach <asset> <point> <offset xyz>` and
+     * `obstacle <asset> <any|indoor|outdoor>` lines, ignoring blank lines and `#` comments; names
+     * must be unique. Prints "<name>:<line>: <reason>" and returns false on error. An attach, light
+     * or obstacle line must follow its asset's line.
      */
     [[nodiscard]] bool parseKit(std::string_view data, std::string_view name);
     /** Parses one line; returns the error reason, empty on success or for blanks and comments. */
