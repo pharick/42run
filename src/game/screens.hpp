@@ -34,7 +34,6 @@ inline constexpr std::string_view kStart{"Start run"};
 inline constexpr std::string_view kResume{"Resume run"};
 inline constexpr std::string_view kRetry{"Retry run"};
 inline constexpr std::string_view kQuit{"Quit game"};
-inline constexpr std::string_view kToMenu{"Main menu"};
 inline constexpr std::string_view kConfirmKey{"Space"};
 inline constexpr std::string_view kBackKey{"Q"};
 
@@ -130,13 +129,13 @@ inline constexpr std::size_t kMaxNumberText{16}; // "999,999,999 m" fits
  */
 void drawMenu(engine::Renderer& renderer, const engine::Font& font, int bestMeters);
 /**
- * Submits the panel, PAUSED, the run's distance and coins so far, and the resume and menu
+ * Submits the panel, PAUSED, the run's distance and coins so far, and the resume and quit
  * buttons. Never allocates.
  */
 void drawPause(engine::Renderer& renderer, const engine::Font& font, int meters, int coins);
 /**
  * Submits the panel, GAME OVER, the run's distance and coins, then NEW BEST when `newBest`, else
- * "BEST <bestMeters> m", and the retry and menu buttons. Never allocates.
+ * "BEST <bestMeters> m", and the retry and quit buttons. Never allocates.
  */
 void drawGameOver(engine::Renderer& renderer, const engine::Font& font, int meters, int coins,
                   int bestMeters, bool newBest);

@@ -182,7 +182,7 @@ int run(int argc, char** argv) {
     engine::FileWatch tuningWatch(tuningPath); // the asset file or --tuning: a save reloads either
     game::Input pendingInput{};
 
-    // Escape on the menu ends the loop through the game; the close button through the platform.
+    // Q on a screen ends the loop through the game; the close button through the platform.
     while (!platform->shouldClose() && !frameTimer.frameLimitReached() && !game->quitRequested()) {
         const float deltaTime = frameTimer.tick(platform->now());
         reloadTuningIfChanged(tuningWatch, *game);

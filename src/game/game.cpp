@@ -194,7 +194,7 @@ void Game::update(float deltaTime, const Input& input) {
         if (input.menu.confirm || input.menu.resume) {
             state_ = GameState::Running;
         } else if (input.menu.back) {
-            enterMenu();
+            quitRequested_ = true; // Q closes the game from every screen
         }
     } break;
     case GameState::GameOver: {
@@ -206,7 +206,7 @@ void Game::update(float deltaTime, const Input& input) {
         if (input.menu.confirm) {
             restart();
         } else if (input.menu.back) {
-            enterMenu();
+            quitRequested_ = true;
         }
     } break;
     }
@@ -456,11 +456,6 @@ const engine::PostSettings& Game::postOf(GameState state) noexcept {
     default:
         return kPost;
     }
-}
-
-void Game::enterMenu() {
-    loadRun(generator_.seed() + 1);
-    state_ = GameState::Menu;
 }
 
 void Game::advanceRun(float deltaTime, const PlayInput& input) {

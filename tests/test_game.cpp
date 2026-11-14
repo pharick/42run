@@ -74,7 +74,7 @@ constexpr float kDt = 1.0F / 60.0F;
 constexpr Input kConfirm{.menu = {.confirm = true}};
 // Escape as main maps it: the run's pause, and the pause's and the inspector's way back.
 constexpr Input kEscape{.menu = {.resume = true}, .play = {.pause = true}};
-// Q: to the main menu from a pause or a game over, and out of the game from the menu.
+// Q: out of the game, from any screen.
 constexpr Input kQ{.menu = {.back = true}};
 
 // A game as Game::create leaves it: on the menu, the first run loaded behind it. Game and
@@ -654,16 +654,9 @@ TEST_CASE("Game::render submits the placeholder grid without touching state", "[
         }
         CHECK_THAT(hipsOverFloor(), Catch::Matchers::WithinAbs(0.09, 0.01));
 
-        game.update(kDt, Input{.menu = {.back = true}}); // to the menu: a fresh run behind it
-        REQUIRE(game.state() == GameState::Menu);
-        CHECK(hipsOverFloor() > 0.19F); // the new run's kitten starts on its feet
-        for (int i = 0; i < 45; ++i) {
-            game.update(kDt, Input{});
-        }
-        CHECK_THAT(hipsOverFloor(), Catch::Matchers::WithinAbs(0.09, 0.01)); // and sits to wait
-
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        game.update(kDt, Input{.menu = {.confirm = true}}); // a retry: a fresh run
         REQUIRE(game.state() == GameState::Running);
+        CHECK(hipsOverFloor() > 0.19F); // the new run's kitten starts on its feet
         advance(game, 30);
         CHECK(hipsOverFloor() > 0.16F); // up and running
     }
@@ -2587,9 +2580,9 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         game.endRun();
         REQUIRE(game.state() == GameState::GameOver);
         CHECK(uploaded(Game::kGameOverPost));
-        game.update(kDt, kQ);
-        REQUIRE(game.state() == GameState::Menu);
-        CHECK(uploaded(Game::kScreenPost));
+        game.update(kDt, kConfirm); // retried: the run's look again
+        REQUIRE(game.state() == GameState::Running);
+        CHECK(uploaded(Game::kPost));
     }
     SECTION("a screen's picture steps back from the run's, and game over leans red") {
         // M4.17c: the panel carries the text, so the picture beside it only has to be calmer
@@ -3176,23 +3169,26 @@ TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][as
     }
     SECTION("the run's pause key alone is not enough: the screen reads its own input") {
         // main sets both for Escape. A step that only carried the play half must not resume.
-        advance(game, 10, Input{.play = {.pause = true}});
-        CHECK(game.state() == GameState::Paused);
+        // One step at a time: a toggle would hide behind an even count of them.
+        for (int step = 0; step < 5; ++step) {
+            game.update(kDt, Input{.play = {.pause = true}});
+            CHECK(game.state() == GameState::Paused);
+        }
     }
-    SECTION("back goes to the menu with the next run loaded; the abandoned one is no record") {
+    SECTION("back asks to quit and changes nothing else; the abandoned run is no record") {
         game.update(kDt, kQ);
-        CHECK(game.state() == GameState::Menu);
-        CHECK_FALSE(game.quitRequested());
-        CHECK(game.seed() == running.seed + 1);
-        CHECK(game.distance() == 0.0F);
-        CHECK(game.runTime() == 0.0F);
-        CHECK(game.player().state() == PlayerState::Grounded);
+        CHECK(game.quitRequested());
+        // Not a detour through the menu: the run is where it stopped until main leaves.
+        CHECK(game.state() == GameState::Paused);
+        CHECK(freeze(game) == running);
+        CHECK(game.seed() == running.seed);
         CHECK(game.bestDistance() == 0);
         CHECK_FALSE(game.newBest());
-
-        game.update(kDt, kConfirm);
+    }
+    SECTION("confirm wins over back in one step, as on the menu") {
+        game.update(kDt, Input{.menu = {.confirm = true, .back = true}});
         CHECK(game.state() == GameState::Running);
-        CHECK(game.seed() == running.seed + 1); // the run the menu showed, not one after it
+        CHECK_FALSE(game.quitRequested());
     }
     SECTION("endRun ends a paused run too") {
         game.endRun();
@@ -3207,16 +3203,26 @@ TEST_CASE("One press is one transition: Escape toggles the pause, Q climbs to th
     Game game = makeGame(7);
     advance(game, 30);
 
-    SECTION("three presses from a run: Escape pauses, Q goes to the menu, Q quits") {
+    SECTION("two presses from a run: Escape pauses, Q quits") {
         game.update(kDt, kEscape);
         CHECK(game.state() == GameState::Paused);
         CHECK_FALSE(game.quitRequested());
         game.update(kDt, kQ);
-        CHECK(game.state() == GameState::Menu);
-        CHECK_FALSE(game.quitRequested());
-        game.update(kDt, kQ);
-        CHECK(game.state() == GameState::Menu);
+        CHECK(game.state() == GameState::Paused);
         CHECK(game.quitRequested());
+    }
+    SECTION("Q quits from a game over too: no screen leads back to the menu") {
+        game.endRun();
+        REQUIRE(game.state() == GameState::GameOver);
+        game.update(kDt, kQ);
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.quitRequested());
+    }
+    SECTION("the menu is where the game starts, and Q quits from it") {
+        Game fresh = makeMenuGame(7);
+        REQUIRE(fresh.state() == GameState::Menu);
+        fresh.update(kDt, kQ);
+        CHECK(fresh.quitRequested());
     }
     SECTION("Q means nothing in a run: a slip of the finger does not end it") {
         const float before = game.distance();
@@ -3283,15 +3289,16 @@ TEST_CASE("One press is one transition: Escape toggles the pause, Q climbs to th
         game.update(kDt, Input{.toggleInspect = true});
         CHECK(game.inspector().active());
         advance(game, 10, kConfirm); // Space is the wireframe toggle while inspecting
-        advance(game, 10, kQ);       // and Q is nothing there
+        advance(game, 10, kQ);       // and Q is nothing there: the walk does not quit the game
         CHECK(game.state() == GameState::Paused);
+        CHECK_FALSE(game.quitRequested());
         game.update(kDt, Input{.toggleInspect = true});
         CHECK_FALSE(game.inspector().active());
         CHECK(game.state() == GameState::Paused);
     }
 }
 
-TEST_CASE("Game over: confirm retries with the next seed, back returns to the menu",
+TEST_CASE("Game over: confirm retries with the next seed, back asks to quit",
           "[game][assets][states]") {
     fakegl::install();
     Game game = makeGame(7);
@@ -3306,7 +3313,7 @@ TEST_CASE("Game over: confirm retries with the next seed, back returns to the me
         CHECK(game.distance() == reached);
         CHECK(game.seed() == 7);
     }
-    SECTION("Escape means nothing either: Q is the way back") {
+    SECTION("Escape means nothing either: Q is the way out") {
         advance(game, 10, kEscape);
         CHECK(game.state() == GameState::GameOver);
         CHECK(game.seed() == 7);
@@ -3319,17 +3326,20 @@ TEST_CASE("Game over: confirm retries with the next seed, back returns to the me
         CHECK(game.distance() == 0.0F);
         CHECK_FALSE(game.newBest());
     }
-    SECTION("back loads the next seed behind the menu; confirm then starts that one") {
+    SECTION("back asks to quit and changes nothing else; the finished run counts") {
         game.update(kDt, kQ);
-        CHECK(game.state() == GameState::Menu);
-        CHECK(game.seed() == 8);
-        CHECK(game.distance() == 0.0F);
-        CHECK_FALSE(game.quitRequested());
-        CHECK(game.bestDistance() == static_cast<int>(reached)); // the finished run counts
-
-        game.update(kDt, kConfirm);
+        CHECK(game.quitRequested());
+        // Not a detour through the menu: the screen stays as it is until main leaves.
+        CHECK(game.state() == GameState::GameOver);
+        CHECK(game.seed() == 7);
+        CHECK(game.distance() == reached);
+        CHECK(game.bestDistance() == static_cast<int>(reached));
+    }
+    SECTION("confirm wins over back in one step") {
+        game.update(kDt, Input{.menu = {.confirm = true, .back = true}});
         CHECK(game.state() == GameState::Running);
         CHECK(game.seed() == 8);
+        CHECK_FALSE(game.quitRequested());
     }
     SECTION("endRun again is a no-op") {
         const int best = game.bestDistance();
@@ -3372,8 +3382,7 @@ TEST_CASE("The best distance rises on game over only, in whole metres", "[game][
             CHECK(game.bestDistance() == farther);
             CHECK(game.newBest());
         }
-        SECTION("the best outlives the way back through the menu") {
-            game.update(kDt, kQ);
+        SECTION("the best outlives a retry") {
             game.update(kDt, kConfirm);
             CHECK(game.state() == GameState::Running);
             CHECK(game.bestDistance() == reached);
@@ -3435,11 +3444,11 @@ TEST_CASE("Each state draws its screen over its own background", "[game][assets]
     };
     const auto pauseText = [&](int meters, int coins) {
         return kShapes + inked(screens::kPaused) + numbers(meters, coins) +
-               inked(screens::kResume) + inked(screens::kToMenu) + keys;
+               inked(screens::kResume) + inked(screens::kQuit) + keys;
     };
     const auto overText = [&](int meters, int coins) {
         return kShapes + inked(screens::kGameOver) + numbers(meters, coins) +
-               inked(screens::kRetry) + inked(screens::kToMenu) + keys;
+               inked(screens::kRetry) + inked(screens::kQuit) + keys;
     };
 
     SECTION("menu: the title and the buttons, no meter, the best once there is one") {
@@ -3617,12 +3626,6 @@ TEST_CASE("The time of day starts with the run and moves only while it runs",
 
         advance(game, 300);
         game.restart();
-        CHECK(game.timeOfDay() == sky.startTime);
-
-        advance(game, 300);
-        game.update(kDt, kEscape);
-        game.update(kDt, kQ); // paused, then the menu with the next run loaded
-        REQUIRE(game.state() == GameState::Menu);
         CHECK(game.timeOfDay() == sky.startTime);
     }
     SECTION("applyTuning: the day length from the next step, the start time from the next run") {

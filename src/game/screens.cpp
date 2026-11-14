@@ -199,7 +199,7 @@ void drawPause(Renderer& renderer, const Font& font, int meters, int coins) {
     (void)number(renderer, font, groupedNumber(buffer, coins), math::Vec2(column, kValueBaseline),
                  kValueCap, kAmber);
 
-    buttons(renderer, font, kResume, kToMenu, kTeal);
+    buttons(renderer, font, kResume, kQuit, kTeal);
 }
 
 void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, int bestMeters,
@@ -229,7 +229,7 @@ void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, i
                   math::Vec2(column + after, kBestBaseline), kBestCap, kCream);
     }
 
-    buttons(renderer, font, kRetry, kToMenu, kCoral);
+    buttons(renderer, font, kRetry, kQuit, kCoral);
 }
 
 } // namespace game::screens

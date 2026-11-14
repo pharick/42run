@@ -34,12 +34,11 @@ namespace screens = game::screens;
 
 namespace {
 
-constexpr std::array<std::string_view, 17> kEveryWord{
+constexpr std::array<std::string_view, 16> kEveryWord{
     screens::kTitleLead,  screens::kTitleTail, screens::kEdition,       screens::kPaused,
     screens::kGameOver,   screens::kBestLabel, screens::kDistanceLabel, screens::kCoinsLabel,
     screens::kBestPrefix, screens::kNewBest,   screens::kStart,         screens::kResume,
-    screens::kRetry,      screens::kQuit,      screens::kToMenu,        screens::kConfirmKey,
-    screens::kBackKey,
+    screens::kRetry,      screens::kQuit,      screens::kConfirmKey,    screens::kBackKey,
 };
 
 std::array<float, 4> asArray(math::Vec4 v) {
@@ -528,7 +527,7 @@ TEST_CASE("screens::drawMenu: the title in two colours, the best distance, start
     }
 }
 
-TEST_CASE("screens::drawPause: the run so far, resume and menu", "[game][screens][assets]") {
+TEST_CASE("screens::drawPause: the run so far, resume and quit", "[game][screens][assets]") {
     uicapture::install();
     Renderer renderer = makeRenderer();
     const Font font = shippedFont();
@@ -537,12 +536,12 @@ TEST_CASE("screens::drawPause: the run so far, resume and menu", "[game][screens
     SECTION("every line of the mockup, in order") {
         const std::vector<Quad> quads =
             frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 38, 13); });
-        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE38mCOINS13ResumerunSpaceMainmenuQ");
+        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE38mCOINS13ResumerunSpaceQuitgameQ");
     }
     SECTION("the numbers are the ones given, grouped") {
         const std::vector<Quad> quads =
             frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 12345, 1204); });
-        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE12,345mCOINS1,204ResumerunSpaceMainmenuQ");
+        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE12,345mCOINS1,204ResumerunSpaceQuitgameQ");
     }
     SECTION("the heading stays on the solid part of the panel") {
         CHECK(screens::kMargin + font.width(screens::kPaused, screens::kPausedCap) <
@@ -581,13 +580,13 @@ TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW 
         const std::vector<Quad> quads = frame(
             renderer, [&](Renderer& r) { screens::drawGameOver(r, font, 71, 22, 1782, false); });
         CHECK(spelled(quads, cells) ==
-              "GAMEOVERDISTANCE71mCOINS22BEST1,782mRetryrunSpaceMainmenuQ");
+              "GAMEOVERDISTANCE71mCOINS22BEST1,782mRetryrunSpaceQuitgameQ");
     }
     SECTION("a record: NEW BEST in the accent, in place of the best line") {
         const std::vector<Quad> quads = frame(
             renderer, [&](Renderer& r) { screens::drawGameOver(r, font, 1800, 40, 1800, true); });
         CHECK(spelled(quads, cells) ==
-              "GAMEOVERDISTANCE1,800mCOINS40NEWBESTRetryrunSpaceMainmenuQ");
+              "GAMEOVERDISTANCE1,800mCOINS40NEWBESTRetryrunSpaceQuitgameQ");
         // GAME OVER and NEW BEST: eight and seven coral letters.
         CHECK(std::ranges::count_if(quads, [&](const Quad& quad) {
                   return quad.glyph() && quad.fill == coral;
@@ -668,6 +667,6 @@ TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW 
             CHECK(quad.left() >= 0.0F);
         }
         CHECK(spelled(quads, cells) == "GAMEOVERDISTANCE999,999,999mCOINS999,999,999BEST"
-                                       "999,999,999mRetryrunSpaceMainmenuQ");
+                                       "999,999,999mRetryrunSpaceQuitgameQ");
     }
 }

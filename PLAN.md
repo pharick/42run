@@ -1867,8 +1867,9 @@ pooling, interleaved vs separate vertex buffers.
 > **2026-11-14 note (M4.17c, the keys):** asked for by the user after seeing the screens, and
 > written by Claude ("do it for me"). Space alone confirms: start, resume, retry. Escape
 > pauses a run and resumes it from the pause, and does nothing on the menu or on game over. Q
-> goes to the main menu from a pause or a game over and quits from the menu; in a run it does
-> nothing. Enter is left to the inspector's next slot. For that the platform has a `Q` key in
+> quits from every screen: the menu, a pause and a game over. In a run it does nothing. So
+> the menu is seen once, when the game starts: nothing leads back to it, and `Game::enterMenu`
+> is gone. Enter is left to the inspector's next slot. For that the platform has a `Q` key in
 > its three backends, `MenuInput` a third edge, `resume`, and the key chips read "Space" and
 > "Q". The Win32 and X11 mappings are built and tested by CI only: nobody has pressed Q there.
 - [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first

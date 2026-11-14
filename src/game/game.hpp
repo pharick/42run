@@ -28,7 +28,7 @@ namespace game {
 
 /**
  * Where the run is: Menu with a fresh run loaded behind it, Running until a collision or a pause,
- * Paused with everything frozen, GameOver until a retry or the way back to the menu.
+ * Paused with everything frozen, GameOver until a retry.
  */
 enum class GameState : std::uint8_t {
     Menu,
@@ -111,13 +111,13 @@ public:
 
     /**
      * One step of `deltaTime` seconds in the current state, at most one transition per call.
-     * Menu: `confirm` starts the loaded run, `back` asks to quit. Running: `pause` pauses, else
-     * the run advances: player input, speed from the difficulty curve, the move split into
-     * sub-steps of at most kMaxStep with a collision test after each, then the camera. Paused:
-     * `confirm` or `resume` resumes, `back` goes to the menu. GameOver: the runner falls and the
-     * companion sits; `confirm` retries with the next seed, `back` goes to the menu. The inspect
-     * toggle works in any state, and `resume` leaves the orbit walk. Keeps the feet and the
-     * camera it started from, so render() and camera() can blend from them. Never allocates.
+     * Menu: `confirm` starts the loaded run. Running: `pause` pauses, else the run advances:
+     * player input, speed from the difficulty curve, the move split into sub-steps of at most
+     * kMaxStep with a collision test after each, then the camera. Paused: `confirm` or `resume`
+     * resumes. GameOver: the runner falls and the companion sits; `confirm` retries with the
+     * next seed. On each of the three screens `back` asks to quit. The inspect toggle works in
+     * any state, and `resume` leaves the orbit walk. Keeps the feet and the camera it started
+     * from, so render() and camera() can blend from them. Never allocates.
      */
     void update(float deltaTime, const Input& input);
     /**
@@ -168,7 +168,7 @@ public:
     [[nodiscard]] int bestDistance() const noexcept;
     /** True when the run that just ended set bestDistance(); cleared by the next start. */
     [[nodiscard]] bool newBest() const noexcept;
-    /** True once `back` was pressed on the menu; main leaves the loop. */
+    /** True once `back` was pressed on a screen; main leaves the loop. */
     [[nodiscard]] bool quitRequested() const noexcept;
     /** Time of day of the current run, 0 midnight to 1. */
     [[nodiscard]] float timeOfDay() const noexcept;
@@ -195,8 +195,6 @@ private:
      * and the blend, leaves the orbit walk and prints the seed line. The state is the caller's.
      */
     void loadRun(std::uint32_t seed);
-    /** Loads a fresh run with the next seed and shows the menu over it. */
-    void enterMenu();
     /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
     void advanceRun(float deltaTime, const PlayInput& input);
     /** distance() in whole metres, clamped to [0, Hud::kMaxValue]. */

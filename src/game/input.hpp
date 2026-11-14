@@ -5,7 +5,7 @@ namespace game {
 /** The screens' controls, each an edge. */
 struct MenuInput {
     bool confirm{false}; // Space: start, resume, retry
-    bool back{false};    // Q: to the main menu; out of the game from it
+    bool back{false};    // Q: out of the game, from any screen
     bool resume{false};  // Esc: back into the run from the pause; out of the inspector's walk
 };
 
