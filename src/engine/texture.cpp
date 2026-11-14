@@ -6,14 +6,17 @@
 
 namespace engine {
 
-Texture::Texture(const Image& image) : width_{image.width}, height_{image.height} {
+Texture::Texture(const Image& image, TextureFilter filter)
+    : width_{image.width}, height_{image.height} {
     GL_CHECK(gl::GenTextures(1, &id_));
     GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, id_));
     GL_CHECK(gl::PixelStorei(GL_UNPACK_ALIGNMENT, 1));
     GL_CHECK(gl::TexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, width_, height_, 0, GL_RGB, GL_UNSIGNED_BYTE,
                             image.rgb.data()));
-    GL_CHECK(gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST));
-    GL_CHECK(gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST));
+    GL_CHECK(gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER,
+                               filter == TextureFilter::Nearest ? GL_NEAREST : GL_LINEAR));
+    GL_CHECK(gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER,
+                               filter == TextureFilter::Nearest ? GL_NEAREST : GL_LINEAR));
     GL_CHECK(gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE));
     GL_CHECK(gl::TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE));
 }

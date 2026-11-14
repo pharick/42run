@@ -157,3 +157,8 @@ run_add_test(test_frame_reporter test_frame_reporter.cpp LIBS app)
 
 # M4.7: app/best_distance - the best-distance file: round trip, missing, malformed, unwritable.
 run_add_test(test_best_distance test_best_distance.cpp LIBS app)
+
+# M4.17b: engine/font - the interface font. Its metrics file: a good one, every bad line, the
+# shipped assets/fonts/ui.txt. Its pen: widths, the quads of a line read back from the uniforms,
+# the three alignments, unknown characters, no allocation.
+run_add_test(test_font test_font.cpp ASSETS LIBS platform)

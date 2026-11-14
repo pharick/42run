@@ -63,6 +63,11 @@ struct PostSettings {
     float outlineEnd{45.0F};                       // m from the eye, no line from here on
 };
 
+enum class UiSource : std::uint8_t {
+    Shape,
+    Glyph,
+};
+
 /** One rectangle of the interface, in HUD canvas units, origin bottom-left. */
 struct UiQuad {
     math::Vec2 origin;       // bottom-left corner
@@ -73,7 +78,10 @@ struct UiQuad {
     float borderWidth{0.0F}; // canvas units, inside the edge
     float radius{0.0F};      // canvas units, every corner
     /** The 45 degree cut of each corner: top left, top right, bottom right, bottom left. */
-    math::Vec4 cut; // canvas units
+    math::Vec4 cut;                   // canvas units
+    UiSource source{UiSource::Shape}; // the origin of this quad's content
+    math::Vec4 cell;
+    float weight{0.0F};
 };
 
 /**
@@ -94,6 +102,7 @@ public:
     static constexpr float kBrightnessBlend{4.0F};        // m, total width of the zone edge
     static constexpr std::size_t kMaxPointLights{64};     // the shader's array size
     static constexpr float kNoFog{1.0e9F};                // start and end for an unfogged pass
+    static constexpr float kUiAtlasSpread{8.0F}; // the spread of the font atlas in atlas texels
 
     /** The part of each mesh a list draws. */
     enum class IndexRange : std::uint8_t { All, Opaque, Blended };
@@ -173,7 +182,7 @@ private:
 
     Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
              ShaderProgram postShaderProgram, ShaderProgram uiShaderProgram, Texture paletteTexture,
-             Texture emissiveLightMask);
+             Texture emissiveLightMask, Texture uiFontMap);
 
     /**
      * Draws `range` of each item with the current program, rebinding the VAO only when it
@@ -222,6 +231,7 @@ private:
     Texture paletteTexture_;
     /** Palette layout: red is 1 where the swatch is unlit, green is the swatch's opacity. */
     Texture emissiveLightMask_;
+    Texture uiFontMap_;
     math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
     std::vector<DrawItem> drawList_;
     std::vector<DrawItem> wireframeList_;

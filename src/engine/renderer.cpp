@@ -47,10 +47,20 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
     }
     Texture emissiveLightMask(*emissiveLightMaskImage);
 
+    const std::optional<Image> uiFontMapImage = loadBmp(assetRoot / "fonts/ui.bmp");
+    if (!uiFontMapImage) {
+        return std::nullopt; // loadBmp printed the reason
+    }
+    Texture uiFontMap(*uiFontMapImage, TextureFilter::Linear);
+
     return Renderer{
-        std::move(*objectsShaderProgram), std::move(*skyShaderProgram),
-        std::move(*postShaderProgram),    std::move(*uiShaderProgram),
-        std::move(paletteTexture),        std::move(emissiveLightMask),
+        std::move(*objectsShaderProgram),
+        std::move(*skyShaderProgram),
+        std::move(*postShaderProgram),
+        std::move(*uiShaderProgram),
+        std::move(paletteTexture),
+        std::move(emissiveLightMask),
+        std::move(uiFontMap),
     };
 }
 
@@ -254,6 +264,10 @@ void Renderer::renderUi() {
     uiShaderProgram_.setMat4("uProjectionMatrix",
                              math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
     uiShaderProgram_.setFloat("uPixel", kHudHeight / static_cast<float>(framebufferHeight_));
+    uiShaderProgram_.setFloat("uSpread", kUiAtlasSpread);
+
+    uiFontMap_.bind(4);
+    uiShaderProgram_.setInt("uFontMap", 4);
 
     GL_CHECK(gl::BindVertexArray(unitQuadMesh_.vao()));
 
@@ -266,6 +280,9 @@ void Renderer::renderUi() {
         uiShaderProgram_.setVec4("uCut", quad.cut);
         uiShaderProgram_.setFloat("uBorderWidth", quad.borderWidth);
         uiShaderProgram_.setFloat("uRadius", quad.radius);
+        uiShaderProgram_.setInt("uSource", static_cast<int>(quad.source));
+        uiShaderProgram_.setVec4("uCell", quad.cell);
+        uiShaderProgram_.setFloat("uWeight", quad.weight);
         GL_CHECK(
             gl::DrawElements(GL_TRIANGLES, unitQuadMesh_.indexCount(), GL_UNSIGNED_INT, nullptr));
         ++lastFrameStats_.drawCalls;
@@ -324,12 +341,12 @@ void Renderer::setLight(const DirectionalLight& light) noexcept {
 
 Renderer::Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
                    ShaderProgram postShaderProgram, ShaderProgram uiShaderProgram,
-                   Texture paletteTexture, Texture emissiveLightMask)
+                   Texture paletteTexture, Texture emissiveLightMask, Texture uiFontMap)
     : objectsShaderProgram_{std::move(objectsShaderProgram)},
       skyShaderProgram_{std::move(skyShaderProgram)},
       postShaderProgram_{std::move(postShaderProgram)},
       uiShaderProgram_{std::move(uiShaderProgram)}, paletteTexture_{std::move(paletteTexture)},
-      emissiveLightMask_{std::move(emissiveLightMask)} {
+      emissiveLightMask_{std::move(emissiveLightMask)}, uiFontMap_{std::move(uiFontMap)} {
     drawList_.reserve(kDefaultDrawListCapacity);
     wireframeList_.reserve(kDefaultDrawListCapacity);
     hudList_.reserve(kDefaultDrawListCapacity);

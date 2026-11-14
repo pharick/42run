@@ -217,7 +217,9 @@ the interface's rectangles (M4.17a), under the glyphs, through a fourth program,
 fragment shader works out a signed distance to the edge of a box with rounded corners and 45
 degree cuts, in canvas units, and turns it into coverage over one pixel (`uPixel` is
 `kHudHeight` over the framebuffer's height), so the edge is smooth at any window size and an
-outline keeps its width around a corner. See `engine::UiQuad`. Alpha only counts in
+outline keeps its width around a corner. A quad whose `source` is `Glyph` takes that distance
+from the font atlas instead (M4.17b, see the font section below), so a letter gets the same
+edge, outline and blending as a rectangle. See `engine::UiQuad`. Alpha only counts in
 the glass pass (M4.12): after every opaque index range is drawn, the renderer turns blending on and
 depth writes off and draws the blended tail of each mesh that has one. The sky (M4.11) is a
 second program, `sky.vert` / `sky.frag`, drawn first as one full-screen triangle with the depth
@@ -258,6 +260,14 @@ A capital is 0.7012 em high, so text whose capitals are `h` canvas units high ha
 `h / 0.7012`. Moving the 0.5 threshold makes the face lighter or bolder without a second atlas;
 about 0.02 em each way stays clean, the stems are 0.11 em wide. The tool writes no kerning:
 the pen moves by `advance` alone.
+
+`engine::Font` reads the metrics and turns a string into quads: `width(text, capHeight)`
+measures a line and `draw(...)` queues one glyph quad per inked character along a baseline,
+left, centred or right against its anchor. Text is sized by the height of a capital in canvas
+units, as the HUD's glyph meshes are. A character outside ASCII 32 to 126 draws as `?`. The
+renderer binds the atlas on texture unit 4 with a linear filter; the shader turns a texel's value
+into texels of distance with `Renderer::kUiAtlasSpread`, and `Font` refuses a metrics file whose
+spread differs from it.
 
 Barlow Condensed is under the SIL Open Font License 1.1: `fonts/OFL.txt`.
 

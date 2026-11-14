@@ -4,15 +4,22 @@
 
 #include <GL/glcorearb.h>
 
+#include <cstdint>
+
 namespace engine {
 
+enum class TextureFilter : std::uint8_t {
+    Nearest,
+    Linear,
+};
+
 /**
- * An RGB8 Image uploaded as a 2D texture (nearest filtering, clamp to edge). Owns the GL object;
- * moves transfer it. Needs a current GL context.
+ * An RGB8 Image uploaded as a 2D texture (nearest or linear filtering, clamp to edge). Owns the GL
+ * object; moves transfer it. Needs a current GL context.
  */
 class Texture {
 public:
-    explicit Texture(const Image& image);
+    explicit Texture(const Image& image, TextureFilter filter = TextureFilter::Nearest);
 
     ~Texture();
 

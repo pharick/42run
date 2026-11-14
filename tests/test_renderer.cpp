@@ -114,6 +114,12 @@ constexpr GLint kLocUiCut = 35;
 constexpr GLint kLocUiBorderWidth = 36;
 constexpr GLint kLocUiRadius = 37;
 constexpr GLint kLocUiPixel = 38;
+// The glyph mode (M4.17b).
+constexpr GLint kLocUiFontMap = 39;
+constexpr GLint kLocUiSource = 40;
+constexpr GLint kLocUiCell = 41;
+constexpr GLint kLocUiSpread = 42;
+constexpr GLint kLocUiWeight = 43;
 
 // True for the three sky colors: recorded apart, so `vec3s` stays the objects program's.
 constexpr bool isSkyColor(GLint location) {
@@ -126,16 +132,16 @@ constexpr bool isPostSetting(GLint location) {
            (location >= kLocNear && location <= kLocOutlineStrength);
 }
 
-// True for the interface pass's floats and vec4s (M4.17a), recorded apart too. Its projection is
-// a matrix and stays in `mat4s`.
+// True for the interface pass's floats, vec4s and ints (M4.17a, M4.17b), recorded apart too. Its
+// projection is a matrix and stays in `mat4s`.
 constexpr bool isUiSetting(GLint location) {
-    return location >= kLocUiRect && location <= kLocUiPixel;
+    return location >= kLocUiRect && location <= kLocUiWeight;
 }
 
-// One upload of an interface setting: a float, or a vec4's four.
+// One upload of an interface setting: a float or an int, or a vec4's four.
 struct UiUpload {
     GLint location;
-    std::array<float, 4> value; // a float setting fills the first
+    std::array<float, 4> value; // a float or an int setting fills the first
     GLuint program;             // current when it was uploaded
     std::size_t draws;          // DrawElements calls recorded before it: which draw it is for
 };
@@ -188,6 +194,8 @@ struct FakeGl {
     GLuint boundTexture{0};
     std::vector<std::pair<GLenum, GLuint>> textureBinds; // (active unit, texture)
     std::map<GLuint, GLint> textureFormats;              // internal format of each TexImage2D
+    std::map<GLuint, GLint> minFilters;                  // GL_TEXTURE_MIN_FILTER of each texture
+    std::map<GLuint, GLint> magFilters;                  // GL_TEXTURE_MAG_FILTER of each texture
     // Mesh path.
     GLuint boundVao{0};
     std::vector<GLuint> vaoBinds;          // every BindVertexArray argument, 0 included
@@ -311,12 +319,24 @@ GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
         {"uBorderWidth", kLocUiBorderWidth},
         {"uRadius", kLocUiRadius},
         {"uPixel", kLocUiPixel},
+        {"uFontMap", kLocUiFontMap},
+        {"uSource", kLocUiSource},
+        {"uCell", kLocUiCell},
+        {"uSpread", kLocUiSpread},
+        {"uWeight", kLocUiWeight},
     };
     const auto it = kLocations.find(name);
     return it == kLocations.end() ? -1 : it->second;
 }
 void APIENTRY fakeUniform1i(GLint location, GLint v0) {
-    g.ints.emplace_back(location, v0);
+    if (isUiSetting(location)) { // the atlas' sampler and a quad's source: `ints` stays the others'
+        g.uiUploads.push_back({.location = location,
+                               .value = {static_cast<float>(v0), 0.0F, 0.0F, 0.0F},
+                               .program = g.currentProgram,
+                               .draws = g.draws.size()});
+    } else {
+        g.ints.emplace_back(location, v0);
+    }
     g.trace.emplace_back("Uniform1i " + std::to_string(location));
 }
 void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
@@ -433,7 +453,13 @@ void APIENTRY fakeTexImage2D(GLenum /*target*/, GLint /*level*/, GLint internalF
         g.textureFormats[g.textureBinds.back().second] = internalFormat;
     }
 }
-void APIENTRY fakeTexParameteri(GLenum /*target*/, GLenum /*pname*/, GLint /*param*/) {}
+void APIENTRY fakeTexParameteri(GLenum /*target*/, GLenum pname, GLint param) {
+    if (pname == GL_TEXTURE_MIN_FILTER) {
+        g.minFilters[g.boundTexture] = param;
+    } else if (pname == GL_TEXTURE_MAG_FILTER) {
+        g.magFilters[g.boundTexture] = param;
+    }
+}
 
 // --- mesh stand-ins.
 void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* arrays) {
@@ -722,7 +748,7 @@ static_assert(std::is_nothrow_move_constructible_v<Renderer>);
 static_assert(std::is_nothrow_move_assignable_v<Renderer>);
 
 // ------------------------------------------------------------------ create
-TEST_CASE("Renderer::create loads the four shader programs, the palette and the emissive mask",
+TEST_CASE("Renderer::create loads four shader programs, the palette, the mask and the font atlas",
           "[engine][renderer][assets]") {
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
@@ -731,7 +757,7 @@ TEST_CASE("Renderer::create loads the four shader programs, the palette and the 
         const std::optional<Renderer> renderer = Renderer::create(root);
         CHECK(renderer.has_value());
         CHECK(g.livePrograms.size() == 4); // objects + sky + post + ui
-        CHECK(g.liveTextures.size() == 2); // palette + emissive light mask
+        CHECK(g.liveTextures.size() == 3); // palette + emissive light mask + font atlas
         CHECK(g.liveFramebuffers.empty()); // the target waits for the first frame's size
     }
     SECTION("fails cleanly when the assets are missing") {
@@ -810,6 +836,26 @@ TEST_CASE("Renderer::create loads the four shader programs, the palette and the 
         const std::optional<Renderer> renderer = Renderer::create(dir.path());
         CHECK_FALSE(renderer.has_value());
         CHECK(err.str().find("ui.") != std::string::npos);
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("fails cleanly when only the font atlas is missing, naming it") {
+        // M4.17b: the four programs and two textures made before the failure must go again.
+        const TempDir dir;
+        fs::create_directories(dir.path() / "shaders");
+        fs::create_directories(dir.path() / "images");
+        for (const char* file :
+             {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+              "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag", "shaders/ui.vert",
+              "shaders/ui.frag", "images/palette.bmp", "images/emissive_light_mask.bmp"}) {
+            fs::copy_file(root / file, dir.path() / file);
+        }
+
+        const CaptureStderr err;
+        const std::optional<Renderer> renderer = Renderer::create(dir.path());
+        CHECK_FALSE(renderer.has_value());
+        CHECK(err.str().find("ui.bmp") != std::string::npos);
+        CHECK(std::ranges::count(err.str(), '\n') == 1); // loadBmp's line and no second one
         CHECK(g.livePrograms.empty());
         CHECK(g.liveTextures.empty());
     }
@@ -1275,10 +1321,12 @@ UiQuad panelQuad() {
         .borderWidth = 0.0F,
         .radius = 0.0F,
         .cut = math::Vec4(0.0F, 0.0F, 0.0F, 0.0F),
+        .cell = math::Vec4(0.0F, 0.0F, 0.0F, 0.0F), // no source and no weight: the defaults
     };
 }
 
-// An outlined button with one cut corner: every field differs from the panel's.
+// An outlined button with one cut corner, read from the font atlas: every field differs from
+// the panel's. No real quad is both; this one is here to tell the uniforms apart.
 UiQuad buttonQuad() {
     return {
         .origin = math::Vec2(10.5F, 25.9F),
@@ -1289,6 +1337,9 @@ UiQuad buttonQuad() {
         .borderWidth = 0.15F,
         .radius = 0.4F,
         .cut = math::Vec4(0.25F, 0.5F, 1.3F, 0.75F),
+        .source = engine::UiSource::Glyph,
+        .cell = math::Vec4(0.8125F, 0.75F, 0.0625F, 0.125F),
+        .weight = 1.25F,
     };
 }
 
@@ -1409,7 +1460,7 @@ TEST_CASE("submitUi draws the interface's rectangles between the wireframes and 
         CHECK_FALSE(wire.blend);
         CHECK(wire.program == lit.program);
     }
-    SECTION("each quad's seven uniforms go up in submit order, before its draw") {
+    SECTION("each quad's ten uniforms go up in submit order, before its draw") {
         // `draws` is how many DrawElements came before the upload: 2 for the first quad (the
         // lit mesh and the wireframe), 3 for the second.
         const auto check = [](GLint location, std::array<float, 4> one, std::array<float, 4> two) {
@@ -1432,6 +1483,54 @@ TEST_CASE("submitUi draws the interface's rectangles between the wireframes and 
         check(kLocUiCut, asArray(panel.cut), {0.25F, 0.5F, 1.3F, 0.75F});
         check(kLocUiBorderWidth, {0.0F, 0.0F, 0.0F, 0.0F}, {0.15F, 0.0F, 0.0F, 0.0F});
         check(kLocUiRadius, {0.0F, 0.0F, 0.0F, 0.0F}, {0.4F, 0.0F, 0.0F, 0.0F});
+        // M4.17b. The source as ui.frag's int: 0 the rectangle's own edge, 1 the font atlas'. A
+        // quad that names no source is a shape, with no cell and no weight.
+        check(kLocUiSource, {0.0F, 0.0F, 0.0F, 0.0F}, {1.0F, 0.0F, 0.0F, 0.0F});
+        check(kLocUiCell, {0.0F, 0.0F, 0.0F, 0.0F}, {0.8125F, 0.75F, 0.0625F, 0.125F});
+        check(kLocUiWeight, {0.0F, 0.0F, 0.0F, 0.0F}, {1.25F, 0.0F, 0.0F, 0.0F});
+        CHECK(panel.source == engine::UiSource::Shape);
+        CHECK(static_cast<int>(engine::UiSource::Shape) == 0);
+        CHECK(static_cast<int>(engine::UiSource::Glyph) == 1);
+    }
+    SECTION("the font atlas is bound on a unit of its own and named to the shader once") {
+        // M4.17b. Units 0 to 3 hold the palette, the mask, the scene and its depth.
+        const std::vector<UiUpload> samplers = uiUploadsAt(kLocUiFontMap);
+        REQUIRE(samplers.size() == 1);
+        CHECK(samplers[0].value[0] == 4.0F);
+        CHECK(samplers[0].program == g.uiProgram);
+        CHECK(samplers[0].draws <= 2); // before the first quad
+        const auto heldOn = [](GLenum unit) {
+            const auto bind =
+                std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                     [unit](const auto& b) { return b.first == unit; });
+            REQUIRE(bind != g.textureBinds.rend());
+            return bind->second;
+        };
+        const GLuint atlas = heldOn(GL_TEXTURE4);
+        CHECK(g.liveTextures.contains(atlas));
+        for (const GLenum unit :
+             {GLenum{GL_TEXTURE0}, GLenum{GL_TEXTURE1}, GLenum{GL_TEXTURE2}, GLenum{GL_TEXTURE3}}) {
+            CHECK(heldOn(unit) != atlas);
+        }
+        // Bound once a frame, not once a quad.
+        CHECK(std::ranges::count(g.textureBinds, std::pair<GLenum, GLuint>{GL_TEXTURE4, atlas}) ==
+              1);
+
+        // A distance field is read between its texels: that is what makes one atlas sharp at
+        // every size. The palette and the mask are grids of flat swatches and must not blend.
+        CHECK(g.minFilters.at(atlas) == GL_LINEAR);
+        CHECK(g.magFilters.at(atlas) == GL_LINEAR);
+        for (const GLenum unit : {GLenum{GL_TEXTURE0}, GLenum{GL_TEXTURE1}}) {
+            CHECK(g.minFilters.at(heldOn(unit)) == GL_NEAREST);
+            CHECK(g.magFilters.at(heldOn(unit)) == GL_NEAREST);
+        }
+    }
+    SECTION("the atlas' spread goes up once a frame: what turns a texel's value into texels") {
+        const std::vector<UiUpload> spreads = uiUploadsAt(kLocUiSpread);
+        REQUIRE(spreads.size() == 1);
+        CHECK(spreads[0].value[0] == Renderer::kUiAtlasSpread);
+        CHECK(spreads[0].program == g.uiProgram);
+        CHECK(spreads[0].draws <= 2);
     }
     SECTION("the canvas projection and the size of a pixel go up once a frame, before the quads") {
         const std::vector<Mat4> projections = uploadsAt(kLocUiProjection);
@@ -2114,7 +2213,8 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
             REQUIRE(held != g.textureBinds.rend());
             CHECK(held->second != bind->second);
         }
-        CHECK(g.liveTextures.size() == 4); // palette, mask, the target's color and depth
+        // The palette, the mask, the font atlas, and the target's color and depth.
+        CHECK(g.liveTextures.size() == 5);
     }
     SECTION("the post shader reads the scene's depth texture on a fourth unit (M4.6c)") {
         const auto unitOf = [](GLint location) {
@@ -2220,7 +2320,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
     REQUIRE(g.liveFramebuffers.size() == 1);
     const GLuint first = *g.liveFramebuffers.begin();
     const std::set<GLuint> firstTextures = g.liveTextures;
-    REQUIRE(firstTextures.size() == 4);
+    REQUIRE(firstTextures.size() == 5); // three of the renderer's own, two of the target's
 
     SECTION("frames of one size share one target") {
         for (int i = 0; i < 5; ++i) {
@@ -2234,7 +2334,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
         (void)frame(3200, 1800);
         REQUIRE(g.liveFramebuffers.size() == 1);
         CHECK(*g.liveFramebuffers.begin() != first);
-        CHECK(g.liveTextures.size() == 4); // two new ones for the two released
+        CHECK(g.liveTextures.size() == 5); // two new ones for the two released
         CHECK(g.liveTextures != firstTextures);
         // And the scene of that frame went into the new one.
         CHECK(g.draws.back().framebuffer == *g.liveFramebuffers.begin());

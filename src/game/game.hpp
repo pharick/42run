@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/camera.hpp"
+#include "engine/font.hpp"
 #include "engine/renderer.hpp"
 #include "game/character.hpp"
 #include "game/collectibles.hpp"
@@ -177,8 +178,8 @@ private:
 
     explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
                   CharacterRig characterRig, CompanionRig companionRig,
-                  CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
-                  GameTuning tuning);
+                  CollectibleField collectibles, ObstacleField obstacles, engine::Font font,
+                  std::uint32_t seed, GameTuning tuning);
 
     /** The chase camera for where the player stands now: behind and above the floor there. */
     [[nodiscard]] engine::Camera chaseCamera() const noexcept;
@@ -221,6 +222,7 @@ private:
     Inspector inspector_;
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started
+    engine::Font font_;             // the font used for rendering text in the game
     float speed_{difficultyTuning_.baseSpeed};
     float runTime_{0.0F};
     float timeOfDay_{0.0F};     // 0 midnight to 1, 0.5 noon

@@ -128,6 +128,11 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // ObstacleField::create printed the reason
     }
 
+    std::optional<engine::Font> font = engine::Font::load(assetRoot / "fonts/ui.txt");
+    if (!font) {
+        return std::nullopt; // engine::Font::load printed the reason
+    }
+
     return Game{std::move(*meshRegistry),
                 std::move(chunkLibrary),
                 std::move(kit),
@@ -136,6 +141,7 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
                 *companionRig,
                 *collectibles,
                 *obstacles,
+                *font,
                 seed,
                 tuning};
 }
@@ -534,12 +540,13 @@ void Game::rebaseIfFar() noexcept {
 
 Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, Hud hud,
            CharacterRig characterRig, CompanionRig companionRig, CollectibleField collectibles,
-           ObstacleField obstacles, std::uint32_t seed, GameTuning tuning)
+           ObstacleField obstacles, engine::Font font, std::uint32_t seed, GameTuning tuning)
     : meshes_{std::move(meshes)}, chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)},
       hud_{std::move(hud)}, characterRig_{characterRig}, companionRig_{companionRig},
       collectibles_{collectibles}, obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag("kit")},
       generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
-      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light} {
+      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light},
+      font_{font} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 

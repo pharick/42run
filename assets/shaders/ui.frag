@@ -9,9 +9,15 @@ uniform vec4 uCut;          // 45 degree cuts: top left, top right, bottom right
 uniform float uBorderWidth; // inside the edge, 0 for no outline
 uniform float uRadius;      // every corner, 0 for a sharp one
 uniform float uPixel;       // canvas units per framebuffer pixel
+uniform sampler2D uFontMap; // the font atlas for glyphs
+uniform int uSource;        // 0 - shape, 1 - glyph
+uniform vec4 uCell;         // the glyph's cell: x, y, width, height.
+uniform float uSpread;      // texels the atlas' distance reaches each way
+uniform float uWeight;      // the glyph's weight; texels, positive is bolder
 
 in vec2 vLocal;   // canvas units from the rectangle's centre
 in float vAcross; // 0 at the left edge, 1 at the right
+in vec2 vCell;    // texture coordinate in the font map
 
 out vec4 fragColor;
 
@@ -55,7 +61,18 @@ void main()
     float cut = clamp(vLocal.y < 0.0 ? cutBottom : cutTop, 0.0, shortest);
     float radius = clamp(uRadius, 0.0, shortest);
 
-    float d = shapeDistance(vLocal, halfSize, radius, cut);
+    float d;
+    if (uSource == 1) {
+        /* Glyph */
+        float value = texture(uFontMap, vCell).r;
+        float texels = (0.5 - value) * 2.0 * uSpread - uWeight;
+        float perTexel = uRect.z / (uCell.z * textureSize(uFontMap, 0).x);
+        d = texels * perTexel;
+    } else {
+        /* Shape */
+        d = shapeDistance(vLocal, halfSize, radius, cut);
+    }
+
     float whole = coverage(d);                           // the shape
     float inside = coverage(d + max(uBorderWidth, 0.0)); // the shape without its outline
     float ring = whole - inside;                         // the outline alone

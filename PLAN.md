@@ -22,7 +22,7 @@ and scaffolds glue only.
   M4.9, M4.11b, M4.15d (the runner's slide pose), M4.17 (the interface from the mockups) and
   M4.18 (the story: portraits and speech bubbles).
 - **M5** has not started.
-- 39 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 40 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 
 > **2026-11-12 note (revision):** this section and "What is next" are new. The sections from
@@ -35,28 +35,26 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.17b Text from a distance field** (font tool and atlas Claude's, the rest yours). Mixed
-   case text at any size from one atlas.
-2. **M4.17c The three screens** (yours). Menu, pause and game over as in `docs/ui_*.png`.
-3. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
-4. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
-5. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
+1. **M4.17c The three screens** (yours). Menu, pause and game over as in `docs/ui_*.png`.
+2. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
+3. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
+4. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
    in the run.
-6. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+5. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-7. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
+6. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
    dips and the lean are done (M4.15a to c). The slide pose closes the rig once M4.8 is in.
-8. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+7. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-9. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+8. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-10. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-11. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-12. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-13. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
-14. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-15. **M5 Packaging**, then the evaluation README.
+9. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+10. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+11. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+12. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
+13. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+14. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.17d Run HUD in the new font**, **M4.17e Menu shot** (the
@@ -160,7 +158,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 character, companion, hud, screens, sky, daylight, inspector, input
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 37 suites; support/ (fake GL, temp dir, stderr capture,
+├─ tests/            test_<topic>.cpp, 40 suites; support/ (fake GL, temp dir, stderr capture,
 │                    allocation counter); fixtures/
 ├─ docs/             the concept image the kit was built from
 └─ .github/workflows/ci.yml
@@ -1757,7 +1755,7 @@ pooling, interleaved vs separate vertex buffers.
         with the rectangle and the edge is smooth without multisampling. **Done when** a
         fading panel, a filled button with one cut corner, an outlined one and a rounded
         chip are sharp at 1280 x 720 and at 3840 x 2160, and `FrameStats` counts them.
-      - [ ] **M4.17b Text from a distance field.** `tools/fontgen.py` (Claude's) builds
+      - [x] **M4.17b Text from a distance field.** `tools/fontgen.py` (Claude's) builds
         `assets/fonts/ui.bmp`, a distance-field atlas of ASCII 32 to 126, and `ui.txt`, one
         line per glyph with its atlas rectangle, bearings and advance. The font is Barlow
         Condensed, under the Open Font License, the nearest free match to the mockups; its
@@ -1812,6 +1810,33 @@ pooling, interleaved vs separate vertex buffers.
 >   by Claude: 1280 x 720 and 3840 x 2160, and any driver but macOS.
 > - Tests: two cases in `test_renderer` for the pass, one in `test_primitives`, `setVec4` in
 >   `test_shader`. The pass was broken 26 ways in a scratch copy and the tests caught all 26.
+> **2026-11-14 note (M4.17b, as built):** the engine side and the glyph branch of `ui.frag` are
+> the user's. `tools/fontgen.py`, the atlas and the metrics are Claude's. Of `Font`, the user
+> wrote the interface and the skeleton; the parsing, `width` and `draw` were written by Claude at
+> the user's request ("finish font parsing for me", "finish draw for me").
+> - Deviation: `Font` lives in `src/engine/`, not in `src/game/`. It knows nothing of the game.
+> - Deviation: `UiQuad` has no separate glyph mode with its own shader path. It has a
+>   `source`, `Shape` or `Glyph`, and the two differ in one number: where the distance to the
+>   edge comes from. Everything after it is shared, so text takes an outline and a weight from
+>   the same code as a rectangle.
+> - The distance: `(0.5 - value) * 2 * spread - weight` texels, times the quad's width over the
+>   cell's width in texels, which is canvas units per texel. Without that last factor the edge
+>   is soft at one size and jagged at another.
+> - The spread is `Renderer::kUiAtlasSpread`, uploaded once a frame, not a constant in the
+>   GLSL. `Font::parse` refuses a file whose spread differs, so the atlas and the shader
+>   cannot drift apart unseen.
+> - One face, SemiBold. A lighter or bolder one is a `weight` in em, about 0.02 each way; the
+>   stems are 0.11 em wide. No kerning.
+> - Text is sized by the height of a capital, as `Hud::drawText` is. A capital is 0.7012 em.
+> - The atlas is on texture unit 4, linear. The palette and the mask stay nearest.
+> - `Game` loads the font and nothing draws with it yet: that is M4.17c.
+> - Seen: the mockup's menu strings with rulers on the baseline, the cap height and the
+>   measured end, in one window on a retina display, in a scratch copy. Sharp at capitals of
+>   1.7 and of 16 units. Not seen by Claude: 1280 x 720 and 3840 x 2160, and any driver but
+>   macOS.
+> - Tests: `tests/test_font.cpp`, and the atlas' unit, filter and uniforms in `test_renderer`.
+>   The parser was broken 35 ways in a scratch copy and the pen 37 ways. All were caught but
+>   one equivalent change and one that does not compile.
 - [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
       draft of the lines, tests and docs Claude's). The runner is Mint, a 42 Bangkok student
       late for her evaluation. Her face and a speech bubble sit in the top left corner and
