@@ -382,8 +382,8 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
           "[engine][shader]") {
     installFakeGl();
     const ShaderFiles files;
-    g.uniforms = {{"uModel", 3}, {"uColor", 7}, {"uTime", 1},
-                  {"uTex", 0},   {"uZones", 9}, {"uLights", 11}};
+    g.uniforms = {{"uModel", 3}, {"uColor", 7},   {"uTime", 1}, {"uTex", 0},
+                  {"uZones", 9}, {"uLights", 11}, {"uRect", 13}};
 
     ShaderProgram program = loadOrFail(files);
     program.use();
@@ -407,9 +407,11 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
     program.setVec4Array("uLights", lights);
     program.setVec4Array("uLights", {});
     program.setVec4Array("uMissingLights", lights);
+    program.setVec4("uRect", math::Vec4(10.0F, 26.0F, 44.0F, 7.0F));
+    program.setVec4("uMissingRect", math::Vec4(1.0F, 2.0F, 3.0F, 4.0F));
 
-    // 9 distinct names, 14 set calls: the cache answers the repeats, including the -1.
-    CHECK(g.getUniformLocationCalls == 9);
+    // 11 distinct names, 16 set calls: the cache answers the repeats, including the -1.
+    CHECK(g.getUniformLocationCalls == 11);
 
     REQUIRE(g.mat4s.size() == 2);
     CHECK(g.mat4s[0].first == 3);
@@ -430,11 +432,15 @@ TEST_CASE("use binds; uniforms are looked up once per name and unknown names are
           std::vector<std::array<float, 3>>{{1.0F, 2.0F, 3.0F}, {4.0F, 5.0F, 6.0F}});
     CHECK(g.vec3Arrays[1].first == 9);
     CHECK(g.vec3Arrays[1].second.empty());
-    REQUIRE(g.vec4Arrays.size() == 2);
+    // A single vec4 (M4.17a) goes through Uniform4fv too, with a count of 1: the loader has no
+    // Uniform4f. The unknown name never reaches the driver.
+    REQUIRE(g.vec4Arrays.size() == 3);
     CHECK(g.vec4Arrays[0].first == 11);
     CHECK(g.vec4Arrays[0].second ==
           std::vector<std::array<float, 4>>{{1.0F, 2.0F, 3.0F, 4.0F}, {5.0F, 6.0F, 7.0F, 8.0F}});
     CHECK(g.vec4Arrays[1].second.empty());
+    CHECK(g.vec4Arrays[2].first == 13);
+    CHECK(g.vec4Arrays[2].second == std::vector<std::array<float, 4>>{{10.0F, 26.0F, 44.0F, 7.0F}});
 }
 
 TEST_CASE("reloadIfChanged swaps on success and keeps the old program on failure",

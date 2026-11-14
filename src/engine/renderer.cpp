@@ -28,6 +28,12 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
         return std::nullopt; // ShaderProgram::load printed the reason
     }
 
+    std::optional<ShaderProgram> uiShaderProgram =
+        ShaderProgram::load(assetRoot / "shaders/ui.vert", assetRoot / "shaders/ui.frag");
+    if (!uiShaderProgram) {
+        return std::nullopt; // ShaderProgram::load printed the reason
+    }
+
     const std::optional<Image> paletteImage = loadBmp(assetRoot / "images/palette.bmp");
     if (!paletteImage) {
         return std::nullopt; // loadBmp printed the reason
@@ -41,15 +47,18 @@ std::optional<Renderer> Renderer::create(const std::filesystem::path& assetRoot)
     }
     Texture emissiveLightMask(*emissiveLightMaskImage);
 
-    return Renderer{std::move(*objectsShaderProgram), std::move(*skyShaderProgram),
-                    std::move(*postShaderProgram), std::move(paletteTexture),
-                    std::move(emissiveLightMask)};
+    return Renderer{
+        std::move(*objectsShaderProgram), std::move(*skyShaderProgram),
+        std::move(*postShaderProgram),    std::move(*uiShaderProgram),
+        std::move(paletteTexture),        std::move(emissiveLightMask),
+    };
 }
 
 void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera) {
     objectsShaderProgram_.reloadIfChanged();
     skyShaderProgram_.reloadIfChanged();
     postShaderProgram_.reloadIfChanged();
+    uiShaderProgram_.reloadIfChanged();
 
     // make or remake the target
     if (!sceneTarget_ || sceneTarget_->width() != framebufferWidth ||
@@ -69,6 +78,7 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
 
+    framebufferHeight_ = framebufferHeight;
     aspectRatio_ = framebufferHeight > 0 ? static_cast<float>(framebufferWidth) /
                                                static_cast<float>(framebufferHeight)
                                          : 1.0F;
@@ -80,6 +90,7 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
     drawList_.clear();
     wireframeList_.clear();
     hudList_.clear();
+    uiQuads_.clear();
 
     lastFrameStats_ = {};
 }
@@ -97,6 +108,11 @@ void Renderer::submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix) 
 void Renderer::submitHud(const Mesh& mesh, const math::Mat4& modelMatrix) {
     hudList_.push_back({.mesh = &mesh, .modelMatrix = modelMatrix});
     ++lastFrameStats_.hudElements;
+}
+
+void Renderer::submitUi(const UiQuad& quad) {
+    uiQuads_.push_back(quad);
+    ++lastFrameStats_.uiQuads;
 }
 
 void Renderer::setBrightnessZones(std::span<const BrightnessZone> zones) noexcept {
@@ -118,14 +134,11 @@ void Renderer::setPost(const PostSettings& post) noexcept {
     postSettings_ = post;
 }
 
-FrameStats Renderer::endFrame() {
-    if (!sceneTarget_) {
-        return lastFrameStats_;
-    }
-    const RenderTarget& target = *sceneTarget_;
-    target.bind();
-
+void Renderer::renderSky() {
+    // set parameters
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
+
+    // prepare shader
     skyShaderProgram_.use();
     skyShaderProgram_.setMat4(
         "uInverseViewProjection",
@@ -134,11 +147,17 @@ FrameStats Renderer::endFrame() {
     skyShaderProgram_.setVec3("uSkyHorizon", sky_.horizon);
     skyShaderProgram_.setVec3("uSkyGround", sky_.ground);
 
+    // draw
     GL_CHECK(gl::BindVertexArray(fullScreenTriangleMesh_.vao()));
     GL_CHECK(gl::DrawArrays(GL_TRIANGLES, 0, 3));
     GL_CHECK(gl::BindVertexArray(0));
-    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
 
+    // cleanup
+    GL_CHECK(gl::Enable(GL_DEPTH_TEST));
+}
+
+void Renderer::renderObjects() {
+    // prepare shader
     objectsShaderProgram_.use();
     objectsShaderProgram_.setInt("uPalette", 0);
     objectsShaderProgram_.setInt("uEmissiveLightMask", 1);
@@ -185,7 +204,10 @@ FrameStats Renderer::endFrame() {
     GL_CHECK(gl::DepthMask(GL_FALSE));
     drawList(drawList_, IndexRange::Blended, boundVao);
     GL_CHECK(gl::Disable(GL_BLEND));
+    GL_CHECK(gl::DepthMask(GL_TRUE));
+}
 
+void Renderer::renderPostProcessing(const RenderTarget& target) {
     RenderTarget::bindDefault();
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
     postShaderProgram_.use();
@@ -206,10 +228,9 @@ FrameStats Renderer::endFrame() {
     postShaderProgram_.setFloat("uOutlineStrength", postSettings_.outline);
     GL_CHECK(gl::BindVertexArray(fullScreenTriangleMesh_.vao()));
     GL_CHECK(gl::DrawArrays(GL_TRIANGLES, 0, 3));
-    boundVao = 0;
+}
 
-    // Wireframe meshes are drawn with no depth test, no culling and no brightness zones,
-    // lighting or fog, so they are always visible on top of the scene.
+void Renderer::renderWireframes() {
     objectsShaderProgram_.use();
     objectsShaderProgram_.setInt("uBrightnessZoneCount", 0);
     objectsShaderProgram_.setInt("uPointLightCount", 0);
@@ -218,20 +239,69 @@ FrameStats Renderer::endFrame() {
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_LINE));
     GL_CHECK(gl::Disable(GL_CULL_FACE));
 
+    GLuint boundVao{0};
     drawList(wireframeList_, IndexRange::All, boundVao);
 
     GL_CHECK(gl::PolygonMode(GL_FRONT_AND_BACK, GL_FILL));
     GL_CHECK(gl::Enable(GL_CULL_FACE));
+}
 
+void Renderer::renderUi() {
+    GL_CHECK(gl::Enable(GL_BLEND));
+    GL_CHECK(gl::BlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA));
+
+    uiShaderProgram_.use();
+    uiShaderProgram_.setMat4("uProjectionMatrix",
+                             math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
+    uiShaderProgram_.setFloat("uPixel", kHudHeight / static_cast<float>(framebufferHeight_));
+
+    GL_CHECK(gl::BindVertexArray(unitQuadMesh_.vao()));
+
+    for (const UiQuad& quad : uiQuads_) {
+        uiShaderProgram_.setVec4(
+            "uRect", math::Vec4(quad.origin.x, quad.origin.y, quad.size.x, quad.size.y));
+        uiShaderProgram_.setVec4("uFillLeft", quad.fill);
+        uiShaderProgram_.setVec4("uFillRight", quad.fillRight);
+        uiShaderProgram_.setVec4("uBorder", quad.border);
+        uiShaderProgram_.setVec4("uCut", quad.cut);
+        uiShaderProgram_.setFloat("uBorderWidth", quad.borderWidth);
+        uiShaderProgram_.setFloat("uRadius", quad.radius);
+        GL_CHECK(
+            gl::DrawElements(GL_TRIANGLES, unitQuadMesh_.indexCount(), GL_UNSIGNED_INT, nullptr));
+        ++lastFrameStats_.drawCalls;
+    }
+
+    GL_CHECK(gl::Disable(GL_BLEND));
+    GL_CHECK(gl::BindVertexArray(0));
+}
+
+void Renderer::renderHud() {
+    objectsShaderProgram_.use();
     objectsShaderProgram_.setMat4(
         "uViewProjectionMatrix",
         math::orthographic(0.0F, hudWidth(), 0.0F, kHudHeight, -1.0F, 1.0F));
 
+    GLuint boundVao{0};
     drawList(hudList_, IndexRange::All, boundVao);
 
     GL_CHECK(gl::BindVertexArray(0));
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
     GL_CHECK(gl::DepthMask(GL_TRUE));
+}
+
+FrameStats Renderer::endFrame() {
+    if (!sceneTarget_) {
+        return lastFrameStats_;
+    }
+    const RenderTarget& target = *sceneTarget_;
+    target.bind();
+
+    renderSky();
+    renderObjects();
+    renderPostProcessing(target);
+    renderWireframes();
+    renderUi();
+    renderHud();
 
     return lastFrameStats_;
 }
@@ -253,15 +323,17 @@ void Renderer::setLight(const DirectionalLight& light) noexcept {
 }
 
 Renderer::Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
-                   ShaderProgram postShaderProgram, Texture paletteTexture,
-                   Texture emissiveLightMask)
+                   ShaderProgram postShaderProgram, ShaderProgram uiShaderProgram,
+                   Texture paletteTexture, Texture emissiveLightMask)
     : objectsShaderProgram_{std::move(objectsShaderProgram)},
       skyShaderProgram_{std::move(skyShaderProgram)},
-      postShaderProgram_{std::move(postShaderProgram)}, paletteTexture_{std::move(paletteTexture)},
+      postShaderProgram_{std::move(postShaderProgram)},
+      uiShaderProgram_{std::move(uiShaderProgram)}, paletteTexture_{std::move(paletteTexture)},
       emissiveLightMask_{std::move(emissiveLightMask)} {
     drawList_.reserve(kDefaultDrawListCapacity);
     wireframeList_.reserve(kDefaultDrawListCapacity);
     hudList_.reserve(kDefaultDrawListCapacity);
+    uiQuads_.reserve(kDefaultDrawListCapacity);
 }
 
 void Renderer::drawList(std::span<const DrawItem> items, IndexRange range, GLuint& boundVao) {

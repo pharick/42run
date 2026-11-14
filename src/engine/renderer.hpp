@@ -23,11 +23,12 @@ namespace engine {
 /** Counters for one frame, reset by beginFrame and complete after endFrame. */
 struct FrameStats {
     int submitted{};    // submitMesh calls
-    int drawCalls{};    // glDrawElements calls, all three lists
+    int drawCalls{};    // glDrawElements calls, all three lists and the interface quads
     int blendedDraws{}; // of drawCalls, the glass pass
     int vaoBinds{};     // VAO switches; low when meshes sort well
     int wireframes{};   // submitWireframe calls
     int hudElements{};  // submitHud calls
+    int uiQuads{};      // submitUi calls
 };
 
 /** A stretch of the world along z with one brightness; its edges blend over kBrightnessBlend. */
@@ -62,14 +63,28 @@ struct PostSettings {
     float outlineEnd{45.0F};                       // m from the eye, no line from here on
 };
 
+/** One rectangle of the interface, in HUD canvas units, origin bottom-left. */
+struct UiQuad {
+    math::Vec2 origin;       // bottom-left corner
+    math::Vec2 size;         // width and height
+    math::Vec4 fill;         // rgba at the left edge, straight alpha
+    math::Vec4 fillRight;    // rgba at the right edge
+    math::Vec4 border;       // rgba of the outline
+    float borderWidth{0.0F}; // canvas units, inside the edge
+    float radius{0.0F};      // canvas units, every corner
+    /** The 45 degree cut of each corner: top left, top right, bottom right, bottom left. */
+    math::Vec4 cut; // canvas units
+};
+
 /**
  * Draws one frame in two parts. Into an off-screen target the size of the window: the
  * full-screen sky triangle, then the lit meshes sorted by VAO in two passes, every opaque index
  * range and then the blended tails with blending on and depth writes off. Onto the window: that
- * picture through the post shader, then debug wireframes and HUD glyphs on a virtual canvas
- * kHudHeight units high, which the post pass does not touch. Per frame: beginFrame, submit*,
- * endFrame. Submitted meshes are referenced, not copied, and must outlive endFrame. Needs a
- * current GL context.
+ * picture through the post shader, then debug wireframes, then the interface quads in submit
+ * order with blending on and the HUD glyphs over them, both on a virtual canvas kHudHeight units
+ * high. The post pass touches none of the three. Per frame: beginFrame, submit*, endFrame.
+ * Submitted meshes are referenced, not copied, and must outlive endFrame; interface quads are
+ * copied. Needs a current GL context.
  */
 class Renderer {
 public:
@@ -114,6 +129,11 @@ public:
      */
     void submitHud(const Mesh& mesh, const math::Mat4& modelMatrix);
     /**
+     * Queues a rectangle of the interface, drawn in submit order under the HUD glyphs.
+     * The quad is copied.
+     */
+    void submitUi(const UiQuad& quad);
+    /**
      * The zones the next endFrame lights its meshes with; copied, the first kMaxBrightnessZones
      * if there are more. Outside every zone brightness is 1. Never allocates.
      */
@@ -152,7 +172,8 @@ private:
     };
 
     Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
-             ShaderProgram postShaderProgram, Texture paletteTexture, Texture emissiveLightMask);
+             ShaderProgram postShaderProgram, ShaderProgram uiShaderProgram, Texture paletteTexture,
+             Texture emissiveLightMask);
 
     /**
      * Draws `range` of each item with the current program, rebinding the VAO only when it
@@ -160,12 +181,44 @@ private:
      */
     void drawList(std::span<const DrawItem> items, IndexRange range, GLuint& boundVao);
 
+    // The passes of endFrame, in call order. Each relies on the GL state the one before leaves.
+
+    /** Draws the sky triangle into the bound scene target, with the depth test off for it. */
+    void renderSky();
+    /**
+     * Sorts the lit list by VAO and draws it twice: every opaque range, then the blended tails
+     * with blending on and depth writes off. Leaves blending off and depth writes on.
+     */
+    void renderObjects();
+    /**
+     * Binds the window's framebuffer and draws `target` through the post shader. Leaves the depth
+     * test off for the three passes after it.
+     */
+    void renderPostProcessing(const RenderTarget& target);
+    /**
+     * Draws the wireframe list as lines with no culling and no brightness zones, lights or fog, so
+     * it shows on top of the scene. Leaves filled polygons and culling on.
+     */
+    void renderWireframes();
+    /**
+     * Draws the interface quads in submit order on the HUD canvas, with blending on. Leaves
+     * blending off and no VAO bound.
+     */
+    void renderUi();
+    /**
+     * Draws the HUD glyphs with the objects program on the HUD canvas. Turns the depth test and
+     * depth writes back on for the next frame.
+     */
+    void renderHud();
+
     ShaderProgram objectsShaderProgram_;
     ShaderProgram skyShaderProgram_;
     ShaderProgram postShaderProgram_;
+    ShaderProgram uiShaderProgram_;
     /** The scene's off-screen target; empty before the first beginFrame and at 0 x 0. */
     std::optional<RenderTarget> sceneTarget_;
     Mesh fullScreenTriangleMesh_{engine::fullScreenTriangle()};
+    Mesh unitQuadMesh_{engine::unitQuad()};
     Texture paletteTexture_;
     /** Palette layout: red is 1 where the swatch is unlit, green is the swatch's opacity. */
     Texture emissiveLightMask_;
@@ -173,6 +226,7 @@ private:
     std::vector<DrawItem> drawList_;
     std::vector<DrawItem> wireframeList_;
     std::vector<DrawItem> hudList_;
+    std::vector<UiQuad> uiQuads_;
     FrameStats lastFrameStats_{};
     DirectionalLight light_{kDefaultLight};
     std::array<BrightnessZone, kMaxBrightnessZones> brightnessZones_{};
@@ -185,8 +239,9 @@ private:
     float fogStart_{kNoFog};    // m
     float fogEnd_{kNoFog};      // m
     float aspectRatio_{1.0F};
-    float zNear_{0.1F};  // m, of the last beginFrame
-    float zFar_{100.0F}; // m, of the last beginFrame
+    int framebufferHeight_{0}; // pixels, of the last beginFrame
+    float zNear_{0.1F};        // m, of the last beginFrame
+    float zFar_{100.0F};       // m, of the last beginFrame
 };
 
 } // namespace engine

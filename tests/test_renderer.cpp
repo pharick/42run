@@ -46,6 +46,7 @@ using engine::Mesh;
 using engine::MeshData;
 using engine::PointLight;
 using engine::Renderer;
+using engine::UiQuad;
 using math::Mat4;
 using math::Vec3;
 
@@ -103,6 +104,16 @@ constexpr GLint kLocFar = 26;
 constexpr GLint kLocOutlineStart = 27;
 constexpr GLint kLocOutlineEnd = 28;
 constexpr GLint kLocOutlineStrength = 29;
+// ui.vert / ui.frag (M4.17a).
+constexpr GLint kLocUiProjection = 30;
+constexpr GLint kLocUiRect = 31;
+constexpr GLint kLocUiFillLeft = 32;
+constexpr GLint kLocUiFillRight = 33;
+constexpr GLint kLocUiBorder = 34;
+constexpr GLint kLocUiCut = 35;
+constexpr GLint kLocUiBorderWidth = 36;
+constexpr GLint kLocUiRadius = 37;
+constexpr GLint kLocUiPixel = 38;
 
 // True for the three sky colors: recorded apart, so `vec3s` stays the objects program's.
 constexpr bool isSkyColor(GLint location) {
@@ -114,6 +125,20 @@ constexpr bool isPostSetting(GLint location) {
     return (location >= kLocVignette && location <= kLocTint) ||
            (location >= kLocNear && location <= kLocOutlineStrength);
 }
+
+// True for the interface pass's floats and vec4s (M4.17a), recorded apart too. Its projection is
+// a matrix and stays in `mat4s`.
+constexpr bool isUiSetting(GLint location) {
+    return location >= kLocUiRect && location <= kLocUiPixel;
+}
+
+// One upload of an interface setting: a float, or a vec4's four.
+struct UiUpload {
+    GLint location;
+    std::array<float, 4> value; // a float setting fills the first
+    GLuint program;             // current when it was uploaded
+    std::size_t draws;          // DrawElements calls recorded before it: which draw it is for
+};
 
 // One upload of a post setting: a float, or the tint's three.
 struct PostUpload {
@@ -166,6 +191,8 @@ struct FakeGl {
     // Mesh path.
     GLuint boundVao{0};
     std::vector<GLuint> vaoBinds;          // every BindVertexArray argument, 0 included
+    std::vector<GLuint> vaoBindPrograms;   // the program current at each of them
+    GLuint uiProgram{0};                   // current when uProjectionMatrix went up; 0 before
     std::vector<DrawCall> draws;           // DrawElements: the three submit lists
     std::vector<SkyDraw> skyDraws;         // DrawArrays into a framebuffer: the sky
     std::vector<SkyDraw> postDraws;        // DrawArrays onto the window: the post pass (M4.6)
@@ -186,6 +213,7 @@ struct FakeGl {
     std::vector<std::pair<GLint, int>> ints;
     std::vector<std::pair<GLint, float>> floats;
     std::vector<PostUpload> postUploads; // the post pass's settings, in call order
+    std::vector<UiUpload> uiUploads;     // the interface pass's settings, in call order
     std::vector<std::pair<GLint, std::vector<std::array<float, 3>>>> vec3Arrays;
     std::vector<std::pair<GLint, std::vector<std::array<float, 4>>>> vec4Arrays;
     // Everything above that endFrame touches, as one ordered trace for sequencing checks.
@@ -274,6 +302,15 @@ GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
         {"uOutlineStart", kLocOutlineStart},
         {"uOutlineEnd", kLocOutlineEnd},
         {"uOutlineStrength", kLocOutlineStrength},
+        {"uProjectionMatrix", kLocUiProjection},
+        {"uRect", kLocUiRect},
+        {"uFillLeft", kLocUiFillLeft},
+        {"uFillRight", kLocUiFillRight},
+        {"uBorder", kLocUiBorder},
+        {"uCut", kLocUiCut},
+        {"uBorderWidth", kLocUiBorderWidth},
+        {"uRadius", kLocUiRadius},
+        {"uPixel", kLocUiPixel},
     };
     const auto it = kLocations.find(name);
     return it == kLocations.end() ? -1 : it->second;
@@ -286,6 +323,11 @@ void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
     if (isPostSetting(location)) {
         g.postUploads.push_back(
             {.location = location, .value = {v0, 0.0F, 0.0F}, .program = g.currentProgram});
+    } else if (isUiSetting(location)) {
+        g.uiUploads.push_back({.location = location,
+                               .value = {v0, 0.0F, 0.0F, 0.0F},
+                               .program = g.currentProgram,
+                               .draws = g.draws.size()});
     } else {
         g.floats.emplace_back(location, v0);
     }
@@ -312,6 +354,16 @@ void APIENTRY fakeUniform3fv(GLint location, GLsizei count, const GLfloat* value
     g.trace.emplace_back("Uniform3fv " + std::to_string(location));
 }
 void APIENTRY fakeUniform4fv(GLint location, GLsizei count, const GLfloat* value) {
+    g.trace.emplace_back("Uniform4fv " + std::to_string(location));
+    if (isUiSetting(
+            location)) { // ShaderProgram::setVec4: one vec4, so `vec4Arrays` stays the lights'
+        REQUIRE(count == 1);
+        g.uiUploads.push_back({.location = location,
+                               .value = {value[0], value[1], value[2], value[3]},
+                               .program = g.currentProgram,
+                               .draws = g.draws.size()});
+        return;
+    }
     const auto n = static_cast<std::size_t>(count);
     std::vector<std::array<float, 4>> values;
     values.reserve(n);
@@ -320,7 +372,6 @@ void APIENTRY fakeUniform4fv(GLint location, GLsizei count, const GLfloat* value
             {value[4 * i], value[(4 * i) + 1], value[(4 * i) + 2], value[(4 * i) + 3]});
     }
     g.vec4Arrays.emplace_back(location, std::move(values));
-    g.trace.emplace_back("Uniform4fv " + std::to_string(location));
 }
 void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei count, GLboolean /*transpose*/,
                                    const GLfloat* value) {
@@ -328,6 +379,9 @@ void APIENTRY fakeUniformMatrix4fv(GLint location, GLsizei count, GLboolean /*tr
     std::array<float, 16> m{};
     std::copy_n(value, m.size(), m.begin());
     g.mat4s.emplace_back(location, m);
+    if (location == kLocUiProjection) {
+        g.uiProgram = g.currentProgram; // only ui.vert declares that name
+    }
     g.trace.emplace_back("UniformMatrix4fv " + std::to_string(location));
 }
 
@@ -390,6 +444,7 @@ void APIENTRY fakeGenVertexArrays(GLsizei n, GLuint* arrays) {
 void APIENTRY fakeBindVertexArray(GLuint array) {
     g.boundVao = array;
     g.vaoBinds.push_back(array);
+    g.vaoBindPrograms.push_back(g.currentProgram);
     g.trace.emplace_back("BindVertexArray " + std::to_string(array));
 }
 void APIENTRY fakeGenBuffers(GLsizei n, GLuint* buffers) {
@@ -592,10 +647,17 @@ std::vector<Mat4> uploadsAt(GLint location) {
 }
 
 // The VAO binds of the three submit lists: every BindVertexArray of the frame but those of the
-// renderer's own triangle: the sky's pair (the triangle, then 0), which opens endFrame, and the
-// post pass's bind of it between the lit list and the overlays.
+// renderer's own meshes. Its triangle: the sky's pair (the triangle, then 0), which opens
+// endFrame, and the post pass's bind of it between the lit list and the overlays. Its unit quad
+// (M4.17a): the interface pass's pair (the quad, then 0), made with the interface program
+// current, between the wireframes and the HUD glyphs.
 std::vector<GLuint> listVaoBinds() {
-    std::vector<GLuint> out = g.vaoBinds;
+    std::vector<GLuint> out;
+    for (std::size_t i = 0; i < g.vaoBinds.size(); ++i) {
+        if (g.uiProgram == 0 || g.vaoBindPrograms[i] != g.uiProgram) {
+            out.push_back(g.vaoBinds[i]);
+        }
+    }
     if (g.skyDraws.empty()) {
         return out;
     }
@@ -623,6 +685,8 @@ struct Scene {
 void clearRecording() {
     g.trace.clear();
     g.vaoBinds.clear();
+    g.vaoBindPrograms.clear();
+    g.uiUploads.clear();
     g.draws.clear();
     g.skyDraws.clear();
     g.postDraws.clear();
@@ -658,7 +722,7 @@ static_assert(std::is_nothrow_move_constructible_v<Renderer>);
 static_assert(std::is_nothrow_move_assignable_v<Renderer>);
 
 // ------------------------------------------------------------------ create
-TEST_CASE("Renderer::create loads the three shader programs, the palette and the emissive mask",
+TEST_CASE("Renderer::create loads the four shader programs, the palette and the emissive mask",
           "[engine][renderer][assets]") {
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
@@ -666,7 +730,7 @@ TEST_CASE("Renderer::create loads the three shader programs, the palette and the
     SECTION("from the real asset root") {
         const std::optional<Renderer> renderer = Renderer::create(root);
         CHECK(renderer.has_value());
-        CHECK(g.livePrograms.size() == 3); // objects + sky + post
+        CHECK(g.livePrograms.size() == 4); // objects + sky + post + ui
         CHECK(g.liveTextures.size() == 2); // palette + emissive light mask
         CHECK(g.liveFramebuffers.empty()); // the target waits for the first frame's size
     }
@@ -682,9 +746,9 @@ TEST_CASE("Renderer::create loads the three shader programs, the palette and the
         const TempDir dir;
         fs::create_directories(dir.path() / "shaders");
         fs::create_directories(dir.path() / "images");
-        for (const char* file :
-             {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
-              "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag", "images/palette.bmp"}) {
+        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+                                 "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag",
+                                 "shaders/ui.vert", "shaders/ui.frag", "images/palette.bmp"}) {
             fs::copy_file(root / file, dir.path() / file);
         }
 
@@ -727,6 +791,25 @@ TEST_CASE("Renderer::create loads the three shader programs, the palette and the
         const std::optional<Renderer> renderer = Renderer::create(dir.path());
         CHECK_FALSE(renderer.has_value());
         CHECK(err.str().find("post.") != std::string::npos);
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("fails cleanly when only the interface shaders are missing, naming one") {
+        // M4.17a: the objects, sky and post programs are linked before the ui pair is found
+        // missing.
+        const TempDir dir;
+        fs::create_directories(dir.path() / "shaders");
+        fs::create_directories(dir.path() / "images");
+        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+                                 "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag",
+                                 "images/palette.bmp", "images/emissive_light_mask.bmp"}) {
+            fs::copy_file(root / file, dir.path() / file);
+        }
+
+        const CaptureStderr err;
+        const std::optional<Renderer> renderer = Renderer::create(dir.path());
+        CHECK_FALSE(renderer.has_value());
+        CHECK(err.str().find("ui.") != std::string::npos);
         CHECK(g.livePrograms.empty());
         CHECK(g.liveTextures.empty());
     }
@@ -853,9 +936,9 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         CHECK(firstModel < firstDraw);
     }
     SECTION("per-frame uniforms and both textures are set once, after use()") {
-        // The sky program, the objects program, the post program, and the objects program again
-        // for the overlays.
-        CHECK(countTrace("UseProgram") == 4);
+        // The sky program, the objects program, the post program, the objects program again for
+        // the wireframes, the interface program (M4.17a) and the objects program for the HUD.
+        CHECK(countTrace("UseProgram") == 6);
         CHECK(uploadsAt(kLocViewProjection).size() == 2); // world camera + HUD canvas
         // Three vec3s: the light direction, the eye for the fog and the fog color.
         REQUIRE(g.vec3s.size() == 3);
@@ -1163,6 +1246,320 @@ TEST_CASE("submitHud draws last, in canvas space, with depth testing off",
     }
 }
 
+// ------------------------------------------------------------------ M4.17a: interface quads
+namespace {
+
+// The uploads of one interface uniform, in call order.
+std::vector<UiUpload> uiUploadsAt(GLint location) {
+    std::vector<UiUpload> out;
+    for (const UiUpload& upload : g.uiUploads) {
+        if (upload.location == location) {
+            out.push_back(upload);
+        }
+    }
+    return out;
+}
+
+std::array<float, 4> asArray(math::Vec4 v) {
+    return {v.x, v.y, v.z, v.w};
+}
+
+// The mockups' panel: solid on the left, fading out to the right, no outline.
+UiQuad panelQuad() {
+    return {
+        .origin = math::Vec2(0.0F, 0.0F),
+        .size = math::Vec2(58.0F, 100.0F),
+        .fill = math::Vec4(0.065F, 0.105F, 0.13F, 0.97F),
+        .fillRight = math::Vec4(0.065F, 0.105F, 0.13F, 0.0F),
+        .border = math::Vec4(0.0F, 0.0F, 0.0F, 0.0F),
+        .borderWidth = 0.0F,
+        .radius = 0.0F,
+        .cut = math::Vec4(0.0F, 0.0F, 0.0F, 0.0F),
+    };
+}
+
+// An outlined button with one cut corner: every field differs from the panel's.
+UiQuad buttonQuad() {
+    return {
+        .origin = math::Vec2(10.5F, 25.9F),
+        .size = math::Vec2(44.4F, 7.3F),
+        .fill = math::Vec4(0.31F, 0.88F, 0.84F, 1.0F),
+        .fillRight = math::Vec4(0.11F, 0.17F, 0.2F, 1.0F),
+        .border = math::Vec4(0.34F, 0.44F, 0.47F, 1.0F),
+        .borderWidth = 0.15F,
+        .radius = 0.4F,
+        .cut = math::Vec4(0.25F, 0.5F, 1.3F, 0.75F),
+    };
+}
+
+} // namespace
+
+TEST_CASE("submitUi draws the interface's rectangles between the wireframes and the HUD glyphs",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const UiQuad panel = panelQuad();
+    const UiQuad button = buttonQuad();
+
+    // Submitted between the other lists on purpose: the pass order is the renderer's.
+    s.renderer.beginFrame(1600, 900, s.camera);
+    s.renderer.submitHud(s.b, math::translate(v3(150, 90, 0)));
+    s.renderer.submitUi(panel);
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    s.renderer.submitWireframe(s.b, Mat4::identity());
+    s.renderer.submitUi(button);
+    const FrameStats stats = s.renderer.endFrame();
+
+    // The lit mesh, the wireframe, the two quads, the glyph.
+    REQUIRE(g.draws.size() == 5);
+    const DrawCall& lit = g.draws[0];
+    const DrawCall& wire = g.draws[1];
+    const DrawCall& first = g.draws[2];
+    const DrawCall& second = g.draws[3];
+    const DrawCall& glyph = g.draws[4];
+    REQUIRE(g.skyDraws.size() == 1);
+    REQUIRE(g.postDraws.size() == 1);
+
+    SECTION("stats: each submit is counted, and each quad is one more draw call") {
+        CHECK(stats.uiQuads == 2);
+        CHECK(stats.drawCalls == 5);
+        CHECK(stats.submitted == 1);
+        CHECK(stats.wireframes == 1);
+        CHECK(stats.hudElements == 1);
+        CHECK(stats.blendedDraws == 0); // that counter is the glass pass's
+        CHECK(s.renderer.lastFrameStats().uiQuads == 2);
+    }
+    SECTION("every quad is the renderer's own unit quad: six indices from offset 0") {
+        for (const DrawCall& quad : {first, second}) {
+            CHECK(quad.mode == GL_TRIANGLES);
+            CHECK(quad.type == GL_UNSIGNED_INT);
+            CHECK(quad.count == 6);
+            CHECK(quad.offset == 0);
+            CHECK(quad.vao != 0);
+            CHECK(quad.vao != s.a.vao());
+            CHECK(quad.vao != s.b.vao());
+            CHECK(quad.vao != g.skyDraws.front().vao); // not the full-screen triangle either
+        }
+        CHECK(first.vao == second.vao); // one mesh for all of them
+        // Bound once for the whole pass, then unbound: the rectangle travels in uRect.
+        CHECK(std::ranges::count(g.vaoBinds, first.vao) == 1);
+    }
+    SECTION("onto the window, with a program of its own") {
+        for (const DrawCall& quad : {first, second}) {
+            CHECK(quad.framebuffer == 0); // past the post pass: no vignette, no outline on it
+            CHECK(g.livePrograms.contains(quad.program));
+            CHECK(quad.program == g.uiProgram);
+            CHECK(quad.program != lit.program);
+            CHECK(quad.program != g.skyDraws.front().program);
+            CHECK(quad.program != g.postDraws.front().program);
+        }
+    }
+    SECTION("blended with straight alpha, no depth test, back faces still culled") {
+        for (const DrawCall& quad : {first, second}) {
+            CHECK(quad.blend);
+            CHECK_FALSE(quad.depthTest); // painter's order: a later quad covers an earlier one
+            CHECK(quad.cullFace);
+        }
+        CHECK(g.blendSource == GL_SRC_ALPHA);
+        CHECK(g.blendDestination == GL_ONE_MINUS_SRC_ALPHA);
+    }
+    SECTION("the order: the post pass, the wireframes, the quads, the glyphs") {
+        const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
+        // By reference: MSVC's checked iterators are not cheap to copy, and clang-tidy says so.
+        const auto after = [](const auto& from, const std::string& entry) {
+            return std::find(from + 1, g.trace.end(), entry);
+        };
+        // The renderer's triangle is drawn twice: the sky, then the post pass.
+        const std::string triangleDraw = "DrawArrays " + std::to_string(g.postDraws.front().vao);
+        const auto postDraw = after(at(triangleDraw), triangleDraw);
+        const auto fill = at("PolygonMode FILL"); // the wireframes are over
+        const auto quadDraw = at("DrawElements " + std::to_string(first.vao));
+        // Mesh b is drawn twice too: the wireframe, then the glyph.
+        const std::string meshDraw = "DrawElements " + std::to_string(s.b.vao());
+        const auto wireDraw = at(meshDraw);
+        const auto glyphDraw = after(wireDraw, meshDraw);
+        for (const auto& it : {postDraw, fill, quadDraw, wireDraw, glyphDraw}) {
+            REQUIRE(it != g.trace.end());
+        }
+        CHECK(postDraw < wireDraw);
+        CHECK(wireDraw < fill);
+        CHECK(fill < quadDraw); // drawn filled, not as lines
+        CHECK(quadDraw < glyphDraw);
+        CHECK(wire.vao == s.b.vao());
+        CHECK(glyph.vao == s.b.vao());
+    }
+    SECTION("the glyphs after it draw as before: the objects program, their own VAO, unblended") {
+        // The pass changes the program, the VAO and the blend state under the HUD list. A list
+        // that trusted the last VAO it saw would draw the glyph with the quad's.
+        CHECK(glyph.vao == s.b.vao());
+        CHECK(glyph.program == lit.program);
+        CHECK_FALSE(glyph.blend);
+        CHECK_FALSE(glyph.depthTest);
+        CHECK(glyph.cullFace);
+        CHECK(glyph.count == s.b.indexCount());
+        // And the frame ends as it did: nothing bound, no blending, depth test and writes on.
+        CHECK(g.boundVao == 0);
+        CHECK_FALSE(g.enabled.contains(GL_BLEND));
+        CHECK(g.enabled.contains(GL_DEPTH_TEST));
+        CHECK(g.enabled.contains(GL_CULL_FACE));
+        CHECK(g.depthMask);
+        CHECK(g.currentProgram == lit.program);
+    }
+    SECTION("the wireframe before it is not blended and not drawn with the interface program") {
+        CHECK_FALSE(wire.blend);
+        CHECK(wire.program == lit.program);
+    }
+    SECTION("each quad's seven uniforms go up in submit order, before its draw") {
+        // `draws` is how many DrawElements came before the upload: 2 for the first quad (the
+        // lit mesh and the wireframe), 3 for the second.
+        const auto check = [](GLint location, std::array<float, 4> one, std::array<float, 4> two) {
+            const std::vector<UiUpload> uploads = uiUploadsAt(location);
+            INFO("uniform location " << location);
+            REQUIRE(uploads.size() == 2);
+            CHECK(uploads[0].value == one);
+            CHECK(uploads[1].value == two);
+            CHECK(uploads[0].draws == 2);
+            CHECK(uploads[1].draws == 3);
+            CHECK(uploads[0].program == g.uiProgram);
+            CHECK(uploads[1].program == g.uiProgram);
+        };
+        // uRect packs the corner and the size: xy the origin, zw the width and the height.
+        check(kLocUiRect, {0.0F, 0.0F, 58.0F, 100.0F}, {10.5F, 25.9F, 44.4F, 7.3F});
+        check(kLocUiFillLeft, asArray(panel.fill), asArray(button.fill));
+        check(kLocUiFillRight, asArray(panel.fillRight), asArray(button.fillRight));
+        check(kLocUiBorder, asArray(panel.border), asArray(button.border));
+        // Top left, top right, bottom right, bottom left, as UiQuad::cut lists them.
+        check(kLocUiCut, asArray(panel.cut), {0.25F, 0.5F, 1.3F, 0.75F});
+        check(kLocUiBorderWidth, {0.0F, 0.0F, 0.0F, 0.0F}, {0.15F, 0.0F, 0.0F, 0.0F});
+        check(kLocUiRadius, {0.0F, 0.0F, 0.0F, 0.0F}, {0.4F, 0.0F, 0.0F, 0.0F});
+    }
+    SECTION("the canvas projection and the size of a pixel go up once a frame, before the quads") {
+        const std::vector<Mat4> projections = uploadsAt(kLocUiProjection);
+        REQUIRE(projections.size() == 1);
+        // The HUD's canvas: kHudHeight units high, as wide as the aspect makes it, origin
+        // bottom-left. A quad and a glyph at the same coordinates land on the same pixels.
+        CHECK(approxEq(math::orthographic(0.0F, s.renderer.hudWidth(), 0.0F, Renderer::kHudHeight,
+                                          -1.0F, 1.0F),
+                       projections[0].m));
+        const auto projectionAt =
+            std::ranges::find(g.trace, "UniformMatrix4fv " + std::to_string(kLocUiProjection));
+        const auto quadDraw =
+            std::ranges::find(g.trace, "DrawElements " + std::to_string(first.vao));
+        CHECK(projectionAt < quadDraw);
+        // The glyphs keep their own upload of the same matrix, under the objects program's name.
+        CHECK(uploadsAt(kLocViewProjection).size() == 2);
+
+        // uPixel: canvas units per framebuffer pixel, what the shader's edge ramp is one of.
+        const std::vector<UiUpload> pixels = uiUploadsAt(kLocUiPixel);
+        REQUIRE(pixels.size() == 1);
+        CHECK_THAT(pixels[0].value[0], Catch::Matchers::WithinRel(100.0F / 900.0F, 1e-6F));
+        CHECK(pixels[0].draws <= 2);
+        CHECK(pixels[0].program == g.uiProgram);
+    }
+    SECTION("the list is per frame") {
+        clearRecording();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        const FrameStats next = s.renderer.endFrame();
+        CHECK(next.uiQuads == 0);
+        CHECK(next.drawCalls == 0);
+        CHECK(g.draws.empty());
+        CHECK(uiUploadsAt(kLocUiRect).empty());
+    }
+}
+
+TEST_CASE("submitUi keeps the quad it is given and the order it is given in",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+
+    SECTION("the quad is copied at the call: a later change does not reach the frame") {
+        UiQuad quad = buttonQuad();
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitUi(quad);
+        quad.origin = math::Vec2(90.0F, 90.0F);
+        quad.fill = math::Vec4(1.0F, 0.0F, 0.0F, 1.0F);
+        quad.radius = 3.0F;
+        (void)s.renderer.endFrame();
+
+        const UiQuad original = buttonQuad();
+        REQUIRE(uiUploadsAt(kLocUiRect).size() == 1);
+        CHECK(uiUploadsAt(kLocUiRect)[0].value == std::array<float, 4>{10.5F, 25.9F, 44.4F, 7.3F});
+        CHECK(uiUploadsAt(kLocUiFillLeft)[0].value == asArray(original.fill));
+        CHECK(uiUploadsAt(kLocUiRadius)[0].value[0] == original.radius);
+    }
+    SECTION("painter's order: quads are drawn as submitted, never sorted") {
+        // Five quads told apart by their x, submitted right to left and out of size order.
+        const std::array<float, 5> xs{80.0F, 10.0F, 120.0F, 40.0F, 0.0F};
+        s.renderer.beginFrame(1280, 720, s.camera);
+        for (const float x : xs) {
+            UiQuad quad = panelQuad();
+            quad.origin = math::Vec2(x, 50.0F);
+            quad.size = math::Vec2(200.0F - x, 5.0F);
+            s.renderer.submitUi(quad);
+        }
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.uiQuads == 5);
+        const std::vector<UiUpload> rects = uiUploadsAt(kLocUiRect);
+        REQUIRE(rects.size() == xs.size());
+        for (std::size_t i = 0; i < xs.size(); ++i) {
+            INFO("quad " << i);
+            CHECK(rects[i].value[0] == xs[i]);
+            CHECK(rects[i].draws == i); // its own draw is the next one
+        }
+    }
+    SECTION("a frame with no quads draws none and counts none") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitHud(s.a, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+        CHECK(stats.uiQuads == 0);
+        CHECK(stats.drawCalls == 1);
+        REQUIRE(g.draws.size() == 1);
+        CHECK(g.draws[0].vao == s.a.vao());
+        CHECK_FALSE(g.draws[0].blend);
+        CHECK(uiUploadsAt(kLocUiRect).empty());
+    }
+    SECTION("uPixel follows the framebuffer's height alone") {
+        // 100 canvas units is the height whatever the window: a pixel is 100 / height of them.
+        // The width changes the canvas' width, not the size of a pixel.
+        const auto pixelAt = [&s](int width, int height) {
+            clearRecording();
+            s.renderer.beginFrame(width, height, s.camera);
+            s.renderer.submitUi(panelQuad());
+            (void)s.renderer.endFrame();
+            const std::vector<UiUpload> pixels = uiUploadsAt(kLocUiPixel);
+            REQUIRE(pixels.size() == 1);
+            return pixels[0].value[0];
+        };
+        CHECK_THAT(pixelAt(1280, 720), Catch::Matchers::WithinRel(100.0F / 720.0F, 1e-6F));
+        CHECK_THAT(pixelAt(3840, 2160), Catch::Matchers::WithinRel(100.0F / 2160.0F, 1e-6F));
+        CHECK_THAT(pixelAt(960, 720), Catch::Matchers::WithinRel(100.0F / 720.0F, 1e-6F));
+        CHECK_THAT(pixelAt(2560, 720), Catch::Matchers::WithinRel(100.0F / 720.0F, 1e-6F));
+    }
+    SECTION("a minimised window draws no quad and divides by no height") {
+        // 0 x 0: there is no target, so the frame is skipped whole, uPixel's division included.
+        s.renderer.beginFrame(0, 0, s.camera);
+        s.renderer.submitUi(panelQuad());
+        (void)s.renderer.endFrame();
+        CHECK(g.draws.empty());
+        CHECK(g.uiUploads.empty());
+        CHECK(uploadsAt(kLocUiProjection).empty());
+    }
+    SECTION("the quads of a frame do not leak into the next") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitUi(panelQuad());
+        s.renderer.submitUi(buttonQuad());
+        (void)s.renderer.endFrame();
+        clearRecording();
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitUi(buttonQuad());
+        const FrameStats stats = s.renderer.endFrame();
+        CHECK(stats.uiQuads == 1);
+        CHECK(g.draws.size() == 1);
+        CHECK(uiUploadsAt(kLocUiRect).size() == 1);
+    }
+}
+
 // ------------------------------------------------------------------ M3.7b: brightness zones
 namespace {
 
@@ -1385,9 +1782,11 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         CHECK(draw.vao != s.b.vao());
         CHECK_FALSE(draw.depthTest); // behind everything by being first, not by its depth
         CHECK(g.enabled.contains(GL_CULL_FACE));
-        // The sky is not one of the three lists: the counters are what was submitted.
+        // The sky is not one of the three lists: the counters are what was submitted. The
+        // wireframe and the HUD item share mesh b, and it is bound twice: the interface pass
+        // (M4.17a) sits between them with a quad of its own.
         CHECK(stats.drawCalls == 3);
-        CHECK(stats.vaoBinds == 2);
+        CHECK(stats.vaoBinds == 3);
         CHECK(g.draws.size() == 3);
     }
     SECTION("the order: depth off, sky program, its uniforms, the draw, depth on, the scene") {
@@ -1417,8 +1816,8 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         CHECK(depthOn < firstListDraw); // the solids are depth-tested again
         CHECK(skyDraw < objectsUse);
         CHECK(objectsUse < firstListDraw);
-        // Three programs, each current for its own pass.
-        REQUIRE(g.livePrograms.size() == 3);
+        // Four programs, each current for its own pass.
+        REQUIRE(g.livePrograms.size() == 4);
         CHECK(g.livePrograms.contains(g.skyDraws.front().program));
         CHECK(g.currentProgram != g.skyDraws.front().program); // the objects program drew last
     }

@@ -35,31 +35,28 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.17a Interface quads** (yours; tests Claude's). One rectangle call for panels, buttons
-   and frames, with its edge from a distance in the shader. Asked for on 2026-11-13 with the
-   story, so both go first.
-2. **M4.17b Text from a distance field** (font tool and atlas Claude's, the rest yours). Mixed
+1. **M4.17b Text from a distance field** (font tool and atlas Claude's, the rest yours). Mixed
    case text at any size from one atlas.
-3. **M4.17c The three screens** (yours). Menu, pause and game over as in `docs/ui_*.png`.
-4. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
-5. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
-6. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
+2. **M4.17c The three screens** (yours). Menu, pause and game over as in `docs/ui_*.png`.
+3. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
+4. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
+5. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
    in the run.
-7. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+6. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-8. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
+7. **M4.15d Runner v3, the slide pose** (yours). The hierarchy, the run cycle, the jump, the
    dips and the lean are done (M4.15a to c). The slide pose closes the rig once M4.8 is in.
-9. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+8. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-10. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+9. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-11. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
-12. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-13. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-14. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
-15. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-16. **M5 Packaging**, then the evaluation README.
+10. **M4.3 Instanced rendering** (yours). 948 draw calls for 96 distinct meshes today.
+11. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+12. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+13. **M4.13 Multisampled window** (yours, small). Smooth edges for the HUD glyphs.
+14. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+15. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.17d Run HUD in the new font**, **M4.17e Menu shot** (the
@@ -1752,7 +1749,7 @@ pooling, interleaved vs separate vertex buffers.
       mixed-case font, a separator with an accent, labelled numbers, and two buttons with key
       chips. One accent per screen: teal on the menu and the pause, coral on game over. The
       scene stays visible on the right, so the fallen runner of M4.15e shows.
-      - [ ] **M4.17a Interface quads.** `Renderer::submitUi(const UiQuad&)`: a rectangle in
+      - [x] **M4.17a Interface quads.** `Renderer::submitUi(const UiQuad&)`: a rectangle in
         canvas units with a fill that may blend from left to right, an outline, a corner
         radius and a 45 degree cut per corner. A new shader pair, `ui.vert` and `ui.frag`, on
         one shared unit quad, blended, in submit order. The shape's edge comes from a signed
@@ -1790,6 +1787,31 @@ pooling, interleaved vs separate vertex buffers.
 > pictures. The HUD pass stays where it is, after the post pass, untouched by the grade.
 > M4.13 matters less after this: only the wireframes and what is left of the glyph meshes
 > gain from it.
+> **2026-11-14 note (M4.17a, as built):** the pass, `UiQuad`, `unitQuad` and `setVec4` are the
+> user's. The two shaders were written by Claude at the user's request ("write ui shaders for
+> me"), and so were the comments on the passes.
+> - `endFrame` is now six private passes in call order: sky, objects, post, wireframes,
+>   interface, HUD. Each one's comment says which GL state it leaves for the next.
+> - The quads draw onto the window after the wireframes and under the glyphs, with a fourth
+>   program, blending on, on one unit quad bound once. Nine uniforms: `uProjectionMatrix` and
+>   `uPixel` once a frame, then `uRect`, `uFillLeft`, `uFillRight`, `uBorder`, `uCut`,
+>   `uBorderWidth` and `uRadius` per quad. A quad is one draw call in the stats.
+> - `setVec4` goes through `Uniform4fv` with a count of 1, so the loader gained no entry.
+> - Deviation from the brief: the outline is not a `mix` of the border and the fill. That
+>   tints the edge pixels with the border colour even at width 0. The fill covers the inner
+>   coverage and the outline the ring between the two; they are summed by alpha and the
+>   colour is divided back out, because the pass blends with straight alpha.
+> - The shape is half a pixel smaller than its quad, so the outer half of the edge ramp is
+>   not clipped. The radius and the cuts are clamped to the short half-side.
+> - Known limit: two translucent quads that share an edge show a one-pixel seam, each
+>   covering half of the shared pixel. The mockups' panel is a solid part and a fade side by
+>   side; overlap them by 0.2 units, or give `UiQuad` a gradient that starts partway in M4.17c.
+> - Bad input needs no guard: a zero size draws nothing and a negative one is culled.
+> - Seen: the mockup's panel, both buttons, the chips, the separator and the avatar frame,
+>   plus five stress shapes, in one window on a retina display, in a scratch copy. Not seen
+>   by Claude: 1280 x 720 and 3840 x 2160, and any driver but macOS.
+> - Tests: two cases in `test_renderer` for the pass, one in `test_primitives`, `setVec4` in
+>   `test_shader`. The pass was broken 26 ways in a scratch copy and the tests caught all 26.
 - [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
       draft of the lines, tests and docs Claude's). The runner is Mint, a 42 Bangkok student
       late for her evaluation. Her face and a speech bubble sit in the top left corner and

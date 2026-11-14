@@ -13,4 +13,11 @@ namespace engine {
 /** One triangle covering the screen in clip space: (-1,-1), (3,-1), (-1,3), counter-clockwise. */
 [[nodiscard]] MeshData fullScreenTriangle();
 
+/**
+ * The unit square from (0,0) to (1,1) in the z = 0 plane: 4 vertices, 2 triangles,
+ * counter-clockwise seen from +z. Normals point along +z; uv equals the position. For the
+ * interface quads.
+ */
+[[nodiscard]] MeshData unitQuad();
+
 } // namespace engine

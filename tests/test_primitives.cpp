@@ -142,3 +142,58 @@ TEST_CASE("fullScreenTriangle covers clip space with one counter-clockwise trian
         }
     }
 }
+
+// ------------------------------------------------------------------ M4.17a: the interface's quad
+TEST_CASE("unitQuad is the square from (0,0) to (1,1), counter-clockwise seen from +z",
+          "[engine][primitives]") {
+    const engine::MeshData quad = engine::unitQuad();
+    REQUIRE(quad.vertices.size() == 4);
+    REQUIRE(quad.indices.size() == 6);
+    CHECK(quad.triangleCount() == 2);
+    CHECK(quad.blendedIndexCount == 0);
+
+    SECTION("the four corners of the unit square, each once, in the z = 0 plane") {
+        std::set<std::array<float, 2>> corners;
+        for (const engine::Vertex& v : quad.vertices) {
+            CHECK(isCorner(v.position.x));
+            CHECK(isCorner(v.position.y));
+            CHECK(v.position.z == 0.0F);
+            corners.insert({v.position.x, v.position.y});
+        }
+        CHECK(corners.size() == 4);
+        CHECK(quad.boundsMin == math::Vec3(0.0F, 0.0F, 0.0F));
+        CHECK(quad.boundsMax == math::Vec3(1.0F, 1.0F, 0.0F));
+    }
+    SECTION("both triangles face +z, so they survive back-face culling in the HUD pass") {
+        // The interface pass keeps culling on and looks down -z: a clockwise triangle would
+        // vanish without an error.
+        float area = 0.0F;
+        for (std::size_t i = 0; i < quad.indices.size(); i += 3) {
+            const math::Vec3 a = quad.vertices[quad.indices[i]].position;
+            const math::Vec3 b = quad.vertices[quad.indices[i + 1]].position;
+            const math::Vec3 c = quad.vertices[quad.indices[i + 2]].position;
+            const float doubled = math::cross(b - a, c - a).z;
+            CHECK(doubled > 0.0F);
+            area += doubled / 2.0F;
+        }
+        // Two halves that tile the square: no overlap, no hole.
+        CHECK_THAT(area, Catch::Matchers::WithinAbs(1.0, 1e-6));
+        const std::set<std::uint32_t> used(quad.indices.begin(), quad.indices.end());
+        CHECK(used == std::set<std::uint32_t>{0, 1, 2, 3});
+    }
+    SECTION("uv equals the position and the normals point along +z") {
+        // ui.vert reads the position alone today; the uv is there for the textured quads of
+        // M4.17b and M4.18a, with (0, 0) at the bottom-left like the position.
+        for (const engine::Vertex& v : quad.vertices) {
+            CHECK(v.uv.x == v.position.x);
+            CHECK(v.uv.y == v.position.y);
+            CHECK(v.normal == math::Vec3(0.0F, 0.0F, 1.0F));
+        }
+    }
+    SECTION("it uploads like any other MeshData") {
+        fakegl::install();
+        const engine::Mesh mesh(engine::unitQuad());
+        CHECK(mesh.indexCount() == 6);
+        CHECK(g.liveVaos.contains(mesh.vao()));
+    }
+}

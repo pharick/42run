@@ -211,7 +211,13 @@ scene is drawn into an off-screen target and reaches the window through a third 
 `post.vert` / `post.frag`: an outline, then saturation, contrast, tint and a vignette over the
 finished picture, set by `engine::PostSettings`. The outline (M4.6c) reads the scene's depth
 texture: a dark line where the distance jumps between neighboring pixels, fading out between
-`outlineStart` and `outlineEnd` metres. The HUD is drawn after the pass and is not graded. Alpha only counts in
+`outlineStart` and `outlineEnd` metres. The HUD is drawn after the pass and is not graded. So are
+the interface's rectangles (M4.17a), under the glyphs, through a fourth program, `ui.vert` /
+`ui.frag`: one shared unit quad placed by `uRect` in canvas units, blended, in submit order. The
+fragment shader works out a signed distance to the edge of a box with rounded corners and 45
+degree cuts, in canvas units, and turns it into coverage over one pixel (`uPixel` is
+`kHudHeight` over the framebuffer's height), so the edge is smooth at any window size and an
+outline keeps its width around a corner. See `engine::UiQuad`. Alpha only counts in
 the glass pass (M4.12): after every opaque index range is drawn, the renderer turns blending on and
 depth writes off and draws the blended tail of each mesh that has one. The sky (M4.11) is a
 second program, `sky.vert` / `sky.frag`, drawn first as one full-screen triangle with the depth
