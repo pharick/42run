@@ -1354,3 +1354,22 @@ the ramp of its own for the spirit house check, and still pins the five numbers 
 of `objects.frag`. Kept on purpose, though only tests read them: `math::transformDirection`,
 `cellGlyph`, `Kit::attachments` and `Generator::producedChunks`. The six constants written
 `= x` are `{x}`.
+
+**2026-11-15 note (M4.19d, the test support):** 24,000 lines of tests had grown copies. Into
+`tests/support/` went: the approximate matchers and the vector and matrix printers
+(`approx.hpp`, three and five copies); the shipped renderer and font (`assets.hpp`) and the
+shipped kit, tuning and a chunk resolved against a kit (`game_assets.hpp`), two headers
+because `test_font` links no game code; what the runner's and the kitten's rig tests shared
+(`rig.hpp`); and the uniform names with their locations (`uniforms.hpp`), which the shared
+fake, the renderer tests' fake and the interface capture each spelled out. `test_game.cpp`,
+3,686 lines, became four files over `game_harness.hpp`: the run, what a frame submits, the
+states, the day's clock. `test_renderer.cpp`, 2,451 lines, became three over
+`renderer_fake.hpp`: the frame and its lists, the interface, the passes around the lists.
+The splits were checked by count: 42 cases and 15,581 assertions in the game tests, 17 and
+2,077 in the renderer tests, before and after. Three hand-rolled temp directories use
+`TempDir`; tags read `[layer][topic]` with `[assets]` on what reads shipped files; titles
+that named Enter, the R key, the old HUD or placeholders say what is there now. 44 suites.
+Left as it was: 27 cases of `test_game.cpp` tagged `[game][assets]` with no topic, since
+the file is the topic. Most of this was done by three subagents on a written brief and
+checked by Claude with the build, ctest, clang-format 21 and clang-tidy 21 on macOS; MSVC
+and GCC see it first in CI.

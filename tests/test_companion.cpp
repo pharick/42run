@@ -5,14 +5,13 @@
 
 #include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
-#include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/obj.hpp"
 #include "game/companion.hpp"
 #include "game/kit.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/rig.hpp"
 #include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -22,42 +21,33 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <filesystem>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
-namespace fs = std::filesystem;
-using Catch::Matchers::WithinAbs;
 using game::CatPose;
 using game::CatSidePose;
 using game::CatSkeleton;
 using game::CompanionMotion;
 using game::CompanionRig;
 using game::Kit;
+using rig::checkVec;
+using rig::deg;
+using rig::movedParts;
+using rig::part;
+using rig::partVertices;
+using rig::pivot;
+using rig::pointOf;
+using rig::within;
 using Part = game::CompanionRig::Part;
 using Matrices = std::array<math::Mat4, CompanionRig::kPartCount>;
 
 namespace {
 
-constexpr double kEps = 1e-5;
 constexpr float kTau = 2.0F * math::kPi;
 constexpr float kDt = 1.0F / 60.0F;
-
-// WithinAbs takes doubles; these spell the float -> double promotion out (-Wdouble-promotion).
-Catch::Matchers::WithinAbsMatcher within(double want, double eps = kEps) {
-    return WithinAbs(want, eps);
-}
-Catch::Matchers::WithinAbsMatcher within(float want, double eps = kEps) {
-    return WithinAbs(static_cast<double>(want), eps);
-}
-
-constexpr float deg(float degrees) {
-    return math::radians(degrees);
-}
 
 // The kitten's sockets as assets/kit.txt declares them (tools/kit_cat.py through kit.json).
 constexpr CatSkeleton kSkeleton{
@@ -75,7 +65,6 @@ constexpr CatSkeleton kSkeleton{
     .tailMid = math::Vec3(0.0F, 0.1F, 0.0F),
     .tailTip = math::Vec3(0.0F, 0.09F, 0.0F),
 };
-constexpr math::Vec3 kOrigin{math::Vec3(0.0F, 0.0F, 0.0F)};
 // The middle of each paw's sole, in the paw's own space: straight under its pivot.
 constexpr math::Vec3 kFrontSole{math::Vec3(0.0F, -CompanionRig::kFrontPawHeight, 0.0F)};
 constexpr math::Vec3 kHindSole{math::Vec3(0.0F, -CompanionRig::kHindPawHeight, 0.0F)};
@@ -107,26 +96,6 @@ constexpr std::array<Paw, 4> kPaws{{
      .lands = CompanionRig::kLandHindRight,
      .name = "hind right"},
 }};
-
-const math::Mat4& part(const Matrices& m, Part p) {
-    return m.at(static_cast<std::size_t>(p));
-}
-
-// Where a part's own origin (its pivot, the joint it turns about) lands in the world.
-math::Vec3 pivot(const Matrices& m, Part p) {
-    return math::transformPoint(part(m, p), kOrigin);
-}
-
-// Where a point of a part's own mesh lands in the world.
-math::Vec3 pointOf(const Matrices& m, Part p, math::Vec3 local) {
-    return math::transformPoint(part(m, p), local);
-}
-
-void checkVec(math::Vec3 got, math::Vec3 want, double eps = kEps) {
-    CHECK_THAT(got.x, within(want.x, eps));
-    CHECK_THAT(got.y, within(want.y, eps));
-    CHECK_THAT(got.z, within(want.z, eps));
-}
 
 // Every field of a pose in declaration order: twenty-two floats. A field added to either struct
 // changes the size and stops the build here, before a test can forget it.
@@ -236,14 +205,10 @@ CatPose referencePose(std::string_view name) {
     return p;
 }
 
-// The twelve part assets with their sockets. A filler first, so that no part sits at kit
-// position 0 by luck: crate 0, hips 1, chest 2, head 3, upper arm 4, forearm 5, front paw 6,
-// thigh 7, shank 8, hind paw 9, tail base 10, tail mid 11, tail tip 12.
-struct AssetLines {
-    std::string_view name;
-    std::string_view sockets; // its attach lines
-};
-constexpr std::array<AssetLines, 12> kKittenAssets{{
+// The twelve part assets with their sockets. rig::kitText puts a filler first, so that no part
+// sits at kit position 0 by luck: crate 0, hips 1, chest 2, head 3, upper arm 4, forearm 5,
+// front paw 6, thigh 7, shank 8, hind paw 9, tail base 10, tail mid 11, tail tip 12.
+constexpr std::array<rig::AssetLines, 12> kKittenAssets{{
     {.name = "kitten_hips",
      .sockets = "attach kitten_hips waist 0 0.035 0.075\n"
                 "attach kitten_hips hip_l -0.05 0 0\n"
@@ -265,46 +230,16 @@ constexpr std::array<AssetLines, 12> kKittenAssets{{
     {.name = "kitten_tail_tip", .sockets = ""},
 }};
 
-std::string assetLine(std::string_view name) {
-    return "asset " + std::string(name) + " models/" + std::string(name) +
-           ".obj 12 0 0 0 1 1 1 none\n";
-}
-
 // The smallest kit a kitten can be built from. `withoutSocket` drops the attach line that holds
 // that text, `withoutAsset` a whole asset with its sockets.
 std::string rigKitText(std::string_view withoutSocket = "", std::string_view withoutAsset = "") {
-    std::string text = assetLine("crate");
-    for (const AssetLines& asset : kKittenAssets) {
-        if (asset.name == withoutAsset) {
-            continue;
-        }
-        text += assetLine(asset.name);
-        std::string_view rest = asset.sockets;
-        while (!rest.empty()) {
-            const std::size_t end = rest.find('\n') + 1;
-            const std::string_view line = rest.substr(0, end);
-            if (withoutSocket.empty() || line.find(withoutSocket) == std::string_view::npos) {
-                text += line;
-            }
-            rest.remove_prefix(end);
-        }
-    }
-    return text;
+    return rig::kitText(kKittenAssets, withoutSocket, withoutAsset);
 }
 
 // A rig over kSkeleton, built the only way there is: CompanionRig::create on a kit. No model file
 // is opened, so the models need not exist.
 CompanionRig makeRig() {
-    const TempDir tmp;
-    Kit kit;
-    if (!kit.load(tmp.write("rig.txt", rigKitText()))) {
-        std::abort();
-    }
-    const std::optional<CompanionRig> rig = CompanionRig::create(kit);
-    if (!rig) {
-        std::abort();
-    }
-    return *rig;
+    return rig::make<CompanionRig>(rigKitText());
 }
 
 // A rig in the gallop: the run weight at 1, the tail streamed and settled, the phase all but 0
@@ -325,25 +260,7 @@ CompanionRig gallopingAt(float cycles) {
 
 // The kitten's real meshes, as the vertices of each part: where the fur is, not only the
 // joints.
-struct Fur {
-    std::array<std::vector<math::Vec3>, CompanionRig::kPartCount> parts;
-
-    // The lowest point of the posed kitten, or of one part of it, world y.
-    [[nodiscard]] float lowest(const Matrices& m) const {
-        float low = 1.0e9F;
-        for (std::size_t i = 0; i < parts.size(); ++i) {
-            low = std::min(low, lowestOf(m, static_cast<Part>(i)));
-        }
-        return low;
-    }
-    [[nodiscard]] float lowestOf(const Matrices& m, Part p) const {
-        float low = 1.0e9F;
-        for (const math::Vec3& v : parts.at(static_cast<std::size_t>(p))) {
-            low = std::min(low, math::transformPoint(part(m, p), v).y);
-        }
-        return low;
-    }
-};
+using Fur = rig::Vertices<CompanionRig>;
 
 // The shipped kit's kitten and its fur. Read once: twelve OBJ files.
 struct RealKitten {
@@ -352,27 +269,15 @@ struct RealKitten {
 };
 const RealKitten& realKitten() {
     static const RealKitten kitten = [] {
-        const fs::path root = platform::fs::assetRoot();
         Kit kit;
-        if (!kit.load(root / "kit.txt")) {
+        if (!kit.load(assets::kitPath())) {
             std::abort();
         }
         const std::optional<CompanionRig> rig = CompanionRig::create(kit);
         if (!rig) {
             std::abort();
         }
-        Fur fur;
-        for (std::size_t i = 0; i < CompanionRig::kPartCount; ++i) {
-            const std::optional<engine::MeshData> mesh =
-                engine::loadObj(root / kit.assets()[rig->meshes().at(i)].file);
-            if (!mesh) {
-                std::abort();
-            }
-            for (const engine::Vertex& v : mesh->vertices) {
-                fur.parts.at(i).push_back(v.position);
-            }
-        }
-        return RealKitten{.rig = *rig, .fur = std::move(fur)};
+        return RealKitten{.rig = *rig, .fur = partVertices(*rig, kit, assets::root())};
     }();
     return kitten;
 }
@@ -403,22 +308,11 @@ constexpr std::array<Bone, 17> kBones{{
     {.child = Part::TailTip, .parent = Part::TailMid, .socket = kSkeleton.tailTip},
 }};
 
-// The parts whose matrix differs between two sets.
-std::set<Part> movedParts(const Matrices& a, const Matrices& b) {
-    std::set<Part> out;
-    for (std::size_t i = 0; i < CompanionRig::kPartCount; ++i) {
-        if (!(a.at(i) == b.at(i))) {
-            out.insert(static_cast<Part>(i));
-        }
-    }
-    return out;
-}
-
 } // namespace
 
 // ------------------------------------------------------------------ CompanionRig::create
 TEST_CASE("CompanionRig::create resolves the sockets and the eighteen part meshes from the kit",
-          "[game][companion]") {
+          "[game][companion][assets]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
@@ -467,7 +361,7 @@ TEST_CASE("CompanionRig::create resolves the sockets and the eighteen part meshe
               "game: kit has no asset called 'kitten_tail_tip' for the companion\n");
     }
     SECTION("the real kit builds a rig of twelve meshes") {
-        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        REQUIRE(kit.load(assets::kitPath()));
         const std::optional<CompanionRig> rig = CompanionRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
@@ -487,7 +381,7 @@ TEST_CASE("CatSkeleton::fromKit reads the thirteen sockets of the kitten",
           "[game][companion][assets]") {
     Kit kit;
     CaptureStderr capture;
-    REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+    REQUIRE(kit.load(assets::kitPath()));
 
     const std::optional<CatSkeleton> loaded = CatSkeleton::fromKit(kit);
     REQUIRE(loaded.has_value());
@@ -812,7 +706,7 @@ TEST_CASE("A cat's joint moves the parts below it and no other", "[game][compani
     const Parts armR{Part::UpperArmRight, Part::ForearmRight, Part::FrontPawRight};
     const Parts tail{Part::TailBase, Part::TailMid, Part::TailTip};
     const auto moved = [&](const CatPose& joints) {
-        return movedParts(rest, rig.pose(0.0F, 0.0F, joints));
+        return movedParts<Part>(rest, rig.pose(0.0F, 0.0F, joints));
     };
 
     SECTION("the legs") {
@@ -976,7 +870,7 @@ TEST_CASE("A new kitten stands: paws on the floor, the tail in a question mark",
 }
 
 // ------------------------------------------------------------------ the gallop
-TEST_CASE("The gallop comes in while the kitten covers ground", "[game][companion]") {
+TEST_CASE("The gallop comes in while the kitten covers ground", "[game][companion][assets]") {
     CompanionRig rig = makeRig();
     const float step = 0.05F;
 

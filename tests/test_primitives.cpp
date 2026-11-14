@@ -164,7 +164,7 @@ TEST_CASE("unitQuad is the square from (0,0) to (1,1), counter-clockwise seen fr
         CHECK(quad.boundsMin == math::Vec3(0.0F, 0.0F, 0.0F));
         CHECK(quad.boundsMax == math::Vec3(1.0F, 1.0F, 0.0F));
     }
-    SECTION("both triangles face +z, so they survive back-face culling in the HUD pass") {
+    SECTION("both triangles face +z, so they survive back-face culling in the interface pass") {
         // The interface pass keeps culling on and looks down -z: a clockwise triangle would
         // vanish without an error.
         float area = 0.0F;

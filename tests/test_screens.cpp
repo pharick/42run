@@ -10,8 +10,8 @@
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
 #include "game/screens.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/assets.hpp"
 #include "support/ui_capture.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -19,11 +19,8 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstdlib>
-#include <filesystem>
 #include <functional>
 #include <map>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -46,23 +43,6 @@ constexpr std::array<std::string_view, 17> kEveryWord{
 
 std::array<float, 4> asArray(math::Vec4 v) {
     return {v.x, v.y, v.z, v.w};
-}
-
-Renderer makeRenderer() {
-    std::optional<Renderer> renderer = Renderer::create(platform::fs::assetRoot());
-    if (!renderer) {
-        std::abort(); // no value_or for a move-only type
-    }
-    return std::move(*renderer);
-}
-
-Font shippedFont() {
-    std::optional<Font> font =
-        Font::load(std::filesystem::path(platform::fs::assetRoot()) / "fonts/ui.txt");
-    if (!font) {
-        std::abort();
-    }
-    return *font;
 }
 
 // One frame at `width` x `height` pixels with `draw` in it; returns its quads in submit order.
@@ -292,8 +272,8 @@ TEST_CASE("screens::groupedNumber puts a comma between thousands", "[game][scree
 TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
           "[game][screens][assets]") {
     uicapture::install();
-    Renderer renderer = makeRenderer();
-    const Font font = shippedFont();
+    Renderer renderer = assets::makeRenderer();
+    const Font font = assets::shippedFont();
 
     for (const Screen& screen : everyScreen()) {
         DYNAMIC_SECTION(screen.name) {
@@ -483,8 +463,8 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
 TEST_CASE("screens::drawMenu: the title in two colours, the best distance, start and quit",
           "[game][screens][assets]") {
     uicapture::install();
-    Renderer renderer = makeRenderer();
-    const Font font = shippedFont();
+    Renderer renderer = assets::makeRenderer();
+    const Font font = assets::shippedFont();
     const auto cells = cellsOf(renderer, font);
 
     SECTION("with a best: every line of the mockup, in order") {
@@ -540,8 +520,8 @@ TEST_CASE("screens::drawMenu: the title in two colours, the best distance, start
 
 TEST_CASE("screens::drawPause: the run so far, resume and quit", "[game][screens][assets]") {
     uicapture::install();
-    Renderer renderer = makeRenderer();
-    const Font font = shippedFont();
+    Renderer renderer = assets::makeRenderer();
+    const Font font = assets::shippedFont();
     const auto cells = cellsOf(renderer, font);
 
     SECTION("every line of the mockup, in order") {
@@ -582,8 +562,8 @@ TEST_CASE("screens::drawPause: the run so far, resume and quit", "[game][screens
 TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW BEST",
           "[game][screens][assets]") {
     uicapture::install();
-    Renderer renderer = makeRenderer();
-    const Font font = shippedFont();
+    Renderer renderer = assets::makeRenderer();
+    const Font font = assets::shippedFont();
     const auto cells = cellsOf(renderer, font);
     const std::array<float, 4> coral = asArray(screens::kCoral);
 
@@ -685,8 +665,8 @@ TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW 
 TEST_CASE("screens::drawRunHud: a plate with the distance, a rule, the coin mark and the coins",
           "[game][screens][assets]") {
     uicapture::install();
-    Renderer renderer = makeRenderer();
-    const Font font = shippedFont();
+    Renderer renderer = assets::makeRenderer();
+    const Font font = assets::shippedFont();
     const auto cells = cellsOf(renderer, font);
 
     constexpr float kWide = 100.0F * 1600.0F / 900.0F; // the canvas' width at 16:9

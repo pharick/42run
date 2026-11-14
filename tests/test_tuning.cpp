@@ -6,7 +6,7 @@
 #include "engine/parsing.hpp"
 #include "game/pattern.hpp"
 #include "game/tuning.hpp"
-#include "platform/fs/fs.hpp"
+#include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/temp_dir.hpp"
 
@@ -347,7 +347,7 @@ TEST_CASE("assets/tuning.txt spells out exactly the defaults and carries the pat
           "[game][tuning][assets]") {
     // The shipped file is the knob panel: every key present, every scalar the struct default, so
     // a change in either place shows up here; and it is the only home of the pattern set.
-    const fs::path path = fs::path(platform::fs::assetRoot()) / "tuning.txt";
+    const fs::path path = assets::tuningPath();
     CaptureStderr capture;
     const std::optional<GameTuning> t = game::loadTuning(path);
     REQUIRE(t.has_value());

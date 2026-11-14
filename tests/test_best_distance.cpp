@@ -4,6 +4,7 @@
 
 #include "app/best_distance.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -12,7 +13,6 @@
 #include <fstream>
 #include <string>
 #include <string_view>
-#include <system_error>
 
 namespace fs = std::filesystem;
 using app::kMaxBestDistance;
@@ -21,28 +21,10 @@ using app::saveBestDistance;
 
 namespace {
 
-// A directory of its own under the system temp directory, removed with everything in it.
-class TempDir {
-public:
-    TempDir() : path_{fs::temp_directory_path() / "42run_test_best_distance"} {
-        std::error_code ec;
-        fs::remove_all(path_, ec);
-        fs::create_directories(path_);
-    }
-    ~TempDir() {
-        std::error_code ec;
-        fs::remove_all(path_, ec);
-    }
-    TempDir(const TempDir&) = delete;
-    TempDir& operator=(const TempDir&) = delete;
-    TempDir(TempDir&&) = delete;
-    TempDir& operator=(TempDir&&) = delete;
-
-    [[nodiscard]] fs::path file(std::string_view name = "best.txt") const { return path_ / name; }
-
-private:
-    fs::path path_;
-};
+// A file of the test's scratch directory: the best-distance file unless named.
+fs::path fileIn(const TempDir& dir, std::string_view name = "best.txt") {
+    return dir.path() / name;
+}
 
 void write(const fs::path& path, std::string_view text) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
@@ -62,8 +44,8 @@ std::string read(const fs::path& path) {
 TEST_CASE("loadBestDistance: a missing file is a first launch, silently 0", "[app][best]") {
     const TempDir dir;
     const CaptureStderr capture;
-    CHECK(loadBestDistance(dir.file()) == 0);
-    CHECK(loadBestDistance(dir.file("no_such_dir/best.txt")) == 0);
+    CHECK(loadBestDistance(fileIn(dir)) == 0);
+    CHECK(loadBestDistance(fileIn(dir, "no_such_dir/best.txt")) == 0);
     CHECK(capture.str().empty());
 }
 
@@ -72,29 +54,29 @@ TEST_CASE("saveBestDistance then loadBestDistance gives the number back", "[app]
     const CaptureStderr capture;
     for (const int meters : {0, 1, 42, 1234, 480, 999'999'999}) {
         INFO(meters);
-        REQUIRE(saveBestDistance(dir.file(), meters));
-        CHECK(loadBestDistance(dir.file()) == meters);
+        REQUIRE(saveBestDistance(fileIn(dir), meters));
+        CHECK(loadBestDistance(fileIn(dir)) == meters);
     }
     CHECK(capture.str().empty());
 
     SECTION("the file is the number and a newline, nothing else") {
-        REQUIRE(saveBestDistance(dir.file(), 1234));
-        CHECK(read(dir.file()) == "1234\n");
+        REQUIRE(saveBestDistance(fileIn(dir), 1234));
+        CHECK(read(fileIn(dir)) == "1234\n");
         // On disk that is 5 bytes, or 6 where the platform's text newline is CR LF.
-        const std::uintmax_t bytes = fs::file_size(dir.file());
+        const std::uintmax_t bytes = fs::file_size(fileIn(dir));
         CHECK((bytes == 5 || bytes == 6));
     }
     SECTION("a shorter number replaces a longer one whole") {
-        REQUIRE(saveBestDistance(dir.file(), 123456));
-        REQUIRE(saveBestDistance(dir.file(), 7));
-        CHECK(read(dir.file()) == "7\n");
-        CHECK(loadBestDistance(dir.file()) == 7);
+        REQUIRE(saveBestDistance(fileIn(dir), 123456));
+        REQUIRE(saveBestDistance(fileIn(dir), 7));
+        CHECK(read(fileIn(dir)) == "7\n");
+        CHECK(loadBestDistance(fileIn(dir)) == 7);
     }
     SECTION("out of range is clamped on the way in") {
-        REQUIRE(saveBestDistance(dir.file(), -5));
-        CHECK(loadBestDistance(dir.file()) == 0);
-        REQUIRE(saveBestDistance(dir.file(), 2'000'000'000));
-        CHECK(loadBestDistance(dir.file()) == kMaxBestDistance);
+        REQUIRE(saveBestDistance(fileIn(dir), -5));
+        CHECK(loadBestDistance(fileIn(dir)) == 0);
+        REQUIRE(saveBestDistance(fileIn(dir), 2'000'000'000));
+        CHECK(loadBestDistance(fileIn(dir)) == kMaxBestDistance);
     }
 }
 
@@ -102,8 +84,8 @@ TEST_CASE("loadBestDistance reads one whole number, white space around it allowe
     const TempDir dir;
     const CaptureStderr capture;
     const auto loaded = [&](std::string_view text) {
-        write(dir.file(), text);
-        return loadBestDistance(dir.file());
+        write(fileIn(dir), text);
+        return loadBestDistance(fileIn(dir));
     };
     CHECK(loaded("1234") == 1234);
     CHECK(loaded("1234\n") == 1234);
@@ -122,16 +104,16 @@ TEST_CASE("loadBestDistance: anything else is one diagnostic line and 0", "[app]
     for (const std::string_view text :
          {"", "\n", "   ", "abc", "12x", "x12", "-5", "+5", "1.5", "12 34", "1234 m", "0x10"}) {
         INFO("'" << text << "'");
-        write(dir.file(), text);
+        write(fileIn(dir), text);
         const CaptureStderr capture;
-        CHECK(loadBestDistance(dir.file()) == 0);
-        CHECK(capture.str() == dir.file().string() + ":1: expected a distance in whole metres\n");
+        CHECK(loadBestDistance(fileIn(dir)) == 0);
+        CHECK(capture.str() == fileIn(dir).string() + ":1: expected a distance in whole metres\n");
     }
 }
 
 TEST_CASE("saveBestDistance: a path that cannot be written is a line and false", "[app][best]") {
     const TempDir dir;
-    const fs::path nowhere = dir.file("no_such_dir/best.txt");
+    const fs::path nowhere = fileIn(dir, "no_such_dir/best.txt");
     const CaptureStderr capture;
     CHECK_FALSE(saveBestDistance(nowhere, 12));
     CHECK(capture.str() == nowhere.string() + ": cannot write file\n");

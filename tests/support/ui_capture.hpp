@@ -11,25 +11,12 @@
 
 #include "engine/gl/gl.hpp"
 #include "support/fake_gl.hpp"
+#include "support/uniforms.hpp"
 
 #include <array>
-#include <cstring>
-#include <utility>
 #include <vector>
 
 namespace uicapture {
-
-// Locations for the uniforms that tell one quad from another, far from the shared fake's own.
-inline constexpr GLint kLocRect = 100;
-inline constexpr GLint kLocFillLeft = 101;
-inline constexpr GLint kLocFillRight = 102;
-inline constexpr GLint kLocBorder = 103;
-inline constexpr GLint kLocCell = 104;
-inline constexpr GLint kLocSource = 105;
-inline constexpr GLint kLocWeight = 106;
-inline constexpr GLint kLocBorderWidth = 107;
-inline constexpr GLint kLocCut = 108;
-inline constexpr GLint kLocRadius = 109;
 
 /** One quad as the shader would get it: the values current at its DrawElements. */
 struct Quad {
@@ -60,56 +47,44 @@ inline std::vector<Quad> quads; // one entry per DrawElements, in draw order
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)
 
 inline GLint APIENTRY getUniformLocation(GLuint program, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 10> kNames{{
-        {"uRect", kLocRect},
-        {"uFillLeft", kLocFillLeft},
-        {"uFillRight", kLocFillRight},
-        {"uBorder", kLocBorder},
-        {"uCell", kLocCell},
-        {"uSource", kLocSource},
-        {"uWeight", kLocWeight},
-        {"uBorderWidth", kLocBorderWidth},
-        {"uCut", kLocCut},
-        {"uRadius", kLocRadius},
-    }};
-    for (const auto& [uniform, location] : kNames) {
-        if (std::strcmp(uniform, name) == 0) {
-            return location;
-        }
+    // The ten per-quad names; the shared fake answers for every other one.
+    const GLint quad = uniforms::uiQuadLocation(name);
+    if (quad >= 0) {
+        return quad;
     }
     return fakegl::fakeGetUniformLocation(program, name);
 }
 inline void APIENTRY uniform4fv(GLint location, GLsizei count, const GLfloat* value) {
     const std::array<float, 4> v{value[0], value[1], value[2], value[3]};
-    if (location == kLocRect) {
+    if (location == uniforms::kLocUiRect) {
         current.rect = v;
-    } else if (location == kLocFillLeft) {
+    } else if (location == uniforms::kLocUiFillLeft) {
         current.fill = v;
-    } else if (location == kLocFillRight) {
+    } else if (location == uniforms::kLocUiFillRight) {
         current.fillRight = v;
-    } else if (location == kLocBorder) {
+    } else if (location == uniforms::kLocUiBorder) {
         current.border = v;
-    } else if (location == kLocCell) {
+    } else if (location == uniforms::kLocUiCell) {
         current.cell = v;
-    } else if (location == kLocCut) {
+    } else if (location == uniforms::kLocUiCut) {
         current.cut = v;
     } else {
         fakegl::fakeUniform4fv(location, count, value);
     }
 }
 inline void APIENTRY uniform1i(GLint location, GLint v0) {
-    if (location == kLocSource) {
+    if (location == uniforms::kLocUiSource) {
         current.source = v0;
     } else {
         fakegl::fakeUniform1i(location, v0);
     }
 }
 inline void APIENTRY uniform1f(GLint location, GLfloat v0) {
-    if (location == kLocWeight) {
+    if (location == uniforms::kLocUiWeight) {
         current.weight = v0;
-    } else if (location == kLocBorderWidth) {
+    } else if (location == uniforms::kLocUiBorderWidth) {
         current.borderWidth = v0;
-    } else if (location == kLocRadius) {
+    } else if (location == uniforms::kLocUiRadius) {
         current.radius = v0;
     } else {
         fakegl::fakeUniform1f(location, v0);

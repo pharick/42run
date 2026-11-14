@@ -2,14 +2,13 @@
 
 #include "engine/io.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <algorithm>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <ios>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -26,7 +25,7 @@ TEST_CASE("executablePath is absolute and names this test binary", "[platform][f
     CHECK(exe.filename().string().starts_with("test_fs")); // "test_fs" or "test_fs.exe"
 }
 
-TEST_CASE("assetRoot is the assets/ directory next to the binary", "[platform][fs]") {
+TEST_CASE("assetRoot is the assets/ directory next to the binary", "[platform][fs][assets]") {
     const fs::path root = platform::fs::assetRoot();
     INFO("asset root: " << root);
     REQUIRE_FALSE(root.empty());
@@ -35,7 +34,7 @@ TEST_CASE("assetRoot is the assets/ directory next to the binary", "[platform][f
     CHECK(fs::is_directory(root)); // copied next to the binaries by CMake
 }
 
-TEST_CASE("readFile / readTextFile", "[engine][io]") {
+TEST_CASE("readFile / readTextFile", "[engine][io][assets]") {
     std::error_code ec;
 
     SECTION("reads kit.json completely") {
@@ -77,13 +76,10 @@ TEST_CASE("readFile / readTextFile", "[engine][io]") {
     }
 
     SECTION("empty file is an empty vector, not an error") {
-        const fs::path path = fs::temp_directory_path(ec) / "42run_test_fs_empty.bin";
-        REQUIRE_FALSE(ec);
-        {
-            std::ofstream touch(path, std::ios::binary);
-        }
+        const TempDir tmp;
+        const fs::path path = tmp.write("empty.bin", "");
+        REQUIRE(fs::is_regular_file(path));
         const auto result = engine::readFile(path, ec);
-        fs::remove(path, ec);
         REQUIRE(result.has_value());
         CHECK(result.value_or(Bytes{1}).empty()); // the fallback is non-empty on purpose
     }

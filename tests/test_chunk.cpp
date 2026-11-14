@@ -6,9 +6,9 @@
 #include "game/chunk.hpp"
 #include "game/kit.hpp"
 #include "game/lane_occupancy.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/fixtures.hpp"
+#include "support/game_assets.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -269,7 +269,7 @@ TEST_CASE("ChunkPrefab::floorAt is 0, then linear over the ramp, then exitY", "[
 
 // ------------------------------------------------------------------ assets
 TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][assets]") {
-    const fs::path root = platform::fs::assetRoot();
+    const fs::path root = assets::root();
     const fs::path dir = root / "chunks";
     REQUIRE(fs::is_directory(dir));
 
@@ -410,8 +410,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         // Obstacles are spawned at run time; a chunk is architecture and props only. Resolve the
         // placements against the kit by hand (no mesh registry needed) and rasterise each kit
         // chunk at a slot: every cell must be Free. The cube fixtures may block lanes.
-        game::Kit table;
-        REQUIRE(table.load(root / "kit.txt"));
+        const game::Kit table = assets::shippedKit();
         int kitChunks = 0;
         for (const fs::directory_entry& e : fs::directory_iterator(dir)) {
             if (e.path().extension() != ".chunk") {
@@ -422,9 +421,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
                 continue;
             }
             ++kitChunks;
-            for (Placement& p : prefab.placements) {
-                p.kitAsset = table.find(p.assetName);
-            }
+            assets::resolvePlacements(prefab, table);
             const game::LaneOccupancy occ = game::LaneOccupancy::of(prefab);
             std::string blockedCells;
             for (int lane = -1; lane <= 1; ++lane) {
@@ -455,7 +452,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
 }
 
 TEST_CASE("The cube fixtures under tests/: a 6 x 6 floor plus cubes, never tagged kit",
-          "[game][chunk][assets]") {
+          "[game][chunk]") {
     // Written by tools/json2chunk.py like the real chunks, read by the same loader; they may
     // block lanes, which is why they are not under assets/.
     const ChunkPrefab empty = loaded(fixtures::chunk("cube_empty"));
@@ -482,7 +479,7 @@ TEST_CASE("The cube fixtures under tests/: a 6 x 6 floor plus cubes, never tagge
 }
 
 TEST_CASE("loadChunk reports a missing file by path, on one line", "[game][chunk][assets]") {
-    const fs::path missing = fs::path(platform::fs::assetRoot()) / "chunks" / "nope.chunk";
+    const fs::path missing = assets::chunkPath("nope");
     const CaptureStderr capture;
     CHECK_FALSE(game::loadChunk(missing).has_value());
     const std::string err = capture.str();

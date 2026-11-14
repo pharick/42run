@@ -14,9 +14,9 @@
 #include "game/player.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/game_assets.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -26,45 +26,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <filesystem>
 #include <optional>
 #include <span>
 #include <string>
-#include <string_view>
-#include <utility>
 #include <vector>
 
-namespace fs = std::filesystem;
+using assets::LoadedChunk;
 using game::ChunkPrefab;
 using game::Kit;
 using game::LaneOccupancy;
 using game::PlacedChunk;
 
 namespace {
-
-// The kit and one chunk file, with every placement's kitAsset pointed into the kit the way
-// ChunkLibrary::resolveAssets does it (without the mesh registry: occupancy needs no meshes).
-struct LoadedChunk {
-    Kit kit;
-    ChunkPrefab prefab;
-};
-
-LoadedChunk loadResolved(std::string_view chunkName) {
-    LoadedChunk out;
-    const fs::path root = platform::fs::assetRoot();
-    CaptureStderr capture;
-    REQUIRE(out.kit.load(root / "kit.txt"));
-    std::optional<ChunkPrefab> parsed =
-        game::loadChunk(root / "chunks" / (std::string(chunkName) + ".chunk"));
-    INFO(capture.str());
-    REQUIRE(parsed.has_value());
-    out.prefab = std::move(parsed).value_or(ChunkPrefab{});
-    for (game::Placement& p : out.prefab.placements) {
-        p.kitAsset = out.kit.find(p.assetName);
-        REQUIRE(p.kitAsset != nullptr);
-    }
-    return out;
-}
 
 // A slot whose entry edge is at `zEnd` (world), so chunk-local z = world z - zEnd.
 PlacedChunk slotEndingAt(const ChunkPrefab& prefab, float zEnd, float baseY = 0.0F) {
@@ -77,14 +50,11 @@ class Spawner {
 public:
     Spawner() {
         CaptureStderr capture;
-        const fs::path root = platform::fs::assetRoot();
-        REQUIRE(kit_.load(root / "kit.txt"));
+        kit_ = assets::shippedKit();
         // The shipped rhythm with the shipped pattern set: since M3.7e the patterns live in
         // tuning.txt, so a SpawnTuning{} would spawn nothing.
-        const std::optional<game::GameTuning> tuning = game::loadTuning(root / "tuning.txt");
-        REQUIRE(tuning.has_value());
         game::SpawnTuning spawn{};
-        spawn.patterns = tuning.value_or(game::GameTuning{}).spawn.patterns;
+        spawn.patterns = assets::shippedTuning().spawn.patterns;
         field_ = game::ObstacleField::create(kit_, spawn, game::PlayerTuning{}.maxJumpTop(), 0);
         REQUIRE(field_.has_value());
         if (field_) {
@@ -128,7 +98,7 @@ using game::kCollectibleValues;
 CollectibleField makeField(std::uint32_t seed) {
     Kit kit;
     CaptureStderr capture;
-    if (!kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt")) {
+    if (!kit.load(assets::kitPath())) {
         std::abort();
     }
     const std::optional<CollectibleField> field = CollectibleField::create(kit, seed);
@@ -140,9 +110,9 @@ CollectibleField makeField(std::uint32_t seed) {
 
 // Three real prefabs, kept alive for the slots that point at them, and the obstacle spawner.
 struct Library {
-    LoadedChunk straight = loadResolved("straight");
-    LoadedChunk corridor = loadResolved("narrow_corridor");
-    LoadedChunk stairs = loadResolved("stairs");
+    LoadedChunk straight = assets::loadedChunk(assets::chunkPath("straight"));
+    LoadedChunk corridor = assets::loadedChunk(assets::chunkPath("narrow_corridor"));
+    LoadedChunk stairs = assets::loadedChunk(assets::chunkPath("stairs"));
     Spawner spawner;
 };
 
@@ -179,7 +149,8 @@ game::Aabb boxAround(math::Vec3 at) {
 
 } // namespace
 
-TEST_CASE("CollectibleField::reset leaves an empty field with score 0", "[game][collectibles]") {
+TEST_CASE("CollectibleField::reset leaves an empty field with score 0",
+          "[game][collectibles][assets]") {
     CollectibleField field = makeField(0);
     field.reset(7);
     CHECK(field.score() == 0);
@@ -189,12 +160,12 @@ TEST_CASE("CollectibleField::reset leaves an empty field with score 0", "[game][
 }
 
 TEST_CASE("CollectibleField::create resolves one mesh per kind from the kit",
-          "[game][collectibles]") {
+          "[game][collectibles][assets]") {
     Kit kit;
     CaptureStderr capture;
 
     SECTION("the real kit: meshOf is the kit position of each kind's asset") {
-        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        REQUIRE(kit.load(assets::kitPath()));
         const std::optional<CollectibleField> field = CollectibleField::create(kit, 3);
         CHECK(capture.str().empty());
         REQUIRE(field.has_value());
@@ -529,7 +500,7 @@ TEST_CASE("CollectibleField: more than kMaxPops pickups at once keeps the newest
 }
 
 TEST_CASE("CollectibleField::transformOf spins about y and hovers around the rest position",
-          "[game][collectibles]") {
+          "[game][collectibles][assets]") {
     CollectibleField field = makeField(0);
     field.reset(1);
     const game::KitAsset crate{.name = "crate",

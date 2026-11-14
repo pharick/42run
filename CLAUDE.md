@@ -53,8 +53,9 @@
 
 - Commit only when the user says "commit": straight to `main`, then push. Never push while a CI
   run is in flight: the workflow cancels the run in progress. Watch the run, then read every
-  job's full log, green or not: clang-tidy runs only in the Windows build and its findings are
-  warnings, never errors.
+  job's full log, green or not. clang-tidy runs only in the Windows build, and a finding fails
+  it (`cmake/tidy.cmake`, since 2026-11-15); the runner's clang-tidy is newer than the local 21
+  and knows more checks.
 - Before a commit: the build and `ctest`; `uvx 'clang-format>=21,<22'` on the changed C++ (the
   system binary aligns trailing comments differently from CI); clang-tidy 21 on the changed
   tests; ruff and pyright on `tools/`.

@@ -6,42 +6,15 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
+#include "support/approx.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cmath>
-#include <sstream>
-#include <string>
 
 using math::Mat4;
 using math::Vec3;
 using math::Vec4;
-
-// Readable failure output: Catch prints "{?}" for types without operator<<.
-namespace Catch {
-template <>
-struct StringMaker<Vec3> {
-    static std::string convert(const Vec3& v) {
-        std::ostringstream out;
-        out << "(" << v.x << ", " << v.y << ", " << v.z << ")";
-        return out.str();
-    }
-};
-template <>
-struct StringMaker<Mat4> {
-    static std::string convert(const Mat4& m) {
-        std::ostringstream out;
-        for (int r = 0; r < 4; ++r) {
-            out << "\n  [";
-            for (int c = 0; c < 4; ++c) {
-                out << (c > 0 ? ", " : "") << m.at(r, c);
-            }
-            out << "]";
-        }
-        return out.str();
-    }
-};
-} // namespace Catch
 
 namespace {
 
@@ -51,45 +24,10 @@ constexpr Vec3 v3(float x, float y, float z) noexcept {
     return Vec3(x, y, z);
 }
 
-bool approxEq(float a, float b, float tol) {
-    return std::fabs(a - b) <= tol;
-}
-
-bool approxEq(Vec3 a, Vec3 b, float tol) {
-    return approxEq(a.x, b.x, tol) && approxEq(a.y, b.y, tol) && approxEq(a.z, b.z, tol);
-}
-
-bool approxEq(const Mat4& a, const Mat4& b, float tol) {
-    for (int r = 0; r < 4; ++r) {
-        for (int c = 0; c < 4; ++c) {
-            if (!approxEq(a.at(r, c), b.at(r, c), tol)) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
 // CHECK_THAT(actual, IsApprox(expected)) prints both sides on failure.
 template <typename T>
-class ApproxMatcher final : public Catch::Matchers::MatcherGenericBase {
-public:
-    explicit ApproxMatcher(T expected, float tol) : expected_{expected}, tol_{tol} {}
-
-    [[nodiscard]] bool match(const T& actual) const { return approxEq(actual, expected_, tol_); }
-
-    [[nodiscard]] std::string describe() const override {
-        return "is approximately " + Catch::StringMaker<T>::convert(expected_);
-    }
-
-private:
-    T expected_;
-    float tol_;
-};
-
-template <typename T>
-ApproxMatcher<T> IsApprox(T expected, float tol = kTol) {
-    return ApproxMatcher<T>(expected, tol);
+approx::Matcher<T> IsApprox(T expected, float tol = kTol) {
+    return approx::isApprox(expected, tol);
 }
 
 // Clip-space -> NDC for a projection matrix (the divide the GPU does).
@@ -117,7 +55,7 @@ static_assert(math::transformPoint(math::translate(v3(1.0F, 2.0F, 3.0F)), Vec3{}
 static_assert(math::radians(180.0F) == math::kPi);
 
 // ------------------------------------------------------------------ Vec3
-TEST_CASE("Vec3 arithmetic", "[math][vec]") {
+TEST_CASE("Vec3 arithmetic", "[engine][math][vec]") {
     const Vec3 a = v3(1.0F, 2.0F, 3.0F);
     const Vec3 b = v3(-4.0F, 0.5F, 2.0F);
 
@@ -138,7 +76,7 @@ TEST_CASE("Vec3 arithmetic", "[math][vec]") {
     CHECK(Vec3{} == v3(0.0F, 0.0F, 0.0F)); // default is the zero vector
 }
 
-TEST_CASE("Vec3 lerp blends from a to b", "[math][vec]") {
+TEST_CASE("Vec3 lerp blends from a to b", "[engine][math][vec]") {
     const Vec3 a = v3(1.0F, -2.0F, 4.0F);
     const Vec3 b = v3(3.0F, 2.0F, -4.0F);
 
@@ -152,7 +90,7 @@ TEST_CASE("Vec3 lerp blends from a to b", "[math][vec]") {
     static_assert(math::lerp(Vec3(0.0F, 0.0F, 0.0F), Vec3(2.0F, 4.0F, 8.0F), 0.5F).z == 4.0F);
 }
 
-TEST_CASE("Vec3 dot, cross, length, normalize", "[math][vec]") {
+TEST_CASE("Vec3 dot, cross, length, normalize", "[engine][math][vec]") {
     CHECK(math::dot(kX, kY) == 0.0F);
     CHECK(math::dot(kX, kX) == 1.0F);
 
@@ -180,7 +118,7 @@ TEST_CASE("Vec3 dot, cross, length, normalize", "[math][vec]") {
 }
 
 // ------------------------------------------------------------------ Mat4 basics
-TEST_CASE("Mat4 storage is column-major", "[math][mat4]") {
+TEST_CASE("Mat4 storage is column-major", "[engine][math][mat4]") {
     // This is what glUniformMatrix4fv(..., GL_FALSE, m.data()) relies on: translation in
     // elements 12..14, i.e. column 3, and at(row, col) == m[col * 4 + row].
     const Mat4 t = math::translate(v3(1.0F, 2.0F, 3.0F));
@@ -206,7 +144,7 @@ TEST_CASE("Mat4 storage is column-major", "[math][mat4]") {
     CHECK_THAT(ry.m[2], IsApprox(-1.0F));
 }
 
-TEST_CASE("Mat4 multiply, transpose, point/direction transform", "[math][mat4]") {
+TEST_CASE("Mat4 multiply, transpose, point/direction transform", "[engine][math][mat4]") {
     const Mat4 t = math::translate(v3(10.0F, 0.0F, 0.0F));
     const Mat4 s = math::scale(v3(2.0F, 2.0F, 2.0F));
     const Vec3 p = v3(1.0F, 1.0F, 1.0F);
@@ -234,7 +172,7 @@ TEST_CASE("Mat4 multiply, transpose, point/direction transform", "[math][mat4]")
     CHECK(math::transpose(tt) == t);
 }
 
-TEST_CASE("Mat4 inverse", "[math][mat4]") {
+TEST_CASE("Mat4 inverse", "[engine][math][mat4]") {
     SECTION("closed forms") {
         const Vec3 d = v3(1.5F, -2.0F, 7.0F);
         REQUIRE(math::inverse(math::translate(d)).has_value());
@@ -268,7 +206,7 @@ TEST_CASE("Mat4 inverse", "[math][mat4]") {
 }
 
 // ------------------------------------------------------------------ transforms
-TEST_CASE("rotations follow the kit's right-handed convention", "[math][transform]") {
+TEST_CASE("rotations follow the kit's right-handed convention", "[engine][math][transform]") {
     const float q = math::radians(90.0F);
 
     // kitgen.py: RY(+90) takes +Z to +X, RX(+90) takes +Y to +Z, RZ(+90) takes +X to +Y.
@@ -310,7 +248,7 @@ TEST_CASE("rotations follow the kit's right-handed convention", "[math][transfor
     CHECK_THAT(math::rotateX(a) * math::rotateX(-a), IsApprox(Mat4::identity()));
 }
 
-TEST_CASE("composition order matches the kit's T @ RY @ RX", "[math][transform]") {
+TEST_CASE("composition order matches the kit's T @ RY @ RX", "[engine][math][transform]") {
     const Vec3 t = v3(5.0F, 1.0F, -12.0F);
     const float q = math::radians(90.0F);
     const Mat4 m = math::translate(t) * math::rotateY(q) * math::rotateX(q);
@@ -333,7 +271,7 @@ TEST_CASE("composition order matches the kit's T @ RY @ RX", "[math][transform]"
     CHECK_THAT(math::transformPoint(arm, Vec3{}), IsApprox(shoulder));
 }
 
-TEST_CASE("perspective maps the OpenGL depth range", "[math][transform]") {
+TEST_CASE("perspective maps the OpenGL depth range", "[engine][math][transform]") {
     const float zNear = 0.1F;
     const float zFar = 100.0F;
     const float fovY = math::radians(60.0F);
@@ -364,7 +302,7 @@ TEST_CASE("perspective maps the OpenGL depth range", "[math][transform]") {
     CHECK(p.at(3, 3) == 0.0F);
 }
 
-TEST_CASE("orthographic maps the box corners to the NDC cube", "[math][transform]") {
+TEST_CASE("orthographic maps the box corners to the NDC cube", "[engine][math][transform]") {
     const Mat4 o = math::orthographic(-4.0F, 6.0F, -1.0F, 3.0F, 0.5F, 20.5F);
     CHECK_THAT(project(o, v3(-4.0F, -1.0F, -0.5F)), IsApprox(v3(-1.0F, -1.0F, -1.0F)));
     CHECK_THAT(project(o, v3(6.0F, 3.0F, -20.5F)), IsApprox(v3(1.0F, 1.0F, 1.0F)));
@@ -373,7 +311,7 @@ TEST_CASE("orthographic maps the box corners to the NDC cube", "[math][transform
     CHECK(o.at(3, 2) == 0.0F);
 }
 
-TEST_CASE("lookAt builds a right-handed view looking down -Z", "[math][transform]") {
+TEST_CASE("lookAt builds a right-handed view looking down -Z", "[engine][math][transform]") {
     SECTION("axis-aligned camera at (0, 0, 5)") {
         const Mat4 view = math::lookAt(v3(0.0F, 0.0F, 5.0F), Vec3{}, kY);
         CHECK_THAT(math::transformPoint(view, Vec3{}), IsApprox(v3(0.0F, 0.0F, -5.0F)));
@@ -410,7 +348,7 @@ TEST_CASE("lookAt builds a right-handed view looking down -Z", "[math][transform
 }
 
 // ------------------------------------------------------------------ wrapTau
-TEST_CASE("wrapTau folds any angle into [0, kTau)", "[math][transform]") {
+TEST_CASE("wrapTau folds any angle into [0, kTau)", "[engine][math][transform]") {
     STATIC_CHECK(math::kTau == 2.0F * math::kPi);
     const float tau = math::kTau;
 

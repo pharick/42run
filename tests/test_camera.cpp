@@ -5,42 +5,16 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
+#include "support/approx.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cmath>
-#include <sstream>
-#include <string>
 
 using engine::Camera;
 using engine::OrbitCamera;
 using math::Mat4;
 using math::Vec3;
-
-namespace Catch {
-template <>
-struct StringMaker<Vec3> {
-    static std::string convert(const Vec3& v) {
-        std::ostringstream out;
-        out << "(" << v.x << ", " << v.y << ", " << v.z << ")";
-        return out.str();
-    }
-};
-template <>
-struct StringMaker<Mat4> {
-    static std::string convert(const Mat4& m) {
-        std::ostringstream out;
-        for (int r = 0; r < 4; ++r) {
-            out << "\n  [";
-            for (int c = 0; c < 4; ++c) {
-                out << (c > 0 ? ", " : "") << m.at(r, c);
-            }
-            out << "]";
-        }
-        return out.str();
-    }
-};
-} // namespace Catch
 
 namespace {
 
@@ -50,40 +24,10 @@ constexpr Vec3 v3(float x, float y, float z) noexcept {
     return Vec3(x, y, z);
 }
 
-bool approxEq(float a, float b, float tol) {
-    return std::fabs(a - b) <= tol;
-}
-bool approxEq(Vec3 a, Vec3 b, float tol) {
-    return approxEq(a.x, b.x, tol) && approxEq(a.y, b.y, tol) && approxEq(a.z, b.z, tol);
-}
-bool approxEq(const Mat4& a, const Mat4& b, float tol) {
-    for (int r = 0; r < 4; ++r) {
-        for (int c = 0; c < 4; ++c) {
-            if (!approxEq(a.at(r, c), b.at(r, c), tol)) {
-                return false;
-            }
-        }
-    }
-    return true;
-}
-
+// CHECK_THAT(actual, IsApprox(expected)) prints both sides on failure.
 template <typename T>
-class ApproxMatcher final : public Catch::Matchers::MatcherGenericBase {
-public:
-    explicit ApproxMatcher(T expected, float tol) : expected_{expected}, tol_{tol} {}
-    [[nodiscard]] bool match(const T& actual) const { return approxEq(actual, expected_, tol_); }
-    [[nodiscard]] std::string describe() const override {
-        return "is approximately " + Catch::StringMaker<T>::convert(expected_);
-    }
-
-private:
-    T expected_;
-    float tol_;
-};
-
-template <typename T>
-ApproxMatcher<T> IsApprox(T expected, float tol = kTol) {
-    return ApproxMatcher<T>(expected, tol);
+approx::Matcher<T> IsApprox(T expected, float tol = kTol) {
+    return approx::isApprox(expected, tol);
 }
 
 } // namespace

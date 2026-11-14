@@ -4,8 +4,8 @@
 #include "engine/math/vec.hpp"
 #include "game/kit.hpp"
 #include "game/mesh_registry.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/fake_gl.hpp"
+#include "support/game_assets.hpp"
 #include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -22,24 +22,10 @@ using game::Kit;
 using game::MeshRegistry;
 namespace fs = std::filesystem;
 
-namespace {
-
-fs::path assetRoot() {
-    return {platform::fs::assetRoot()};
-}
-
-Kit realKit() {
-    Kit kit;
-    REQUIRE(kit.load(assetRoot() / "kit.txt"));
-    return kit;
-}
-
-} // namespace
-
 TEST_CASE("MeshRegistry::load uploads every kit asset in kit order", "[game][registry][assets]") {
     fakegl::install();
-    const Kit kit = realKit();
-    std::optional<MeshRegistry> loaded = MeshRegistry::load(kit, assetRoot());
+    const Kit kit = assets::shippedKit();
+    std::optional<MeshRegistry> loaded = MeshRegistry::load(kit, assets::root());
     REQUIRE(loaded.has_value());
     if (!loaded) {
         return; // clang-tidy does not see through REQUIRE
@@ -104,7 +90,7 @@ TEST_CASE("MeshRegistry::load fails when a kit asset's file is missing", "[game]
 TEST_CASE("MeshRegistry::load on an empty kit is an empty registry", "[game][registry]") {
     fakegl::install();
     const Kit kit; // never loaded: no assets
-    const std::optional<MeshRegistry> loaded = MeshRegistry::load(kit, assetRoot());
+    const std::optional<MeshRegistry> loaded = MeshRegistry::load(kit, assets::root());
     REQUIRE(loaded.has_value());
     if (!loaded) {
         return;
@@ -115,7 +101,7 @@ TEST_CASE("MeshRegistry::load on an empty kit is an empty registry", "[game][reg
 
 TEST_CASE("The kit's box is an M3.9 hop", "[game][registry][assets]") {
     // The parcel is the stock hop: 0.5 m tall (plus a 1 mm tape strip under it), one lane.
-    const Kit kit = realKit();
+    const Kit kit = assets::shippedKit();
     const game::KitAsset* box = kit.find("box");
     REQUIRE(box != nullptr);
     const math::Vec3 size = box->boundsMax - box->boundsMin;

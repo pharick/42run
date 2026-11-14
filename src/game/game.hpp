@@ -196,7 +196,7 @@ private:
     void loadRun(std::uint32_t seed);
     /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
     void advanceRun(float deltaTime, const PlayInput& input);
-    /** distance() in whole metres, clamped to [0, Hud::kMaxValue]. */
+    /** distance() in whole metres, clamped to [0, screens::kMaxNumber]. */
     [[nodiscard]] int wholeMeters() const noexcept;
 
     MeshRegistry meshes_;

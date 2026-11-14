@@ -1,0 +1,763 @@
+// engine::Renderer, the passes around the lists: the sky that opens the frame (M4.11), the
+// blended tail of each mesh after every opaque part (M4.12), and the off-screen target with the
+// post pass that brings it to the window, its settings and post.frag's text (M4.6). Every frame
+// goes through support/renderer_fake.hpp with the real assets/ copy. The frame and its lists are
+// in test_renderer.cpp, the interface in test_renderer_ui.cpp.
+
+#include "engine/camera.hpp"
+#include "engine/math/mat4.hpp"
+#include "engine/math/transform.hpp"
+#include "engine/math/vec.hpp"
+#include "engine/mesh.hpp"
+#include "engine/mesh_data.hpp"
+#include "engine/renderer.hpp"
+#include "platform/fs/fs.hpp"
+#include "support/capture_stderr.hpp"
+#include "support/renderer_fake.hpp"
+
+#include <catch2/catch_amalgamated.hpp>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace fs = std::filesystem;
+using engine::Camera;
+using engine::FrameStats;
+using engine::Mesh;
+using engine::MeshData;
+using engine::Renderer;
+using math::Mat4;
+using math::Vec3;
+using rendererfake::approxEq;
+using rendererfake::clearRecording;
+using rendererfake::DrawCall;
+using rendererfake::g;
+using rendererfake::installFakeGl;
+using rendererfake::kLocContrast;
+using rendererfake::kLocDepth;
+using rendererfake::kLocFar;
+using rendererfake::kLocFogColor;
+using rendererfake::kLocFogEnd;
+using rendererfake::kLocFogStart;
+using rendererfake::kLocInverseViewProjection;
+using rendererfake::kLocModel;
+using rendererfake::kLocNear;
+using rendererfake::kLocNormal;
+using rendererfake::kLocOutlineEnd;
+using rendererfake::kLocOutlineStart;
+using rendererfake::kLocOutlineStrength;
+using rendererfake::kLocSaturation;
+using rendererfake::kLocScene;
+using rendererfake::kLocSkyGround;
+using rendererfake::kLocSkyHorizon;
+using rendererfake::kLocSkyZenith;
+using rendererfake::kLocTint;
+using rendererfake::kLocViewProjection;
+using rendererfake::kLocVignette;
+using rendererfake::listVaoBinds;
+using rendererfake::makeScene;
+using rendererfake::PostUpload;
+using rendererfake::Scene;
+using rendererfake::SkyDraw;
+using rendererfake::triangle;
+using rendererfake::uploadsAt;
+using rendererfake::v3;
+
+namespace {
+
+// ------------------------------------------------------------------ helpers
+// `opaque` then `blended` triangles in one index buffer, as parseObj leaves a mesh with faces
+// after `usemtl glass` (M4.12).
+MeshData glazed(std::uint32_t opaque, std::uint32_t blended) {
+    MeshData data = triangle(opaque + blended);
+    data.blendedIndexCount = std::size_t{3} * blended;
+    return data;
+}
+
+} // namespace
+
+// ------------------------------------------------------------------ M4.11: the sky pass
+TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth test off",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const engine::Sky sky{
+        .zenith = v3(0.2F, 0.45F, 0.85F),
+        .horizon = v3(0.7F, 0.85F, 0.95F),
+        .ground = v3(0.45F, 0.48F, 0.5F),
+    };
+    s.camera.position = v3(0.0F, 2.5F, 4.5F);
+    s.camera.target = v3(0.0F, 1.1F, -8.0F);
+    s.renderer.setSky(sky);
+    s.renderer.beginFrame(1600, 900, s.camera);
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    s.renderer.submitWireframe(s.b, Mat4::identity());
+    const FrameStats stats = s.renderer.endFrame();
+
+    SECTION("one DrawArrays of three vertices, on a mesh of the renderer's own") {
+        REQUIRE(g.skyDraws.size() == 1);
+        const SkyDraw& draw = g.skyDraws.front();
+        CHECK(draw.mode == GL_TRIANGLES);
+        CHECK(draw.first == 0);
+        CHECK(draw.count == 3);
+        CHECK(draw.vao != 0);
+        CHECK(draw.vao != s.a.vao());
+        CHECK(draw.vao != s.b.vao());
+        CHECK_FALSE(draw.depthTest); // behind everything by being first, not by its depth
+        CHECK(g.enabled.contains(GL_CULL_FACE));
+        // The sky is not one of the lists: the counters are what was submitted.
+        CHECK(stats.drawCalls == 2);
+        CHECK(stats.vaoBinds == 2);
+        CHECK(g.draws.size() == 2);
+    }
+    SECTION("the order: depth off, sky program, its uniforms, the draw, depth on, the scene") {
+        const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
+        // By reference: MSVC's checked iterators are not cheap to copy, and clang-tidy says so.
+        const auto after = [](const auto& from, const std::string& entry) {
+            return std::find(from + 1, g.trace.end(), entry);
+        };
+        const auto depthOff = at("Disable " + std::to_string(GL_DEPTH_TEST));
+        const auto skyUse = at("UseProgram");
+        const auto inverse = at("UniformMatrix4fv " + std::to_string(kLocInverseViewProjection));
+        const auto horizon = at("Uniform3f " + std::to_string(kLocSkyHorizon));
+        const auto skyDraw = at("DrawArrays " + std::to_string(g.skyDraws.front().vao));
+        const auto depthOn = after(skyDraw, "Enable " + std::to_string(GL_DEPTH_TEST));
+        const auto objectsUse = after(skyUse, "UseProgram");
+        const auto firstListDraw = at("DrawElements " + std::to_string(s.a.vao()));
+        for (const auto& it :
+             {depthOff, skyUse, inverse, horizon, skyDraw, depthOn, objectsUse, firstListDraw}) {
+            REQUIRE(it != g.trace.end());
+        }
+        CHECK(depthOff < skyDraw);
+        CHECK(skyUse < inverse);
+        CHECK(skyUse < horizon);
+        CHECK(inverse < skyDraw);
+        CHECK(horizon < skyDraw);
+        CHECK(skyDraw < depthOn);
+        CHECK(depthOn < firstListDraw); // the solids are depth-tested again
+        CHECK(skyDraw < objectsUse);
+        CHECK(objectsUse < firstListDraw);
+        // Four programs, each current for its own pass.
+        REQUIRE(g.livePrograms.size() == 4);
+        CHECK(g.livePrograms.contains(g.skyDraws.front().program));
+        CHECK(g.currentProgram != g.skyDraws.front().program); // the interface's was last
+    }
+    SECTION("the three colors are the sky's, each uploaded once") {
+        REQUIRE(g.skyColors.size() == 3);
+        const auto colorAt = [](GLint location) {
+            const auto it = std::ranges::find_if(
+                g.skyColors, [location](const auto& v) { return v.first == location; });
+            REQUIRE(it != g.skyColors.end());
+            return it->second;
+        };
+        CHECK(colorAt(kLocSkyZenith) == std::array<float, 3>{0.2F, 0.45F, 0.85F});
+        CHECK(colorAt(kLocSkyHorizon) == std::array<float, 3>{0.7F, 0.85F, 0.95F});
+        CHECK(colorAt(kLocSkyGround) == std::array<float, 3>{0.45F, 0.48F, 0.5F});
+    }
+    SECTION("uInverseViewProjection undoes the frame's view-projection") {
+        const std::vector<Mat4> inverses = uploadsAt(kLocInverseViewProjection);
+        REQUIRE(inverses.size() == 1);
+        const Mat4 viewProjection = s.camera.viewProjection(1600.0F / 900.0F);
+        CHECK(approxEq(Mat4::identity(), (viewProjection * inverses[0]).m, 1e-3F));
+        // The same matrix the objects program got: sky and scene share one camera.
+        CHECK(approxEq(viewProjection, uploadsAt(kLocViewProjection)[0].m));
+
+        // What sky.vert does with it: a screen corner on the far plane minus the same corner on
+        // the near plane is the view direction through it. Through the centre that is the
+        // camera's own forward.
+        const auto unproject = [&](float x, float y, float z) {
+            const math::Vec4 world = inverses[0] * math::Vec4(x, y, z, 1.0F);
+            return v3(world.x / world.w, world.y / world.w, world.z / world.w);
+        };
+        const Vec3 ray =
+            math::normalize(unproject(0.0F, 0.0F, 1.0F) - unproject(0.0F, 0.0F, -1.0F));
+        const Vec3 forward = math::normalize(s.camera.target - s.camera.position);
+        CHECK(std::fabs(ray.x - forward.x) < 1e-3F);
+        CHECK(std::fabs(ray.y - forward.y) < 1e-3F);
+        CHECK(std::fabs(ray.z - forward.z) < 1e-3F);
+        // The top of the screen looks higher than the bottom, the right further right.
+        const Vec3 top =
+            math::normalize(unproject(0.0F, 1.0F, 1.0F) - unproject(0.0F, 1.0F, -1.0F));
+        const Vec3 bottom =
+            math::normalize(unproject(0.0F, -1.0F, 1.0F) - unproject(0.0F, -1.0F, -1.0F));
+        const Vec3 right =
+            math::normalize(unproject(1.0F, 0.0F, 1.0F) - unproject(1.0F, 0.0F, -1.0F));
+        CHECK(top.y > forward.y);
+        CHECK(bottom.y < forward.y);
+        CHECK(right.x > forward.x);
+    }
+    SECTION("the fog and the clear color are the horizon: far geometry melts into the sky") {
+        const auto fog =
+            std::ranges::find_if(g.vec3s, [](const auto& v) { return v.first == kLocFogColor; });
+        REQUIRE(fog != g.vec3s.end());
+        CHECK(fog->second == std::array<float, 3>{0.7F, 0.85F, 0.95F});
+        s.renderer.beginFrame(1600, 900, s.camera);
+        REQUIRE_FALSE(g.clearColors.empty());
+        CHECK(g.clearColors.back() == std::array<float, 4>{0.7F, 0.85F, 0.95F, 1.0F});
+    }
+    SECTION("setSky is read every frame, and the sky is drawn on an empty frame too") {
+        s.renderer.setSky(
+            {.zenith = v3(0, 0, 0.1F), .horizon = v3(0.1F, 0, 0), .ground = v3(0, 0, 0)});
+        g.skyColors.clear();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        const FrameStats empty = s.renderer.endFrame();
+        CHECK(empty.drawCalls == 0);
+        CHECK(g.skyDraws.size() == 2);
+        REQUIRE(g.skyColors.size() == 3);
+        const auto horizon = std::ranges::find_if(
+            g.skyColors, [](const auto& v) { return v.first == kLocSkyHorizon; });
+        REQUIRE(horizon != g.skyColors.end());
+        CHECK(horizon->second == std::array<float, 3>{0.1F, 0.0F, 0.0F});
+    }
+    SECTION("a minimised window draws no sky: no inverse of a degenerate projection goes up") {
+        g.mat4s.clear();
+        g.skyDraws.clear();
+        s.renderer.beginFrame(0, 0, s.camera);
+        (void)s.renderer.endFrame();
+        CHECK(uploadsAt(kLocInverseViewProjection).empty());
+        CHECK(g.skyDraws.empty());
+    }
+}
+
+// ------------------------------------------------------------------ M4.12: the glass pass
+TEST_CASE("endFrame draws each mesh's blended tail after every opaque part, blending on",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    // Created after s.a and s.b, so its VAO sorts last: two opaque triangles, one of glass.
+    const Mesh wall(glazed(2, 1));
+    const Mesh pane(glazed(0, 2)); // nothing but glass
+    clearRecording();
+    const std::size_t indexSize = sizeof(std::uint32_t);
+
+    SECTION("a mesh with a tail is drawn twice: its front, then the tail from its byte offset") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(wall, Mat4::identity());
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.submitted == 2);
+        CHECK(stats.drawCalls == 3);
+        CHECK(stats.blendedDraws == 1);
+        REQUIRE(g.draws.size() == 3);
+
+        // Opaque pass, sorted by VAO: the plain triangle, then the wall's first six indices.
+        CHECK(g.draws[0].vao == s.a.vao());
+        CHECK(g.draws[0].count == 3);
+        CHECK(g.draws[1].vao == wall.vao());
+        CHECK(g.draws[1].count == 6);
+        for (std::size_t i = 0; i < 2; ++i) {
+            CHECK(g.draws[i].offset == 0);
+            CHECK_FALSE(g.draws[i].blend);
+            CHECK(g.draws[i].depthMask);
+        }
+
+        // Glass pass: the wall's last three indices. The offset is in bytes, not in indices.
+        const DrawCall& glass = g.draws[2];
+        CHECK(glass.vao == wall.vao());
+        CHECK(glass.count == 3);
+        CHECK(glass.offset == 6 * indexSize);
+        CHECK(glass.mode == GL_TRIANGLES);
+        CHECK(glass.type == GL_UNSIGNED_INT);
+        CHECK(glass.blend);
+        CHECK_FALSE(glass.depthMask); // tested against the scene, never written: panes do not
+        CHECK(glass.depthTest);       // hide each other, a pillar in front still hides them
+        CHECK(glass.cullFace);        // one face of the thin box, not two layers
+        CHECK(g.blendSource == GL_SRC_ALPHA);
+        CHECK(g.blendDestination == GL_ONE_MINUS_SRC_ALPHA);
+    }
+
+    SECTION("every opaque part comes before any tail, whatever the VAO order") {
+        const Mesh late(triangle(1)); // opaque, and its VAO sorts after both glazed meshes
+        clearRecording();
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(late, Mat4::identity());
+        s.renderer.submitMesh(pane, Mat4::identity());
+        s.renderer.submitMesh(wall, Mat4::identity());
+        s.renderer.submitMesh(wall, math::translate(v3(0, 0, -5)));
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 6); // wall, wall, late; then wall, wall, pane
+        CHECK(stats.blendedDraws == 3);
+        REQUIRE(g.draws.size() == 6);
+        CHECK(std::ranges::is_partitioned(g.draws, [](const DrawCall& d) { return !d.blend; }));
+        for (const DrawCall& d : g.draws) {
+            CHECK(d.depthMask != d.blend);
+        }
+    }
+
+    SECTION("a mesh of glass only is skipped by the opaque pass and drawn from offset 0") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(pane, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 1);
+        CHECK(stats.blendedDraws == 1);
+        REQUIRE(g.draws.size() == 1);
+        CHECK(g.draws[0].count == 6);
+        CHECK(g.draws[0].offset == 0);
+        CHECK(g.draws[0].blend);
+    }
+
+    SECTION("a mesh without a tail costs the glass pass nothing: no bind, no uniform, no draw") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(s.b, Mat4::identity());
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitMesh(wall, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 4);
+        CHECK(stats.blendedDraws == 1);
+        // The wall sorts last, so it is still bound when the glass pass reaches it; the two plain
+        // meshes it skips on the way are not bound again.
+        CHECK(stats.vaoBinds == 3);
+        CHECK(listVaoBinds() == std::vector<GLuint>{s.a.vao(), s.b.vao(), wall.vao()});
+        // One model and one normal matrix per draw, none for a skipped item.
+        CHECK(uploadsAt(kLocModel).size() == 4);
+        CHECK(uploadsAt(kLocNormal).size() == 4);
+    }
+
+    SECTION("with no glass submitted the frame draws as before") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitMesh(s.b, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 2);
+        CHECK(stats.blendedDraws == 0);
+        REQUIRE(g.draws.size() == 2);
+        for (const DrawCall& d : g.draws) {
+            CHECK_FALSE(d.blend);
+            CHECK(d.depthMask);
+            CHECK(d.offset == 0);
+        }
+    }
+
+    SECTION("a wireframe draws the whole mesh, tail included, unblended") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitWireframe(wall, Mat4::identity());
+        const FrameStats stats = s.renderer.endFrame();
+
+        CHECK(stats.drawCalls == 1);
+        CHECK(stats.blendedDraws == 0);
+        REQUIRE(g.draws.size() == 1);
+        for (const DrawCall& d : g.draws) {
+            CHECK(d.count == wall.indexCount());
+            CHECK(d.count == 9);
+            CHECK(d.offset == 0);
+            CHECK_FALSE(d.blend);
+            CHECK_FALSE(d.depthTest); // nothing is tested or written: the mask does not matter
+        }
+    }
+
+    SECTION("the pass leaves no state behind: blending off, depth writes on, for the next clear") {
+        for (int frame = 0; frame < 3; ++frame) {
+            s.renderer.beginFrame(1280, 720, s.camera);
+            s.renderer.submitMesh(wall, Mat4::identity());
+            s.renderer.submitWireframe(s.a, Mat4::identity());
+            s.renderer.endFrame();
+            CHECK_FALSE(g.enabled.contains(GL_BLEND));
+            CHECK(g.depthMask);
+        }
+        // glClear obeys the depth mask: left off, no frame after the first clears its depth.
+        CHECK(g.clears.size() == 3);
+        CHECK(g.clearsWithDepthMaskOff == 0);
+        // Per frame: the wall's front, its tail, the wireframe. Only the tail blends.
+        REQUIRE(g.draws.size() == 9);
+        for (std::size_t i = 0; i < g.draws.size(); ++i) {
+            CHECK(g.draws[i].blend == (i % 3 == 1));
+        }
+    }
+}
+
+// ------------------------------------------------------------------ M4.6: the post pass
+TEST_CASE("The scene goes into an off-screen target and reaches the window through the post pass",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    REQUIRE(g.liveFramebuffers.empty()); // made by the first beginFrame, at its size
+
+    s.renderer.beginFrame(1600, 900, s.camera);
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    s.renderer.submitWireframe(s.b, Mat4::identity());
+    const FrameStats stats = s.renderer.endFrame();
+    REQUIRE(g.liveFramebuffers.size() == 1);
+    const GLuint target = *g.liveFramebuffers.begin();
+    REQUIRE(g.draws.size() == 2); // the lit mesh, the wireframe
+    REQUIRE(g.skyDraws.size() == 1);
+    REQUIRE(g.postDraws.size() == 1);
+
+    SECTION("the clear, the sky and the lit list go to the target") {
+        REQUIRE(g.clearFramebuffers.size() == 1);
+        CHECK(g.clearFramebuffers.front() == target); // or last frame's depth is still in it
+        CHECK(g.skyDraws.front().framebuffer == target);
+        CHECK(g.draws[0].framebuffer == target);
+        CHECK(g.draws[0].vao == s.a.vao());
+    }
+    SECTION("the post pass is one triangle onto the window, with its own program") {
+        const SkyDraw& post = g.postDraws.front();
+        CHECK(post.framebuffer == 0);
+        CHECK(post.mode == GL_TRIANGLES);
+        CHECK(post.first == 0);
+        CHECK(post.count == 3);
+        // The renderer's own full-screen triangle, bound for the draw: in a core profile a
+        // DrawArrays with no VAO draws nothing.
+        CHECK(post.vao != 0);
+        CHECK(post.vao == g.skyDraws.front().vao);
+        // A third program: not the sky's and not the one the meshes are drawn with.
+        CHECK(g.livePrograms.contains(post.program));
+        CHECK(post.program != g.skyDraws.front().program);
+        CHECK(post.program != g.draws[0].program);
+        // The window's depth buffer is never cleared any more: the pass must not be tested
+        // against it. And the picture replaces what is there, it is not blended over it.
+        CHECK_FALSE(post.depthTest);
+        CHECK_FALSE(post.blend);
+    }
+    SECTION("the post shader samples the scene's color texture on a unit of its own") {
+        // Units 0 and 1 are the palette and the mask, and the wireframes still need them
+        // afterwards.
+        const auto sampler = std::ranges::find_if(
+            g.ints, [](const auto& upload) { return upload.first == kLocScene; });
+        REQUIRE(sampler != g.ints.end());
+        CHECK(sampler->second >= 2);
+        const GLenum unit = GL_TEXTURE0 + static_cast<GLenum>(sampler->second);
+        const auto bind = std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                               [unit](const auto& b) { return b.first == unit; });
+        REQUIRE(bind != g.textureBinds.rend());
+        CHECK(g.liveTextures.contains(bind->second));
+        // Not one of the two the meshes use: what the palette and mask units hold at the end.
+        for (const GLenum meshUnit : {GLenum{GL_TEXTURE0}, GLenum{GL_TEXTURE1}}) {
+            const auto held =
+                std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                     [meshUnit](const auto& b) { return b.first == meshUnit; });
+            REQUIRE(held != g.textureBinds.rend());
+            CHECK(held->second != bind->second);
+        }
+        // The palette, the mask, the font atlas, and the target's color and depth.
+        CHECK(g.liveTextures.size() == 5);
+    }
+    SECTION("the post shader reads the scene's depth texture on a fourth unit (M4.6c)") {
+        const auto unitOf = [](GLint location) {
+            const auto sampler = std::ranges::find_if(
+                g.ints, [location](const auto& upload) { return upload.first == location; });
+            REQUIRE(sampler != g.ints.end());
+            return sampler->second;
+        };
+        // A sampler left alone reads unit 0, the palette: the outline would be drawn from the
+        // palette's red channel.
+        const int depthUnit = unitOf(kLocDepth);
+        CHECK(depthUnit >= 2);
+        CHECK(depthUnit != unitOf(kLocScene));
+        const auto heldBy = [](int unit) {
+            const GLenum glUnit = GL_TEXTURE0 + static_cast<GLenum>(unit);
+            const auto bind =
+                std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                     [glUnit](const auto& b) { return b.first == glUnit; });
+            REQUIRE(bind != g.textureBinds.rend());
+            return bind->second;
+        };
+        // Each sampler's unit holds the target's own texture of that kind when the frame ends.
+        const GLuint depthTexture = heldBy(depthUnit);
+        const GLuint sceneTexture = heldBy(unitOf(kLocScene));
+        CHECK(g.liveTextures.contains(depthTexture));
+        CHECK(depthTexture != sceneTexture);
+        REQUIRE(g.textureFormats.contains(depthTexture));
+        REQUIRE(g.textureFormats.contains(sceneTexture));
+        CHECK(g.textureFormats.at(depthTexture) == GL_DEPTH_COMPONENT24);
+        CHECK(g.textureFormats.at(sceneTexture) == GL_RGBA8);
+        // The palette and the mask keep their units for the wireframes.
+        CHECK(g.textureFormats.at(heldBy(0)) != GL_DEPTH_COMPONENT24);
+        CHECK(g.textureFormats.at(heldBy(1)) != GL_DEPTH_COMPONENT24);
+    }
+    SECTION("the overlay is drawn onto the window after it, by the objects program") {
+        CHECK(g.draws[1].framebuffer == 0);
+        CHECK(g.draws[1].vao == s.b.vao());
+        CHECK(g.draws[1].program == g.draws[0].program); // not the post program
+        CHECK_FALSE(g.draws[1].depthTest);
+        CHECK_FALSE(g.draws[1].blend);
+    }
+    SECTION("the order: target, clear, sky, lit list, window, post triangle, overlay") {
+        const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
+        const auto after = [](const auto& from, const std::string& entry) {
+            return std::find(from + 1, g.trace.end(), entry);
+        };
+        const std::string triangle = "DrawArrays " + std::to_string(g.skyDraws.front().vao);
+        const auto bindTarget = at("BindFramebuffer " + std::to_string(target));
+        const auto clear = at("Clear");
+        const auto sky = at(triangle);
+        const auto lit = at("DrawElements " + std::to_string(s.a.vao()));
+        const auto bindWindow = after(lit, "BindFramebuffer 0");
+        const auto post = after(sky, triangle);
+        const auto overlay = at("DrawElements " + std::to_string(s.b.vao()));
+        for (const auto& it : {bindTarget, clear, sky, lit, bindWindow, post, overlay}) {
+            REQUIRE(it != g.trace.end());
+        }
+        CHECK(bindTarget < clear);
+        CHECK(clear < sky);
+        CHECK(sky < lit);
+        CHECK(lit < bindWindow);
+        CHECK(bindWindow < post);
+        CHECK(post < overlay);
+    }
+    SECTION("the frame ends on the window, with the counters of the lists only") {
+        CHECK(g.boundFramebuffer == 0);
+        CHECK(stats.drawCalls == 2); // neither full-screen triangle is one of the lists
+        CHECK(stats.submitted == 1);
+        CHECK(stats.wireframes == 1);
+        CHECK(stats.uiQuads == 0);
+        // Depth writes are on for the next clear; the test itself comes back with beginFrame.
+        CHECK(g.depthMask);
+        CHECK_FALSE(g.enabled.contains(GL_DEPTH_TEST));
+        CHECK_FALSE(g.enabled.contains(GL_BLEND));
+    }
+    SECTION("an overlay that shares the last lit mesh still gets its VAO bound") {
+        // drawList skips a bind when the VAO is the one it bound last. The post pass binds the
+        // triangle behind its back, so the cache must not survive it.
+        clearRecording();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        s.renderer.submitWireframe(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+        REQUIRE(g.draws.size() == 2);
+        CHECK(g.draws[0].vao == s.a.vao());
+        CHECK(g.draws[1].vao == s.a.vao()); // not the full-screen triangle
+        CHECK(g.draws[1].framebuffer == 0);
+    }
+}
+
+TEST_CASE("The off-screen target follows the framebuffer size", "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const auto frame = [&](int width, int height) {
+        s.renderer.beginFrame(width, height, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        return s.renderer.endFrame();
+    };
+
+    (void)frame(1600, 900);
+    REQUIRE(g.liveFramebuffers.size() == 1);
+    const GLuint first = *g.liveFramebuffers.begin();
+    const std::set<GLuint> firstTextures = g.liveTextures;
+    REQUIRE(firstTextures.size() == 5); // three of the renderer's own, two of the target's
+
+    SECTION("frames of one size share one target") {
+        for (int i = 0; i < 5; ++i) {
+            (void)frame(1600, 900);
+        }
+        CHECK(g.liveFramebuffers == std::set<GLuint>{first});
+        CHECK(g.liveTextures == firstTextures);
+    }
+    SECTION("a new size makes a new target and releases the old one") {
+        // A resize, or the window moving to a display with another pixel density.
+        (void)frame(3200, 1800);
+        REQUIRE(g.liveFramebuffers.size() == 1);
+        CHECK(*g.liveFramebuffers.begin() != first);
+        CHECK(g.liveTextures.size() == 5); // two new ones for the two released
+        CHECK(g.liveTextures != firstTextures);
+        // And the scene of that frame went into the new one.
+        CHECK(g.draws.back().framebuffer == *g.liveFramebuffers.begin());
+        CHECK(g.clearFramebuffers.back() == *g.liveFramebuffers.begin());
+    }
+    SECTION("a 0 x 0 frame draws nothing, prints nothing, and the next frame is whole") {
+        clearRecording();
+        const CaptureStderr err;
+        for (int i = 0; i < 3; ++i) {
+            const FrameStats minimised = frame(0, 0);
+            CHECK(minimised.drawCalls == 0);
+            CHECK(minimised.submitted == 1); // counted, never drawn, and gone by the next frame
+        }
+        CHECK(g.draws.empty());
+        CHECK(g.skyDraws.empty());
+        CHECK(g.postDraws.empty());
+        CHECK(g.liveFramebuffers.empty()); // no target of no size
+        CHECK(err.str().empty());          // a minimised window is not an error
+        CHECK(g.boundFramebuffer == 0);
+
+        const FrameStats restored = frame(1600, 900);
+        CHECK(restored.submitted == 1); // the three skipped submits did not pile up
+        CHECK(restored.drawCalls == 1);
+        CHECK(g.draws.size() == 1);
+        CHECK(g.postDraws.size() == 1);
+        CHECK(g.liveFramebuffers.size() == 1);
+    }
+    SECTION("destroying the renderer releases the target with everything else") {
+        {
+            Scene other = makeScene();
+            other.renderer.beginFrame(800, 600, other.camera);
+            (void)other.renderer.endFrame();
+            CHECK(g.liveFramebuffers.size() == 2);
+        }
+        CHECK(g.liveFramebuffers == std::set<GLuint>{first});
+    }
+}
+
+TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults",
+          "[engine][renderer][assets]") {
+    // The fake GL resolves any name it knows; the real driver only the uniforms the shader
+    // declares. A renamed uniform would upload to location -1 and change nothing, silently.
+    const fs::path root = platform::fs::assetRoot();
+    std::ifstream in(root / "shaders" / "post.frag");
+    const std::string frag((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE_FALSE(frag.empty());
+    CHECK(frag.find("uniform sampler2D uScene;") != std::string::npos);
+    // Each setting's initialiser is the struct's default, so a renderer that uploads nothing
+    // still shows the scene unchanged.
+    STATIC_CHECK(engine::PostSettings{}.vignette == 0.0F);
+    STATIC_CHECK(engine::PostSettings{}.saturation == 1.0F);
+    STATIC_CHECK(engine::PostSettings{}.contrast == 1.0F);
+    STATIC_CHECK(engine::PostSettings{}.tint == v3(1.0F, 1.0F, 1.0F));
+    CHECK(frag.find("uniform float uVignette = 0.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uSaturation = 1.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uContrast = 1.0;") != std::string::npos);
+    CHECK(frag.find("uniform vec3 uTint = vec3(1.0);") != std::string::npos);
+    // The outline (M4.6c): strength 0 by default, so the pass draws no line until asked. The
+    // clip planes' initialisers are Camera's defaults.
+    CHECK(frag.find("uniform sampler2D uDepth;") != std::string::npos);
+    STATIC_CHECK(engine::PostSettings{}.outline == 0.0F);
+    STATIC_CHECK(engine::PostSettings{}.outlineStart == 20.0F);
+    STATIC_CHECK(engine::PostSettings{}.outlineEnd == 45.0F);
+    STATIC_CHECK(engine::PostSettings{}.outlineStart < engine::PostSettings{}.outlineEnd);
+    CHECK(frag.find("uniform float uOutlineStrength = 0.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uOutlineStart = 20.0;") != std::string::npos);
+    CHECK(frag.find("uniform float uOutlineEnd = 45.0;") != std::string::npos);
+    STATIC_CHECK(Camera{}.zNear == 0.1F);
+    STATIC_CHECK(Camera{}.zFar == 100.0F);
+    CHECK(frag.find("uniform float uNear = 0.1;") != std::string::npos);
+    CHECK(frag.find("uniform float uFar = 100.0;") != std::string::npos);
+    // Whole texels, so the neighbors are exactly one pixel away and nothing is filtered.
+    CHECK(frag.find("texelFetch(uDepth") != std::string::npos);
+    // The glass pass leaves alpha below 1 in the scene texture: the window gets alpha 1.
+    CHECK(frag.find(", 1.0);") != std::string::npos);
+
+    std::ifstream vin(root / "shaders" / "post.vert");
+    const std::string vert((std::istreambuf_iterator<char>(vin)), std::istreambuf_iterator<char>());
+    // The triangle's uv is Mesh's third attribute, as in every mesh.
+    STATIC_CHECK(Mesh::kUvLocation == 2);
+    CHECK(vert.find("layout(location = 2) in vec2 aUv;") != std::string::npos);
+    CHECK(vert.find("layout(location = 0) in vec3 aPos;") != std::string::npos);
+}
+
+TEST_CASE("setPost: the settings reach the post shader every frame, neutral by default",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const auto frame = [&] {
+        clearRecording();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+    };
+    // The one upload of `location` this frame.
+    const auto uploaded = [](GLint location) {
+        std::array<float, 3> value{-1.0F, -1.0F, -1.0F};
+        int count = 0;
+        for (const PostUpload& u : g.postUploads) {
+            if (u.location == location) {
+                value = u.value;
+                ++count;
+            }
+        }
+        CHECK(count == 1);
+        return value;
+    };
+
+    SECTION("the defaults change nothing: the scene reaches the window as it was drawn") {
+        STATIC_CHECK(engine::PostSettings{}.vignette == 0.0F);
+        STATIC_CHECK(engine::PostSettings{}.saturation == 1.0F);
+        STATIC_CHECK(engine::PostSettings{}.contrast == 1.0F);
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.0F);
+        CHECK(uploaded(kLocSaturation)[0] == 1.0F);
+        CHECK(uploaded(kLocContrast)[0] == 1.0F);
+        CHECK(uploaded(kLocTint) == std::array<float, 3>{1.0F, 1.0F, 1.0F});
+    }
+    SECTION("the outline is off by default, with its fade range and the camera's clip planes") {
+        frame();
+        CHECK(uploaded(kLocOutlineStrength)[0] == 0.0F);
+        CHECK(uploaded(kLocOutlineStart)[0] == 20.0F);
+        CHECK(uploaded(kLocOutlineEnd)[0] == 45.0F);
+        CHECK(uploaded(kLocNear)[0] == s.camera.zNear);
+        CHECK(uploaded(kLocFar)[0] == s.camera.zFar);
+    }
+    SECTION("the outline's settings go up as given") {
+        s.renderer.setPost({.outline = 0.7F, .outlineStart = 12.0F, .outlineEnd = 30.0F});
+        frame();
+        CHECK(uploaded(kLocOutlineStrength)[0] == 0.7F);
+        CHECK(uploaded(kLocOutlineStart)[0] == 12.0F);
+        CHECK(uploaded(kLocOutlineEnd)[0] == 30.0F);
+        CHECK(uploaded(kLocVignette)[0] == 0.0F); // and the grade stays neutral
+    }
+    SECTION("the clip planes are the camera's of this frame: depth becomes metres with them") {
+        // The depth buffer was written with this frame's projection. Planes from another
+        // camera would turn the same depth into another distance and move every line.
+        s.camera.zNear = 0.5F;
+        s.camera.zFar = 80.0F;
+        frame();
+        CHECK(uploaded(kLocNear)[0] == 0.5F);
+        CHECK(uploaded(kLocFar)[0] == 80.0F);
+        s.camera.zFar = 250.0F;
+        frame();
+        CHECK(uploaded(kLocNear)[0] == 0.5F);
+        CHECK(uploaded(kLocFar)[0] == 250.0F);
+    }
+    SECTION("what setPost was given is what goes up") {
+        s.renderer.setPost({.vignette = 0.35F,
+                            .saturation = 1.15F,
+                            .contrast = 1.1F,
+                            .tint = v3(1.0F, 0.95F, 0.9F)});
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.35F);
+        CHECK(uploaded(kLocSaturation)[0] == 1.15F);
+        CHECK(uploaded(kLocContrast)[0] == 1.1F);
+        CHECK(uploaded(kLocTint) == std::array<float, 3>{1.0F, 0.95F, 0.9F});
+    }
+    SECTION("they are uploaded to the post program, before its draw") {
+        s.renderer.setPost({.vignette = 0.5F});
+        frame();
+        REQUIRE(g.postDraws.size() == 1);
+        REQUIRE(g.postUploads.size() == 9); // four of the grade, five of the outline
+        for (const PostUpload& u : g.postUploads) {
+            // glUniform goes to the current program: with another one current, a setting
+            // would land on a mesh uniform that happens to share the location.
+            CHECK(u.program == g.postDraws.front().program);
+        }
+        const auto vignette =
+            std::ranges::find(g.trace, "Uniform1f " + std::to_string(kLocVignette));
+        const auto triangle = "DrawArrays " + std::to_string(g.postDraws.front().vao);
+        const auto sky = std::ranges::find(g.trace, triangle);
+        REQUIRE(sky != g.trace.end());
+        const auto post = std::find(sky + 1, g.trace.end(), triangle);
+        REQUIRE(vignette != g.trace.end());
+        REQUIRE(post != g.trace.end());
+        CHECK(vignette < post);
+    }
+    SECTION("the settings are read every frame, and stay until changed") {
+        s.renderer.setPost({.vignette = 0.8F});
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.8F);
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.8F);
+        s.renderer.setPost(engine::PostSettings{});
+        frame();
+        CHECK(uploaded(kLocVignette)[0] == 0.0F);
+    }
+    SECTION("the meshes' own uniforms are untouched by them") {
+        s.renderer.setPost({.vignette = 1.0F, .saturation = 0.0F, .contrast = 2.0F});
+        frame();
+        // The objects program's floats are still only the fog's: twice each, scene and overlays.
+        CHECK(g.floats.size() == 4);
+        for (const auto& [location, value] : g.floats) {
+            CHECK((location == kLocFogStart || location == kLocFogEnd));
+        }
+        CHECK(g.vec3s.size() == 3); // light direction, eye, fog color
+    }
+}

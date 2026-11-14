@@ -4,11 +4,10 @@
 // the uniforms the renderer uploads for them.
 #include "engine/camera.hpp"
 #include "engine/font.hpp"
-#include "engine/gl/gl.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/temp_dir.hpp"
 #include "support/ui_capture.hpp"
@@ -268,12 +267,12 @@ TEST_CASE("Font::parse refuses a file that ends early, without a line number", "
 
 TEST_CASE("Font::load reads the shipped metrics and reports a file it cannot read",
           "[engine][font][assets]") {
-    const std::filesystem::path root = platform::fs::assetRoot();
+    const std::filesystem::path root = assets::root();
 
     SECTION("assets/fonts/ui.txt, as tools/fontgen.py wrote it") {
         // Loading it also proves its spread is the one the renderer gives the shader.
         const CaptureStderr err;
-        CHECK(Font::load(root / "fonts/ui.txt").has_value());
+        CHECK(Font::load(assets::fontPath()).has_value());
         CHECK(err.str().empty());
     }
     SECTION("a missing file: one line with the path and the OS reason") {
@@ -308,27 +307,8 @@ void installUiGl() {
     uicapture::install();
 }
 
-engine::Renderer makeRenderer() {
-    std::optional<engine::Renderer> renderer = engine::Renderer::create(platform::fs::assetRoot());
-    if (!renderer) {
-        std::abort(); // no value_or for a move-only type; see test_renderer
-    }
-    return std::move(*renderer);
-}
-
 Font parsed(const std::vector<std::string>& lines) {
     std::optional<Font> font = Font::parse(join(lines), "ui.txt");
-    if (!font) {
-        std::abort();
-    }
-    return *font;
-}
-
-// assets/fonts/ui.txt, as tools/fontgen.py wrote it. Aborts when it does not load: Font::load
-// has a test of its own above, and an abort keeps the optional's access checked for clang-tidy.
-Font shippedFont() {
-    std::optional<Font> font =
-        Font::load(std::filesystem::path(platform::fs::assetRoot()) / "fonts/ui.txt");
     if (!font) {
         std::abort();
     }
@@ -344,7 +324,7 @@ struct AtlasScale {
 };
 
 AtlasScale shippedScale() {
-    std::ifstream file(std::filesystem::path(platform::fs::assetRoot()) / "fonts/ui.txt");
+    std::ifstream file(assets::fontPath());
     AtlasScale scale;
     for (std::string line; std::getline(file, line);) {
         if (line.starts_with("font ")) { // the header's comment lines name the word too
@@ -446,7 +426,7 @@ TEST_CASE("Font::width adds up the advances, in canvas units", "[engine][font]")
 TEST_CASE("Font::draw queues one glyph quad per inked character along the baseline",
           "[engine][font][assets]") {
     installUiGl();
-    engine::Renderer renderer = makeRenderer();
+    engine::Renderer renderer = assets::makeRenderer();
     const Font font = roundFont();
     const math::Vec2 anchor = math::Vec2(20.0F, 50.0F);
 
@@ -518,7 +498,7 @@ TEST_CASE("Font::draw queues one glyph quad per inked character along the baseli
 TEST_CASE("Font::draw aligns a line against its anchor by the width it measures",
           "[engine][font][assets]") {
     installUiGl();
-    engine::Renderer renderer = makeRenderer();
+    engine::Renderer renderer = assets::makeRenderer();
     const Font font = roundFont();
     const math::Vec2 anchor = math::Vec2(80.0F, 30.0F);
     const std::string text = "Ag A";
@@ -577,7 +557,7 @@ TEST_CASE("Font::draw aligns a line against its anchor by the width it measures"
 TEST_CASE("Font::draw gives the weight in atlas texels and allocates nothing",
           "[engine][font][assets]") {
     installUiGl();
-    engine::Renderer renderer = makeRenderer();
+    engine::Renderer renderer = assets::makeRenderer();
     const Font font = roundFont();
     const math::Vec2 anchor = math::Vec2(10.0F, 10.0F);
 
@@ -622,8 +602,8 @@ TEST_CASE("Font::draw gives the weight in atlas texels and allocates nothing",
 
 TEST_CASE("The shipped font measures and draws the mockups' strings", "[engine][font][assets]") {
     installUiGl();
-    engine::Renderer renderer = makeRenderer();
-    const Font font = shippedFont();
+    engine::Renderer renderer = assets::makeRenderer();
+    const Font font = assets::shippedFont();
 
     SECTION("widths, from the advances tools/fontgen.py wrote") {
         // Worked out from ui.txt by a script: the sum of the advances times 16 / 0.7012.

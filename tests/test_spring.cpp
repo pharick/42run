@@ -6,9 +6,7 @@
 
 #include <catch2/catch_amalgamated.hpp>
 
-#include <algorithm>
 #include <cmath>
-#include <numbers>
 
 using Catch::Matchers::WithinAbs;
 using math::Spring;

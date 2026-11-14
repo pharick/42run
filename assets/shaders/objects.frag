@@ -19,7 +19,7 @@ in vec3 vWorldPos;
 
 out vec4 fragColor;
 
-// The toon ramp: three flat bands by n.l. Mirrored by engine::toonRamp in lighting.hpp.
+// The toon ramp: three flat bands by n.l
 const float kRampShadowBelow = 0.25;
 const float kRampLitAbove = 0.65;
 const float kRampShadow = 0.35;

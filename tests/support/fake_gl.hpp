@@ -4,8 +4,9 @@
 // calls, VAO binds, uModelMatrix uploads, the sky, the clear color, live object ids for leak
 // checks).
 //
-// Tests that assert on one subsystem's exact GL traffic (test_shader, test_obj, test_bmp,
-// test_renderer) keep their own scripted tables; this one is for everything above the engine.
+// Tests that assert on one subsystem's exact GL traffic keep their own scripted tables
+// (test_shader, test_obj, test_bmp, and the renderer tests' in support/renderer_fake.hpp); this
+// one is for everything above the engine.
 //
 // Usage: `fakegl::install();` at the top of a TEST_CASE (resets `fakegl::g`), then drive the
 // code under test and inspect `fakegl::g`. The recording vectors grow per draw; a test that
@@ -15,51 +16,50 @@
 #include "engine/gl/gl.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
+#include "support/uniforms.hpp"
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <cstring>
 #include <set>
 #include <utility>
 #include <vector>
 
 namespace fakegl {
 
-// Uniform locations the fake driver hands out for the names objects.vert / objects.frag and
-// sky.vert / sky.frag declare. One table for both programs: the names do not collide.
-inline constexpr GLint kLocPalette = 0;
-inline constexpr GLint kLocViewProjection = 1;
-inline constexpr GLint kLocLightDirection = 2;
-inline constexpr GLint kLocModel = 3;
-inline constexpr GLint kLocNormal = 4;
-inline constexpr GLint kLocEmissiveLightMask = 5;
-inline constexpr GLint kLocBrightnessZones = 6;
-inline constexpr GLint kLocBrightnessZoneCount = 7;
-inline constexpr GLint kLocPointLightPositions = 8;
-inline constexpr GLint kLocPointLightColors = 9;
-inline constexpr GLint kLocPointLightCount = 10;
-inline constexpr GLint kLocCameraPosition = 11;
-inline constexpr GLint kLocFogColor = 12;
-inline constexpr GLint kLocFogStart = 13;
-inline constexpr GLint kLocFogEnd = 14;
-inline constexpr GLint kLocInverseViewProjection = 15;
-inline constexpr GLint kLocSkyZenith = 16;
-inline constexpr GLint kLocSkyHorizon = 17;
-inline constexpr GLint kLocSkyGround = 18;
-// post.frag (M4.6).
-inline constexpr GLint kLocScene = 19;
-inline constexpr GLint kLocVignette = 20;
-inline constexpr GLint kLocSaturation = 21;
-inline constexpr GLint kLocContrast = 22;
-inline constexpr GLint kLocTint = 23;
-// post.frag's outline (M4.6c).
-inline constexpr GLint kLocDepth = 24;
-inline constexpr GLint kLocNear = 25;
-inline constexpr GLint kLocFar = 26;
-inline constexpr GLint kLocOutlineStart = 27;
-inline constexpr GLint kLocOutlineEnd = 28;
-inline constexpr GLint kLocOutlineStrength = 29;
+// The uniform locations of the scene's programs are support/uniforms.hpp's, named here so
+// `fakegl::kLocFogStart` reads as before. The interface program's names are not among them: this
+// fake answers -1 for those, and support/ui_capture.hpp adds them.
+using uniforms::kLocBrightnessZoneCount;
+using uniforms::kLocBrightnessZones;
+using uniforms::kLocCameraPosition;
+using uniforms::kLocContrast;
+using uniforms::kLocDepth;
+using uniforms::kLocEmissiveLightMask;
+using uniforms::kLocFar;
+using uniforms::kLocFogColor;
+using uniforms::kLocFogEnd;
+using uniforms::kLocFogStart;
+using uniforms::kLocInverseViewProjection;
+using uniforms::kLocLightDirection;
+using uniforms::kLocModel;
+using uniforms::kLocNear;
+using uniforms::kLocNormal;
+using uniforms::kLocOutlineEnd;
+using uniforms::kLocOutlineStart;
+using uniforms::kLocOutlineStrength;
+using uniforms::kLocPalette;
+using uniforms::kLocPointLightColors;
+using uniforms::kLocPointLightCount;
+using uniforms::kLocPointLightPositions;
+using uniforms::kLocSaturation;
+using uniforms::kLocScene;
+using uniforms::kLocSkyGround;
+using uniforms::kLocSkyHorizon;
+using uniforms::kLocSkyZenith;
+using uniforms::kLocTint;
+using uniforms::kLocViewProjection;
+using uniforms::kLocVignette;
 
 struct State {
     GLuint nextId{1};
@@ -75,7 +75,7 @@ struct State {
     int postDrawsWithDepthTest{0}; // of those, drawn with the depth test on
     int postDrawsBeforeScene{0};   // of those, before any DrawElements of the frame
     GLuint postProgram{0};         // the program current at the last of them
-    int drawsToWindow{0};          // DrawElements with the window bound: wireframes and HUD
+    int drawsToWindow{0};          // DrawElements with the window bound: wireframes and ui quads
     int drawsToTarget{0};          // DrawElements with a framebuffer bound: the lit list
     int overlayDrawsBeforePost{0}; // DrawElements to the window before the frame's post draw
     int postDrawsThisFrame{0};     // post draws since the last Clear
@@ -192,44 +192,7 @@ inline void APIENTRY fakeDeleteProgram(GLuint program) {
     g.livePrograms.erase(program);
 }
 inline GLint APIENTRY fakeGetUniformLocation(GLuint /*program*/, const GLchar* name) {
-    constexpr std::array<std::pair<const char*, GLint>, 30> kUniforms{{
-        {"uPalette", kLocPalette},
-        {"uEmissiveLightMask", kLocEmissiveLightMask},
-        {"uViewProjectionMatrix", kLocViewProjection},
-        {"uLightDirection", kLocLightDirection},
-        {"uModelMatrix", kLocModel},
-        {"uNormalMatrix", kLocNormal},
-        {"uBrightnessZones", kLocBrightnessZones},
-        {"uBrightnessZoneCount", kLocBrightnessZoneCount},
-        {"uPointLightPositions", kLocPointLightPositions},
-        {"uPointLightColors", kLocPointLightColors},
-        {"uPointLightCount", kLocPointLightCount},
-        {"uCameraPosition", kLocCameraPosition},
-        {"uFogColor", kLocFogColor},
-        {"uFogStart", kLocFogStart},
-        {"uFogEnd", kLocFogEnd},
-        {"uInverseViewProjection", kLocInverseViewProjection},
-        {"uSkyZenith", kLocSkyZenith},
-        {"uSkyHorizon", kLocSkyHorizon},
-        {"uSkyGround", kLocSkyGround},
-        {"uScene", kLocScene},
-        {"uVignette", kLocVignette},
-        {"uSaturation", kLocSaturation},
-        {"uContrast", kLocContrast},
-        {"uTint", kLocTint},
-        {"uDepth", kLocDepth},
-        {"uNear", kLocNear},
-        {"uFar", kLocFar},
-        {"uOutlineStart", kLocOutlineStart},
-        {"uOutlineEnd", kLocOutlineEnd},
-        {"uOutlineStrength", kLocOutlineStrength},
-    }};
-    for (const auto& [uniform, location] : kUniforms) {
-        if (std::strcmp(uniform, name) == 0) {
-            return location;
-        }
-    }
-    return -1;
+    return uniforms::sceneLocation(name);
 }
 inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
     if (location == kLocDepth) {

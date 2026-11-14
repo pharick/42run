@@ -3,7 +3,7 @@
 // fixtures go through temporary files because the parser is reached via load().
 
 #include "game/kit.hpp"
-#include "platform/fs/fs.hpp"
+#include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/temp_dir.hpp"
 
@@ -280,10 +280,10 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
 
 // ------------------------------------------------------------------ the real table
 TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]") {
-    const fs::path root = platform::fs::assetRoot();
+    const fs::path root = assets::root();
     Kit kit;
     CaptureStderr capture;
-    REQUIRE(kit.load(root / "kit.txt"));
+    REQUIRE(kit.load(assets::kitPath()));
     CHECK(capture.str().empty());
     CHECK(kit.assets().size() == 94);
 

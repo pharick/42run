@@ -8,9 +8,13 @@ target_compile_features(catch2 PUBLIC cxx_std_20)
 set_target_properties(catch2 PROPERTIES CXX_CLANG_TIDY "")   # never lint vendored code
 
 # run_add_test(<name> <sources...> [ASSETS] [LIBS <extra targets>]): one executable, one ctest
-# entry. Every test links engine and sees tests/ for the shared helpers in tests/support/
-# (fake_gl.hpp, alloc_counter.hpp, capture_stderr.hpp, temp_dir.hpp, fixtures.hpp). LIBS go first
-# so a library that itself depends on engine (game) does not make the linker see engine twice.
+# entry. Every test links engine and sees tests/ for the shared helpers in tests/support/:
+# fake_gl.hpp, ui_capture.hpp, uniforms.hpp (the uniform names the fakes share),
+# alloc_counter.hpp, capture_stderr.hpp, temp_dir.hpp, fixtures.hpp and approx.hpp for any test;
+# assets.hpp for one with ASSETS and platform; rig.hpp and, on top of assets.hpp,
+# game_assets.hpp for one that links game; game_harness.hpp for the four test_game* files;
+# renderer_fake.hpp, on top of assets.hpp, for the three test_renderer* files. LIBS go first so
+# a library that itself depends on engine (game) does not make the linker see engine twice.
 # ASSETS: the test reads the assets/ copy that the run_assets target puts next to the binaries
 # (assetRoot() is exe-relative). Test-only data under tests/fixtures/ is read in place: its
 # absolute path is RUN_FIXTURE_DIR.
@@ -53,13 +57,23 @@ run_add_test(test_camera test_camera.cpp)
 # M1.7: BMP parser on hand-built files and assets/palette.bmp, Texture via a recording fake GL.
 run_add_test(test_bmp test_bmp.cpp ASSETS LIBS platform)
 
-# M1.8: normalMatrix, the toon ramp mirror and the default light; spirit_house bands on the
-# mesh data, shader text contract.
+# M1.8: normalMatrix and the default light; spirit_house bands on the mesh data under a mirror
+# of the shader's ramp, shader text contract.
 run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)
 
-# M1.9: Renderer through a tracing fake GL table (real mesh shaders + palette, inline meshes):
-# frame setup, sorting by VAO, uniform frequency, stats.
+# M1.9: Renderer, the frame and its lists, through a tracing fake GL table (real shaders +
+# palette, inline meshes): create, frame setup, sorting by VAO, uniform frequency, stats, fog,
+# wireframes, brightness zones, point lights. It is split in three, each its own executable;
+# support/renderer_fake.hpp is the table and the scene they share.
 run_add_test(test_renderer test_renderer.cpp ASSETS LIBS platform)
+
+# M4.17a: Renderer, the interface - the canvas, and the quads of submitUi read back from the
+# interface pass's uniforms: the frame's last draws, in submit order.
+run_add_test(test_renderer_ui test_renderer_ui.cpp ASSETS LIBS platform)
+
+# M4.6: Renderer, the passes around the lists - the sky (M4.11), the glass tail (M4.12), the
+# off-screen target and the post pass with its settings.
+run_add_test(test_renderer_passes test_renderer_passes.cpp ASSETS LIBS platform)
 
 # M4.6: RenderTarget through a scripted fake GL table (attachments, completeness, ownership).
 run_add_test(test_render_target test_render_target.cpp)
@@ -79,9 +93,20 @@ run_add_test(test_spring test_spring.cpp)
 # M4.2: mergeInput, and main's frame loop replayed over a Player at 20 to 144 fps.
 run_add_test(test_input test_input.cpp LIBS game)
 
-# M2.1: Game (state machine, run time, scene submission, no per-frame allocation) through
-# support/fake_gl.hpp and the assets/ copy.
+# M2.1: Game, the run itself (create, update, restart, the track, collision, collectibles,
+# difficulty, the tuning, the origin rebase) through support/fake_gl.hpp and the assets/ copy.
+# It is split in four, each its own executable; support/game_harness.hpp is what they share.
 run_add_test(test_game test_game.cpp ASSETS LIBS game platform)
+
+# M2.1: Game, what a frame submits - the scene and the camera, the run hud, fog, brightness
+# zones, point lights, the post pass, the blend between steps, no per-frame allocation.
+run_add_test(test_game_render test_game_render.cpp ASSETS LIBS game platform)
+
+# M4.7: Game, the screens around the run - the menu, the pause, the game over and the orbit walk.
+run_add_test(test_game_states test_game_states.cpp ASSETS LIBS game platform)
+
+# M4.10b: Game, the day's clock - the time of day, and the sky, fog and daylight that follow it.
+run_add_test(test_game_time test_game_time.cpp ASSETS LIBS game platform)
 
 # M2.2: Player (lanes, easing, jump) - pure logic, no GL.
 run_add_test(test_player test_player.cpp LIBS game)
@@ -112,11 +137,11 @@ run_add_test(test_difficulty test_difficulty.cpp LIBS game)
 run_add_test(test_mesh_registry test_mesh_registry.cpp ASSETS LIBS game platform)
 
 # M3.3: the character rig - sockets from assets/kit.txt, the distance-driven walk cycle, the
-# jump pose blend and the six part matrices (pure math, no GL).
+# jump pose blend and the fifteen part matrices (pure math, no GL).
 run_add_test(test_character test_character.cpp ASSETS LIBS game platform)
 
 # M3.4: the cat companion - sockets from assets/kit.txt, the lagging lane follow, bob, tail clock
-# and the three part matrices (pure math, no GL).
+# and the eighteen part matrices (pure math, no GL).
 run_add_test(test_companion test_companion.cpp ASSETS LIBS game platform)
 
 # M3.5: collectibles - lane occupancy from the chunk files resolved against the kit by hand, then

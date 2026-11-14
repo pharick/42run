@@ -15,6 +15,8 @@
 #   bugprone-exception-escape                     diagnostics use iostreams, whose operator<< is not
 #     noexcept; the check then flags every noexcept function and main() that prints. Stream
 #     exceptions are off by default, and main() has a catch-all. Decided 2026-10-20.
+#   clang-analyzer-optin.core.EnumCastOutOfRange  its only finding is inside the vendored Catch2
+#     amalgamation (the Flags operators at line 911), reported through the tests that include it
 Checks: >
   bugprone-*,
   performance-*,
@@ -34,7 +36,11 @@ Checks: >
   -cppcoreguidelines-avoid-do-while,
   -cppcoreguidelines-pro-type-vararg,
   -performance-no-int-to-ptr,
-  -bugprone-exception-escape
+  -bugprone-exception-escape,
+  -clang-analyzer-optin.core.EnumCastOutOfRange
+# Findings are warnings here, so the editor does not paint them as errors while typing. The build
+# that runs clang-tidy (RUN_CLANG_TIDY=ON, the Windows preset and CI) makes them errors: see
+# cmake/tidy.cmake.
 WarningsAsErrors: ''
 CheckOptions:
   # Backends inherit deleted copy/move from Platform; a user dtor alone is then fine

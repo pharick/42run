@@ -8,6 +8,7 @@
 #include "engine/mesh_data.hpp"
 #include "engine/obj.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/approx.hpp" // IWYU pragma: keep (the Vec2 and Vec3 printers for Catch)
 #include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -22,7 +23,6 @@
 #include <map>
 #include <optional>
 #include <set>
-#include <sstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -34,25 +34,6 @@ using engine::MeshData;
 using engine::Vertex;
 using math::Vec2;
 using math::Vec3;
-
-namespace Catch {
-template <>
-struct StringMaker<Vec3> {
-    static std::string convert(const Vec3& v) {
-        std::ostringstream out;
-        out << "(" << v.x << ", " << v.y << ", " << v.z << ")";
-        return out.str();
-    }
-};
-template <>
-struct StringMaker<Vec2> {
-    static std::string convert(const Vec2& v) {
-        std::ostringstream out;
-        out << "(" << v.x << ", " << v.y << ")";
-        return out.str();
-    }
-};
-} // namespace Catch
 
 namespace {
 
@@ -519,7 +500,8 @@ TEST_CASE("Mesh owns its GL objects across moves", "[engine][mesh]") {
 }
 
 // M4.12: the two index ranges the renderer draws in separate passes.
-TEST_CASE("Mesh splits its indices into an opaque front and a blended tail", "[engine][mesh]") {
+TEST_CASE("Mesh splits its indices into an opaque front and a blended tail",
+          "[engine][mesh][assets]") {
     installFakeGl();
     MeshData data = parsed(kQuad);
     REQUIRE(data.indices.size() == 6);

@@ -8,14 +8,13 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh_data.hpp"
-#include "engine/obj.hpp"
 #include "game/character.hpp"
 #include "game/kit.hpp"
 #include "game/player.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/rig.hpp"
 #include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -25,16 +24,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <filesystem>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
-namespace fs = std::filesystem;
-using Catch::Matchers::WithinAbs;
 using game::CharacterMotion;
 using game::CharacterPose;
 using game::CharacterRig;
@@ -43,21 +38,22 @@ using game::Kit;
 using game::LegAngles;
 using game::PlayerState;
 using game::SidePose;
+using rig::assetLine;
+using rig::checkVec;
+using rig::deg;
+using rig::kOrigin;
+using rig::movedParts;
+using rig::part;
+using rig::partVertices;
+using rig::pivot;
+using rig::pointOf;
+using rig::within;
 using Part = game::CharacterRig::Part;
 using Matrices = std::array<math::Mat4, CharacterRig::kPartCount>;
 
 namespace {
 
-constexpr double kEps = 1e-5;
 constexpr float kTau = 2.0F * math::kPi;
-
-// WithinAbs takes doubles; these spell the float -> double promotion out (-Wdouble-promotion).
-Catch::Matchers::WithinAbsMatcher within(double want, double eps = kEps) {
-    return WithinAbs(want, eps);
-}
-Catch::Matchers::WithinAbsMatcher within(float want, double eps = kEps) {
-    return WithinAbs(static_cast<double>(want), eps);
-}
 
 // The runner's sockets as assets/kit.txt declares them (tools/kit_runner.py through kit.json).
 constexpr CharacterSkeleton kSkeleton{
@@ -78,27 +74,6 @@ constexpr float kThigh = 0.375F;   // hip to knee
 constexpr float kShin = 0.34F;     // knee to ankle
 constexpr float kUpperArm = 0.27F; // shoulder to elbow
 constexpr float kForearm = 0.23F;  // elbow to wrist
-constexpr math::Vec3 kOrigin{math::Vec3(0.0F, 0.0F, 0.0F)};
-
-const math::Mat4& part(const Matrices& m, Part p) {
-    return m.at(static_cast<std::size_t>(p));
-}
-
-// Where a part's own origin (its pivot, the joint it turns about) lands in the world.
-math::Vec3 pivot(const Matrices& m, Part p) {
-    return math::transformPoint(part(m, p), kOrigin);
-}
-
-// Where a point of a part's own mesh lands in the world.
-math::Vec3 pointOf(const Matrices& m, Part p, math::Vec3 local) {
-    return math::transformPoint(part(m, p), local);
-}
-
-void checkVec(math::Vec3 got, math::Vec3 want, double eps = kEps) {
-    CHECK_THAT(got.x, within(want.x, eps));
-    CHECK_THAT(got.y, within(want.y, eps));
-    CHECK_THAT(got.z, within(want.z, eps));
-}
 
 // Every field of a pose in declaration order: twenty floats. A field added to either struct
 // changes the size and stops the build here, before a test can forget it.
@@ -111,10 +86,6 @@ std::array<float, kPoseFields> fieldsOf(const CharacterPose& p) {
             p.left.upperArm, p.left.armSpread, p.left.elbow,     p.left.thigh,
             p.left.knee,     p.left.foot,      p.right.upperArm, p.right.armSpread,
             p.right.elbow,   p.right.thigh,    p.right.knee,     p.right.foot};
-}
-
-constexpr float deg(float degrees) {
-    return math::radians(degrees);
 }
 
 // The reference poses of tools/blender_render.py (RUNNER_POSES), degrees there, radians here.
@@ -174,14 +145,10 @@ constexpr CharacterPose kSlidePose{
               .foot = deg(10.0F)},
 };
 
-// The nine part assets with their sockets. A filler first, so that no part sits at kit position
-// 0 by luck: crate 0, pelvis 1, chest 2, head 3, upper arm 4, forearm 5, hand 6, thigh 7,
-// shin 8, foot 9. The bounds are not read by the rig.
-struct AssetLines {
-    std::string_view name;
-    std::string_view sockets; // its attach lines
-};
-constexpr std::array<AssetLines, 9> kRunnerAssets{{
+// The nine part assets with their sockets. rig::kitText puts a filler first, so that no part sits
+// at kit position 0 by luck: crate 0, pelvis 1, chest 2, head 3, upper arm 4, forearm 5, hand 6,
+// thigh 7, shin 8, foot 9.
+constexpr std::array<rig::AssetLines, 9> kRunnerAssets{{
     {.name = "runner_pelvis",
      .sockets = "attach runner_pelvis waist 0 0.12 0\n"
                 "attach runner_pelvis hip_l -0.1 0 0\n"
@@ -199,46 +166,16 @@ constexpr std::array<AssetLines, 9> kRunnerAssets{{
     {.name = "runner_foot", .sockets = ""},
 }};
 
-std::string assetLine(std::string_view name) {
-    return "asset " + std::string(name) + " models/" + std::string(name) +
-           ".obj 12 0 0 0 1 1 1 none\n";
-}
-
 // The smallest kit a rig can be built from. `withoutSocket` drops the attach line that holds
 // that text, `withoutAsset` a whole asset with its sockets.
 std::string rigKitText(std::string_view withoutSocket = "", std::string_view withoutAsset = "") {
-    std::string text = assetLine("crate");
-    for (const AssetLines& asset : kRunnerAssets) {
-        if (asset.name == withoutAsset) {
-            continue;
-        }
-        text += assetLine(asset.name);
-        std::string_view rest = asset.sockets;
-        while (!rest.empty()) {
-            const std::size_t end = rest.find('\n') + 1;
-            const std::string_view line = rest.substr(0, end);
-            if (withoutSocket.empty() || line.find(withoutSocket) == std::string_view::npos) {
-                text += line;
-            }
-            rest.remove_prefix(end);
-        }
-    }
-    return text;
+    return rig::kitText(kRunnerAssets, withoutSocket, withoutAsset);
 }
 
 // A rig over kSkeleton, built the only way there is: CharacterRig::create on a kit. No model file
 // is opened, so the models need not exist.
 CharacterRig makeRig() {
-    const TempDir tmp;
-    Kit kit;
-    if (!kit.load(tmp.write("rig.txt", rigKitText()))) {
-        std::abort();
-    }
-    const std::optional<CharacterRig> rig = CharacterRig::create(kit);
-    if (!rig) {
-        std::abort();
-    }
-    return *rig;
+    return rig::make<CharacterRig>(rigKitText());
 }
 
 // A rig in the run: the run weight at 1, the phase all but 0 (the left foot landing).
@@ -317,22 +254,11 @@ CharacterPose spine(float CharacterPose::* field, float value) {
     return pose;
 }
 
-// The parts whose matrix differs between two sets.
-std::set<Part> movedParts(const Matrices& a, const Matrices& b) {
-    std::set<Part> out;
-    for (std::size_t i = 0; i < CharacterRig::kPartCount; ++i) {
-        if (!(a.at(i) == b.at(i))) {
-            out.insert(static_cast<Part>(i));
-        }
-    }
-    return out;
-}
-
 } // namespace
 
 // ------------------------------------------------------------------ CharacterRig::create
 TEST_CASE("CharacterRig::create resolves the sockets and the fifteen part meshes from the kit",
-          "[game][character]") {
+          "[game][character][assets]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
@@ -381,7 +307,7 @@ TEST_CASE("CharacterRig::create resolves the sockets and the fifteen part meshes
         CHECK(capture.str() == "game: kit has no asset called 'runner_hand' for the character\n");
     }
     SECTION("the real kit builds a rig of nine meshes") {
-        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+        REQUIRE(kit.load(assets::kitPath()));
         const std::optional<CharacterRig> rig = CharacterRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
@@ -407,7 +333,7 @@ TEST_CASE("CharacterSkeleton::fromKit reads the ten sockets of the runner",
           "[game][character][assets]") {
     Kit kit;
     CaptureStderr capture;
-    REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
+    REQUIRE(kit.load(assets::kitPath()));
 
     const std::optional<CharacterSkeleton> loaded = CharacterSkeleton::fromKit(kit);
     REQUIRE(loaded.has_value());
@@ -787,7 +713,7 @@ TEST_CASE("A joint moves the parts below it and no other", "[game][character]") 
     const Parts legL{Part::ThighLeft, Part::ShinLeft, Part::FootLeft};
     const Parts legR{Part::ThighRight, Part::ShinRight, Part::FootRight};
     const auto moved = [&](const CharacterPose& joints) {
-        return movedParts(rest, rig.pose(kOrigin, joints));
+        return movedParts<Part>(rest, rig.pose(kOrigin, joints));
     };
 
     SECTION("the legs") {
@@ -1787,35 +1713,7 @@ float seatHeight(float lean) {
 
 // The runner's real meshes, as the vertices of each part: where the body is, not only the
 // joints.
-struct Body {
-    std::array<std::vector<math::Vec3>, CharacterRig::kPartCount> parts;
-
-    // The lowest point of one posed part, world y.
-    [[nodiscard]] float lowestOf(const Matrices& m, Part p) const {
-        float low = 1.0e9F;
-        for (const math::Vec3& v : parts.at(static_cast<std::size_t>(p))) {
-            low = std::min(low, math::transformPoint(part(m, p), v).y);
-        }
-        return low;
-    }
-    [[nodiscard]] float lowest(const Matrices& m) const {
-        float low = 1.0e9F;
-        for (std::size_t i = 0; i < parts.size(); ++i) {
-            low = std::min(low, lowestOf(m, static_cast<Part>(i)));
-        }
-        return low;
-    }
-    // The point of the posed runner furthest ahead, world z: the smallest, the run goes to -z.
-    [[nodiscard]] float foremost(const Matrices& m) const {
-        float front = 1.0e9F;
-        for (std::size_t i = 0; i < parts.size(); ++i) {
-            for (const math::Vec3& v : parts.at(i)) {
-                front = std::min(front, math::transformPoint(m.at(i), v).z);
-            }
-        }
-        return front;
-    }
-};
+using Body = rig::Vertices<CharacterRig>;
 
 // The shipped kit's runner and its body. Read once: nine OBJ files.
 struct RealRunner {
@@ -1824,27 +1722,15 @@ struct RealRunner {
 };
 const RealRunner& realRunner() {
     static const RealRunner runner = [] {
-        const fs::path root = platform::fs::assetRoot();
         Kit kit;
-        if (!kit.load(root / "kit.txt")) {
+        if (!kit.load(assets::kitPath())) {
             std::abort();
         }
         const std::optional<CharacterRig> rig = CharacterRig::create(kit);
         if (!rig) {
             std::abort();
         }
-        Body body;
-        for (std::size_t i = 0; i < CharacterRig::kPartCount; ++i) {
-            const std::optional<engine::MeshData> mesh =
-                engine::loadObj(root / kit.assets()[rig->meshes().at(i)].file);
-            if (!mesh) {
-                std::abort();
-            }
-            for (const engine::Vertex& v : mesh->vertices) {
-                body.parts.at(i).push_back(v.position);
-            }
-        }
-        return RealRunner{.rig = *rig, .body = std::move(body)};
+        return RealRunner{.rig = *rig, .body = partVertices(*rig, kit, assets::root())};
     }();
     return runner;
 }
@@ -2054,7 +1940,7 @@ TEST_CASE("The fall in beats: the impact, the recoil, the seat and the slump",
     }
 }
 
-TEST_CASE("The hips fall like a thrown thing and stop on the floor", "[game][character]") {
+TEST_CASE("The hips fall like a thrown thing and stop on the floor", "[game][character][assets]") {
     const float flight = kSeatTime - kImpactTime;
     const auto hipsAt = [&](float share) {
         return fallenAt(kImpactTime + (flight * share), 0.3F, 10000.0F).joints();
@@ -2125,7 +2011,7 @@ TEST_CASE("The hips fall like a thrown thing and stop on the floor", "[game][cha
     }
 }
 
-TEST_CASE("As the seat lands the hands are on the floor behind it", "[game][character]") {
+TEST_CASE("As the seat lands the hands are on the floor behind it", "[game][character][assets]") {
     const RealRunner& real = realRunner();
     CharacterRig rig = realRunningAt(0.3F);
     fall(rig, kSeatTime);
@@ -2177,7 +2063,7 @@ void wholeFall(const RealRunner& real, float cycles) {
 } // namespace
 
 TEST_CASE("Through the whole fall the body stays out of the floor and out of the obstacle",
-          "[game][character]") {
+          "[game][character][assets]") {
     const RealRunner& real = realRunner();
     SECTION("a crash on the ground, at six points of the stride") {
         for (const float cycles : {0.0F, 0.13F, 0.3F, 0.5F, 0.63F, 0.8F}) {

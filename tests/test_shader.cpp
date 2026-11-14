@@ -8,6 +8,7 @@
 #include "engine/math/vec.hpp"
 #include "engine/shader.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -274,27 +275,10 @@ void bumpMtime(const fs::path& path) {
 }
 
 struct ShaderFiles {
-    fs::path dir;
-    fs::path vert;
-    fs::path frag;
-
-    ShaderFiles() {
-        std::error_code ec;
-        dir = fs::temp_directory_path(ec) / "42run_test_shader";
-        fs::create_directories(dir, ec);
-        vert = dir / "test.vert";
-        frag = dir / "test.frag";
-        writeFile(vert, kVert);
-        writeFile(frag, kFrag);
-    }
-    ~ShaderFiles() {
-        std::error_code ec;
-        fs::remove_all(dir, ec);
-    }
-    ShaderFiles(const ShaderFiles&) = delete;
-    ShaderFiles& operator=(const ShaderFiles&) = delete;
-    ShaderFiles(ShaderFiles&&) = delete;
-    ShaderFiles& operator=(ShaderFiles&&) = delete;
+    TempDir tmp;
+    fs::path dir{tmp.path()};
+    fs::path vert{tmp.write("test.vert", kVert)};
+    fs::path frag{tmp.write("test.frag", kFrag)};
 };
 
 // ShaderProgram::load or a failed test; also what clang-tidy's optional-access check accepts.

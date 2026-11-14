@@ -15,9 +15,9 @@
 #include "game/player.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
-#include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/game_assets.hpp"
 #include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -28,7 +28,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <filesystem>
 #include <fstream>
 #include <functional>
 #include <initializer_list>
@@ -42,7 +41,9 @@
 #include <utility>
 #include <vector>
 
-namespace fs = std::filesystem;
+// Called without `assets::` in the cases: most of them hold an `Assets assets`.
+using assets::kitPath;
+using assets::shippedTuning;
 using game::CellKind;
 using game::ChunkPrefab;
 using game::Kit;
@@ -88,14 +89,8 @@ struct Assets {
     Kit kit;
     game::SpawnTuning spawn{};
 
-    Assets() {
-        CaptureStderr capture;
-        const fs::path root = platform::fs::assetRoot();
-        REQUIRE(kit.load(root / "kit.txt"));
-        const std::optional<game::GameTuning> tuning = game::loadTuning(root / "tuning.txt");
-        INFO(capture.str());
-        REQUIRE(tuning.has_value());
-        spawn.patterns = tuning.value_or(game::GameTuning{}).spawn.patterns;
+    Assets() : kit{assets::shippedKit()} {
+        spawn.patterns = assets::shippedTuning().spawn.patterns;
         REQUIRE(spawn.patterns.count > 0);
     }
 
@@ -128,20 +123,9 @@ std::map<float, std::array<CellKind, 3>, std::greater<>> rowsOf(const ObstacleFi
     return out;
 }
 
-// A chunk file resolved against the kit by hand, like ChunkLibrary::resolveAssets does it.
+// A shipped chunk file resolved against the kit, like ChunkLibrary::resolveAssets does it.
 ChunkPrefab loadResolved(const Kit& kit, std::string_view chunkName) {
-    const fs::path root = platform::fs::assetRoot();
-    const CaptureStderr capture;
-    std::optional<ChunkPrefab> parsed =
-        game::loadChunk(root / "chunks" / (std::string(chunkName) + ".chunk"));
-    INFO(capture.str());
-    REQUIRE(parsed.has_value());
-    ChunkPrefab prefab = std::move(parsed).value_or(ChunkPrefab{});
-    for (game::Placement& p : prefab.placements) {
-        p.kitAsset = kit.find(p.assetName);
-        REQUIRE(p.kitAsset != nullptr);
-    }
-    return prefab;
+    return assets::resolvedChunk(assets::chunkPath(chunkName), kit);
 }
 
 // A slot whose entry edge is at `zEnd` (world), so chunk-local z = world z - zEnd.
@@ -823,8 +807,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
     SECTION("a cell with no kind of its class in the slot's context is dropped, the rest stays") {
         // The shipped kit has a dodge for every context since M3.10, so the rule needs a kit
         // without one: the real table minus the line that makes menu_board an obstacle.
-        const fs::path root = platform::fs::assetRoot();
-        std::ifstream in(root / "kit.txt");
+        std::ifstream in(kitPath());
         std::string text;
         bool removed = false;
         for (std::string line; std::getline(in, line);) {
@@ -1080,9 +1063,7 @@ TEST_CASE("The shipped pattern set keeps the rules it was built by", "[game][obs
     // assets/tuning.txt states them above the pattern lines. They are what keeps a fuller track
     // fair, so a new line that breaks one fails here and not in a player's hands.
     const Assets assets;
-    const fs::path root = platform::fs::assetRoot();
-    const game::GameTuning tuning =
-        game::loadTuning(root / "tuning.txt").value_or(game::GameTuning{});
+    const game::GameTuning tuning = shippedTuning();
     const game::PatternSet& set = assets.spawn.patterns;
     REQUIRE(set.count >= 10);
 

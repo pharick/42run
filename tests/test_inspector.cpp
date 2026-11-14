@@ -5,11 +5,9 @@
 
 #include "engine/camera.hpp"
 #include "engine/math/mat4.hpp"
-#include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
 #include "game/aabb.hpp"
-#include "game/chunk.hpp"
 #include "game/input.hpp"
 #include "game/inspector.hpp"
 #include "game/kit.hpp"
@@ -17,20 +15,17 @@
 #include "game/player.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
-#include "platform/fs/fs.hpp"
-#include "support/capture_stderr.hpp"
 #include "support/fake_gl.hpp"
+#include "support/game_assets.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
-#include <filesystem>
 #include <optional>
 #include <vector>
 
-namespace fs = std::filesystem;
 using engine::Renderer;
 using game::InspectInput;
 using game::Inspector;
@@ -225,18 +220,11 @@ TEST_CASE("Inspector::update: orbit deltas go through the camera's clamps", "[ga
 TEST_CASE("Inspector::render submits the player box and every live obstacle box",
           "[game][inspector][assets]") {
     fakegl::install();
-    std::optional<Renderer> renderer = Renderer::create(platform::fs::assetRoot());
-    REQUIRE(renderer.has_value());
-    game::Kit kit;
-    std::optional<game::GameTuning> tuning;
-    {
-        const CaptureStderr capture;
-        REQUIRE(kit.load(fs::path(platform::fs::assetRoot()) / "kit.txt"));
-        tuning = game::loadTuning(fs::path(platform::fs::assetRoot()) / "tuning.txt");
-    }
-    REQUIRE(tuning.has_value());
-    std::optional<game::ObstacleField> created = game::ObstacleField::create(
-        kit, tuning.value_or(game::GameTuning{}).spawn, game::PlayerTuning{}.maxJumpTop(), 3);
+    Renderer renderer = assets::makeRenderer();
+    const game::Kit kit = assets::shippedKit();
+    const game::GameTuning tuning = assets::shippedTuning();
+    std::optional<game::ObstacleField> created =
+        game::ObstacleField::create(kit, tuning.spawn, game::PlayerTuning{}.maxJumpTop(), 3);
     if (!created) {
         std::abort(); // no value_or: the field has no default; clang-tidy sees the abort
     }
@@ -248,9 +236,9 @@ TEST_CASE("Inspector::render submits the player box and every live obstacle box"
                                .max = math::Vec3(0.2F, 1.7F, -29.8F)};
     Inspector inspector;
     const auto wireframesDrawn = [&] {
-        renderer->beginFrame(800, 600, inspector.camera(kFar));
-        inspector.render(*renderer, playerBox, field);
-        return renderer->endFrame().wireframes;
+        renderer.beginFrame(800, 600, inspector.camera(kFar));
+        inspector.render(renderer, playerBox, field);
+        return renderer.endFrame().wireframes;
     };
 
     SECTION("nothing while inactive") {

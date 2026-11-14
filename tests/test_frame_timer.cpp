@@ -91,7 +91,7 @@ TEST_CASE("FrameTimer keeps precision on a clock that has run for days", "[engin
     CHECK(timer.frameCount() == std::uint64_t{1});
 }
 
-TEST_CASE("FrameTimer::frameLimitReached counts ticks against --frames", "[engine][frame_timer]") {
+TEST_CASE("FrameTimer::frameLimitReached counts ticks against --frames", "[engine][timer]") {
     SECTION("no limit by default") {
         engine::FrameTimer timer(0.0);
         for (int i = 0; i < 1000; ++i) {

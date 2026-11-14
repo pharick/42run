@@ -23,7 +23,7 @@ and scaffolds glue only.
   M4.8, M4.11b, M4.15d, M4.18 and the housekeeping of M4.19. Optional: M4.6f, M4.9, M4.13,
   M4.17e.
 - **M5** has not started.
-- 39 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 44 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -32,9 +32,8 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.19 Housekeeping** (both). Six steps from the audit of 2026-11-15. The first three are
-   done, M4.17d among them. Left: the test support headers, the tools and CI, then the
-   parsers and `Game::render`.
+1. **M4.19 Housekeeping** (both). Six steps from the audit of 2026-11-15. The first four are
+   done, M4.17d among them. Left: the tools and CI, then the parsers and `Game::render`.
 2. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
 3. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
 4. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
@@ -159,11 +158,13 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 io, parsing
 │  ├─ game/          game, player, track, chunk, kit, mesh_registry, generator, lanes,
 │  │                 lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty, tuning,
-│  │                 character, companion, hud, screens, sky, daylight, inspector, input, tags
+│  │                 character, companion, screens, sky, daylight, inspector, input, tags
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 39 suites; support/ (fake GL, interface quad capture,
-│                    temp dir, stderr capture, allocation counter, fixture paths); fixtures/
+├─ tests/            test_<topic>.cpp, 44 suites; support/ (the shared fake GL, the renderer
+│                    tests' fake, interface quad capture, uniform names, approximate matchers,
+│                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
+│                    allocation counter, fixture paths); fixtures/
 ├─ docs/             HISTORY.md (the as-built notes), the concept image, the four interface
 │                    mockups, portraits/ (the eight faces of M4.18)
 └─ .github/workflows/ci.yml
@@ -906,13 +907,15 @@ pooling, interleaved vs separate vertex buffers.
         `cellGlyph`, `Kit::attachments`, `Generator::producedChunks`. Six constants written
         `= x` where the rest is `{x}`. **Done when** each is fixed or kept on purpose.
       - [x] **c. M4.17d**, then the removal it allows. See that entry.
-      - [ ] **d. Test support** (Claude's; after c, so nothing about to go is tidied). The
+      - [x] **d. Test support** (Claude's; after c, so nothing about to go is tidied). The
         approximate matchers, three copies, into `support/approx.hpp`; the uniform name
-        table, three copies, into one header; the shipped kit, tuning, font and renderer
-        loaders, in eight files, into `support/assets.hpp`; the chunk-against-kit resolver,
-        three copies; the rig helpers, two copies. `test_game.cpp` split in four along its
-        banners (render, run, states, time) and `test_renderer.cpp` by pass once its fake has
-        moved out. Tags as `[layer][topic]`. The three hand-rolled temp directories use
+        table, three copies, into `support/uniforms.hpp`; the shipped kit, tuning, font and
+        renderer loaders, in eight files, into `support/assets.hpp` and
+        `support/game_assets.hpp`, with the chunk-against-kit resolver; the rig helpers, two
+        copies, into `support/rig.hpp`. `test_game.cpp` split in four along its banners (the
+        run, render, states, time) and `test_renderer.cpp` in three (the lists, the
+        interface, the passes) once its fake had moved to `support/renderer_fake.hpp`. Tags
+        as `[layer][topic]`. The three hand-rolled temp directories use
         `support/temp_dir.hpp`. Stale titles and comments fixed.
       - [ ] **e. Tools and CI** (Claude's). A real freshness check: each generator writes
         into a scratch directory and CI compares it with the tree, pixels for the PNG; today
@@ -920,8 +923,8 @@ pooling, interleaved vs separate vertex buffers.
         runs every generator in order, `make lint` the format, ruff, pyright and tidy recipe.
         `kitgen.py` splits into a core module, the v0.1 pieces as a piece module like the
         others, and a thin entry script, with no late imports. A small shared module ends
-        the five exact duplicates across tools. clang-format covers `tests/support`. Decide
-        whether tidy findings fail CI. Dead: `S()`, `cbox()`, four swatches, the `chunks`
+        the five exact duplicates across tools. clang-format covers `tests/support`. Tidy
+        findings fail the build that runs it (done 2026-11-15, `cmake/tidy.cmake`). Dead: `S()`, `cbox()`, four swatches, the `chunks`
         entry of the isort list.
       - [ ] **f. Parsers and `Game::render`** (yours, at your pace). One form for an error
         about the whole file: today `kit.txt:0:`, the last line's number in chunks and OBJ,
