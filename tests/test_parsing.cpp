@@ -62,6 +62,59 @@ TEST_CASE("parseNumber accepts the whole token or nothing", "[engine][parsing]")
         CHECK_FALSE(engine::parseNumber("1.5x", v));
         CHECK_FALSE(engine::parseNumber("", v));
     }
+    SECTION("a float must be finite: from_chars would take inf and nan") {
+        // A nan slips through every range check after it, since each comparison with it is
+        // false: `value < low || value > high` lets it pass. So the parser refuses it here.
+        for (const std::string_view token :
+             {"inf", "-inf", "INF", "infinity", "-infinity", "nan", "NaN", "-nan", "nan(1)"}) {
+            INFO(token);
+            float f{1.0F};
+            double d{1.0};
+            CHECK_FALSE(engine::parseNumber(token, f));
+            CHECK_FALSE(engine::parseNumber(token, d));
+        }
+        // Too large for the type is refused too: from_chars reports the range error itself.
+        float f{};
+        CHECK_FALSE(engine::parseNumber("1e39", f));
+        CHECK_FALSE(engine::parseNumber("-1e39", f));
+        double d{};
+        CHECK(engine::parseNumber("1e39", d)); // fits a double
+        CHECK(d == 1e39);
+        // The largest finite float still parses.
+        CHECK(engine::parseNumber("3.4028235e38", f));
+        CHECK(f == 3.4028235e38F);
+    }
+    SECTION("an integer has no such words") {
+        int v{};
+        CHECK_FALSE(engine::parseNumber("inf", v));
+        CHECK_FALSE(engine::parseNumber("nan", v));
+    }
+}
+
+TEST_CASE("atLineEnd is true when only blanks are left", "[engine][parsing]") {
+    CHECK(engine::atLineEnd(""));
+    CHECK(engine::atLineEnd(" "));
+    CHECK(engine::atLineEnd(" \t \t"));
+    CHECK_FALSE(engine::atLineEnd("x"));
+    CHECK_FALSE(engine::atLineEnd("  x"));
+    CHECK_FALSE(engine::atLineEnd("\t# a comment is not blank")); // comments are the caller's rule
+
+    SECTION("it looks and does not consume: the view is the caller's") {
+        std::string_view rest = "  1 2";
+        CHECK_FALSE(engine::atLineEnd(rest));
+        CHECK(rest == "  1 2");
+        CHECK(engine::nextToken(rest) == "1");
+        CHECK_FALSE(engine::atLineEnd(rest));
+        CHECK(engine::nextToken(rest) == "2");
+        CHECK(engine::atLineEnd(rest));
+    }
+    SECTION("it agrees with nextToken on every rest") {
+        for (const std::string_view text : {"", " ", "\t", "a", " a ", "\ta\tb", "  \t  "}) {
+            INFO("'" << text << "'");
+            std::string_view copy = text;
+            CHECK(engine::atLineEnd(text) == engine::nextToken(copy).empty());
+        }
+    }
 }
 
 TEST_CASE("parseVec3 / parseVec2 consume their tokens and leave the rest", "[engine][parsing]") {

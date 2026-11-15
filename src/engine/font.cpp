@@ -4,7 +4,6 @@
 #include "engine/parsing.hpp"
 
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <iostream>
 #include <span>
@@ -33,7 +32,7 @@ std::optional<Font> fail(std::string_view name, std::string_view message) {
  */
 bool readNumbers(std::string_view& line, std::span<float> out) {
     for (float& value : out) {
-        if (!parseNumber(nextToken(line), value) || !std::isfinite(value)) {
+        if (!parseNumber(nextToken(line), value)) {
             return false;
         }
     }
@@ -52,7 +51,7 @@ std::string Font::parseFontLine(std::string_view line, Font& font, ParseState& s
     if (!readNumbers(line, numbers)) {
         return "font line needs 8 numbers";
     }
-    if (!nextToken(line).empty()) {
+    if (!atLineEnd(line)) {
         return "unexpected extra tokens";
     }
     const auto [em, spread, atlasWidth, atlasHeight, ascent, descent, capHeight, xHeight] = numbers;
@@ -103,7 +102,7 @@ std::string Font::parseGlyphLine(std::string_view line, Font& font, ParseState& 
     if (!readNumbers(line, numbers)) {
         return label + " needs 7 numbers after its code";
     }
-    if (!nextToken(line).empty()) {
+    if (!atLineEnd(line)) {
         return "unexpected extra tokens";
     }
     const auto [x, y, width, height, left, bottom, advance] = numbers;

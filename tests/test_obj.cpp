@@ -279,6 +279,16 @@ TEST_CASE("parseObj rejects malformed input with the line number", "[engine][obj
     SECTION("no faces at all") {
         CHECK_FALSE(engine::parseObj("", "empty.obj").has_value());
         CHECK_FALSE(engine::parseObj("v 0 0 0\nv 1 0 0\nv 0 1 0\n", "points.obj").has_value());
+        // About the whole file, so no line is named: it used to carry the last line's number.
+        CHECK(err.str() == "empty.obj: no faces\npoints.obj: no faces\n");
+    }
+    SECTION("a component that is not a finite number") {
+        CHECK_FALSE(engine::parseObj("v 0 inf 0\n", "inf.obj").has_value());
+        CHECK_FALSE(engine::parseObj("v 0 0 0\nvn nan 0 1\n", "nan.obj").has_value());
+        CHECK_FALSE(engine::parseObj("v 0 0 0\nvt 0 -inf\n", "uv.obj").has_value());
+        CHECK(contains(err.str(), "inf.obj:1:"));
+        CHECK(contains(err.str(), "nan.obj:2:"));
+        CHECK(contains(err.str(), "uv.obj:2:"));
     }
 }
 

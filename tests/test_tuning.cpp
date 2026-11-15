@@ -271,6 +271,14 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         rejects(good + "difficulty.maxSpeed 16 17\n", "2");
         rejects(good + "difficulty.maxSpeed 16x\n", "2");
     }
+    SECTION("a value that is not finite: nan used to pass every range check") {
+        // `value < low || value > high` is false for a nan on both sides.
+        rejects(good + "difficulty.maxSpeed nan\n", "2");
+        rejects(good + "difficulty.maxSpeed inf\n", "2");
+        rejects(good + "difficulty.maxSpeed -inf\n", "2");
+        rejects("player.laneEase nan\n", "1");
+        rejects("player.laneEase infinity\n", "1");
+    }
     SECTION("out of range: what would divide by zero or means nothing") {
         rejects(good + "player.jumpDuration 0\n", "2");     // gravity() divides by it
         rejects(good + "difficulty.rampDistance 0\n", "2"); // progressAt divides by it

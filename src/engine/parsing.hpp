@@ -3,6 +3,7 @@
 #include "engine/math/vec.hpp"
 
 #include <charconv>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -10,6 +11,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 
 namespace engine {
 
@@ -72,14 +74,28 @@ namespace engine {
     return token;
 }
 
+/** True when only blanks are left of `rest`. Never allocates. */
+[[nodiscard]] inline bool atLineEnd(std::string_view rest) noexcept {
+    return rest.find_first_not_of(" \t") == std::string_view::npos;
+}
+
 /**
  * Parses the whole token as a number: from_chars with no trailing characters. Integers reject a
- * sign the type cannot hold, so an unsigned T fails on "-1".
+ * sign the type cannot hold, so an unsigned T fails on "-1". A float must be finite: "inf" and
+ * "nan" fail. `out` is unspecified on failure.
  */
 template <typename T>
 [[nodiscard]] bool parseNumber(std::string_view token, T& out) {
     const auto [ptr, ec] = std::from_chars(token.data(), token.data() + token.size(), out);
-    return ec == std::errc{} && ptr == token.data() + token.size();
+    if (ec != std::errc{} || ptr != token.data() + token.size()) {
+        return false;
+    }
+    if constexpr (std::is_floating_point_v<T>) {
+        if (!std::isfinite(out)) {
+            return false;
+        }
+    }
+    return true;
 }
 
 /** Parses the next three tokens of `rest` as floats; false on failure, `rest` partly consumed. */

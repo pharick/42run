@@ -1406,3 +1406,15 @@ pixel; the basic layout rounds it to a whole one, 102 of 512 here where the font
 the tree holds. The atlas itself was identical on both. The check also counts the lines
 that differ now, since the first run named only the first.
 
+**2026-11-15 note (M4.19f, the parsers):** three small things, one of them a real hole.
+`std::from_chars` reads `inf` and `nan` as floats, and a nan passes every range check after
+it, since `value < low || value > high` is false on both sides: `difficulty.maxSpeed nan`
+loaded, and so did a room with `daylightFactor nan`. `engine::parseNumber` now refuses a
+float that is not finite, for every parser at once; only the font had its own check, and it
+went. `engine::atLineEnd` replaces the four spellings of "nothing but blanks is left"; it
+takes the view by value, so asking does not consume. And an error about the whole file
+names no line: `kit.txt: no assets` where it said `kit.txt:0:`, `x.chunk: no 'tag' line` and
+`x.obj: no faces` where they carried the number of the last line, which had nothing wrong
+in it. Tests pin all three, with the nan cases in the kit, the chunks, the OBJ loader and
+the tuning file.
+

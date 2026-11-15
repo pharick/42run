@@ -186,6 +186,13 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
     };
     const std::string good = "asset box models/box.obj 36 0 0 0 1 1 1 box\n";
 
+    SECTION("a number that is not finite is a bad number") {
+        rejects(good + "asset far models/far.obj 36 0 0 0 inf 1 1 box\n", "2");
+        rejects(good + "asset far models/far.obj 36 nan 0 0 1 1 1 box\n", "2");
+        rejects(good + "attach box top 0 inf 0\n", "2");
+        rejects(good + "light box 0 1 0 1 1 1 nan\n", "2");
+        rejects(good + "light box 0 1 0 inf 1 1 3\n", "2");
+    }
     SECTION("unknown keyword, named") {
         rejects(good + "aset box models/box.obj 36 0 0 0 1 1 1 box\n", "2");
         const LoadResult r = loadText(tmp, "bad.txt", "mesh box m.obj 1 0 0 0 1 1 1 box\n", kit);
@@ -270,6 +277,13 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
         const LoadResult comments = loadText(tmp, "bad.txt", "# nothing\n\n", kit);
         CHECK_FALSE(comments.ok);
         CHECK(mentions(comments.err, "bad.txt"));
+        // An error about the whole file names no line: "<file>: <message>". It used to say
+        // line 0, which is not a line.
+        for (const LoadResult& r : {empty, comments}) {
+            INFO(r.err);
+            CHECK(r.err.ends_with("bad.txt: no assets\n"));
+            CHECK_FALSE(mentions(r.err, "bad.txt:0"));
+        }
     }
     SECTION("a missing file names the path") {
         CaptureStderr capture;

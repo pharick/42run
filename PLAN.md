@@ -930,18 +930,17 @@ pooling, interleaved vs separate vertex buffers.
         (`cmake/tidy.cmake`). Dead and gone: `S()`, `cbox()`, the `chunks` entry of the isort
         list. Kept: four swatches no mesh uses, since dropping them moves `kit.json` and the
         palette image.
-      - [ ] **f. Parsers and `Game::render`** (yours, at your pace). One form for an error
-        about the whole file: today `kit.txt:0:`, the last line's number in chunks and OBJ,
-        and no number in the font. One `atLineEnd` in `parsing.hpp` for the four spellings of
-        the extra-token check. Finite numbers everywhere: only the font rejects `inf` and
-        `nan`. `Kit::load` and `ChunkLibrary::loadDirectory` as static factories like the
-        rest. `Game::render` into private helpers along its `// Render` banners, and one rule
-        for who submits: the game, or each field. `solveLeg` out of `character.hpp`, since
-        the kitten includes the runner for it. The light types of `renderer.hpp` into a
-        header of their own and `UiQuad` into another, so `sky.hpp` and
-        `frame_reporter.hpp` stop including the renderer. Texture units 0 to 4 as named
-        constants. One name per actor: player, character and runner today; companion, cat
-        and kitten.
+      - [ ] **f. Parsers and `Game::render`** (yours, at your pace). Done on 2026-11-15, the
+        parsers: an error about the whole file reads `<file>: <message>` in the kit, the
+        chunks, the OBJ loader and the font; one `atLineEnd` in `parsing.hpp` for the four
+        spellings of the extra-token check; `parseNumber` refuses `inf` and `nan`, which only
+        the font did. Left: `Kit::load` and `ChunkLibrary::loadDirectory` as static factories
+        like the rest. `Game::render` into private helpers along its `// Render` banners, and
+        one rule for who submits: the game, or each field. `solveLeg` out of `character.hpp`,
+        since the kitten includes the runner for it. The light types of `renderer.hpp` into a
+        header of their own and `UiQuad` into another, so `sky.hpp` and `frame_reporter.hpp`
+        stop including the renderer. Texture units 0 to 4 as named constants. One name per
+        actor: player, character and runner today; companion, cat and kitten.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

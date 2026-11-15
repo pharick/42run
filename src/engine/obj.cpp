@@ -102,8 +102,15 @@ std::string parseMaterial(std::string_view& rest, ObjLists& lists, const MeshDat
     return {};
 }
 
+/** Prints "<name>:<line>: <message>" for a bad line and returns nullopt. */
 std::optional<MeshData> fail(std::string_view name, int line, std::string_view message) {
     std::cerr << parseError(name, line, message) << "\n";
+    return std::nullopt;
+}
+
+/** Prints "<name>: <message>" for something wrong with the file as a whole and returns nullopt. */
+std::optional<MeshData> fail(std::string_view name, std::string_view message) {
+    std::cerr << parseError(name, message) << "\n";
     return std::nullopt;
 }
 
@@ -164,7 +171,7 @@ std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
         }
     }
     if (mesh.indices.empty()) {
-        return fail(name, lineNumber, "no faces");
+        return fail(name, "no faces");
     }
     if (lists.blendedStart) {
         mesh.blendedIndexCount = mesh.indices.size() - *lists.blendedStart;

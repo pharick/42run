@@ -22,13 +22,6 @@ std::optional<GameTuning> fail(std::string_view name, int line, std::string_view
     return std::nullopt;
 }
 
-std::string checkExtraTokens(std::string_view line) {
-    if (!engine::nextToken(line).empty()) {
-        return "unexpected extra tokens";
-    }
-    return {};
-}
-
 template <typename T>
 std::string parseValue(std::string_view& line, T& out, std::string_view key,
                        T minValue = std::numeric_limits<T>::lowest(),
@@ -36,7 +29,7 @@ std::string parseValue(std::string_view& line, T& out, std::string_view key,
     if (!engine::parseNumber(engine::nextToken(line), out) || out < minValue || out > maxValue) {
         return "bad " + std::string(key);
     }
-    return checkExtraTokens(line);
+    return engine::atLineEnd(line) ? std::string{} : "unexpected extra tokens";
 }
 
 std::string parsePlayerField(std::string_view field, std::string_view line, PlayerTuning& tuning) {

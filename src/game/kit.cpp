@@ -12,8 +12,15 @@ namespace game {
 
 namespace {
 
+/** Prints "<name>:<line>: <message>" for a bad line. */
 bool fail(std::string_view name, int line, std::string_view message) {
     std::cerr << engine::parseError(name, line, message) << "\n";
+    return false;
+}
+
+/** Prints "<name>: <message>" for something wrong with the file as a whole. */
+bool fail(std::string_view name, std::string_view message) {
+    std::cerr << engine::parseError(name, message) << "\n";
     return false;
 }
 
@@ -79,8 +86,7 @@ std::string Kit::parseAsset(std::string_view line) {
         return "bad asset collider kind";
     }
 
-    token = engine::nextToken(line);
-    if (!token.empty()) {
+    if (!engine::atLineEnd(line)) {
         return "unexpected extra tokens";
     }
 
@@ -119,8 +125,7 @@ std::string Kit::parseAttachment(std::string_view line) {
         return "bad attachment offset";
     }
 
-    token = engine::nextToken(line);
-    if (!token.empty()) {
+    if (!engine::atLineEnd(line)) {
         return "unexpected extra tokens";
     }
 
@@ -164,8 +169,7 @@ std::string Kit::parseObstacle(std::string_view line) {
         return "bad obstacle context";
     }
 
-    token = engine::nextToken(line);
-    if (!token.empty()) {
+    if (!engine::atLineEnd(line)) {
         return "unexpected extra tokens";
     }
 
@@ -210,8 +214,7 @@ std::string Kit::parseLight(std::string_view line) {
         return "bad light radius";
     }
 
-    token = engine::nextToken(line);
-    if (!token.empty()) {
+    if (!engine::atLineEnd(line)) {
         return "unexpected extra tokens";
     }
 
@@ -254,7 +257,7 @@ bool Kit::parseKit(std::string_view data, std::string_view name) {
     }
 
     if (assets_.empty()) {
-        return fail(name, 0, "no assets");
+        return fail(name, "no assets");
     }
 
     return true;

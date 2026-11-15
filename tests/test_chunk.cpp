@@ -215,10 +215,27 @@ TEST_CASE("parseChunk rejects a bad line with name:line", "[game][chunk]") {
         CHECK(startsWith(rejected("tag t\nplace box 0 0 -1 0 -1\n"), "bad.chunk:2:"));
     }
     SECTION("a chunk needs at least one tag and one placement") {
-        CHECK(startsWith(rejected("place box 0 0 -1 0 1\n"), "bad.chunk:"));
-        CHECK(startsWith(rejected("tag filler\n"), "bad.chunk:"));
-        CHECK(startsWith(rejected(""), "bad.chunk:"));
-        CHECK(startsWith(rejected("# only a comment\n"), "bad.chunk:"));
+        // About the whole file, so no line is named: "<file>: <message>". These used to carry
+        // the last line's number, which pointed at a line with nothing wrong in it.
+        CHECK(rejected("place box 0 0 -1 0 1\n") == "bad.chunk: no 'tag' line");
+        CHECK(rejected("tag filler\n") == "bad.chunk: no 'place' line");
+        CHECK(rejected("") == "bad.chunk: no 'tag' line");
+        CHECK(rejected("# only a comment\n") == "bad.chunk: no 'tag' line");
+    }
+    SECTION("a number that is not finite is not a number") {
+        CHECK(rejected("tag t\nexitY nan\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'exitY' needs one number");
+        CHECK(rejected("tag t\nceilingY inf\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'ceilingY' needs one number");
+        // A nan is neither below 0 nor above 1: before parseNumber refused it, it got through
+        // the range check and into the daylight of a room.
+        CHECK(rejected("tag t\ndaylightFactor nan\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'daylightFactor' needs one number");
+        CHECK(rejected("tag t\nramp -6 inf\nplace box 0 0 -1 0 1\n") ==
+              "bad.chunk:2: 'ramp' needs two numbers");
+        CHECK(startsWith(rejected("tag t\nplace box 0 inf -1 0 1\n"), "bad.chunk:2:"));
+        CHECK(startsWith(rejected("tag t\nplace box 0 0 -1 nan 1\n"), "bad.chunk:2:"));
+        CHECK(startsWith(rejected("tag t\nplace box 0 0 -1 0 -inf\n"), "bad.chunk:2:"));
     }
     SECTION("the first error wins and nothing after it is parsed") {
         const std::string err = rejected("tag t\nplace box 0 0 -1 0 x\nplace box 0 0 -1 0 y\n");

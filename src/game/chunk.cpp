@@ -15,14 +15,16 @@ namespace game {
 
 namespace {
 
-/** Prints the compiler-style line and returns nullopt. */
+/** Prints "<name>:<line>: <message>" for a bad line and returns nullopt. */
 std::optional<ChunkPrefab> fail(std::string_view name, int line, std::string_view message) {
     std::cerr << engine::parseError(name, line, message) << "\n";
     return std::nullopt;
 }
 
-bool atLineEnd(std::string_view line) {
-    return engine::nextToken(line).empty();
+/** Prints "<name>: <message>" for something wrong with the file as a whole and returns nullopt. */
+std::optional<ChunkPrefab> fail(std::string_view name, std::string_view message) {
+    std::cerr << engine::parseError(name, message) << "\n";
+    return std::nullopt;
 }
 
 /** Parses the rest of a 'ramp' line into chunk; returns the error message, empty on success. */
@@ -30,7 +32,7 @@ std::string parseRamp(std::string_view line, ChunkPrefab& chunk) {
     float rampZ{};
     float rampLength{};
     if (!engine::parseNumber(engine::nextToken(line), rampZ) ||
-        !engine::parseNumber(engine::nextToken(line), rampLength) || !atLineEnd(line)) {
+        !engine::parseNumber(engine::nextToken(line), rampLength) || !engine::atLineEnd(line)) {
         return "'ramp' needs two numbers";
     }
     if (rampZ < -ChunkPrefab::kLength || rampZ > 0.0F) {
@@ -53,7 +55,7 @@ std::string parseRamp(std::string_view line, ChunkPrefab& chunk) {
  */
 std::string parseDaylightFactor(std::string_view line, ChunkPrefab& chunk) {
     float daylightFactor{};
-    if (!engine::parseNumber(engine::nextToken(line), daylightFactor) || !atLineEnd(line)) {
+    if (!engine::parseNumber(engine::nextToken(line), daylightFactor) || !engine::atLineEnd(line)) {
         return "'daylightFactor' needs one number";
     }
     if (daylightFactor < 0.0F || daylightFactor > 1.0F) {
@@ -69,7 +71,8 @@ std::string parsePlace(std::string_view line, ChunkPrefab& chunk) {
     placement.assetName = engine::nextToken(line);
     if (placement.assetName.empty() || !engine::parseVec3(line, placement.position) ||
         !engine::parseNumber(engine::nextToken(line), placement.rotY) ||
-        !engine::parseNumber(engine::nextToken(line), placement.scale) || !atLineEnd(line)) {
+        !engine::parseNumber(engine::nextToken(line), placement.scale) ||
+        !engine::atLineEnd(line)) {
         return "expected 'place <asset> <x> <y> <z> <rotY> <scale>'";
     }
     if (placement.position.z > 0.0F || placement.position.z < -ChunkPrefab::kLength) {
@@ -88,18 +91,20 @@ std::string parseLine(std::string_view line, std::string_view token, ChunkPrefab
     }
     if (token == "tag") {
         const std::string_view tag = engine::nextToken(line);
-        if (tag.empty() || !atLineEnd(line)) {
+        if (tag.empty() || !engine::atLineEnd(line)) {
             return "'tag' needs one word";
         }
         chunk.tags.emplace_back(tag);
     } else if (token == "exitY") {
-        if (!engine::parseNumber(engine::nextToken(line), chunk.exitY) || !atLineEnd(line)) {
+        if (!engine::parseNumber(engine::nextToken(line), chunk.exitY) ||
+            !engine::atLineEnd(line)) {
             return "'exitY' needs one number";
         }
     } else if (token == "ramp") {
         return parseRamp(line, chunk);
     } else if (token == "ceilingY") {
-        if (!engine::parseNumber(engine::nextToken(line), chunk.ceilingY) || !atLineEnd(line)) {
+        if (!engine::parseNumber(engine::nextToken(line), chunk.ceilingY) ||
+            !engine::atLineEnd(line)) {
             return "'ceilingY' needs one number";
         }
     } else if (token == "daylightFactor") {
@@ -233,10 +238,10 @@ std::optional<ChunkPrefab> parseChunk(std::string_view data, std::string_view na
     }
 
     if (chunk.tags.empty()) {
-        return fail(name, lineNumber, "no 'tag' line");
+        return fail(name, "no 'tag' line");
     }
     if (chunk.placements.empty()) {
-        return fail(name, lineNumber, "no 'place' line");
+        return fail(name, "no 'place' line");
     }
 
     return chunk;
