@@ -1433,3 +1433,15 @@ runner for one function. They are `game/leg.hpp` and `leg.cpp` now, with `kMinRe
 private to the solver. Its test case moved out of `test_character.cpp` into
 `test_leg.cpp`, which builds no rig and reads no kit. 45 suites.
 
+**2026-11-15 note (M4.19f, the renderer's plain types):** seven structs sat in front of the
+`Renderer` class, so a file that wanted one of them got the mesh, shader, texture and render
+target headers with it. They are three small headers now: `engine/frame_stats.hpp`
+(`FrameStats`), `engine/scene.hpp` (`BrightnessZone`, `PointLight`, `Sky`, `PostSettings`:
+what the game tells the renderer about the scene) and `engine/ui_quad.hpp` (`UiSource`,
+`UiQuad`). `renderer.hpp` includes all three, so nothing else had to change at once.
+`game/sky.hpp` and `app/frame_reporter.hpp` include the one they need. `engine/font.hpp`
+declares `class Renderer;` and `font.cpp` includes the real header, since `Font::draw` only
+takes a reference. Not done, and optional: `collectibles.hpp`, `inspector.hpp`,
+`screens.hpp` and `game.hpp` include the renderer for `Renderer&` parameters and could
+declare it the same way.
+

@@ -155,8 +155,8 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 x11/platform_x11.cpp, stub/platform_stub.cpp, fs/{fs.hpp,fs_posix,fs_win}
 │  ├─ engine/        gl/{gl.hpp,gl.cpp}, math/{vec,mat4,transform,constants,spring}.hpp,
 │  │                 shader, mesh, mesh_data, obj, bmp, image, texture, render_target, camera,
-│  │                 renderer, font, primitives, fixed_step, frame_timer, file_watch,
-│  │                 io, parsing
+│  │                 renderer, frame_stats, scene, ui_quad, font, primitives, fixed_step,
+│  │                 frame_timer, file_watch, io, parsing
 │  ├─ game/          game, player, track, chunk, kit, mesh_registry, generator, lanes,
 │  │                 lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty, tuning,
 │  │                 character, companion, leg, screens, sky, daylight, inspector, input, tags
@@ -936,13 +936,13 @@ pooling, interleaved vs separate vertex buffers.
         spellings of the extra-token check; `parseNumber` refuses `inf` and `nan`, which only
         the font did; the texture units 0 to 4 are named constants, and the post pass binds
         the scene's two textures through `RenderTarget`; `solveLeg` lives in `game/leg.hpp`,
-        so the kitten no longer includes the runner. Left: `Kit::load` and
+        so the kitten no longer includes the runner; the plain types of `renderer.hpp` are
+        `frame_stats.hpp`, `scene.hpp` and `ui_quad.hpp`, so `sky.hpp`, `frame_reporter.hpp`
+        and `font.hpp` stopped including the renderer. Left: `Kit::load` and
         `ChunkLibrary::loadDirectory` as static factories like the rest. `Game::render` into
         private helpers along its `// Render` banners, and one rule for who submits: the game,
-        or each field. The light types of `renderer.hpp` into a header of their own and
-        `UiQuad` into another, so `sky.hpp` and `frame_reporter.hpp` stop including the
-        renderer. One name per actor: player, character and runner today; companion, cat and
-        kitten.
+        or each field. One name per actor: player, character and runner today; companion, cat
+        and kitten.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

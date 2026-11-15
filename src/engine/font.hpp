@@ -1,7 +1,6 @@
 #pragma once
 
 #include "engine/math/vec.hpp"
-#include "engine/renderer.hpp"
 
 #include <array>
 #include <cstddef>
@@ -12,6 +11,8 @@
 #include <string_view>
 
 namespace engine {
+
+class Renderer;
 
 /** The interface font: the metrics of fonts/ui.txt, and text drawn as UiQuads. */
 class Font {

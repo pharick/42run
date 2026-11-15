@@ -2,6 +2,7 @@
 
 #include "engine/io.hpp"
 #include "engine/parsing.hpp"
+#include "engine/renderer.hpp"
 
 #include <array>
 #include <cstddef>

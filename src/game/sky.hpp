@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/renderer.hpp"
+#include "engine/scene.hpp"
 
 namespace game {
 
