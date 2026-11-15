@@ -7,8 +7,7 @@ import bpy  # pyright: ignore[reportMissingModuleSource]  (the `blender` group; 
 
 import bmesh  # pyright: ignore[reportMissingModuleSource]  (registered by bpy)
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "assets")
+from common import ASSETS
 
 
 def reset():
@@ -23,7 +22,7 @@ def import_obj(path):
 
 reset()
 report = {}
-for path in sorted(glob.glob(os.path.join(OUT, "models", "*.obj"))):
+for path in sorted(glob.glob(os.path.join(ASSETS, "models", "*.obj"))):
     name = os.path.basename(path)[:-4]
     objs = import_obj(path)
     o = objs[0]

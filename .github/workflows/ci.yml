@@ -87,14 +87,17 @@ jobs:
           uv run ruff check tools
           uv run pyright
 
-      # The generated assets must match their JSON sources (tools/json2chunk.py, tools/json2kit.py).
+      # Every generator runs and the result is compared with the tree: bytes for text, pixels for
+      # images (tools/assets.py). The two --check runs validate what the tree holds against the
+      # kit's rules; the comparison is what proves it is what the tools write.
       - name: Generated assets up to date
         run: |
           uv run tools/json2chunk.py --check
           uv run tools/json2kit.py --check
+          uv run tools/assets.py --check
 
       # The .clang-format file uses clang-format >= 21 keys; Ubuntu's apt package is older.
       - name: clang-format
         run: |
-          git ls-files 'src/*.cpp' 'src/*.hpp' 'src/*.mm' 'tests/*.cpp' \
+          git ls-files 'src/*.cpp' 'src/*.hpp' 'src/*.mm' 'tests/*.cpp' 'tests/*.hpp' \
             | xargs uvx 'clang-format>=21,<22' --dry-run -Werror

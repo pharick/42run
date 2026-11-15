@@ -331,7 +331,7 @@ TEST_CASE("loadBmp reads assets/images/palette.bmp with the kit's swatch colors"
     CHECK(img.rgb.size() == std::size_t{128} * 96 * 3);
 
     // 8 x 6 swatches of 16 x 16 px; uv (0.8125, 0.91667) -> pixel (104, 88) etc. Colors from
-    // tools/kitgen.py PALETTE. These two are what desk.obj's uvs point at (M1.7 done-when).
+    // tools/kit_core.py PALETTE. These two are what desk.obj's uvs point at (M1.7 done-when).
     CHECK(img.pixel(104, 88) == rgb(201, 173, 123)); // wood
     CHECK(img.pixel(40, 88) == rgb(31, 31, 33));     // charcoal
     CHECK(img.pixel(8, 88) == rgb(240, 240, 238));   // cream, row 0 col 0
@@ -363,7 +363,7 @@ TEST_CASE("assets/images/emissive_light_mask.bmp: red marks the unlit swatches, 
     CHECK(img.width == paletteImg.width);
     CHECK(img.height == paletteImg.height);
 
-    // EMISSIVE in tools/kitgen.py: screen_glow at column 1, row 1 and white at column 4, row 2
+    // EMISSIVE in tools/kit_core.py: screen_glow at column 1, row 1 and white at column 4, row 2
     // (rows from the top; BMP rows count from the bottom). OPACITY (M4.12): glass at column 2,
     // row 4, 0.3 of 255. Whole 16 x 16 blocks, like the swatches.
     const auto emissive = rgb(255, 255, 0); // unlit and opaque

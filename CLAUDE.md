@@ -56,8 +56,9 @@
   job's full log, green or not. clang-tidy runs only in the Windows build, and a finding fails
   it (`cmake/tidy.cmake`, since 2026-11-15); the runner's clang-tidy is newer than the local 21
   and knows more checks.
-- Before a commit: the build and `ctest`; `uvx 'clang-format>=21,<22'` on the changed C++ (the
-  system binary aligns trailing comments differently from CI); clang-tidy 21 on the changed
-  tests; ruff and pyright on `tools/`.
+- Before a commit: the build and `ctest`; `make lint` (ruff and pyright on `tools/`,
+  `uvx 'clang-format>=21,<22'` on the C++, since the system binary aligns trailing comments
+  differently from CI, and `tools/assets.py --check`); clang-tidy 21 on the changed C++
+  (`make tidy` does the whole debug build).
 - MSVC: `near`, `far` and `small` are macros in every file that reaches `glcorearb.h`; a
   statement after Catch2's `FAIL` is warning C4702, an error here.

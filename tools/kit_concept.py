@@ -1,11 +1,11 @@
 """
 Assets added from the 42RUN Bangkok Edition concept board (v0.2).
-Imported by kitgen.build_kit() after the base kit.
+Built by kitgen.build_kit() after the base kit.
 """
 
 import math
 
-from kitgen import KIT, RX, RY, RZ, Mesh, T, box, prism, register, wedge
+from kit_core import KIT, RX, RY, RZ, Mesh, T, box, prism, register, wedge
 
 # The official 42 logo (assets/README.md credits the source SVG), as convex pieces in the SVG's
 # own coordinates: x right, y down, the logo spanning x 32..928 and y -51.1..578. The "4" and the

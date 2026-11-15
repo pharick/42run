@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Tiny software renderer: loads the exported OBJs (independently of kitgen) and
-draws flat-shaded previews with matplotlib.  Also doubles as a loader sanity check."""
+"""Tiny software renderer: loads the exported OBJs with its own loader, not through
+kit_core's Mesh, and draws flat-shaded previews with matplotlib.  Also doubles as a loader
+sanity check. Only the placement transforms are kit_core's."""
 
-import json
 import math
 import os
 
@@ -14,10 +14,8 @@ import matplotlib.pyplot as plt
 from matplotlib.collections import PolyCollection
 from PIL import Image
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "assets")
-# Local output, not checked in: /build/ is ignored. The renders used to live in docs/kit/.
-RENDERS = os.path.join(HERE, "..", "build", "renders")
+from common import ASSETS, RENDERS, read_kit_json
+from kit_core import RX, RY, T
 
 
 # ---------------------------------------------------------------- OBJ loading
@@ -44,7 +42,7 @@ def load_obj(path):
     return np.array(v), np.array(vt), np.array(vn), faces
 
 
-palette_img = Image.open(os.path.join(OUT, "palette.png")).convert("RGB")
+palette_img = Image.open(os.path.join(ASSETS, "palette.png")).convert("RGB")
 PW, PH = palette_img.size
 
 
@@ -132,7 +130,7 @@ def contact_sheet(kit):
         ax.axis("off")
     for ax, name in zip(axes.flat, names, strict=False):  # grid has spare cells
         a = kit["assets"][name]
-        mesh = load_obj(os.path.join(OUT, a["file"]))
+        mesh = load_obj(os.path.join(ASSETS, a["file"]))
         lo, hi = np.array(a["bounds_min"]), np.array(a["bounds_max"])
         c = (lo + hi) / 2
         r = np.linalg.norm(hi - lo) / 2
@@ -154,30 +152,12 @@ def contact_sheet(kit):
 
 
 # ---------------------------------------------------------------- composed chunk
-def T(x: float = 0, y: float = 0, z: float = 0):
-    m = np.eye(4)
-    m[:3, 3] = (x, y, z)
-    return m
-
-
-def RY(deg):
-    a = math.radians(deg)
-    c, s = math.cos(a), math.sin(a)
-    return np.array([[c, 0, s, 0], [0, 1, 0, 0], [-s, 0, c, 0], [0, 0, 0, 1.0]])
-
-
-def RX(deg):
-    a = math.radians(deg)
-    c, s = math.cos(a), math.sin(a)
-    return np.array([[1, 0, 0, 0], [0, c, -s, 0], [0, s, c, 0], [0, 0, 0, 1.0]])
-
-
 def chunk_scene(kit):
     cache = {}
 
     def M(name):
         if name not in cache:
-            cache[name] = load_obj(os.path.join(OUT, kit["assets"][name]["file"]))
+            cache[name] = load_obj(os.path.join(ASSETS, kit["assets"][name]["file"]))
         return cache[name]
 
     inst = []
@@ -292,8 +272,7 @@ def chunk_scene(kit):
 
 if __name__ == "__main__":
     os.makedirs(RENDERS, exist_ok=True)
-    with open(os.path.join(OUT, "kit.json")) as f:
-        kit = json.load(f)
+    kit = read_kit_json()
     contact_sheet(kit)
     n, tris = chunk_scene(kit)
     print(f"scene: {n} instances, {tris} triangles")

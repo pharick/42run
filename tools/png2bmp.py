@@ -16,8 +16,7 @@ from pathlib import Path
 
 from PIL import Image
 
-HERE = Path(__file__).resolve().parent
-ASSETS = HERE.parent / "assets"
+from common import ASSETS
 
 
 def convert(src: Path, dst: Path) -> tuple[int, int]:

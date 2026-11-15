@@ -1,6 +1,6 @@
 """
 The kitten v2: a twelve-part, eighteen-instance cat from the concept sheet (docs/42run_concept.png).
-Imported by kitgen.build_kit() after the runner.
+Built by kitgen.build_kit() after the runner.
 
 It replaced the three-part v1 cat (`cat_body`, `cat_head`, `cat_tail`) when the game's
 companion rig moved to these parts (PLAN.md, M4.16a). Built like the runner v3 (`kit_runner.py`,
@@ -23,8 +23,8 @@ With every angle zero the legs hang straight down and the tail stands straight u
 poses (`CAT_POSES` in blender_render.py) bend them.
 """
 
+from kit_core import RX, RY, RZ, Mesh, T, box, register
 from kit_runner import ROUND, between, circle, dome, limb, loft, sec, spike
-from kitgen import RX, RY, RZ, Mesh, T, box, register
 
 # --------------------------------------------------------------------------- dimensions (m)
 ROOT_H = 0.22  # hip joints above the paws, legs straight

@@ -1373,3 +1373,26 @@ Left as it was: 27 cases of `test_game.cpp` tagged `[game][assets]` with no topi
 the file is the topic. Most of this was done by three subagents on a written brief and
 checked by Claude with the build, ctest, clang-format 21 and clang-tidy 21 on macOS; MSVC
 and GCC see it first in CI.
+
+**2026-11-15 note (M4.19e, the tools and CI):** `kitgen.py` was the core, 300 lines of asset
+definitions and the entry script at once, with four late imports to break the circle it made
+with its piece modules. It is three now: `kit_core.py` (the palette, the transforms, `Mesh`,
+the primitives, the registry), `kit_base.py` (the v0.1 pieces, a piece module like the other
+four) and a 130-line `kitgen.py` that builds the kit in the old order and exports.
+`common.py` holds the paths, the kit readers, `CONTEXTS` and `num()` that up to eight tools
+each spelled out. Every generated file came out identical: bytes for the 94 meshes,
+`kit.json`, `kit.txt`, the chunks, the BMPs and the font, pixels for the two PNGs, which
+Pillow never encodes the same way twice. `S()` and `cbox()` had no caller and went. The four
+swatches no mesh uses stayed: `kit.json` lists every swatch and the palette image would
+change. The freshness check is `tools/assets.py --check`: it runs the five generators, then
+compares the tree with what it held before, and puts it back. A file whose bytes or pixels
+changed, a new file, and a file no generator wrote all fail it; the last kind is how a
+leftover like the old `assets/hud/` would have shown. It is in CI's lint job, on Linux,
+while the assets are made on an arm64 Mac: if the two ever disagree in the last digit of a
+vertex, the step will say which line. `make assets`, `make lint` and `make tidy` wrap the
+recipes that lived in CLAUDE.md and in memory. clang-tidy findings fail the Windows job
+since this step, by the user's decision: `cmake/tidy.cmake` passes `--warnings-as-errors=*`,
+and `.clang-tidy` keeps them warnings for the editor. The whole tree was clean under it on
+macOS before the switch, and the first Windows run with it was green. The tool split was
+done by a subagent on a written brief and checked by Claude by rerunning every generator.
+

@@ -22,20 +22,17 @@ from mathutils import Matrix  # pyright: ignore[reportMissingModuleSource]  (reg
 from PIL import Image, ImageDraw
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = os.path.join(HERE, "..", "assets")
-# Local output, not checked in: /build/ is ignored. The renders used to live in docs/kit/.
-RENDERS = os.path.join(HERE, "..", "build", "renders")
 sys.path.insert(0, HERE)
-from kitgen import RX, RY, RZ, T  # noqa: E402  (needs the sys.path line above) Y-up helpers
+from common import ASSETS, RENDERS, read_kit_json  # noqa: E402  (needs the sys.path line above)
+from kit_core import RX, RY, RZ, T  # noqa: E402  (the same) Y-up helpers
 
 C = np.array(
     [[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], dtype=float
 )  # Y-up -> Blender Z-up
 CI = np.linalg.inv(C)
 
-with open(os.path.join(OUT, "kit.json")) as f:
-    KIT = json.load(f)["assets"]
-with open(os.path.join(OUT, "chunks.json")) as f:
+KIT = read_kit_json()["assets"]
+with open(os.path.join(ASSETS, "chunks.json")) as f:
     CHUNKS = json.load(f)["chunks"]
 
 MESHES = {}
@@ -59,7 +56,7 @@ def load_mesh(name):
         return MESHES[name]
     before = set(bpy.data.objects)
     bpy.ops.wm.obj_import(
-        filepath=os.path.join(OUT, KIT[name]["file"]), forward_axis="NEGATIVE_Z", up_axis="Y"
+        filepath=os.path.join(ASSETS, KIT[name]["file"]), forward_axis="NEGATIVE_Z", up_axis="Y"
     )
     ob = next(o for o in bpy.data.objects if o not in before)
     me = ob.data
@@ -437,7 +434,7 @@ def cat_parts(root_M, pose):
 
 
 def obj_vertices(name):
-    with open(os.path.join(OUT, KIT[name]["file"])) as f:
+    with open(os.path.join(ASSETS, KIT[name]["file"])) as f:
         return np.array([[float(v) for v in ln.split()[1:4]] for ln in f if ln.startswith("v ")])
 
 

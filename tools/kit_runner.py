@@ -1,6 +1,6 @@
 """
 The runner v3: a nine-part, fifteen-instance character from the concept sheet (docs/42run_concept.png).
-Imported by kitgen.build_kit() after the campus kit.
+Built by kitgen.build_kit() after the campus kit.
 
 It replaced the four-part v2 runner (`char_torso`, `char_head`, `char_arm`, `char_leg`) when the
 game's rig moved to these parts (PLAN.md, M4.15a). Every part is modelled
@@ -24,7 +24,7 @@ from collections.abc import Callable, Sequence
 import numpy as np
 
 from kit_concept import logo_42
-from kitgen import RY, Mesh, box, register
+from kit_core import RY, Mesh, box, register
 
 # A loft section: position along the loft axis, half sizes (a across u, b across v), corner
 # radius, centre offset (du, dv). For a Y loft u = x and v = z; for a Z loft u = x and v = y; for

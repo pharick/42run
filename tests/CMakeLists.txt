@@ -36,7 +36,7 @@ run_add_test(test_fs test_fs.cpp ASSETS LIBS platform)
 # M1.1: GL loader + GL_CHECK, with a faked proc lookup (no context needed).
 run_add_test(test_gl_loader test_gl_loader.cpp)
 
-# M1.2: vectors, column-major Mat4, transforms; conventions from assets/README.md + tools/kitgen.py.
+# M1.2: vectors, column-major Mat4, transforms; conventions from assets/README.md + tools/kit_core.py.
 run_add_test(test_math test_math.cpp)
 
 # M1.3: ShaderProgram through a scripted fake GL table (compile/link results, no context).

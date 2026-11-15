@@ -32,8 +32,8 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.19 Housekeeping** (both). Six steps from the audit of 2026-11-15. The first four are
-   done, M4.17d among them. Left: the tools and CI, then the parsers and `Game::render`.
+1. **M4.19 Housekeeping** (yours now). Six steps from the audit of 2026-11-15. Five are done,
+   M4.17d among them. Left: step f, the parsers and `Game::render`, at your pace.
 2. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
 3. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
 4. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
@@ -145,9 +145,10 @@ Dependencies point one way: **game → engine → platform → OS**.
 │                    kit.txt, tuning.txt, shaders/{objects,sky,post,ui}.{vert,frag}; kit.json
 │                    and chunks.json are the tooling's sources, palette.png and the mask PNG
 │                    its images
-├─ tools/            kitgen.py (+ kit_concept.py, kit_campus.py, kit_runner.py, kit_cat.py),
-│                    fontgen.py (+ fonts/), json2kit.py, json2chunk.py, png2bmp.py,
-│                    preview.py, blender_check.py, blender_render.py
+├─ tools/            kitgen.py (+ kit_core.py and the pieces kit_base.py, kit_concept.py,
+│                    kit_campus.py, kit_runner.py, kit_cat.py), fontgen.py (+ fonts/),
+│                    json2kit.py, json2chunk.py, png2bmp.py, assets.py (runs them all, checks
+│                    freshness), common.py, preview.py, blender_check.py, blender_render.py
 ├─ third_party/      KHR/ GL/ (Khronos spec headers), catch2/ (tests only)
 ├─ src/
 │  ├─ platform/      platform.hpp, cocoa/platform_cocoa.mm, win32/platform_win32.cpp,
@@ -917,15 +918,18 @@ pooling, interleaved vs separate vertex buffers.
         interface, the passes) once its fake had moved to `support/renderer_fake.hpp`. Tags
         as `[layer][topic]`. The three hand-rolled temp directories use
         `support/temp_dir.hpp`. Stale titles and comments fixed.
-      - [ ] **e. Tools and CI** (Claude's). A real freshness check: each generator writes
-        into a scratch directory and CI compares it with the tree, pixels for the PNG; today
-        `--check` validates the grammar of what is there and compares nothing. `make assets`
-        runs every generator in order, `make lint` the format, ruff, pyright and tidy recipe.
-        `kitgen.py` splits into a core module, the v0.1 pieces as a piece module like the
-        others, and a thin entry script, with no late imports. A small shared module ends
-        the five exact duplicates across tools. clang-format covers `tests/support`. Tidy
-        findings fail the build that runs it (done 2026-11-15, `cmake/tidy.cmake`). Dead: `S()`, `cbox()`, four swatches, the `chunks`
-        entry of the isort list.
+      - [x] **e. Tools and CI** (Claude's). A real freshness check: `tools/assets.py` runs
+        every generator and compares the result with the tree, bytes for text and pixels for
+        images, and names a file no generator writes any more; CI's lint job runs its
+        `--check`. Before it, `--check` validated the grammar of what was there and compared
+        nothing. `make assets` runs the generators in order, `make lint` what the lint job
+        checks, `make tidy` clang-tidy over the debug build. `kitgen.py` is a thin entry
+        script over `kit_core.py` and five piece modules, `kit_base.py` holding the v0.1
+        pieces, with no late imports; `common.py` holds what several tools spelled out.
+        clang-format covers `tests/support`. A tidy finding fails the build that runs it
+        (`cmake/tidy.cmake`). Dead and gone: `S()`, `cbox()`, the `chunks` entry of the isort
+        list. Kept: four swatches no mesh uses, since dropping them moves `kit.json` and the
+        palette image.
       - [ ] **f. Parsers and `Game::render`** (yours, at your pace). One form for an error
         about the whole file: today `kit.txt:0:`, the last line's number in chunks and OBJ,
         and no number in the font. One `atLineEnd` in `parsing.hpp` for the four spellings of

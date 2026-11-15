@@ -48,6 +48,9 @@ make                               # = cmake --preset <os>-release && cmake --bu
 make test                          # + ctest: the Catch2 suites (one per milestone step, tests/)
 make run                           # build + run build/<os>-release/bin/42run
 make debug                         # the debug preset: shader hot reload reads assets/ from the source tree
+make assets                        # regenerate every generated asset (needs uv, see tools/README.md)
+make lint                          # what CI's lint job checks: ruff, pyright, clang-format 21, fresh assets
+make tidy                          # clang-tidy 21 over the debug build, findings as errors (a few minutes)
 ```
 
 or the presets directly:

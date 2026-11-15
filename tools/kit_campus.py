@@ -1,6 +1,6 @@
 """
 Assets from the campus photos (M3.9 obstacle taxonomy, M3.10 campus chunks, M3.11 vivid pass).
-Imported by kitgen.build_kit() after the concept-board kit.
+Built by kitgen.build_kit() after the concept-board kit.
 
 Every spawnable obstacle sits in one of the M3.9 height bands, so it reads at a glance:
   hop     top 0.5 m, at most 1.0 m deep   (jump, forgiving)
@@ -13,7 +13,7 @@ import itertools
 import math
 
 from kit_concept import logo_42
-from kitgen import RX, RY, RZ, Mesh, T, box, prism, register
+from kit_core import RX, RY, RZ, Mesh, T, box, prism, register
 
 HOP_TOP = 0.5  # m, M3.9
 HURDLE_TOP = 1.0  # m, M3.9

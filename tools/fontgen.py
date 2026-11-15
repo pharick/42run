@@ -30,9 +30,9 @@ from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
-HERE = Path(__file__).resolve().parent
-ASSETS = HERE.parent / "assets"
-FONT_FILE = HERE / "fonts" / "BarlowCondensed-SemiBold.ttf"
+from common import ASSETS, REPO, TOOLS
+
+FONT_FILE = TOOLS / "fonts" / "BarlowCondensed-SemiBold.ttf"
 ATLAS_FILE = ASSETS / "fonts" / "ui.bmp"
 METRICS_FILE = ASSETS / "fonts" / "ui.txt"
 
@@ -328,10 +328,10 @@ def main() -> None:
     METRICS_FILE.write_text(metrics)
     used = int((atlas > 0).sum())
     print(
-        f"wrote {ATLAS_FILE.relative_to(HERE.parent)} {atlas.shape[1]} x {atlas.shape[0]},"
+        f"wrote {ATLAS_FILE.relative_to(REPO)} {atlas.shape[1]} x {atlas.shape[0]},"
         f" {LAST - FIRST + 1} glyphs, {100 * used // atlas.size}% of the texels used"
     )
-    print(f"wrote {METRICS_FILE.relative_to(HERE.parent)}")
+    print(f"wrote {METRICS_FILE.relative_to(REPO)}")
     if len(sys.argv) == 3 and sys.argv[1] == "--proof":
         proof(atlas, metrics, Path(sys.argv[2]))
     elif len(sys.argv) != 1:

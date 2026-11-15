@@ -152,13 +152,13 @@ yourself, exactly what the subject asks for.
 ## Palette
 
 8 × 6 swatches. Row 0 architecture, row 1 lab props, row 2 Thai accents (gold / red / jade / saffron),
-row 3 character + hazards. To recolor anything, edit `PALETTE` in `kitgen.py` or just repaint the PNG.
+row 3 character + hazards. To recolor anything, edit `PALETTE` in `tools/kit_core.py` or just repaint the PNG.
 `emissive_light_mask.png` has the palette's layout, and the shader samples it at the same UV. Two
 channels, one fact each:
 
 * **Red**: 1 where the swatch is emissive (`white` and `screen_glow`: lights and monitors), 0 elsewhere.
-  The shader skips the lighting term where it reads 1. The set is `EMISSIVE` in `kitgen.py`.
-* **Green**: the swatch's opacity. 1 everywhere except `glass`, which is 0.3 (`OPACITY` in `kitgen.py`).
+  The shader skips the lighting term where it reads 1. The set is `EMISSIVE` in `kit_core.py`.
+* **Green**: the swatch's opacity. 1 everywhere except `glass`, which is 0.3 (`OPACITY` in `kit_core.py`).
   A cell with no swatch is 1 as well, so a stray UV never punches a hole.
 
 Repainting one PNG by hand leaves the other stale.
@@ -292,6 +292,7 @@ Barlow Condensed is under the SIL Open Font License 1.1: `fonts/OFL.txt`.
 * A skyline behind the windows (M4.11b).
 * Curved scenery, on purpose: the style reads better all-boxy. Only the rigs' joints are domes.
 
-Next step when you want more: open `kitgen.py`, copy a `register(...)` block, and build the piece
-from `box` / `cbox` / `prism` / `wedge` the same way. Or import an OBJ into Blender, refine, re-export
+Next step when you want more: open a piece module (`tools/kit_campus.py` is the latest), copy a
+`register(...)` block, and build the piece from `box` / `prism` / `wedge` the same way; then
+`make assets`. Or import an OBJ into Blender, refine, re-export
 with "Triangulate" + "Write Normals" + "Include UVs".

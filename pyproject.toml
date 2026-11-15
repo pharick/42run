@@ -29,7 +29,7 @@ include = ["tools"]
 venvPath = "."
 venv = ".venv"
 pythonVersion = "3.13"
-extraPaths = ["tools"] # blender_render.py imports kitgen via sys.path
+extraPaths = ["tools"] # the tools import each other by bare module name (common, kit_core, kit_*)
 typeCheckingMode = "standard"
 
 [tool.ruff]
@@ -56,7 +56,16 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["kitgen", "kit_concept", "kit_runner", "chunks"]
+# the modules under tools/ that other tools import; the entry scripts are never imported
+known-first-party = [
+    "common",
+    "kit_core",
+    "kit_base",
+    "kit_concept",
+    "kit_campus",
+    "kit_runner",
+    "kit_cat",
+]
 # bmesh / mathutils only exist after `import bpy`, so bpy gets its own section ahead of them
 section-order = ["future", "standard-library", "bpy", "third-party", "first-party", "local-folder"]
 
