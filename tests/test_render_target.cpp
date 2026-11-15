@@ -45,6 +45,9 @@ struct FakeGl {
     std::set<GLuint> liveTextures;
     GLuint boundFramebuffer{0}; // 0 is the window
     GLuint boundTexture{0};
+    GLenum activeUnit{GL_TEXTURE0};        // the last ActiveTexture
+    std::map<GLenum, GLuint> unitTextures; // what each unit's GL_TEXTURE_2D holds
+    std::vector<GLenum> bindTargets;       // the target of every BindTexture
     std::vector<TexImage> images;
     std::vector<Attachment> attachments;
     std::map<GLuint, std::map<GLenum, GLint>> params; // texture -> pname -> value
@@ -94,9 +97,13 @@ void APIENTRY fakeGenTextures(GLsizei n, GLuint* textures) {
 void APIENTRY fakeDeleteTextures(GLsizei n, const GLuint* textures) {
     deleteIds(n, textures, g.liveTextures);
 }
-void APIENTRY fakeActiveTexture(GLenum /*unit*/) {}
-void APIENTRY fakeBindTexture(GLenum /*target*/, GLuint texture) {
+void APIENTRY fakeActiveTexture(GLenum unit) {
+    g.activeUnit = unit;
+}
+void APIENTRY fakeBindTexture(GLenum target, GLuint texture) {
     g.boundTexture = texture;
+    g.unitTextures[g.activeUnit] = texture;
+    g.bindTargets.push_back(target);
 }
 void APIENTRY fakeTexImage2D(GLenum /*target*/, GLint /*level*/, GLint internalFormat,
                              GLsizei width, GLsizei height, GLint /*border*/, GLenum format,
@@ -358,4 +365,51 @@ TEST_CASE("A moved-from RenderTarget deletes nothing", "[engine][render_target]"
     CHECK(g.liveFramebuffers.empty());
     CHECK(g.liveTextures.empty());
     CHECK(g.staleDeletes == 0);
+}
+
+// ------------------------------------------------------------------ the textures as samplers
+// M4.19f: the post pass binds the two textures through the target, as it binds an image through
+// Texture::bind, in place of raw GL calls with the target's ids.
+TEST_CASE("RenderTarget binds its color and its depth texture to the unit it is given",
+          "[engine][render_target]") {
+    installFakeGl();
+    const RenderTarget target = made(320, 200);
+    g.unitTextures.clear();
+    g.bindTargets.clear();
+
+    SECTION("each texture lands on its own unit, as a 2D texture") {
+        target.bindColorTexture(2);
+        target.bindDepthTexture(3);
+        CHECK(g.unitTextures == std::map<GLenum, GLuint>{{GL_TEXTURE2, target.colorTexture()},
+                                                         {GL_TEXTURE3, target.depthTexture()}});
+        CHECK(g.bindTargets == std::vector<GLenum>{GL_TEXTURE_2D, GL_TEXTURE_2D});
+    }
+    SECTION("the unit is an index: 0 is GL_TEXTURE0") {
+        target.bindDepthTexture(0);
+        CHECK(g.unitTextures == std::map<GLenum, GLuint>{{GL_TEXTURE0, target.depthTexture()}});
+        target.bindColorTexture(7);
+        CHECK(g.unitTextures.at(GL_TEXTURE0 + 7) == target.colorTexture());
+        CHECK(g.unitTextures.at(GL_TEXTURE0) == target.depthTexture()); // the other unit is kept
+    }
+    SECTION("binding a texture leaves the draw target and the objects alone") {
+        target.bind();
+        const GLuint framebuffer = g.boundFramebuffer;
+        target.bindColorTexture(2);
+        target.bindDepthTexture(3);
+        CHECK(g.boundFramebuffer == framebuffer);
+        CHECK(g.liveTextures.size() == 2);
+        CHECK(g.liveFramebuffers.size() == 1);
+        CHECK(g.images.size() == 2); // no storage is made again
+    }
+    SECTION("a target that took over another's objects binds those") {
+        RenderTarget first = made(64, 64);
+        const GLuint color = first.colorTexture();
+        const GLuint depth = first.depthTexture();
+        const RenderTarget second(std::move(first));
+        g.unitTextures.clear();
+        second.bindColorTexture(2);
+        second.bindDepthTexture(3);
+        CHECK(g.unitTextures.at(GL_TEXTURE2) == color);
+        CHECK(g.unitTextures.at(GL_TEXTURE3) == depth);
+    }
 }

@@ -934,13 +934,14 @@ pooling, interleaved vs separate vertex buffers.
         parsers: an error about the whole file reads `<file>: <message>` in the kit, the
         chunks, the OBJ loader and the font; one `atLineEnd` in `parsing.hpp` for the four
         spellings of the extra-token check; `parseNumber` refuses `inf` and `nan`, which only
-        the font did. Left: `Kit::load` and `ChunkLibrary::loadDirectory` as static factories
-        like the rest. `Game::render` into private helpers along its `// Render` banners, and
-        one rule for who submits: the game, or each field. `solveLeg` out of `character.hpp`,
-        since the kitten includes the runner for it. The light types of `renderer.hpp` into a
-        header of their own and `UiQuad` into another, so `sky.hpp` and `frame_reporter.hpp`
-        stop including the renderer. Texture units 0 to 4 as named constants. One name per
-        actor: player, character and runner today; companion, cat and kitten.
+        the font did; the texture units 0 to 4 are named constants, and the post pass binds
+        the scene's two textures through `RenderTarget`. Left: `Kit::load` and
+        `ChunkLibrary::loadDirectory` as static factories like the rest. `Game::render` into
+        private helpers along its `// Render` banners, and one rule for who submits: the game,
+        or each field. `solveLeg` out of `character.hpp`, since the kitten includes the runner
+        for it. The light types of `renderer.hpp` into a header of their own and `UiQuad` into
+        another, so `sky.hpp` and `frame_reporter.hpp` stop including the renderer. One name
+        per actor: player, character and runner today; companion, cat and kitten.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

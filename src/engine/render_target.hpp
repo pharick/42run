@@ -30,6 +30,10 @@ public:
     void bind() const;
     /** Makes the window the draw target again. */
     static void bindDefault();
+    /** Binds the color texture to texture unit `unit`, an index: 0 means GL_TEXTURE0. */
+    void bindColorTexture(GLuint unit) const;
+    /** Binds the depth texture to texture unit `unit`, an index. */
+    void bindDepthTexture(GLuint unit) const;
 
     [[nodiscard]] GLuint colorTexture() const noexcept;
     [[nodiscard]] GLuint depthTexture() const noexcept;

@@ -92,6 +92,16 @@ void RenderTarget::bindDefault() {
     GL_CHECK(gl::BindFramebuffer(GL_FRAMEBUFFER, 0));
 }
 
+void RenderTarget::bindColorTexture(GLuint unit) const {
+    GL_CHECK(gl::ActiveTexture(GL_TEXTURE0 + unit));
+    GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, colorTexture_));
+}
+
+void RenderTarget::bindDepthTexture(GLuint unit) const {
+    GL_CHECK(gl::ActiveTexture(GL_TEXTURE0 + unit));
+    GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, depthTexture_));
+}
+
 GLuint RenderTarget::colorTexture() const noexcept {
     return colorTexture_;
 }

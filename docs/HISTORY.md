@@ -1418,3 +1418,12 @@ names no line: `kit.txt: no assets` where it said `kit.txt:0:`, `x.chunk: no 'ta
 in it. Tests pin all three, with the nan cases in the kit, the chunks, the OBJ loader and
 the tuning file.
 
+**2026-11-15 note (M4.19f, the texture units):** a sampler uniform and the bind of its
+texture each carried the unit as a bare literal, two lines apart: 0 the palette, 1 the mask,
+2 and 3 the scene's color and depth, 4 the font atlas. Five private constants of the
+renderer name them, so a pair cannot drift. The post pass bound the scene's textures with
+raw `ActiveTexture` and `BindTexture` calls on the target's ids; `RenderTarget` has
+`bindColorTexture(unit)` and `bindDepthTexture(unit)` now, the same two calls
+`Texture::bind` makes. The target does not hold `Texture` objects: its textures are made
+empty at the window's size, one in a depth format, and a `Texture` is built from an image.
+

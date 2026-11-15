@@ -163,8 +163,8 @@ void Renderer::renderSky() {
 void Renderer::renderObjects() {
     // prepare shader
     objectsShaderProgram_.use();
-    objectsShaderProgram_.setInt("uPalette", 0);
-    objectsShaderProgram_.setInt("uEmissiveLightMask", 1);
+    objectsShaderProgram_.setInt("uPalette", kPaletteTextureUnit);
+    objectsShaderProgram_.setInt("uEmissiveLightMask", kEmissiveLightMaskTextureUnit);
     objectsShaderProgram_.setMat4("uViewProjectionMatrix", viewProjectionMatrix_);
     objectsShaderProgram_.setVec3("uLightDirection", lightDirection_);
     objectsShaderProgram_.setVec3("uCameraPosition", cameraPosition_);
@@ -195,8 +195,8 @@ void Renderer::renderObjects() {
                                        {pointLightColors.data(), pointLightCount_});
     objectsShaderProgram_.setInt("uPointLightCount", static_cast<int>(pointLightCount_));
 
-    paletteTexture_.bind(0);
-    emissiveLightMask_.bind(1);
+    paletteTexture_.bind(kPaletteTextureUnit);
+    emissiveLightMask_.bind(kEmissiveLightMaskTextureUnit);
 
     std::ranges::sort(drawList_, {}, [](const DrawItem& item) { return item.mesh->vao(); });
 
@@ -215,12 +215,10 @@ void Renderer::renderPostProcessing(const RenderTarget& target) {
     RenderTarget::bindDefault();
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
     postShaderProgram_.use();
-    GL_CHECK(gl::ActiveTexture(GL_TEXTURE2));
-    GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, target.colorTexture()));
-    GL_CHECK(gl::ActiveTexture(GL_TEXTURE3));
-    GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, target.depthTexture()));
-    postShaderProgram_.setInt("uScene", 2);
-    postShaderProgram_.setInt("uDepth", 3);
+    target.bindColorTexture(kSceneColorTextureUnit);
+    target.bindDepthTexture(kSceneDepthTextureUnit);
+    postShaderProgram_.setInt("uScene", kSceneColorTextureUnit);
+    postShaderProgram_.setInt("uDepth", kSceneDepthTextureUnit);
     postShaderProgram_.setFloat("uVignette", postSettings_.vignette);
     postShaderProgram_.setFloat("uSaturation", postSettings_.saturation);
     postShaderProgram_.setFloat("uContrast", postSettings_.contrast);
@@ -260,8 +258,8 @@ void Renderer::renderUi() {
     uiShaderProgram_.setFloat("uPixel", kCanvasHeight / static_cast<float>(framebufferHeight_));
     uiShaderProgram_.setFloat("uSpread", kUiAtlasSpread);
 
-    uiFontMap_.bind(4);
-    uiShaderProgram_.setInt("uFontMap", 4);
+    uiFontMap_.bind(kUiFontMapTextureUnit);
+    uiShaderProgram_.setInt("uFontMap", kUiFontMapTextureUnit);
 
     GL_CHECK(gl::BindVertexArray(unitQuadMesh_.vao()));
 

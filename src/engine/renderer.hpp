@@ -170,6 +170,13 @@ public:
     void setLightDirection(math::Vec3 direction) noexcept;
 
 private:
+    /** Texture units: a sampler uniform and the bind of its texture name the same one. */
+    static constexpr int kPaletteTextureUnit{0};
+    static constexpr int kEmissiveLightMaskTextureUnit{1};
+    static constexpr int kSceneColorTextureUnit{2}; // the off-screen target's color
+    static constexpr int kSceneDepthTextureUnit{3}; // the off-screen target's depth
+    static constexpr int kUiFontMapTextureUnit{4};
+
     /** One queued draw; `mesh` is borrowed from the caller. */
     struct DrawItem {
         const Mesh* mesh{};
