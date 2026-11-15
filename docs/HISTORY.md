@@ -1396,3 +1396,13 @@ and `.clang-tidy` keeps them warnings for the editor. The whole tree was clean u
 macOS before the switch, and the first Windows run with it was green. The tool split was
 done by a subagent on a written brief and checked by Claude by rerunning every generator.
 
+**2026-11-15 note (M4.19e, the first run on Linux):** the freshness check failed its first
+CI run, on one file: `assets/fonts/ui.txt`, the advance of the space, 0.1992 em in the tree
+and 0.2000 on Linux. Not the last digit of a vertex after all. Pillow lays text out with
+Raqm where its wheel finds FriBiDi, as on the Linux runner, and with its basic layout where
+it does not, as on the Mac the font was made on. Raqm reports an advance to a fraction of a
+pixel; the basic layout rounds it to a whole one, 102 of 512 here where the font says
+102.4. `fontgen.py` now asks for the basic layout by name, so both machines write the file
+the tree holds. The atlas itself was identical on both. The check also counts the lines
+that differ now, since the first run named only the first.
+

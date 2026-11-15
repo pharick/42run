@@ -165,7 +165,10 @@ def pack(glyphs: list[Glyph]) -> dict[int, tuple[int, int]]:
 
 def build() -> tuple[np.ndarray, str]:
     """The atlas as (h, w) uint8 with row 0 at the top, and the metrics file's text."""
-    font = ImageFont.truetype(str(FONT_FILE), EM * SCALE)
+    # The basic layout on purpose. Pillow picks Raqm where the wheel finds FriBiDi, as on CI's
+    # Linux, and Raqm reports an advance to a fraction of a pixel where the basic layout rounds
+    # it to a whole one: the same font would give two ui.txt files on two machines.
+    font = ImageFont.truetype(str(FONT_FILE), EM * SCALE, layout_engine=ImageFont.Layout.BASIC)
     glyphs = [make_glyph(font, code) for code in range(FIRST, LAST + 1)]
     places = pack(glyphs)
 

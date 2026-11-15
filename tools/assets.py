@@ -78,13 +78,16 @@ def differing_pixels(old: bytes, new: bytes) -> int:
 
 
 def first_difference(old: bytes, new: bytes) -> str:
-    """Where two text files part: the line number and both lines, cut short."""
+    """How two text files differ: how many lines, and the first of them, cut short."""
     old_lines = old.decode(errors="replace").splitlines()
     new_lines = new.decode(errors="replace").splitlines()
-    for number, (a, b) in enumerate(zip(old_lines, new_lines, strict=False), start=1):
-        if a != b:
-            return f"line {number}: was '{a[:60]}', is '{b[:60]}'"
-    return f"{len(old_lines)} lines became {len(new_lines)}"
+    pairs = list(zip(old_lines, new_lines, strict=False))
+    differing = [number for number, (a, b) in enumerate(pairs, start=1) if a != b]
+    if not differing:
+        return f"{len(old_lines)} lines became {len(new_lines)}"
+    was, now = pairs[differing[0] - 1]
+    count = len(differing) + abs(len(old_lines) - len(new_lines))
+    return f"{count} lines differ, first line {differing[0]}: was '{was[:60]}', is '{now[:60]}'"
 
 
 def run_steps(quiet: bool) -> bool:
