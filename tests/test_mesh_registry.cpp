@@ -80,7 +80,8 @@ TEST_CASE("MeshRegistry::load fails when a kit asset's file is missing", "[game]
     const TempDir root;
     fs::create_directories(root.path() / "models");
     Kit kit;
-    REQUIRE(kit.load(root.write("kit.txt", "asset ghost models/ghost.obj 12 0 0 0 1 1 1 none\n")));
+    REQUIRE(assets::loadKit(
+        kit, root.write("kit.txt", "asset ghost models/ghost.obj 12 0 0 0 1 1 1 none\n")));
     // loadObj prints "<path>: cannot read file (...)"; the registry adds nothing and returns
     // nullopt.
     CHECK_FALSE(MeshRegistry::load(kit, root.path()).has_value());

@@ -94,10 +94,13 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt;
     }
 
-    Kit kit;
-    if (!kit.load(assetRoot / "kit.txt")) {
+    std::optional<Kit> loadedKit = Kit::load(assetRoot / "kit.txt");
+    if (!loadedKit) {
         return std::nullopt; // Kit::load printed the reason
     }
+    // Moved into the Game at the end: a move keeps the KitAsset records where the placements
+    // and the obstacle specs point.
+    Kit& kit = *loadedKit;
 
     std::optional<MeshRegistry> meshRegistry = MeshRegistry::load(kit, assetRoot);
     if (!meshRegistry) {

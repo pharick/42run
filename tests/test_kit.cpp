@@ -5,18 +5,22 @@
 #include "game/kit.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/game_assets.hpp"
 #include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <cstdlib>
 #include <filesystem>
 #include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 
 namespace fs = std::filesystem;
@@ -37,7 +41,9 @@ constexpr std::string_view kFixture =
     "obstacle box indoor\n"
     "light floor_tile_a 0 0.5 0 1 0.9 0.8 3\n";
 
-// Loads `text` as a kit file named `file`; on failure returns the stderr line.
+// Loads `text` as a kit file named `file` into `kit`; on failure returns the stderr line and
+// leaves `kit` empty. Kit::load hands out a whole kit or none (M4.19f): there is no half-read
+// table for a failed load to leave behind, and the cases below no longer ask for one.
 struct LoadResult {
     bool ok{false};
     std::string err;
@@ -46,7 +52,7 @@ struct LoadResult {
 LoadResult loadText(const TempDir& tmp, std::string_view file, std::string_view text, Kit& kit) {
     const fs::path path = tmp.write(file, text);
     CaptureStderr capture;
-    const bool ok = kit.load(path);
+    const bool ok = assets::loadKit(kit, path);
     return {.ok = ok, .err = capture.str()};
 }
 
@@ -121,7 +127,7 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
         CHECK(kit.obstacles()[0].asset == "box");
         CHECK(kit.obstacles()[0].context == game::ObstacleContext::Indoor);
     }
-    SECTION("loading again replaces the table and its sockets") {
+    SECTION("another file is another kit, with nothing of the first") {
         const LoadResult again =
             loadText(tmp, "one.txt", "asset box models/box.obj 36 0 0 0 1 1 1 box\n", kit);
         REQUIRE(again.ok);
@@ -180,9 +186,6 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
         INFO(r.err);
         CHECK_FALSE(r.ok);
         CHECK(mentions(r.err, std::string("bad.txt:") + std::string(expectLine) + ":"));
-        CHECK(kit.assets().empty()); // a failed load leaves no partial table behind
-        CHECK(kit.attachments().empty());
-        CHECK(kit.obstacles().empty());
     };
     const std::string good = "asset box models/box.obj 36 0 0 0 1 1 1 box\n";
 
@@ -287,7 +290,7 @@ TEST_CASE("Kit::load rejects a bad line with name:line", "[game][kit]") {
     }
     SECTION("a missing file names the path") {
         CaptureStderr capture;
-        CHECK_FALSE(kit.load(fs::path("/nonexistent/dir/nope.txt")));
+        CHECK_FALSE(assets::loadKit(kit, fs::path("/nonexistent/dir/nope.txt")));
         CHECK(mentions(capture.str(), "nope.txt"));
     }
 }
@@ -297,7 +300,7 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     const fs::path root = assets::root();
     Kit kit;
     CaptureStderr capture;
-    REQUIRE(kit.load(assets::kitPath()));
+    REQUIRE(assets::loadKit(kit, assets::kitPath()));
     CHECK(capture.str().empty());
     CHECK(kit.assets().size() == 94);
 
@@ -584,7 +587,7 @@ TEST_CASE("Kit::load reads a light line onto the asset it follows", "[game][kit]
     REQUIRE(kit.find("coin") != nullptr);
     CHECK_FALSE(kit.find("coin")->light.has_value());
 
-    SECTION("loading again forgets the light with the rest") {
+    SECTION("another file is another kit: the light does not carry over") {
         const LoadResult again =
             loadText(tmp, "plain.txt", "asset box models/box.obj 36 0 0 0 1 1 1 box\n", kit);
         REQUIRE(again.ok);
@@ -601,7 +604,6 @@ TEST_CASE("Kit::load rejects a bad light line with name:line", "[game][kit]") {
         INFO(r.err);
         CHECK_FALSE(r.ok);
         CHECK(mentions(r.err, std::string("bad.txt:") + std::string(expectLine) + ":"));
-        CHECK(kit.assets().empty());
     };
     const std::string box = "asset box models/box.obj 36 0 0 0 1 1 1 box\n";
     const std::string crate = "asset crate models/crate.obj 156 0 0 0 1 1 1 box\n";
@@ -636,5 +638,105 @@ TEST_CASE("Kit::load rejects a bad light line with name:line", "[game][kit]") {
         REQUIRE(r.ok);
         REQUIRE(kit.find("box") != nullptr);
         CHECK(kit.find("box")->light.has_value());
+    }
+}
+
+// ------------------------------------------------------------------ M4.19f: the factory pair
+// Kit::parse works on text and Kit::load reads a file for it, as engine::Font does. Both return
+// a whole kit or nullopt: the two-phase `Kit kit; kit.load(path)` is gone.
+namespace {
+
+// The kit inside `kit`; aborts when there is none. The type is move-only, so there is no
+// value_or, and clang-tidy does not take a REQUIRE for a check of the optional.
+Kit unwrap(std::optional<Kit> kit) {
+    if (!kit) {
+        std::abort();
+    }
+    return std::move(*kit);
+}
+
+} // namespace
+
+TEST_CASE("Kit::parse reads a kit from text and labels its diagnostics with the name it is given",
+          "[game][kit]") {
+    SECTION("the fixture, with no file behind it") {
+        const CaptureStderr capture;
+        std::optional<Kit> parsed = Kit::parse(kFixture, "fixture.txt");
+        CHECK(capture.str().empty());
+        REQUIRE(parsed.has_value());
+        const Kit kit = unwrap(std::move(parsed));
+        CHECK(kit.assets().size() == 3);
+        CHECK(kit.obstacles().size() == 1);
+        CHECK(kit.attach("box", "top").has_value());
+        REQUIRE(kit.find("floor_tile_a") != nullptr);
+        CHECK(kit.find("floor_tile_a")->light.has_value());
+    }
+    SECTION("a bad line gives no kit, and one line that names the text and the line") {
+        const CaptureStderr capture;
+        const std::optional<Kit> kit = Kit::parse("asset box models/box.obj 36 0 0 0 1 1 1 "
+                                                  "box\nasset box models/b.obj 1 0 0 0 1 1 1 box\n",
+                                                  "twice.txt");
+        CHECK_FALSE(kit.has_value());
+        CHECK(capture.str().starts_with("twice.txt:2: "));
+        CHECK(capture.str().ends_with("\n"));
+        CHECK(std::ranges::count(capture.str(), '\n') == 1);
+    }
+    SECTION("text without an asset gives no kit, and an error about the whole text") {
+        for (const std::string_view text : {"", "# nothing\n\n", "\n\n\n"}) {
+            const CaptureStderr capture;
+            CHECK_FALSE(Kit::parse(text, "empty.txt").has_value());
+            CHECK(capture.str() == "empty.txt: no assets\n");
+        }
+    }
+    SECTION("load is parse on a file's text, labelled with the path") {
+        const TempDir tmp;
+        const fs::path path = tmp.write("kit.txt", kFixture);
+        const Kit loaded = unwrap(Kit::load(path));
+        const Kit parsed = unwrap(Kit::parse(kFixture, "kit.txt"));
+        REQUIRE(loaded.assets().size() == parsed.assets().size());
+        for (std::size_t i = 0; i < loaded.assets().size(); ++i) {
+            CHECK(loaded.assets()[i].name == parsed.assets()[i].name);
+            CHECK(loaded.assets()[i].index == parsed.assets()[i].index);
+        }
+        const CaptureStderr capture;
+        CHECK_FALSE(Kit::load(tmp.write("bad.txt", "aset\n")).has_value());
+        CHECK(capture.str().find("bad.txt:1: ") != std::string::npos);
+    }
+}
+
+TEST_CASE("Kit is move-only, and a move keeps every asset where the placements point",
+          "[game][kit]") {
+    // A Placement and an obstacle spec hold a `const KitAsset*` into the kit. Game::create loads
+    // the kit, resolves the chunks against it and then moves it into the Game: the records must
+    // not move. A copy would leave every pointer in the kit it was copied from, so there is none.
+    STATIC_CHECK_FALSE(std::is_copy_constructible_v<Kit>);
+    STATIC_CHECK_FALSE(std::is_copy_assignable_v<Kit>);
+    STATIC_CHECK(std::is_nothrow_move_constructible_v<Kit>);
+    STATIC_CHECK(std::is_nothrow_move_assignable_v<Kit>);
+    STATIC_CHECK(std::is_default_constructible_v<Kit>); // an empty kit: no assets
+
+    SECTION("move construction, as Game::create does it") {
+        Kit source = unwrap(Kit::parse(kFixture, "fixture.txt"));
+        const KitAsset* box = source.find("box");
+        const KitAsset* tile = source.find("floor_tile_a");
+        REQUIRE(box != nullptr);
+        REQUIRE(tile != nullptr);
+        const Kit kit(std::move(source));
+        CHECK(kit.find("box") == box);
+        CHECK(kit.find("floor_tile_a") == tile);
+        CHECK(box->name == "box"); // and the record is still whole
+    }
+    SECTION("move assignment, as a test that loads into one kit does it") {
+        Kit source = unwrap(Kit::parse(kFixture, "fixture.txt"));
+        const KitAsset* box = source.find("box");
+        const KitAsset* tile = source.find("floor_tile_a");
+        REQUIRE(box != nullptr);
+        REQUIRE(tile != nullptr);
+        Kit kit;
+        CHECK(kit.assets().empty());
+        kit = std::move(source);
+        CHECK(kit.find("box") == box);
+        CHECK(kit.find("floor_tile_a") == tile);
+        CHECK(kit.assets().size() == 3);
     }
 }

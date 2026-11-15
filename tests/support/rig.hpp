@@ -13,7 +13,6 @@
 #include "engine/mesh_data.hpp"
 #include "engine/obj.hpp"
 #include "game/kit.hpp"
-#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -128,12 +127,11 @@ inline std::string kitText(std::span<const AssetLines> parts, std::string_view w
  */
 template <typename Rig>
 Rig make(std::string_view text) {
-    const TempDir tmp;
-    game::Kit kit;
-    if (!kit.load(tmp.write("rig.txt", text))) {
+    const std::optional<game::Kit> kit = game::Kit::parse(text, "rig.txt");
+    if (!kit) {
         std::abort();
     }
-    const std::optional<Rig> made = Rig::create(kit);
+    const std::optional<Rig> made = Rig::create(*kit);
     if (!made) {
         std::abort();
     }

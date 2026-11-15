@@ -15,6 +15,7 @@
 #include "support/alloc_counter.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/game_assets.hpp"
 #include "support/rig.hpp"
 #include "support/temp_dir.hpp"
 
@@ -257,7 +258,7 @@ TEST_CASE("CharacterRig::create resolves the sockets and the fifteen part meshes
 
     SECTION("the part meshes are the kit positions, indexed by Part; left and right share one") {
         STATIC_CHECK(CharacterRig::kPartCount == 15);
-        REQUIRE(kit.load(tmp.write("rig.txt", rigKitText())));
+        REQUIRE(assets::loadKit(kit, tmp.write("rig.txt", rigKitText())));
         const std::optional<CharacterRig> rig = CharacterRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
@@ -287,19 +288,19 @@ TEST_CASE("CharacterRig::create resolves the sockets and the fifteen part meshes
         }
     }
     SECTION("a missing socket: nullopt and one line that names it") {
-        REQUIRE(kit.load(tmp.write("kneeless.txt", rigKitText(" knee "))));
+        REQUIRE(assets::loadKit(kit, tmp.write("kneeless.txt", rigKitText(" knee "))));
         CHECK_FALSE(CharacterRig::create(kit).has_value());
         // fromKit's line, and nothing added to it.
         CHECK(capture.str() == "game: runner_thigh has no 'knee' attach line\n");
     }
     SECTION("a missing part asset: nullopt and the reason names it") {
-        REQUIRE(kit.load(tmp.write("handless.txt", rigKitText("", "runner_hand"))));
+        REQUIRE(assets::loadKit(kit, tmp.write("handless.txt", rigKitText("", "runner_hand"))));
         CHECK_FALSE(CharacterRig::create(kit).has_value());
         // Kit::resolve's line, and nothing added to it.
         CHECK(capture.str() == "game: kit has no asset called 'runner_hand' for the character\n");
     }
     SECTION("the real kit builds a rig of nine meshes") {
-        REQUIRE(kit.load(assets::kitPath()));
+        REQUIRE(assets::loadKit(kit, assets::kitPath()));
         const std::optional<CharacterRig> rig = CharacterRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
@@ -325,7 +326,7 @@ TEST_CASE("CharacterSkeleton::fromKit reads the ten sockets of the runner",
           "[game][character][assets]") {
     Kit kit;
     CaptureStderr capture;
-    REQUIRE(kit.load(assets::kitPath()));
+    REQUIRE(assets::loadKit(kit, assets::kitPath()));
 
     const std::optional<CharacterSkeleton> loaded = CharacterSkeleton::fromKit(kit);
     REQUIRE(loaded.has_value());
@@ -390,7 +391,7 @@ TEST_CASE("CharacterSkeleton::fromKit names each socket that is missing", "[game
             {" knee ", "game: runner_thigh has no 'knee' attach line\n"},
             {" ankle ", "game: runner_shin has no 'ankle' attach line\n"},
         }));
-        REQUIRE(kit.load(tmp.write("one.txt", rigKitText(dropped))));
+        REQUIRE(assets::loadKit(kit, tmp.write("one.txt", rigKitText(dropped))));
         CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
         CHECK(capture.str() == message);
     }
@@ -398,12 +399,12 @@ TEST_CASE("CharacterSkeleton::fromKit names each socket that is missing", "[game
         // The knee belongs to the thigh: the same name on the shin is another socket.
         const std::string text =
             rigKitText(" knee ") + assetLine("spare") + "attach spare knee 0 -0.375 0\n";
-        REQUIRE(kit.load(tmp.write("wrong.txt", text)));
+        REQUIRE(assets::loadKit(kit, tmp.write("wrong.txt", text)));
         CHECK_FALSE(CharacterSkeleton::fromKit(kit).has_value());
         CHECK(capture.str() == "game: runner_thigh has no 'knee' attach line\n");
     }
     SECTION("all ten: the skeleton, and silence") {
-        REQUIRE(kit.load(tmp.write("ten.txt", rigKitText())));
+        REQUIRE(assets::loadKit(kit, tmp.write("ten.txt", rigKitText())));
         const std::optional<CharacterSkeleton> s = CharacterSkeleton::fromKit(kit);
         REQUIRE(s.has_value());
         CHECK(s.value_or(CharacterSkeleton{}).ankle == kSkeleton.ankle);
@@ -1645,7 +1646,7 @@ struct RealRunner {
 const RealRunner& realRunner() {
     static const RealRunner runner = [] {
         Kit kit;
-        if (!kit.load(assets::kitPath())) {
+        if (!assets::loadKit(kit, assets::kitPath())) {
             std::abort();
         }
         const std::optional<CharacterRig> rig = CharacterRig::create(kit);

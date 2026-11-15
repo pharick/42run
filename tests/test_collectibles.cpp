@@ -98,7 +98,7 @@ using game::kCollectibleValues;
 CollectibleField makeField(std::uint32_t seed) {
     Kit kit;
     CaptureStderr capture;
-    if (!kit.load(assets::kitPath())) {
+    if (!assets::loadKit(kit, assets::kitPath())) {
         std::abort();
     }
     const std::optional<CollectibleField> field = CollectibleField::create(kit, seed);
@@ -165,7 +165,7 @@ TEST_CASE("CollectibleField::create resolves one mesh per kind from the kit",
     CaptureStderr capture;
 
     SECTION("the real kit: meshOf is the kit position of each kind's asset") {
-        REQUIRE(kit.load(assets::kitPath()));
+        REQUIRE(assets::loadKit(kit, assets::kitPath()));
         const std::optional<CollectibleField> field = CollectibleField::create(kit, 3);
         CHECK(capture.str().empty());
         REQUIRE(field.has_value());

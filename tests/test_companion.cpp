@@ -11,6 +11,7 @@
 #include "support/alloc_counter.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
+#include "support/game_assets.hpp"
 #include "support/rig.hpp"
 #include "support/temp_dir.hpp"
 
@@ -270,7 +271,7 @@ struct RealKitten {
 const RealKitten& realKitten() {
     static const RealKitten kitten = [] {
         Kit kit;
-        if (!kit.load(assets::kitPath())) {
+        if (!assets::loadKit(kit, assets::kitPath())) {
             std::abort();
         }
         const std::optional<CompanionRig> rig = CompanionRig::create(kit);
@@ -319,7 +320,7 @@ TEST_CASE("CompanionRig::create resolves the sockets and the eighteen part meshe
 
     SECTION("the part meshes are the kit positions, indexed by Part; left and right share one") {
         STATIC_CHECK(CompanionRig::kPartCount == 18);
-        REQUIRE(kit.load(tmp.write("rig.txt", rigKitText())));
+        REQUIRE(assets::loadKit(kit, tmp.write("rig.txt", rigKitText())));
         const std::optional<CompanionRig> rig = CompanionRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
@@ -348,20 +349,20 @@ TEST_CASE("CompanionRig::create resolves the sockets and the eighteen part meshe
         }
     }
     SECTION("a missing socket: nullopt and one line that names it") {
-        REQUIRE(kit.load(tmp.write("hockless.txt", rigKitText(" hock "))));
+        REQUIRE(assets::loadKit(kit, tmp.write("hockless.txt", rigKitText(" hock "))));
         CHECK_FALSE(CompanionRig::create(kit).has_value());
         // fromKit's line, and nothing added to it.
         CHECK(capture.str() == "game: kitten_shank has no 'hock' attach line\n");
     }
     SECTION("a missing part asset: nullopt and the reason names it") {
-        REQUIRE(kit.load(tmp.write("tipless.txt", rigKitText("", "kitten_tail_tip"))));
+        REQUIRE(assets::loadKit(kit, tmp.write("tipless.txt", rigKitText("", "kitten_tail_tip"))));
         CHECK_FALSE(CompanionRig::create(kit).has_value());
         // Kit::resolve's line, and nothing added to it.
         CHECK(capture.str() ==
               "game: kit has no asset called 'kitten_tail_tip' for the companion\n");
     }
     SECTION("the real kit builds a rig of twelve meshes") {
-        REQUIRE(kit.load(assets::kitPath()));
+        REQUIRE(assets::loadKit(kit, assets::kitPath()));
         const std::optional<CompanionRig> rig = CompanionRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
@@ -381,7 +382,7 @@ TEST_CASE("CatSkeleton::fromKit reads the thirteen sockets of the kitten",
           "[game][companion][assets]") {
     Kit kit;
     CaptureStderr capture;
-    REQUIRE(kit.load(assets::kitPath()));
+    REQUIRE(assets::loadKit(kit, assets::kitPath()));
 
     const std::optional<CatSkeleton> loaded = CatSkeleton::fromKit(kit);
     REQUIRE(loaded.has_value());
@@ -467,12 +468,12 @@ TEST_CASE("CatSkeleton::fromKit names each socket that is missing", "[game][comp
             {" mid ", "game: kitten_tail_base has no 'mid' attach line\n"},
             {" tip ", "game: kitten_tail_mid has no 'tip' attach line\n"},
         }));
-        REQUIRE(kit.load(tmp.write("one.txt", rigKitText(dropped))));
+        REQUIRE(assets::loadKit(kit, tmp.write("one.txt", rigKitText(dropped))));
         CHECK_FALSE(CatSkeleton::fromKit(kit).has_value());
         CHECK(capture.str() == message);
     }
     SECTION("all thirteen: the skeleton, and silence") {
-        REQUIRE(kit.load(tmp.write("all.txt", rigKitText())));
+        REQUIRE(assets::loadKit(kit, tmp.write("all.txt", rigKitText())));
         const std::optional<CatSkeleton> s = CatSkeleton::fromKit(kit);
         REQUIRE(s.has_value());
         CHECK(s.value_or(CatSkeleton{}).hock == kSkeleton.hock);

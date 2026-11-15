@@ -1459,3 +1459,26 @@ taking the game's registry as a parameter; the field now hands out `pops()` and
 and left for a step of its own before M4.3: a `GameView` that owns the meshes, the font and
 the look of a frame, since `Game` holds four jobs in 27 members.
 
+**2026-11-15 note (M4.19f, the kit's factory):** `Kit` was the last type but one that
+loaded in two phases: `Kit kit; kit.load(path)` returned false on an object that already
+existed, so the class carried a `clear()` and a promise that a failed load leaves no
+half-read table. `Kit::parse(text, name)` and `Kit::load(path)` are static now and return
+`std::optional<Kit>`, the pair `engine::Font` has; the parse builds into a local kit, so
+the promise holds by construction and `clear()` is gone. `Kit` is move-only. Placements and
+obstacle specs hold `const KitAsset*` into its vector, `Game::create` resolves the chunks
+against the kit and then moves it into the `Game`, and a vector's move keeps its buffer; a
+copy would have left every pointer in the kit it was copied from, and now cannot be
+written. The user set out the constructors and the two declarations; the bodies and the
+call in `Game::create` were written by Claude on request. In the tests, 28 call sites go
+through `assets::loadKit(kit, path)`, the rig helper parses its text with no temp file,
+and the cases that described the two-phase load ("a failed load leaves no partial table
+behind") gave way to cases for the pair and for the pointers surviving a move.
+`ChunkLibrary::loadDirectory` is the one two-phase load left.
+
+**2026-11-15 note (M4.19f, the kit's line parsers stay members):** tried and taken back the
+same day. With `parse` static, the five line parsers could have left the class for free
+functions in `kit.cpp` over a file-local struct of the three tables, which would have taken
+the grammar out of the header as in the chunk and tuning parsers. Claude wrote it on
+request, it passed every test, and the user chose to keep them as private members: they are
+the kit's own parsing and read better beside its tables.
+

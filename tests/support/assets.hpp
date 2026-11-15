@@ -4,7 +4,7 @@
 // need the game library: they are in support/game_assets.hpp.
 //
 // Usage: `engine::Renderer renderer = assets::makeRenderer();` after a fake GL is installed,
-// `const engine::Font font = assets::shippedFont();`, `kit.load(assets::kitPath())`.
+// `const engine::Font font = assets::shippedFont();`, `game::Kit::load(assets::kitPath())`.
 #pragma once
 
 #include "engine/font.hpp"

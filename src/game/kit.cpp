@@ -12,16 +12,16 @@ namespace game {
 
 namespace {
 
-/** Prints "<name>:<line>: <message>" for a bad line. */
-bool fail(std::string_view name, int line, std::string_view message) {
+/** Prints "<name>:<line>: <message>" for a bad line and returns nullopt. */
+std::optional<Kit> fail(std::string_view name, int line, std::string_view message) {
     std::cerr << engine::parseError(name, line, message) << "\n";
-    return false;
+    return std::nullopt;
 }
 
-/** Prints "<name>: <message>" for something wrong with the file as a whole. */
-bool fail(std::string_view name, std::string_view message) {
+/** Prints "<name>: <message>" for something wrong with the file as a whole and returns nullopt. */
+std::optional<Kit> fail(std::string_view name, std::string_view message) {
     std::cerr << engine::parseError(name, message) << "\n";
-    return false;
+    return std::nullopt;
 }
 
 } // namespace
@@ -244,33 +244,32 @@ std::string Kit::parseLine(std::string_view line) {
     return "unknown keyword '" + std::string(token) + "'";
 }
 
-bool Kit::parseKit(std::string_view data, std::string_view name) {
-    clear();
-
+std::optional<Kit> Kit::parse(std::string_view data, std::string_view name) {
+    // Built in a local kit: a bad line returns nothing, so no half-read table can get out.
+    Kit kit;
     int lineNumber{0};
     while (!data.empty()) {
         ++lineNumber;
-        if (std::string reason = parseLine(engine::nextLine(data)); !reason.empty()) {
-            clear();
+        if (std::string reason = kit.parseLine(engine::nextLine(data)); !reason.empty()) {
             return fail(name, lineNumber, reason);
         }
     }
 
-    if (assets_.empty()) {
+    if (kit.assets_.empty()) {
         return fail(name, "no assets");
     }
 
-    return true;
+    return kit;
 }
 
-bool Kit::load(const std::filesystem::path& path) {
+std::optional<Kit> Kit::load(const std::filesystem::path& path) {
     std::error_code ec;
     const std::optional<std::string> data = engine::readTextFile(path, ec);
     if (!data) {
         std::cerr << engine::readFileError(path, ec) << "\n";
-        return false;
+        return std::nullopt;
     }
-    return parseKit(*data, path.string());
+    return parse(*data, path.string());
 }
 
 std::span<const KitAsset> Kit::assets() const noexcept {
@@ -319,12 +318,6 @@ bool Kit::resolve(std::span<const std::string_view> names, std::span<AssetId> ou
         out[i] = asset->index;
     }
     return true;
-}
-
-void Kit::clear() noexcept {
-    assets_.clear();
-    attachments_.clear();
-    obstacles_.clear();
 }
 
 } // namespace game

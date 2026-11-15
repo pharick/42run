@@ -3,7 +3,8 @@
 // The loaders assert with REQUIRE, so they are called from inside a test case; a helper that runs
 // in a static initialiser loads through `assets::kitPath()` and aborts instead.
 //
-// Usage: `const game::Kit kit = assets::shippedKit();`, then
+// Usage: `const game::Kit kit = assets::shippedKit();` (or `assets::loadKit(kit, path)` for
+// a kit of the test's own), then
 // `assets::resolvedChunk(assets::chunkPath("straight"), kit)`, or both at once with
 // `assets::loadedChunk(fixtures::chunk("cube_wall"))`. A prefab the test loaded itself goes
 // through `assets::resolvePlacements(prefab, kit)`.
@@ -23,11 +24,26 @@
 
 namespace assets {
 
+/**
+ * Loads the kit file `path` into `kit` and says whether it loaded. Kit::load hands out a whole
+ * kit or none, so a file that does not load leaves `kit` empty. For a test that declares one
+ * kit and loads it in several sections, or in a static initialiser where REQUIRE cannot be used.
+ */
+inline bool loadKit(game::Kit& kit, const std::filesystem::path& path) {
+    std::optional<game::Kit> loaded = game::Kit::load(path);
+    if (!loaded) {
+        kit = game::Kit{};
+        return false;
+    }
+    kit = std::move(*loaded);
+    return true;
+}
+
 /** `assets/kit.txt` loaded. What the loader printed is in the failure's message. */
 inline game::Kit shippedKit() {
     game::Kit kit;
     const CaptureStderr capture;
-    const bool loaded = kit.load(kitPath());
+    const bool loaded = loadKit(kit, kitPath());
     INFO(capture.str());
     REQUIRE(loaded);
     return kit;

@@ -65,8 +65,30 @@ struct KitObstacle {
 /** The asset table from assets/kit.txt. Owns the KitAsset records that Placements point at. */
 class Kit {
 public:
-    /** Reads and parses the kit file; prints the reason and returns false on failure. */
-    [[nodiscard]] bool load(const std::filesystem::path& path);
+    /**
+     * Parses the text of kit.txt: `asset <name> <file> <triangles> <min xyz> <max xyz>
+     * <none|box|sphere [radius]>`, `light <asset> <offset xyz> <color rgb> <radius>`,
+     * `attach <asset> <point> <offset xyz>` and `obstacle <asset> <any|indoor|outdoor>` lines,
+     * ignoring blank lines and `#` comments. Names must be unique, and an attach, light or
+     * obstacle line must follow its asset's line. `name` labels diagnostics. Prints
+     * "<name>:<line>: <reason>", or "<name>: no assets" for a file without any, and returns
+     * nullopt.
+     */
+    [[nodiscard]] static std::optional<Kit> parse(std::string_view data, std::string_view name);
+    /** readTextFile + parse; prints the reason and returns nullopt on error. */
+    [[nodiscard]] static std::optional<Kit> load(const std::filesystem::path& path);
+
+    Kit() = default; // an empty kit: no assets
+
+    // Move-only: Placements point at the KitAsset records, and a move keeps them where they
+    // are. A copy would leave every pointer in the kit it was copied from.
+    Kit(const Kit&) = delete;
+    Kit(Kit&&) noexcept = default;
+
+    Kit& operator=(const Kit&) = delete;
+    Kit& operator=(Kit&&) noexcept = default;
+
+    ~Kit() = default;
 
     [[nodiscard]] std::span<const KitAsset> assets() const noexcept;
     /** The asset called `name`, or null. Valid as long as the Kit lives. */
@@ -89,14 +111,6 @@ public:
                                std::string_view owner) const;
 
 private:
-    /**
-     * Parses `asset <name> <file> <triangles> <min xyz> <max xyz> <none|box|sphere [radius]>`,
-     * `light <asset> <offset xyz> <color rgb> <radius>`, `attach <asset> <point> <offset xyz>` and
-     * `obstacle <asset> <any|indoor|outdoor>` lines, ignoring blank lines and `#` comments; names
-     * must be unique. Prints "<name>:<line>: <reason>" and returns false on error. An attach, light
-     * or obstacle line must follow its asset's line.
-     */
-    [[nodiscard]] bool parseKit(std::string_view data, std::string_view name);
     /** Parses one line; returns the error reason, empty on success or for blanks and comments. */
     [[nodiscard]] std::string parseLine(std::string_view line);
     /** Parses rest of an 'asset' line into assets_; returns error reason or empty string. */
@@ -107,8 +121,6 @@ private:
     [[nodiscard]] std::string parseObstacle(std::string_view line);
     /** Parses rest of a 'light' line onto the last asset; returns error reason or empty string. */
     [[nodiscard]] std::string parseLight(std::string_view line);
-    /** Forgets every table, as before a load. */
-    void clear() noexcept;
 
     std::vector<KitAsset> assets_;
     std::vector<KitAttachment> attachments_;

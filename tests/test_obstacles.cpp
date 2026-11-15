@@ -334,12 +334,13 @@ TEST_CASE("ObstacleField::create resolves the kit's obstacle lines into classifi
         // the hop height first would hand the spawner a hop that ends the run.
         TempDir tmp;
         Kit low;
-        REQUIRE(low.load(tmp.write("low.txt", "asset step models/step.obj 12 -0.5 0 -0.3 "
-                                              "0.5 0.3 0.3 box\n"
-                                              "obstacle step any\n"
-                                              "asset parcel models/parcel.obj 12 -0.35 0 -0.3 "
-                                              "0.35 0.5 0.3 box\n"
-                                              "obstacle parcel any\n")));
+        REQUIRE(assets::loadKit(low, tmp.write("low.txt",
+                                               "asset step models/step.obj 12 -0.5 0 -0.3 "
+                                               "0.5 0.3 0.3 box\n"
+                                               "obstacle step any\n"
+                                               "asset parcel models/parcel.obj 12 -0.35 0 -0.3 "
+                                               "0.35 0.5 0.3 box\n"
+                                               "obstacle parcel any\n")));
         const std::optional<ObstacleField> made =
             ObstacleField::create(low, game::SpawnTuning{}, 0.4F, 1);
         REQUIRE(made.has_value());
@@ -396,7 +397,8 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
     SECTION("a kit without obstacle lines") {
         const TempDir tmp;
         Kit bare;
-        REQUIRE(bare.load(tmp.write("bare.txt", "asset crate models/crate.obj 156 -0.51 0 -0.51 "
+        REQUIRE(assets::loadKit(bare, tmp.write("bare.txt",
+                                                "asset crate models/crate.obj 156 -0.51 0 -0.51 "
                                                 "0.51 1 0.51 box\n")));
         CHECK_FALSE(ObstacleField::create(bare, game::SpawnTuning{}, kJumpTop, 1).has_value());
         CHECK(capture.str().find("jump") != std::string::npos);
@@ -405,11 +407,12 @@ TEST_CASE("ObstacleField::create fails with a reason when the kit cannot fill th
         // Neither OBJ exists: the field reads the kit's bounds, never the meshes.
         const TempDir tmp;
         Kit twoKinds;
-        REQUIRE(twoKinds.load(tmp.write(
-            "two_kinds.txt", "asset crate models/crate.obj 156 -0.51 0 -0.51 0.51 1 0.51 box\n"
-                             "obstacle crate any\n"
-                             "asset tower models/tower.obj 12 -0.5 0 -0.5 0.5 2 0.5 box\n"
-                             "obstacle tower any\n")));
+        REQUIRE(assets::loadKit(
+            twoKinds, tmp.write("two_kinds.txt",
+                                "asset crate models/crate.obj 156 -0.51 0 -0.51 0.51 1 0.51 box\n"
+                                "obstacle crate any\n"
+                                "asset tower models/tower.obj 12 -0.5 0 -0.5 0.5 2 0.5 box\n"
+                                "obstacle tower any\n")));
         const std::optional<ObstacleField> field =
             ObstacleField::create(twoKinds, game::SpawnTuning{}, kJumpTop, 1);
         CHECK(capture.str().empty());
@@ -728,11 +731,12 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
         // A kit of one hurdle and one dodge, no hop: `j` finds nothing to draw.
         const TempDir tmp;
         Kit noHops;
-        REQUIRE(noHops.load(tmp.write(
-            "no_hops.txt", "asset crate models/crate.obj 156 -0.51 0 -0.3 0.51 1 0.3 box\n"
-                           "obstacle crate any\n"
-                           "asset tower models/tower.obj 12 -0.5 0 -0.3 0.5 2 0.3 box\n"
-                           "obstacle tower any\n")));
+        REQUIRE(assets::loadKit(
+            noHops, tmp.write("no_hops.txt",
+                              "asset crate models/crate.obj 156 -0.51 0 -0.3 0.51 1 0.3 box\n"
+                              "obstacle crate any\n"
+                              "asset tower models/tower.obj 12 -0.5 0 -0.3 0.5 2 0.3 box\n"
+                              "obstacle tower any\n")));
         std::optional<ObstacleField> made =
             ObstacleField::create(noHops, tuningWith({pattern({"DjD"})}), kJumpTop, 5);
         REQUIRE(made.has_value());
@@ -820,7 +824,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
         REQUIRE(removed);
         const TempDir tmp;
         Kit kit;
-        REQUIRE(kit.load(tmp.write("kit.txt", text)));
+        REQUIRE(assets::loadKit(kit, tmp.write("kit.txt", text)));
 
         const ChunkPrefab bridge = loadResolved(kit, "sky_walk");
         REQUIRE(ObstacleField::contextOf(bridge) == ObstacleContext::Outdoor);
