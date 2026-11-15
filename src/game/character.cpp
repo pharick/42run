@@ -1,6 +1,7 @@
 #include "game/character.hpp"
 
 #include "engine/math/constants.hpp"
+#include "game/leg.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -17,7 +18,6 @@ constexpr std::array<std::string_view, CharacterRig::kPartCount> kPartAssets{
     "runner_shin",   "runner_foot",      "runner_thigh",   "runner_shin",      "runner_foot",
 };
 
-constexpr float kMinReach{1.0e-3F}; // m, the shortest hip-to-ankle line solveLeg accepts
 /** How far the elbow closes with the arm's forward swing, as a share of the swing's angle. */
 constexpr float kElbowFollow{0.3F};
 /** The share of the cycle one foot is planted for. */
@@ -437,29 +437,6 @@ CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noex
         .left = lerp(a.left, b.left, t),
         .right = lerp(a.right, b.right, t),
     };
-}
-
-LegAngles solveLeg(float thighLength, float shinLength, float forward, float down) noexcept {
-    // The hip, the knee and the ankle are a triangle with two known sides. A point out of reach
-    // shortens the third side to a straight leg; a point at the hip itself keeps it above zero.
-    const float reach = std::clamp(std::hypot(forward, down), kMinReach, thighLength + shinLength);
-
-    // The law of cosines, twice: the inner angle at the knee, and the angle at the hip between
-    // the thigh and the line to the ankle. The clamps keep a float a hair outside [-1, 1] from
-    // turning into NaN.
-    const float atKnee = std::acos(
-        std::clamp(((thighLength * thighLength) + (shinLength * shinLength) - (reach * reach)) /
-                       (2.0F * thighLength * shinLength),
-                   -1.0F, 1.0F));
-    const float atHip = std::acos(
-        std::clamp(((thighLength * thighLength) + (reach * reach) - (shinLength * shinLength)) /
-                       (2.0F * thighLength * reach),
-                   -1.0F, 1.0F));
-
-    // The line to the ankle, from straight down and positive back. The knee points forward, so
-    // the thigh is ahead of that line; a straight leg has an inner angle of pi and no bend.
-    const float line = std::atan2(-forward, down);
-    return {.thigh = line - atHip, .knee = math::kPi - atKnee};
 }
 
 /* CharacterSkeleton */

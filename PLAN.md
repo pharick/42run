@@ -23,7 +23,7 @@ and scaffolds glue only.
   M4.8, M4.11b, M4.15d, M4.18 and the housekeeping of M4.19. Optional: M4.6f, M4.9, M4.13,
   M4.17e.
 - **M5** has not started.
-- 44 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 45 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -159,10 +159,10 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 io, parsing
 │  ├─ game/          game, player, track, chunk, kit, mesh_registry, generator, lanes,
 │  │                 lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty, tuning,
-│  │                 character, companion, screens, sky, daylight, inspector, input, tags
+│  │                 character, companion, leg, screens, sky, daylight, inspector, input, tags
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 44 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 45 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
@@ -935,13 +935,14 @@ pooling, interleaved vs separate vertex buffers.
         chunks, the OBJ loader and the font; one `atLineEnd` in `parsing.hpp` for the four
         spellings of the extra-token check; `parseNumber` refuses `inf` and `nan`, which only
         the font did; the texture units 0 to 4 are named constants, and the post pass binds
-        the scene's two textures through `RenderTarget`. Left: `Kit::load` and
+        the scene's two textures through `RenderTarget`; `solveLeg` lives in `game/leg.hpp`,
+        so the kitten no longer includes the runner. Left: `Kit::load` and
         `ChunkLibrary::loadDirectory` as static factories like the rest. `Game::render` into
         private helpers along its `// Render` banners, and one rule for who submits: the game,
-        or each field. `solveLeg` out of `character.hpp`, since the kitten includes the runner
-        for it. The light types of `renderer.hpp` into a header of their own and `UiQuad` into
-        another, so `sky.hpp` and `frame_reporter.hpp` stop including the renderer. One name
-        per actor: player, character and runner today; companion, cat and kitten.
+        or each field. The light types of `renderer.hpp` into a header of their own and
+        `UiQuad` into another, so `sky.hpp` and `frame_reporter.hpp` stop including the
+        renderer. One name per actor: player, character and runner today; companion, cat and
+        kitten.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

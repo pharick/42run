@@ -1427,3 +1427,9 @@ raw `ActiveTexture` and `BindTexture` calls on the target's ids; `RenderTarget` 
 `Texture::bind` makes. The target does not hold `Texture` objects: its textures are made
 empty at the window's size, one in a depth format, and a `Texture` is built from an image.
 
+**2026-11-15 note (M4.19f, the leg solver):** `solveLeg` and `LegAngles` sat in
+`character.hpp`, and the kitten's four legs use them, so `companion.cpp` included the whole
+runner for one function. They are `game/leg.hpp` and `leg.cpp` now, with `kMinReach`
+private to the solver. Its test case moved out of `test_character.cpp` into
+`test_leg.cpp`, which builds no rig and reads no kit. 45 suites.
+

@@ -140,6 +140,9 @@ run_add_test(test_mesh_registry test_mesh_registry.cpp ASSETS LIBS game platform
 # jump pose blend and the fifteen part matrices (pure math, no GL).
 run_add_test(test_character test_character.cpp ASSETS LIBS game platform)
 
+# M4.19f: solveLeg, the two-bone leg solver both rigs use (game/leg.hpp) - pure maths.
+run_add_test(test_leg test_leg.cpp LIBS game)
+
 # M3.4: the cat companion - sockets from assets/kit.txt, the lagging lane follow, bob, tail clock
 # and the eighteen part matrices (pure math, no GL).
 run_add_test(test_companion test_companion.cpp ASSETS LIBS game platform)

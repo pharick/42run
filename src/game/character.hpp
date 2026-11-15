@@ -63,22 +63,6 @@ struct CharacterPose {
 /** Returns `a` at t = 0 and `b` at t = 1, every field blended linearly. */
 [[nodiscard]] CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noexcept;
 
-/**
- * A leg's two angles, radians from straight down: the thigh positive back, the knee positive bent.
- */
-struct LegAngles {
-    float thigh{0.0F}; // from straight down
-    float knee{0.0F};  // 0 straight
-};
-
-/**
- * Two-bone inverse kinematics in the leg's plane: the angles that put the ankle `forward` m ahead
- * of the hip and `down` m below it. A point out of reach is pulled in along its line, so the leg
- * is straight. Never allocates.
- */
-[[nodiscard]] LegAngles solveLeg(float thighLength, float shinLength, float forward,
-                                 float down) noexcept;
-
 /** One step of the player's motion, as the rig reads it. */
 struct CharacterMotion {
     float distance{0.0F};     // m along the track this step

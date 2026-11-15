@@ -10,6 +10,7 @@ add_library(game STATIC
     inspector.cpp
     kit.cpp
     lane_occupancy.cpp
+    leg.cpp
     mesh_registry.cpp
     obstacles.cpp
     pattern.cpp

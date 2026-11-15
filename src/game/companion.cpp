@@ -1,7 +1,7 @@
 #include "game/companion.hpp"
 
 #include "engine/math/constants.hpp"
-#include "game/character.hpp"
+#include "game/leg.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -13,10 +13,12 @@ namespace {
 
 /** The kit asset drawn for each part, indexed by CompanionRig::Part. */
 constexpr std::array<std::string_view, CompanionRig::kPartCount> kPartAssets{
-    "kitten_hips",      "kitten_chest",     "kitten_head",    "kitten_upper_arm", "kitten_forearm",
-    "kitten_front_paw", "kitten_upper_arm", "kitten_forearm", "kitten_front_paw", "kitten_thigh",
-    "kitten_shank",     "kitten_hind_paw",  "kitten_thigh",   "kitten_shank",     "kitten_hind_paw",
-    "kitten_tail_base", "kitten_tail_mid",  "kitten_tail_tip"};
+    "kitten_hips",      "kitten_chest",     "kitten_head",      "kitten_upper_arm",
+    "kitten_forearm",   "kitten_front_paw", "kitten_upper_arm", "kitten_forearm",
+    "kitten_front_paw", "kitten_thigh",     "kitten_shank",     "kitten_hind_paw",
+    "kitten_thigh",     "kitten_shank",     "kitten_hind_paw",  "kitten_tail_base",
+    "kitten_tail_mid",  "kitten_tail_tip",
+};
 
 /** The share of the gallop one paw is planted for. */
 constexpr float kContact{CompanionRig::kContactLength / CompanionRig::kStrideLength};
