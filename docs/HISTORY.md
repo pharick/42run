@@ -1445,3 +1445,17 @@ takes a reference. Not done, and optional: `collectibles.hpp`, `inspector.hpp`,
 `screens.hpp` and `game.hpp` include the renderer for `Renderer&` parameters and could
 declare it the same way.
 
+**2026-11-15 note (M4.19f, `Game::render`):** a hundred lines doing six jobs became seven
+calls. Five private helpers took the inline blocks: `applyAtmosphere` (sky, fog, post),
+`submitChunks` (the placements, a brightness zone per slot, their lights), `applyLights`
+(the 64 nearest the player), `submitActors` (the runner and the kitten at the blended feet)
+and `drawInterface` (the run hud, then the state's screen). A `FrameLights` struct carries
+the gathered lights between them, on the stack as before. The rule for who submits is that
+whoever owns the mesh does: the game owns the registry, so it submits every kit mesh, and
+the inspector keeps its own wireframe cube. `CollectibleField::submitPops` was the odd one,
+taking the game's registry as a parameter; the field now hands out `pops()` and
+`transformOf(pop)` and no longer includes the renderer. The user declared the helpers and
+`FrameLights`; the bodies and the pops were written by Claude on request. Raised on the way
+and left for a step of its own before M4.3: a `GameView` that owns the meshes, the font and
+the look of a frame, since `Game` holds four jobs in 27 members.
+

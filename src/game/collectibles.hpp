@@ -2,9 +2,7 @@
 
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/renderer.hpp"
 #include "game/aabb.hpp"
-#include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/track.hpp"
 
@@ -61,6 +59,13 @@ public:
     static constexpr float kPopScale{1.6F};        // scale at the end of the pop
     static constexpr std::size_t kSegmentCells{4}; // cells per candidate segment
 
+    /** A pickup in flight: where it was, which mesh, how old. */
+    struct Pop {
+        math::Vec3 position; // world, m
+        AssetId mesh{};
+        float age{0.0F}; // seconds since the pickup
+    };
+
     /**
      * Resolves kCollectibleAssets in `kit`.
      * Prints the reason and returns nullopt when one is missing.
@@ -85,8 +90,10 @@ public:
     [[nodiscard]] std::span<const Collectible> items() const noexcept;
     /** Model matrix of a live item: rest position plus this clock's hover, spinning about y. */
     [[nodiscard]] math::Mat4 transformOf(const Collectible& item) const noexcept;
-    /** Submits the running pops at their snapshot positions, scaled by age. */
-    void submitPops(engine::Renderer& renderer, const MeshRegistry& meshes) const;
+    /** The running pops, in the order the items were taken. */
+    [[nodiscard]] std::span<const Pop> pops() const noexcept;
+    /** Model matrix of a pop: its snapshot position, scaled up to kPopScale with its age. */
+    [[nodiscard]] static math::Mat4 transformOf(const Pop& pop) noexcept;
 
     [[nodiscard]] int score() const noexcept;
     [[nodiscard]] std::size_t liveCount() const noexcept;
@@ -94,13 +101,6 @@ public:
     [[nodiscard]] AssetId meshOf(CollectibleKind kind) const noexcept;
 
 private:
-    /** A pickup in flight: where it was, which mesh, how old. */
-    struct Pop {
-        math::Vec3 position; // world, m
-        AssetId mesh{};
-        float age{0.0F}; // seconds since the pickup
-    };
-
     CollectibleField(std::array<AssetId, kCollectibleKindCount> meshes,
                      std::uint32_t seed) noexcept;
 

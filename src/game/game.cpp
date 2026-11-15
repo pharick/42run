@@ -26,14 +26,18 @@ void submitParts(engine::Renderer& renderer, const MeshRegistry& meshes,
     }
 }
 
-void submitItems(engine::Renderer& renderer, const MeshRegistry& meshes,
-                 const CollectibleField& collectibles) {
+/** Submits the live pickups, then the pops of the ones just taken. */
+void submitCollectibles(engine::Renderer& renderer, const MeshRegistry& meshes,
+                        const CollectibleField& collectibles) {
     for (const Collectible& item : collectibles.items()) {
         if (!item.live) {
             continue;
         }
         const math::Mat4 transform = collectibles.transformOf(item);
         renderer.submitMesh(meshes.mesh(collectibles.meshOf(item.kind)), transform);
+    }
+    for (const CollectibleField::Pop& pop : collectibles.pops()) {
+        renderer.submitMesh(meshes.mesh(pop.mesh), CollectibleField::transformOf(pop));
     }
 }
 
@@ -53,6 +57,7 @@ void gatherLight(const KitAsset& asset, const math::Mat4& model,
     };
 }
 
+/** Submits the live obstacles and appends the lights of the ones that carry one. */
 void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
                      const ObstacleField& obstacles, std::span<engine::PointLight> lights,
                      std::size_t& count) {
@@ -210,107 +215,18 @@ void Game::update(float deltaTime, const Input& input) {
 
 void Game::render(engine::Renderer& renderer, float alpha) const {
     const SkyState sky = skyAt(timeOfDay_);
-    renderer.setSky(sky.colors);
+    applyAtmosphere(renderer, sky);
 
-    if (!inspector_.active()) {
-        renderer.setFog(kFogStart, kFogEnd);
-        renderer.setPost(postOf(state_));
-    } else {
-        renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
-        renderer.setPost({});
-    }
+    // The chunks and the obstacles both add lights; the nearest are picked once both have.
+    FrameLights lights;
+    submitChunks(renderer, sky.outside, lights);
+    submitObstacles(renderer, meshes_, obstacles_, lights.lights, lights.count);
+    applyLights(renderer, lights);
 
-    std::array<engine::BrightnessZone, Track::kChunkCount> brightnessZones{};
-    std::size_t brightnessZoneCount{0};
+    submitActors(renderer, alpha);
+    submitCollectibles(renderer, meshes_, collectibles_);
 
-    std::array<engine::PointLight, kMaxSceneLights> pointLights{};
-    std::size_t pointLightCount{0};
-
-    LightTuning lightTuning = lightTuning_;
-    lightTuning.outside *= sky.outside;
-
-    // Render chunk placements
-    for (const PlacedChunk& chunk : track_.chunks()) {
-        if (chunk.prefab == nullptr) {
-            continue;
-        }
-
-        for (const Placement& p : chunk.prefab->placements) {
-            if (p.kitAsset == nullptr) {
-                continue;
-            }
-            const engine::Mesh& mesh = meshes_.mesh(p.kitAsset->index);
-            const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
-                                 chunk.zEnd() + p.position.z);
-            const math::Mat4 modelMatrix = math::translate(pos) *
-                                           math::rotateY(math::radians(p.rotY)) *
-                                           math::scale(math::Vec3(p.scale, p.scale, p.scale));
-            renderer.submitMesh(mesh, modelMatrix);
-
-            gatherLight(*p.kitAsset, modelMatrix, pointLights, pointLightCount);
-        }
-
-        brightnessZones[brightnessZoneCount++] = {
-            .zStart = chunk.zStart,
-            .zEnd = chunk.zEnd(),
-            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning),
-        };
-    }
-
-    renderer.setBrightnessZones({brightnessZones.data(), brightnessZoneCount});
-
-    // Render obstacles
-    submitObstacles(renderer, meshes_, obstacles_, pointLights, pointLightCount);
-
-    const float playerZ = player_.z();
-    const std::size_t kept = std::min(pointLightCount, engine::Renderer::kMaxPointLights);
-    if (kept < pointLightCount) {
-        std::nth_element(
-            pointLights.begin(), pointLights.begin() + static_cast<std::ptrdiff_t>(kept),
-            pointLights.begin() + static_cast<std::ptrdiff_t>(pointLightCount),
-            [playerZ](const engine::PointLight& a, const engine::PointLight& b) {
-                return std::fabs(a.position.z - playerZ) < std::fabs(b.position.z - playerZ);
-            });
-    }
-    renderer.setPointLights({pointLights.data(), kept});
-
-    // Render player
-    const math::Vec3 feet = math::lerp(previousFeet_, player_.position(), alpha);
-    const std::array<math::Mat4, CharacterRig::kPartCount> pose = characterRig_.pose(feet);
-    submitParts(renderer, meshes_, characterRig_.meshes(), pose);
-
-    // Render companion
-    const float companionZ = feet.z + CompanionRig::kOffsetZ;
-    const std::array<math::Mat4, CompanionRig::kPartCount> companionPose =
-        companionRig_.pose(track_.floorAt(companionZ), companionZ);
-    submitParts(renderer, meshes_, companionRig_.meshes(), companionPose);
-
-    // Render collectibles
-    submitItems(renderer, meshes_, collectibles_);
-    collectibles_.submitPops(renderer, meshes_);
-
-    // Render HUD: the run's meter. A screen shows the same numbers on its panel, so the meter
-    // is the run's alone, and the inspector's walk through a stopped run keeps it.
-    if (state_ == GameState::Running || (inspector_.active() && state_ != GameState::Menu)) {
-        screens::drawRunHud(renderer, font_, wholeMeters(), collectibles_.score());
-    }
-    if (!inspector_.active()) { // the orbit walk looks at the scene, not at a screen
-        switch (state_) {
-        case GameState::Menu:
-            screens::drawMenu(renderer, font_, bestDistance_);
-            break;
-        case GameState::Paused:
-            screens::drawPause(renderer, font_, wholeMeters(), collectibles_.score());
-            break;
-        case GameState::GameOver:
-            screens::drawGameOver(renderer, font_, wholeMeters(), collectibles_.score(),
-                                  bestDistance_, newBest_);
-            break;
-        case GameState::Running:
-            break;
-        }
-    }
-
+    drawInterface(renderer);
     inspector_.render(renderer, player_.box(), obstacles_);
 }
 
@@ -494,6 +410,103 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     rebaseIfFar();
 
     camera_ = chaseCamera();
+}
+
+void Game::applyAtmosphere(engine::Renderer& renderer, const SkyState& sky) const {
+    renderer.setSky(sky.colors);
+    if (inspector_.active()) { // the orbit walk looks at the scene as it is
+        renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
+        renderer.setPost({});
+        return;
+    }
+    renderer.setFog(kFogStart, kFogEnd);
+    renderer.setPost(postOf(state_));
+}
+
+void Game::submitChunks(engine::Renderer& renderer, float outside, FrameLights& lights) const {
+    std::array<engine::BrightnessZone, Track::kChunkCount> zones{};
+    std::size_t zoneCount{0};
+
+    LightTuning lightTuning = lightTuning_;
+    lightTuning.outside *= outside;
+
+    for (const PlacedChunk& chunk : track_.chunks()) {
+        if (chunk.prefab == nullptr) {
+            continue;
+        }
+
+        for (const Placement& p : chunk.prefab->placements) {
+            if (p.kitAsset == nullptr) {
+                continue;
+            }
+            const engine::Mesh& mesh = meshes_.mesh(p.kitAsset->index);
+            const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
+                                 chunk.zEnd() + p.position.z);
+            const math::Mat4 modelMatrix = math::translate(pos) *
+                                           math::rotateY(math::radians(p.rotY)) *
+                                           math::scale(math::Vec3(p.scale, p.scale, p.scale));
+            renderer.submitMesh(mesh, modelMatrix);
+
+            gatherLight(*p.kitAsset, modelMatrix, lights.lights, lights.count);
+        }
+
+        zones[zoneCount++] = {
+            .zStart = chunk.zStart,
+            .zEnd = chunk.zEnd(),
+            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning),
+        };
+    }
+
+    renderer.setBrightnessZones({zones.data(), zoneCount});
+}
+
+void Game::applyLights(engine::Renderer& renderer, FrameLights& lights) const {
+    const float playerZ = player_.z();
+    const std::size_t kept = std::min(lights.count, engine::Renderer::kMaxPointLights);
+    if (kept < lights.count) {
+        std::nth_element(
+            lights.lights.begin(), lights.lights.begin() + static_cast<std::ptrdiff_t>(kept),
+            lights.lights.begin() + static_cast<std::ptrdiff_t>(lights.count),
+            [playerZ](const engine::PointLight& a, const engine::PointLight& b) {
+                return std::fabs(a.position.z - playerZ) < std::fabs(b.position.z - playerZ);
+            });
+    }
+    renderer.setPointLights({lights.lights.data(), kept});
+}
+
+void Game::submitActors(engine::Renderer& renderer, float alpha) const {
+    const math::Vec3 feet = math::lerp(previousFeet_, player_.position(), alpha);
+    submitParts(renderer, meshes_, characterRig_.meshes(), characterRig_.pose(feet));
+
+    // The kitten keeps its place beside the blended feet, on the floor under itself.
+    const float companionZ = feet.z + CompanionRig::kOffsetZ;
+    submitParts(renderer, meshes_, companionRig_.meshes(),
+                companionRig_.pose(track_.floorAt(companionZ), companionZ));
+}
+
+void Game::drawInterface(engine::Renderer& renderer) const {
+    // The run hud first: quads draw in submit order. A screen shows the same numbers on its
+    // panel, so the hud is the run's alone, and the orbit walk through a stopped run keeps it.
+    if (state_ == GameState::Running || (inspector_.active() && state_ != GameState::Menu)) {
+        screens::drawRunHud(renderer, font_, wholeMeters(), collectibles_.score());
+    }
+    if (inspector_.active()) { // the orbit walk looks at the scene, not at a screen
+        return;
+    }
+    switch (state_) {
+    case GameState::Menu:
+        screens::drawMenu(renderer, font_, bestDistance_);
+        break;
+    case GameState::Paused:
+        screens::drawPause(renderer, font_, wholeMeters(), collectibles_.score());
+        break;
+    case GameState::GameOver:
+        screens::drawGameOver(renderer, font_, wholeMeters(), collectibles_.score(), bestDistance_,
+                              newBest_);
+        break;
+    case GameState::Running:
+        break;
+    }
 }
 
 int Game::wholeMeters() const noexcept {

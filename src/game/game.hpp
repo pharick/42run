@@ -12,6 +12,7 @@
 #include "game/input.hpp"
 #include "game/inspector.hpp"
 #include "game/kit.hpp"
+#include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/sky.hpp"
@@ -178,10 +179,33 @@ private:
     /** The gather cap: lights past it are dropped. */
     static constexpr std::size_t kMaxSceneLights{Track::kChunkCount * 24};
 
+    /** The point lights of one frame, gathered before the nearest are kept. */
+    struct FrameLights {
+        std::array<engine::PointLight, kMaxSceneLights> lights{};
+        std::size_t count{0}; // filled so far
+    };
+
     explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit,
                   CharacterRig characterRig, CompanionRig companionRig,
                   CollectibleField collectibles, ObstacleField obstacles, engine::Font font,
                   std::uint32_t seed, GameTuning tuning);
+
+    /** Sets the sky, the fog and the post settings; the orbit walk gets no fog and no post. */
+    void applyAtmosphere(engine::Renderer& renderer, const SkyState& sky) const;
+    /**
+     * Submits every chunk placement, sets one brightness zone per slot and gathers the
+     * placements' lights. `outside` is the sky's light level, 0 to 1.
+     */
+    void submitChunks(engine::Renderer& renderer, float outside, FrameLights& lights) const;
+    /** Hands the renderer the kMaxPointLights lights nearest the player in z; reorders `lights`. */
+    void applyLights(engine::Renderer& renderer, FrameLights& lights) const;
+    /** Submits the runner at the feet blended by `alpha`, and the kitten beside them. */
+    void submitActors(engine::Renderer& renderer, float alpha) const;
+    /**
+     * Draws the run hud or the state's screen; the orbit walk keeps the hud and hides the
+     * screens.
+     */
+    void drawInterface(engine::Renderer& renderer) const;
 
     /** The chase camera for where the player stands now: behind and above the floor there. */
     [[nodiscard]] engine::Camera chaseCamera() const noexcept;

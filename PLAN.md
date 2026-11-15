@@ -938,11 +938,11 @@ pooling, interleaved vs separate vertex buffers.
         the scene's two textures through `RenderTarget`; `solveLeg` lives in `game/leg.hpp`,
         so the kitten no longer includes the runner; the plain types of `renderer.hpp` are
         `frame_stats.hpp`, `scene.hpp` and `ui_quad.hpp`, so `sky.hpp`, `frame_reporter.hpp`
-        and `font.hpp` stopped including the renderer. Left: `Kit::load` and
-        `ChunkLibrary::loadDirectory` as static factories like the rest. `Game::render` into
-        private helpers along its `// Render` banners, and one rule for who submits: the game,
-        or each field. One name per actor: player, character and runner today; companion, cat
-        and kitten.
+        and `font.hpp` stopped including the renderer; `Game::render` is seven calls over five
+        private helpers, and whoever owns a mesh submits it: the game every kit mesh, the pops
+        included, the inspector its wireframe cube. Left: `Kit::load` and
+        `ChunkLibrary::loadDirectory` as static factories like the rest. One name per actor:
+        player, character and runner today; companion, cat and kitten.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

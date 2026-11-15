@@ -132,15 +132,14 @@ math::Mat4 CollectibleField::transformOf(const Collectible& item) const noexcept
     return translation * rotation;
 }
 
-void CollectibleField::submitPops(engine::Renderer& renderer, const MeshRegistry& meshes) const {
-    for (std::size_t i = 0; i < popCount_; ++i) {
-        const Pop& pop = pops_[i];
-        const float age = std::clamp(pop.age / kPopDuration, 0.0F, 1.0F);
-        const float scale = 1.0F + (age * (kPopScale - 1.0F));
-        const math::Mat4 transform =
-            math::translate(pop.position) * math::scale(math::Vec3(scale, scale, scale));
-        renderer.submitMesh(meshes.mesh(pop.mesh), transform);
-    }
+std::span<const CollectibleField::Pop> CollectibleField::pops() const noexcept {
+    return {pops_.data(), popCount_};
+}
+
+math::Mat4 CollectibleField::transformOf(const Pop& pop) noexcept {
+    const float age = std::clamp(pop.age / kPopDuration, 0.0F, 1.0F);
+    const float scale = 1.0F + (age * (kPopScale - 1.0F));
+    return math::translate(pop.position) * math::scale(math::Vec3(scale, scale, scale));
 }
 
 int CollectibleField::score() const noexcept {

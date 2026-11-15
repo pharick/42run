@@ -459,6 +459,49 @@ TEST_CASE("CollectibleField::tick retires items behind the player and ages the p
         field.tick(CollectibleField::kPopDuration * 0.5F, -10.0F);
         CHECK(field.popCount() == 0);
     }
+    SECTION("a pop is data: where the item was, its mesh, and a size that grows with its age") {
+        // M4.19f: the field hands its pops out and the game submits them, as it does the items.
+        // The field itself no longer sees the renderer.
+        const Collectible target = *liveItems(field).front();
+        CHECK(field.pops().empty());
+        REQUIRE(field.collect(boxAround(target.position)) > 0);
+        REQUIRE(field.pops().size() == 1);
+        CHECK(field.pops().size() == field.popCount());
+
+        const CollectibleField::Pop born = field.pops().front();
+        CHECK(born.mesh == field.meshOf(target.kind));
+        CHECK(born.age == 0.0F);
+        CHECK(born.position.x == target.position.x); // the hover moves y alone
+        CHECK(born.position.z == target.position.z);
+        const math::Mat4 atBirth = CollectibleField::transformOf(born);
+        for (int axis = 0; axis < 3; ++axis) {
+            CHECK(atBirth.at(axis, axis) == 1.0F); // its own size at age 0
+        }
+        CHECK(atBirth.at(0, 3) == born.position.x);
+        CHECK(atBirth.at(1, 3) == born.position.y);
+        CHECK(atBirth.at(2, 3) == born.position.z);
+
+        field.tick(CollectibleField::kPopDuration * 0.5F, -10.0F);
+        REQUIRE(field.pops().size() == 1);
+        const CollectibleField::Pop half = field.pops().front();
+        CHECK(half.position == born.position); // it stays where the item was taken
+        CHECK_THAT(half.age, Catch::Matchers::WithinAbs(
+                                 static_cast<double>(CollectibleField::kPopDuration) * 0.5, 1e-6));
+        const math::Mat4 halfway = CollectibleField::transformOf(half);
+        const double expected =
+            1.0 + (0.5 * (static_cast<double>(CollectibleField::kPopScale) - 1.0));
+        for (int axis = 0; axis < 3; ++axis) {
+            CHECK_THAT(halfway.at(axis, axis), Catch::Matchers::WithinAbs(expected, 1e-5));
+        }
+        CHECK(halfway.at(2, 3) == born.position.z);
+
+        // The size is clamped at both ends of a pop's life.
+        const CollectibleField::Pop old{.position = born.position, .mesh = born.mesh, .age = 9.0F};
+        CHECK(CollectibleField::transformOf(old).at(0, 0) == CollectibleField::kPopScale);
+        const CollectibleField::Pop unborn{
+            .position = born.position, .mesh = born.mesh, .age = -1.0F};
+        CHECK(CollectibleField::transformOf(unborn).at(1, 1) == 1.0F);
+    }
     SECTION("the clock wraps at 2 pi seconds and the items keep their rest positions") {
         const Collectible target = *liveItems(field).front();
         for (int i = 0; i < 600; ++i) {
