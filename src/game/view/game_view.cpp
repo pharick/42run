@@ -17,6 +17,8 @@
 
 namespace game {
 
+static_assert(Game::kMaxMeters <= screens::kMaxNumber, "the screens must show every distance");
+
 namespace {
 
 /** The gather cap: lights past it are dropped. */

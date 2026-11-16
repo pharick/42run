@@ -555,11 +555,16 @@ TEST_CASE("The best distance rises on game over only, in whole metres", "[game][
         CHECK(game.bestDistance() == reached + 1);
         CHECK_FALSE(game.newBest());
     }
-    SECTION("setBestDistance clamps to what the run hud shows") {
+    SECTION("setBestDistance clamps to the most the game counts, which the screens can show") {
         game.setBestDistance(-5);
         CHECK(game.bestDistance() == 0);
         game.setBestDistance(2'000'000'000);
-        CHECK(game.bestDistance() == game::screens::kMaxNumber);
+        CHECK(game.bestDistance() == Game::kMaxMeters);
+        game.setBestDistance(Game::kMaxMeters);
+        CHECK(game.bestDistance() == Game::kMaxMeters); // the cap itself is kept
+        // The cap is the game's own; the screens have theirs, and it is no smaller.
+        STATIC_CHECK(Game::kMaxMeters == 999'999'999);
+        STATIC_CHECK(Game::kMaxMeters <= game::screens::kMaxNumber);
     }
     SECTION("endRun on the menu is a no-op: there is no run to end") {
         Game waiting = makeMenuGame(7);

@@ -3,8 +3,8 @@
 uniform sampler2D uScene; // the finished scene: sky, opaque and glass passes, linear rgb
 uniform sampler2D uDepth; // the scene's depth buffer, 0 near to 1 far, not linear
 
-// PostSettings in renderer.hpp. The initialisers are its defaults, so the pass changes nothing
-// until the renderer uploads other values.
+// PostSettings in engine/render/scene.hpp. The initialisers are its defaults, so the pass
+// changes nothing until the renderer uploads other values.
 uniform float uVignette = 0.0;        // 0 none, 1 corners black
 uniform float uSaturation = 1.0;      // 0 gray, 1 unchanged
 uniform float uContrast = 1.0;        // 1 unchanged, pivots on mid gray

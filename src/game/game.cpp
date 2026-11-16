@@ -1,7 +1,6 @@
 #include "game/game.hpp"
 
 #include "game/play/obstacles.hpp"
-#include "game/view/screens.hpp"
 #include "game/world/tags.hpp"
 
 #include <algorithm>
@@ -262,7 +261,7 @@ void Game::restart() {
 }
 
 void Game::setBestDistance(int meters) noexcept {
-    bestDistance_ = std::clamp(meters, 0, screens::kMaxNumber);
+    bestDistance_ = std::clamp(meters, 0, kMaxMeters);
 }
 
 int Game::bestDistance() const noexcept {
@@ -329,8 +328,10 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
 }
 
 int Game::wholeMeters() const noexcept {
-    // Clamp as a float first: a value past INT_MAX must not reach the int conversion.
-    return static_cast<int>(std::clamp(distance(), 0.0F, static_cast<float>(screens::kMaxNumber)));
+    // Clamp as a float first: a value past INT_MAX must not reach the int conversion. The cap
+    // itself rounds up as a float, so the int is clamped once more.
+    const float clamped = std::clamp(distance(), 0.0F, static_cast<float>(kMaxMeters));
+    return std::min(static_cast<int>(clamped), kMaxMeters);
 }
 
 engine::Camera Game::chaseCamera() const noexcept {

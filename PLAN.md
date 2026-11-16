@@ -1002,8 +1002,10 @@ pooling, interleaved vs separate vertex buffers.
       `tuning` and `inspector`; the file lists are in the repository layout above. Each
       folder includes only from the ones before it. Includes stay rooted at `src/`:
       `engine/render/renderer.hpp`, `game/world/chunk.hpp`. Both libraries are one CMake
-      target each, as before. **Done when** git shows the files as renames, no old include
-      path is left, and the build, the 45 suites, the lint and the whole-tree tidy pass.
+      target each, as before. The one include the layout showed going the wrong way, the
+      game reading the screens' number cap, is gone: the game has `Game::kMaxMeters`.
+      **Done when** git shows the files as renames, no old include path is left, and the
+      build, the 45 suites, the lint and the whole-tree tidy pass.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

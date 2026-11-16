@@ -52,6 +52,7 @@ public:
     static constexpr float kLookAtHeight{1.1F}; // target y
     static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
+    static constexpr int kMaxMeters{999'999'999}; // whole m, the most a run or the best counts
 
     /**
      * Loads the kit, the chunks and tuning.txt from under `assetRoot`, loads the first run with
@@ -107,7 +108,7 @@ public:
     [[nodiscard]] float runTime() const noexcept;
     /** Metres run this run, across rebases. */
     [[nodiscard]] float distance() const noexcept;
-    /** distance() in whole metres, clamped to [0, screens::kMaxNumber]. */
+    /** distance() in whole metres, clamped to [0, kMaxMeters]. */
     [[nodiscard]] int wholeMeters() const noexcept;
     /** Current run speed, m/s. */
     [[nodiscard]] float speed() const noexcept;

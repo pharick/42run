@@ -4,7 +4,7 @@
 
 namespace app {
 
-inline constexpr int kMaxBestDistance{999'999'999}; // whole m; what the HUD can show
+inline constexpr int kMaxBestDistance{999'999'999}; // whole m; Game::kMaxMeters, held in main
 
 /**
  * The best distance stored in `path`, whole metres: one decimal number, white space around it

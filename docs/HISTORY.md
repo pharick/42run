@@ -1592,3 +1592,21 @@ input, the second submits quads to it. One wart the layout shows and this step l
 changed: the lint globs are git pathspecs, which cross `/`. Notes above this one keep the
 paths of their day. The docstring in `tools/png2bmp.py` named `src/engine/texture` for the
 BMP header rules, which are `bmp.cpp`'s; it names `src/engine/data/bmp` now.
+
+**2026-11-17 note (M4.22, the distance cap):** the wart the folders showed, closed the same
+day. `game.cpp` included `view/screens.hpp` for `screens::kMaxNumber`, to clamp the best
+distance and `wholeMeters`. The number was two facts with one value: the most the game
+counts, and the most the screens can write, which also clamps the coins and sizes the text
+buffers for nine digits. So they are two constants: `Game::kMaxMeters` is the game's, the
+screens keep theirs, and a `static_assert` in `game_view.cpp`, which sees both, holds that
+the screens show every distance. The user asked whether to delete the screens' constant
+and use the game's there; kept, because `screens.hpp` would have had to include the whole
+game for one integer and the coin clamp would carry the wrong name. A second
+`static_assert` in `main.cpp`, the only file that sees `app/` and `game/`, ties
+`app::kMaxBestDistance` to it. No file of the state includes from `view/` now. Written by
+the user; the test of `setBestDistance` names the game's cap. The review found an older
+slip in `wholeMeters`: the cap was cast to `float` for the clamp, and a `float` holds
+999,999,999 as 1,000,000,000, so the top of the range came back one over the cap. It
+is clamped once more as an `int` after the cast. No run reaches it, so no test drives it. The same pass fixed three
+shader comments that named `renderer.hpp` and the "HUD canvas" (`post.frag`, `ui.frag`,
+`ui.vert`), comment text only, by Claude on the user's word.

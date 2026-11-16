@@ -1,6 +1,7 @@
 #version 410 core
 
-// UiQuad in renderer.hpp. Lengths are HUD canvas units, colours are straight alpha.
+// UiQuad in engine/render/ui_quad.hpp. Lengths are interface canvas units, colours are
+// straight alpha.
 uniform vec4 uRect;         // bottom-left corner in xy, size in zw
 uniform vec4 uFillLeft;     // rgba at the left edge
 uniform vec4 uFillRight;    // rgba at the right edge

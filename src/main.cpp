@@ -25,6 +25,8 @@
 
 namespace {
 
+static_assert(app::kMaxBestDistance == game::Game::kMaxMeters, "best.txt holds any best");
+
 /**
  * One frame of game input from the platform's keys and mouse. A key fills every set it has a
  * meaning in (Escape is pause and resume, Space is jump, confirm and the wireframe toggle); the

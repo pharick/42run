@@ -2,7 +2,7 @@
 
 layout(location = 0) in vec3 aPos; // Renderer's unit quad: 0..1 on x and y
 
-uniform mat4 uProjectionMatrix; // HUD canvas units to clip space
+uniform mat4 uProjectionMatrix; // interface canvas units to clip space
 uniform vec4 uRect;             // canvas units: bottom-left corner in xy, size in zw
 uniform vec4 uCell;             // a glyph's cell in the font map: x, y, width, height
 
