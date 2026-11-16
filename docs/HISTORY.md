@@ -1491,3 +1491,18 @@ move-only for the kit's reason: the pool, the generator and the track point at i
 and `Game::create` moves it into the `Game`. Written by Claude on request. No loader in the
 project fails on an object that already exists any more.
 
+**2026-11-16 note (M4.19f, one name per thing):** the runner had three names in the code
+and the kitten three. Two of the runner's meant two things and stayed: `Player` is the body
+the simulation moves, a lane, a jump and a box, and the rig is the figure drawn on it. The
+odd word was Character: generic, not what the meshes or the docs call her, and in the font
+code a character is a letter. So `CharacterRig`, `CharacterPose`, `CharacterSkeleton` and
+`CharacterMotion` are `RunnerRig`, `RunnerPose`, `RunnerSkeleton` and `RunnerMotion`, in
+`game/runner.hpp`. The kitten had the real mix, two words inside one file and a third in
+the assets: `CompanionRig` and `CompanionMotion` beside `CatPose`, `CatSidePose`,
+`CatSkeleton` and `CatTargets`, over `kitten_*` meshes. All six are `Kitten...` now, in
+`game/kitten.hpp`. The tests follow as `test_runner.cpp` and `test_kitten.cpp`, the tool
+as `kit_kitten.py`, and the two diagnostics of `Kit::resolve` say "for the runner" and
+"for the kitten". The asset names did not change, and every generated file is identical.
+Notes above this one keep the names of their day. Done by Claude on request. With it the
+six steps of M4.19 are closed.
+

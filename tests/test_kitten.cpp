@@ -6,8 +6,8 @@
 #include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "game/companion.hpp"
 #include "game/kit.hpp"
+#include "game/kitten.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
@@ -28,12 +28,12 @@
 #include <string_view>
 #include <utility>
 
-using game::CatPose;
-using game::CatSidePose;
-using game::CatSkeleton;
-using game::CompanionMotion;
-using game::CompanionRig;
 using game::Kit;
+using game::KittenMotion;
+using game::KittenPose;
+using game::KittenRig;
+using game::KittenSidePose;
+using game::KittenSkeleton;
 using rig::checkVec;
 using rig::deg;
 using rig::movedParts;
@@ -42,16 +42,16 @@ using rig::partVertices;
 using rig::pivot;
 using rig::pointOf;
 using rig::within;
-using Part = game::CompanionRig::Part;
-using Matrices = std::array<math::Mat4, CompanionRig::kPartCount>;
+using Part = game::KittenRig::Part;
+using Matrices = std::array<math::Mat4, KittenRig::kPartCount>;
 
 namespace {
 
 constexpr float kTau = 2.0F * math::kPi;
 constexpr float kDt = 1.0F / 60.0F;
 
-// The kitten's sockets as assets/kit.txt declares them (tools/kit_cat.py through kit.json).
-constexpr CatSkeleton kSkeleton{
+// The kitten's sockets as assets/kit.txt declares them (tools/kit_kitten.py through kit.json).
+constexpr KittenSkeleton kSkeleton{
     .waist = math::Vec3(0.0F, 0.035F, 0.075F),
     .hipLeft = math::Vec3(-0.05F, 0.0F, 0.0F),
     .hipRight = math::Vec3(0.05F, 0.0F, 0.0F),
@@ -67,10 +67,10 @@ constexpr CatSkeleton kSkeleton{
     .tailTip = math::Vec3(0.0F, 0.09F, 0.0F),
 };
 // The middle of each paw's sole, in the paw's own space: straight under its pivot.
-constexpr math::Vec3 kFrontSole{math::Vec3(0.0F, -CompanionRig::kFrontPawHeight, 0.0F)};
-constexpr math::Vec3 kHindSole{math::Vec3(0.0F, -CompanionRig::kHindPawHeight, 0.0F)};
+constexpr math::Vec3 kFrontSole{math::Vec3(0.0F, -KittenRig::kFrontPawHeight, 0.0F)};
+constexpr math::Vec3 kHindSole{math::Vec3(0.0F, -KittenRig::kHindPawHeight, 0.0F)};
 // The share of the gallop one paw is planted for.
-constexpr float kContact = CompanionRig::kContactLength / CompanionRig::kStrideLength;
+constexpr float kContact = KittenRig::kContactLength / KittenRig::kStrideLength;
 
 // The four paws: the part, the middle of its sole, and where in the cycle it lands.
 struct Paw {
@@ -82,28 +82,28 @@ struct Paw {
 constexpr std::array<Paw, 4> kPaws{{
     {.part = Part::FrontPawLeft,
      .sole = kFrontSole,
-     .lands = CompanionRig::kLandFrontLeft,
+     .lands = KittenRig::kLandFrontLeft,
      .name = "front left"},
     {.part = Part::FrontPawRight,
      .sole = kFrontSole,
-     .lands = CompanionRig::kLandFrontRight,
+     .lands = KittenRig::kLandFrontRight,
      .name = "front right"},
     {.part = Part::HindPawLeft,
      .sole = kHindSole,
-     .lands = CompanionRig::kLandHindLeft,
+     .lands = KittenRig::kLandHindLeft,
      .name = "hind left"},
     {.part = Part::HindPawRight,
      .sole = kHindSole,
-     .lands = CompanionRig::kLandHindRight,
+     .lands = KittenRig::kLandHindRight,
      .name = "hind right"},
 }};
 
 // Every field of a pose in declaration order: twenty-two floats. A field added to either struct
 // changes the size and stops the build here, before a test can forget it.
 constexpr std::size_t kPoseFields = 22;
-static_assert(sizeof(CatSidePose) == 6 * sizeof(float));
-static_assert(sizeof(CatPose) == kPoseFields * sizeof(float));
-std::array<float*, kPoseFields> pointersOf(CatPose& p) {
+static_assert(sizeof(KittenSidePose) == 6 * sizeof(float));
+static_assert(sizeof(KittenPose) == kPoseFields * sizeof(float));
+std::array<float*, kPoseFields> pointersOf(KittenPose& p) {
     return {&p.lift,           &p.yaw,           &p.hips,           &p.chest,
             &p.head,           &p.headYaw,       &p.tailSweep,      &p.tailBase,
             &p.tailMid,        &p.tailTip,       &p.left.upperArm,  &p.left.forearm,
@@ -111,7 +111,7 @@ std::array<float*, kPoseFields> pointersOf(CatPose& p) {
             &p.right.upperArm, &p.right.forearm, &p.right.frontPaw, &p.right.thigh,
             &p.right.shank,    &p.right.hindPaw};
 }
-std::array<float, kPoseFields> fieldsOf(CatPose p) {
+std::array<float, kPoseFields> fieldsOf(KittenPose p) {
     std::array<float, kPoseFields> out{};
     const std::array<float*, kPoseFields> from = pointersOf(p);
     for (std::size_t i = 0; i < kPoseFields; ++i) {
@@ -121,36 +121,36 @@ std::array<float, kPoseFields> fieldsOf(CatPose p) {
 }
 
 // A pose with one field set and the rest at rest.
-CatPose with(float CatPose::* field, float value) {
-    CatPose pose;
+KittenPose with(float KittenPose::* field, float value) {
+    KittenPose pose;
     pose.*field = value;
     return pose;
 }
-CatPose withLeft(float CatSidePose::* field, float value) {
-    CatPose pose;
+KittenPose withLeft(float KittenSidePose::* field, float value) {
+    KittenPose pose;
     pose.left.*field = value;
     return pose;
 }
-CatPose withRight(float CatSidePose::* field, float value) {
-    CatPose pose;
+KittenPose withRight(float KittenSidePose::* field, float value) {
+    KittenPose pose;
     pose.right.*field = value;
     return pose;
 }
 
 // The reference poses of tools/blender_render.py (CAT_POSES), degrees there, radians here, with
 // a turn, a head turn and a tail sweep added so every joint of the tree is in use.
-CatPose referencePose(std::string_view name) {
-    CatPose p;
-    const auto both = [&p](float CatSidePose::* field, float left, float right) {
+KittenPose referencePose(std::string_view name) {
+    KittenPose p;
+    const auto both = [&p](float KittenSidePose::* field, float left, float right) {
         p.left.*field = deg(left);
         p.right.*field = deg(right);
     };
     if (name == "stand") {
-        both(&CatSidePose::thigh, -20.0F, -20.0F);
-        both(&CatSidePose::shank, 42.0F, 42.0F);
-        both(&CatSidePose::hindPaw, -22.0F, -22.0F);
-        both(&CatSidePose::upperArm, 16.0F, 16.0F);
-        both(&CatSidePose::forearm, -16.0F, -16.0F);
+        both(&KittenSidePose::thigh, -20.0F, -20.0F);
+        both(&KittenSidePose::shank, 42.0F, 42.0F);
+        both(&KittenSidePose::hindPaw, -22.0F, -22.0F);
+        both(&KittenSidePose::upperArm, 16.0F, 16.0F);
+        both(&KittenSidePose::forearm, -16.0F, -16.0F);
         p.head = deg(-6.0F);
         p.tailBase = deg(-30.0F);
         p.tailMid = deg(40.0F);
@@ -161,11 +161,11 @@ CatPose referencePose(std::string_view name) {
         p.hips = deg(-45.0F);
         p.chest = deg(-2.0F);
         p.head = deg(42.0F);
-        both(&CatSidePose::thigh, -40.0F, -40.0F);
-        both(&CatSidePose::shank, 150.0F, 150.0F);
-        both(&CatSidePose::hindPaw, -65.0F, -65.0F);
-        both(&CatSidePose::upperArm, 45.0F, 45.0F);
-        both(&CatSidePose::frontPaw, 2.0F, 2.0F);
+        both(&KittenSidePose::thigh, -40.0F, -40.0F);
+        both(&KittenSidePose::shank, 150.0F, 150.0F);
+        both(&KittenSidePose::hindPaw, -65.0F, -65.0F);
+        both(&KittenSidePose::upperArm, 45.0F, 45.0F);
+        both(&KittenSidePose::frontPaw, 2.0F, 2.0F);
         p.tailBase = deg(-42.0F);
         p.tailMid = deg(-5.0F);
         p.tailTip = deg(25.0F);
@@ -176,12 +176,12 @@ CatPose referencePose(std::string_view name) {
         p.chest = deg(22.0F);
         p.head = deg(-20.0F);
         p.headYaw = deg(-25.0F);
-        both(&CatSidePose::upperArm, 45.0F, 35.0F);
-        both(&CatSidePose::forearm, -30.0F, -30.0F);
-        both(&CatSidePose::frontPaw, 70.0F, 70.0F);
-        both(&CatSidePose::thigh, -62.0F, -50.0F);
-        both(&CatSidePose::shank, 75.0F, 75.0F);
-        both(&CatSidePose::hindPaw, -10.0F, -10.0F);
+        both(&KittenSidePose::upperArm, 45.0F, 35.0F);
+        both(&KittenSidePose::forearm, -30.0F, -30.0F);
+        both(&KittenSidePose::frontPaw, 70.0F, 70.0F);
+        both(&KittenSidePose::thigh, -62.0F, -50.0F);
+        both(&KittenSidePose::shank, 75.0F, 75.0F);
+        both(&KittenSidePose::hindPaw, -10.0F, -10.0F);
         p.tailBase = deg(-45.0F);
         p.tailMid = deg(25.0F);
         p.tailTip = deg(25.0F);
@@ -192,12 +192,12 @@ CatPose referencePose(std::string_view name) {
         p.chest = deg(-6.0F);
         p.head = deg(10.0F);
         p.headYaw = deg(30.0F);
-        both(&CatSidePose::upperArm, -62.0F, -48.0F);
-        both(&CatSidePose::forearm, -8.0F, -8.0F);
-        both(&CatSidePose::frontPaw, -10.0F, -10.0F);
-        both(&CatSidePose::thigh, 55.0F, 45.0F);
-        both(&CatSidePose::shank, 15.0F, 15.0F);
-        both(&CatSidePose::hindPaw, 25.0F, 25.0F);
+        both(&KittenSidePose::upperArm, -62.0F, -48.0F);
+        both(&KittenSidePose::forearm, -8.0F, -8.0F);
+        both(&KittenSidePose::frontPaw, -10.0F, -10.0F);
+        both(&KittenSidePose::thigh, 55.0F, 45.0F);
+        both(&KittenSidePose::shank, 15.0F, 15.0F);
+        both(&KittenSidePose::hindPaw, 25.0F, 25.0F);
         p.tailBase = deg(-70.0F);
         p.tailMid = deg(10.0F);
         p.tailTip = deg(15.0F);
@@ -237,35 +237,35 @@ std::string rigKitText(std::string_view withoutSocket = "", std::string_view wit
     return rig::kitText(kKittenAssets, withoutSocket, withoutAsset);
 }
 
-// A rig over kSkeleton, built the only way there is: CompanionRig::create on a kit. No model file
+// A rig over kSkeleton, built the only way there is: KittenRig::create on a kit. No model file
 // is opened, so the models need not exist.
-CompanionRig makeRig() {
-    return rig::make<CompanionRig>(rigKitText());
+KittenRig makeRig() {
+    return rig::make<KittenRig>(rigKitText());
 }
 
 // A rig in the gallop: the run weight at 1, the tail streamed and settled, the phase all but 0
 // (the left front paw landing). The player stands where the kitten's lane already is.
-CompanionRig gallopingRig() {
-    CompanionRig rig = makeRig();
+KittenRig gallopingRig() {
+    KittenRig rig = makeRig();
     rig.update(1.0F, {.distance = 1.0e-6F});
     rig.update(1.0F, {.distance = 1.0e-6F});
     return rig;
 }
 
 // A galloping rig `cycles` of a cycle on: no time passes, so only the phase moves.
-CompanionRig gallopingAt(float cycles) {
-    CompanionRig rig = gallopingRig();
-    rig.update(0.0F, {.distance = CompanionRig::kStrideLength * cycles});
+KittenRig gallopingAt(float cycles) {
+    KittenRig rig = gallopingRig();
+    rig.update(0.0F, {.distance = KittenRig::kStrideLength * cycles});
     return rig;
 }
 
 // The kitten's real meshes, as the vertices of each part: where the fur is, not only the
 // joints.
-using Fur = rig::Vertices<CompanionRig>;
+using Fur = rig::Vertices<KittenRig>;
 
 // The shipped kit's kitten and its fur. Read once: twelve OBJ files.
 struct RealKitten {
-    CompanionRig rig;
+    KittenRig rig;
     Fur fur;
 };
 const RealKitten& realKitten() {
@@ -274,7 +274,7 @@ const RealKitten& realKitten() {
         if (!assets::loadKit(kit, assets::kitPath())) {
             std::abort();
         }
-        const std::optional<CompanionRig> rig = CompanionRig::create(kit);
+        const std::optional<KittenRig> rig = KittenRig::create(kit);
         if (!rig) {
             std::abort();
         }
@@ -311,17 +311,17 @@ constexpr std::array<Bone, 17> kBones{{
 
 } // namespace
 
-// ------------------------------------------------------------------ CompanionRig::create
-TEST_CASE("CompanionRig::create resolves the sockets and the eighteen part meshes from the kit",
-          "[game][companion][assets]") {
+// ------------------------------------------------------------------ KittenRig::create
+TEST_CASE("KittenRig::create resolves the sockets and the eighteen part meshes from the kit",
+          "[game][kitten][assets]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
 
     SECTION("the part meshes are the kit positions, indexed by Part; left and right share one") {
-        STATIC_CHECK(CompanionRig::kPartCount == 18);
+        STATIC_CHECK(KittenRig::kPartCount == 18);
         REQUIRE(assets::loadKit(kit, tmp.write("rig.txt", rigKitText())));
-        const std::optional<CompanionRig> rig = CompanionRig::create(kit);
+        const std::optional<KittenRig> rig = KittenRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
         if (rig) {
@@ -350,20 +350,19 @@ TEST_CASE("CompanionRig::create resolves the sockets and the eighteen part meshe
     }
     SECTION("a missing socket: nullopt and one line that names it") {
         REQUIRE(assets::loadKit(kit, tmp.write("hockless.txt", rigKitText(" hock "))));
-        CHECK_FALSE(CompanionRig::create(kit).has_value());
+        CHECK_FALSE(KittenRig::create(kit).has_value());
         // fromKit's line, and nothing added to it.
         CHECK(capture.str() == "game: kitten_shank has no 'hock' attach line\n");
     }
     SECTION("a missing part asset: nullopt and the reason names it") {
         REQUIRE(assets::loadKit(kit, tmp.write("tipless.txt", rigKitText("", "kitten_tail_tip"))));
-        CHECK_FALSE(CompanionRig::create(kit).has_value());
+        CHECK_FALSE(KittenRig::create(kit).has_value());
         // Kit::resolve's line, and nothing added to it.
-        CHECK(capture.str() ==
-              "game: kit has no asset called 'kitten_tail_tip' for the companion\n");
+        CHECK(capture.str() == "game: kit has no asset called 'kitten_tail_tip' for the kitten\n");
     }
     SECTION("the real kit builds a rig of twelve meshes") {
         REQUIRE(assets::loadKit(kit, assets::kitPath()));
-        const std::optional<CompanionRig> rig = CompanionRig::create(kit);
+        const std::optional<KittenRig> rig = KittenRig::create(kit);
         CHECK(capture.str().empty());
         REQUIRE(rig.has_value());
         if (rig) {
@@ -377,17 +376,17 @@ TEST_CASE("CompanionRig::create resolves the sockets and the eighteen part meshe
     }
 }
 
-// ------------------------------------------------------------------ CatSkeleton
-TEST_CASE("CatSkeleton::fromKit reads the thirteen sockets of the kitten",
-          "[game][companion][assets]") {
+// ------------------------------------------------------------------ KittenSkeleton
+TEST_CASE("KittenSkeleton::fromKit reads the thirteen sockets of the kitten",
+          "[game][kitten][assets]") {
     Kit kit;
     CaptureStderr capture;
     REQUIRE(assets::loadKit(kit, assets::kitPath()));
 
-    const std::optional<CatSkeleton> loaded = CatSkeleton::fromKit(kit);
+    const std::optional<KittenSkeleton> loaded = KittenSkeleton::fromKit(kit);
     REQUIRE(loaded.has_value());
-    const CatSkeleton skeleton =
-        loaded.value_or(CatSkeleton{}); // value_or: tidy cannot see REQUIRE
+    const KittenSkeleton skeleton =
+        loaded.value_or(KittenSkeleton{}); // value_or: tidy cannot see REQUIRE
     CHECK(skeleton.waist == kSkeleton.waist);
     CHECK(skeleton.hipLeft == kSkeleton.hipLeft);
     CHECK(skeleton.hipRight == kSkeleton.hipRight);
@@ -418,26 +417,26 @@ TEST_CASE("CatSkeleton::fromKit reads the thirteen sockets of the kitten",
         REQUIRE(hind != nullptr);
         // The rig's two paw heights are the meshes' own: pivot to the lowest point of the sole.
         CHECK_THAT(front != nullptr ? -front->boundsMin.y : 0.0F,
-                   within(CompanionRig::kFrontPawHeight, 1e-4));
+                   within(KittenRig::kFrontPawHeight, 1e-4));
         CHECK_THAT(hind != nullptr ? -hind->boundsMin.y : 0.0F,
-                   within(CompanionRig::kHindPawHeight, 1e-4));
+                   within(KittenRig::kHindPawHeight, 1e-4));
         // Hip to knee to hock to sole.
-        CHECK_THAT(-(skeleton.knee.y + skeleton.hock.y) + CompanionRig::kHindPawHeight,
-                   within(CompanionRig::kRootHeight, 1e-4));
+        CHECK_THAT(-(skeleton.knee.y + skeleton.hock.y) + KittenRig::kHindPawHeight,
+                   within(KittenRig::kRootHeight, 1e-4));
         // Up the spine to the shoulder, then shoulder to elbow to wrist to sole.
         CHECK_THAT(
-            -(skeleton.elbow.y + skeleton.wrist.y) + CompanionRig::kFrontPawHeight,
-            within(CompanionRig::kRootHeight + skeleton.waist.y + skeleton.shoulderLeft.y, 1e-4));
+            -(skeleton.elbow.y + skeleton.wrist.y) + KittenRig::kFrontPawHeight,
+            within(KittenRig::kRootHeight + skeleton.waist.y + skeleton.shoulderLeft.y, 1e-4));
     }
 }
 
-TEST_CASE("CatSkeleton::fromKit names each socket that is missing", "[game][companion]") {
+TEST_CASE("KittenSkeleton::fromKit names each socket that is missing", "[game][kitten]") {
     const TempDir tmp;
     Kit kit;
     CaptureStderr capture;
 
     SECTION("a kit that was never loaded: all thirteen, one line each, in the struct's order") {
-        CHECK_FALSE(CatSkeleton::fromKit(kit).has_value());
+        CHECK_FALSE(KittenSkeleton::fromKit(kit).has_value());
         CHECK(capture.str() == "game: kitten_hips has no 'waist' attach line\n"
                                "game: kitten_hips has no 'hip_l' attach line\n"
                                "game: kitten_hips has no 'hip_r' attach line\n"
@@ -469,23 +468,23 @@ TEST_CASE("CatSkeleton::fromKit names each socket that is missing", "[game][comp
             {" tip ", "game: kitten_tail_mid has no 'tip' attach line\n"},
         }));
         REQUIRE(assets::loadKit(kit, tmp.write("one.txt", rigKitText(dropped))));
-        CHECK_FALSE(CatSkeleton::fromKit(kit).has_value());
+        CHECK_FALSE(KittenSkeleton::fromKit(kit).has_value());
         CHECK(capture.str() == message);
     }
     SECTION("all thirteen: the skeleton, and silence") {
         REQUIRE(assets::loadKit(kit, tmp.write("all.txt", rigKitText())));
-        const std::optional<CatSkeleton> s = CatSkeleton::fromKit(kit);
+        const std::optional<KittenSkeleton> s = KittenSkeleton::fromKit(kit);
         REQUIRE(s.has_value());
-        CHECK(s.value_or(CatSkeleton{}).hock == kSkeleton.hock);
-        CHECK(s.value_or(CatSkeleton{}).tailTip == kSkeleton.tailTip);
+        CHECK(s.value_or(KittenSkeleton{}).hock == kSkeleton.hock);
+        CHECK(s.value_or(KittenSkeleton{}).tailTip == kSkeleton.tailTip);
         CHECK(capture.str().empty());
     }
 }
 
 // ------------------------------------------------------------------ poses as data
-TEST_CASE("lerp blends every field of a cat's pose", "[game][companion]") {
-    CatPose a;
-    CatPose b;
+TEST_CASE("lerp blends every field of a kitten's pose", "[game][kitten]") {
+    KittenPose a;
+    KittenPose b;
     const std::array<float*, kPoseFields> fa = pointersOf(a);
     const std::array<float*, kPoseFields> fb = pointersOf(b);
     for (std::size_t i = 0; i < kPoseFields; ++i) {
@@ -504,21 +503,21 @@ TEST_CASE("lerp blends every field of a cat's pose", "[game][companion]") {
             CHECK_THAT(mid.at(i), within(from.at(i) + ((to.at(i) - from.at(i)) * t)));
         }
     }
-    CHECK(fieldsOf(CatPose{}) == std::array<float, kPoseFields>{});
+    CHECK(fieldsOf(KittenPose{}) == std::array<float, kPoseFields>{});
 }
 
 // ------------------------------------------------------------------ the all-zero pose
 TEST_CASE("The all-zero pose stands on four straight legs with the tail straight up",
-          "[game][companion][assets]") {
-    CompanionRig rig = makeRig();
+          "[game][kitten][assets]") {
+    KittenRig rig = makeRig();
     rig.reset(2.0F); // the player in the right lane
     const float floorY = 0.5F;
     const float z = -30.0F;
-    const Matrices m = rig.pose(floorY, z, CatPose{});
-    const math::Vec3 hips(2.0F + CompanionRig::kOffsetX, floorY + CompanionRig::kRootHeight, z);
+    const Matrices m = rig.pose(floorY, z, KittenPose{});
+    const math::Vec3 hips(2.0F + KittenRig::kOffsetX, floorY + KittenRig::kRootHeight, z);
 
     SECTION("the hips are over x() at the root height, facing -z") {
-        CHECK_THAT(rig.x(), within(2.0F + CompanionRig::kOffsetX));
+        CHECK_THAT(rig.x(), within(2.0F + KittenRig::kOffsetX));
         checkVec(pivot(m, Part::Hips), hips);
         checkVec(math::transformDirection(part(m, Part::Hips), math::Vec3(0.0F, 0.0F, 1.0F)),
                  math::Vec3(0.0F, 0.0F, -1.0F));
@@ -556,7 +555,7 @@ TEST_CASE("The all-zero pose stands on four straight legs with the tail straight
     SECTION("the real meshes: the lowest of the fur is the floor, within a centimetre") {
         // The done-when of M4.16a.
         const RealKitten& real = realKitten();
-        const Matrices posed = real.rig.pose(floorY, z, CatPose{});
+        const Matrices posed = real.rig.pose(floorY, z, KittenPose{});
         CHECK_THAT(real.fur.lowest(posed), within(floorY, 0.01));
         for (const Paw& paw : kPaws) {
             INFO(paw.name);
@@ -566,11 +565,11 @@ TEST_CASE("The all-zero pose stands on four straight legs with the tail straight
 }
 
 // ------------------------------------------------------------------ the tree
-TEST_CASE("Every cat pose keeps the joints closed and the parts rigid", "[game][companion]") {
-    const CompanionRig rig = makeRig();
+TEST_CASE("Every kitten pose keeps the joints closed and the parts rigid", "[game][kitten]") {
+    const KittenRig rig = makeRig();
     const std::string_view name = GENERATE("rest", "stand", "sit", "gather", "reach");
     INFO("pose: " << name);
-    const CatPose joints = referencePose(name);
+    const KittenPose joints = referencePose(name);
     const Matrices m = rig.pose(0.25F, -77.0F, joints);
 
     SECTION("a child's pivot sits on its parent's socket, whatever the angles") {
@@ -580,7 +579,7 @@ TEST_CASE("Every cat pose keeps the joints closed and the parts rigid", "[game][
         }
     }
     SECTION("every part is a rigid transform, and none is mirrored") {
-        for (std::size_t i = 0; i < CompanionRig::kPartCount; ++i) {
+        for (std::size_t i = 0; i < KittenRig::kPartCount; ++i) {
             INFO("part " << i);
             const math::Mat4& p = m.at(i);
             const math::Vec3 x = math::transformDirection(p, math::Vec3(1.0F, 0.0F, 0.0F));
@@ -597,52 +596,52 @@ TEST_CASE("Every cat pose keeps the joints closed and the parts rigid", "[game][
     }
     SECTION("the hip joints are at x(), the floor plus the root height plus the lift") {
         checkVec(pivot(m, Part::Hips),
-                 math::Vec3(rig.x(), 0.25F + CompanionRig::kRootHeight + joints.lift, -77.0F));
+                 math::Vec3(rig.x(), 0.25F + KittenRig::kRootHeight + joints.lift, -77.0F));
     }
 }
 
-TEST_CASE("Each of the cat's joints turns the way its comment says", "[game][companion]") {
+TEST_CASE("Each of the kitten's joints turns the way its comment says", "[game][kitten]") {
     // The kitten faces -z: forward is -z, backward +z, and its right is +x.
-    CompanionRig rig = makeRig();
-    rig.reset(-CompanionRig::kOffsetX); // the kitten at x = 0
-    const Matrices rest = rig.pose(0.0F, 0.0F, CatPose{});
+    KittenRig rig = makeRig();
+    rig.reset(-KittenRig::kOffsetX); // the kitten at x = 0
+    const Matrices rest = rig.pose(0.0F, 0.0F, KittenPose{});
     const float angle = deg(30.0F);
-    const auto posed = [&](const CatPose& joints) { return rig.pose(0.0F, 0.0F, joints); };
+    const auto posed = [&](const KittenPose& joints) { return rig.pose(0.0F, 0.0F, joints); };
 
     SECTION("thigh: positive swings the hind leg back; shank: positive folds it further back") {
-        const Matrices swung = posed(withLeft(&CatSidePose::thigh, angle));
+        const Matrices swung = posed(withLeft(&KittenSidePose::thigh, angle));
         checkVec(pivot(swung, Part::ShankLeft) - pivot(swung, Part::ThighLeft),
                  math::Vec3(0.0F, -0.09F * std::cos(angle), 0.09F * std::sin(angle)));
-        const Matrices bent = posed(withRight(&CatSidePose::shank, deg(90.0F)));
+        const Matrices bent = posed(withRight(&KittenSidePose::shank, deg(90.0F)));
         checkVec(pivot(bent, Part::HindPawRight) - pivot(bent, Part::ShankRight),
                  math::Vec3(0.0F, 0.0F, 0.085F));
     }
     SECTION("upper arm: positive swings the front leg back; forearm: negative bends it forward") {
-        const Matrices swung = posed(withRight(&CatSidePose::upperArm, angle));
+        const Matrices swung = posed(withRight(&KittenSidePose::upperArm, angle));
         checkVec(pivot(swung, Part::ForearmRight) - pivot(swung, Part::UpperArmRight),
                  math::Vec3(0.0F, -0.085F * std::cos(angle), 0.085F * std::sin(angle)));
-        const Matrices bent = posed(withLeft(&CatSidePose::forearm, deg(-90.0F)));
+        const Matrices bent = posed(withLeft(&KittenSidePose::forearm, deg(-90.0F)));
         checkVec(pivot(bent, Part::FrontPawLeft) - pivot(bent, Part::ForearmLeft),
                  math::Vec3(0.0F, 0.0F, -0.095F));
     }
     SECTION("paws: positive points the toes down") {
         const math::Vec3 toe(0.0F, 0.0F, 0.04F); // ahead of the pivot, in the paw's own space
-        const Matrices front = posed(withLeft(&CatSidePose::frontPaw, angle));
+        const Matrices front = posed(withLeft(&KittenSidePose::frontPaw, angle));
         CHECK(pointOf(front, Part::FrontPawLeft, toe).y <
               pointOf(rest, Part::FrontPawLeft, toe).y - 0.01F);
-        const Matrices hind = posed(withRight(&CatSidePose::hindPaw, angle));
+        const Matrices hind = posed(withRight(&KittenSidePose::hindPaw, angle));
         CHECK(pointOf(hind, Part::HindPawRight, toe).y <
               pointOf(rest, Part::HindPawRight, toe).y - 0.01F);
     }
     SECTION("hips: positive pitches the nose down, about the hip joints") {
-        const Matrices m = posed(with(&CatPose::hips, angle));
+        const Matrices m = posed(with(&KittenPose::hips, angle));
         CHECK(pivot(m, Part::Hips) == pivot(rest, Part::Hips));
         CHECK(pivot(m, Part::ThighLeft) == pivot(rest, Part::ThighLeft)); // the joints stay
         CHECK(pivot(m, Part::Chest).y < pivot(rest, Part::Chest).y - 0.02F);
         CHECK(pivot(m, Part::TailBase).y > pivot(rest, Part::TailBase).y + 0.02F); // rump up
     }
     SECTION("chest: positive pitches it nose down about the waist, and the hips stay") {
-        const Matrices m = posed(with(&CatPose::chest, angle));
+        const Matrices m = posed(with(&KittenPose::chest, angle));
         CHECK(pivot(m, Part::Chest) == pivot(rest, Part::Chest));
         CHECK(pivot(m, Part::Head).y < pivot(rest, Part::Head).y - 0.03F);
         CHECK(pivot(m, Part::UpperArmLeft).y < pivot(rest, Part::UpperArmLeft).y - 0.03F);
@@ -650,14 +649,14 @@ TEST_CASE("Each of the cat's joints turns the way its comment says", "[game][com
     SECTION("head: positive nods down; head yaw: positive turns it toward +x") {
         const math::Vec3 nose(0.0F, 0.0F, 1.0F);
         checkVec(
-            math::transformDirection(part(posed(with(&CatPose::head, angle)), Part::Head), nose),
+            math::transformDirection(part(posed(with(&KittenPose::head, angle)), Part::Head), nose),
             math::Vec3(0.0F, -std::sin(angle), -std::cos(angle)));
-        checkVec(
-            math::transformDirection(part(posed(with(&CatPose::headYaw, angle)), Part::Head), nose),
-            math::Vec3(std::sin(angle), 0.0F, -std::cos(angle)));
+        checkVec(math::transformDirection(
+                     part(posed(with(&KittenPose::headYaw, angle)), Part::Head), nose),
+                 math::Vec3(std::sin(angle), 0.0F, -std::cos(angle)));
     }
     SECTION("yaw: positive turns the whole body toward +x, about the hip joints") {
-        const Matrices m = posed(with(&CatPose::yaw, angle));
+        const Matrices m = posed(with(&KittenPose::yaw, angle));
         CHECK(pivot(m, Part::Hips) == pivot(rest, Part::Hips));
         checkVec(math::transformDirection(part(m, Part::Hips), math::Vec3(0.0F, 0.0F, 1.0F)),
                  math::Vec3(std::sin(angle), 0.0F, -std::cos(angle)));
@@ -665,22 +664,22 @@ TEST_CASE("Each of the cat's joints turns the way its comment says", "[game][com
         CHECK(pivot(m, Part::TailBase).x < 0.0F); // and the rump to the left
     }
     SECTION("tail: each link tips forward over the back with positive angles") {
-        const Matrices base = posed(with(&CatPose::tailBase, angle));
+        const Matrices base = posed(with(&KittenPose::tailBase, angle));
         checkVec(pivot(base, Part::TailMid) - pivot(base, Part::TailBase),
                  math::Vec3(0.0F, 0.1F * std::cos(angle), -0.1F * std::sin(angle)));
-        const Matrices mid = posed(with(&CatPose::tailMid, angle));
+        const Matrices mid = posed(with(&KittenPose::tailMid, angle));
         checkVec(pivot(mid, Part::TailTip) - pivot(mid, Part::TailMid),
                  math::Vec3(0.0F, 0.09F * std::cos(angle), -0.09F * std::sin(angle)));
         CHECK(pivot(mid, Part::TailMid) == pivot(rest, Part::TailMid));
     }
     SECTION("tail sweep: positive carries the tail toward +x, from its root") {
-        const Matrices m = posed(with(&CatPose::tailSweep, angle));
+        const Matrices m = posed(with(&KittenPose::tailSweep, angle));
         checkVec(pivot(m, Part::TailMid) - pivot(m, Part::TailBase),
                  math::Vec3(0.1F * std::sin(angle), 0.1F * std::cos(angle), 0.0F));
         CHECK(pivot(m, Part::TailBase) == pivot(rest, Part::TailBase));
     }
     SECTION("sweep first, then the links: a swept tail still curls over its own back") {
-        CatPose joints;
+        KittenPose joints;
         joints.tailSweep = deg(90.0F);
         joints.tailBase = angle;
         // Swept flat to the right, the link's own forward tip is still along the track.
@@ -690,73 +689,73 @@ TEST_CASE("Each of the cat's joints turns the way its comment says", "[game][com
         CHECK_THAT(link.x, within(0.1F * std::cos(angle)));
     }
     SECTION("lift raises the hips and everything with them") {
-        const Matrices m = posed(with(&CatPose::lift, 0.05F));
-        for (std::size_t i = 0; i < CompanionRig::kPartCount; ++i) {
+        const Matrices m = posed(with(&KittenPose::lift, 0.05F));
+        for (std::size_t i = 0; i < KittenRig::kPartCount; ++i) {
             const auto p = static_cast<Part>(i);
             checkVec(pivot(m, p), pivot(rest, p) + math::Vec3(0.0F, 0.05F, 0.0F));
         }
     }
 }
 
-TEST_CASE("A cat's joint moves the parts below it and no other", "[game][companion]") {
-    const CompanionRig rig = makeRig();
-    const Matrices rest = rig.pose(0.0F, 0.0F, CatPose{});
+TEST_CASE("A kitten's joint moves the parts below it and no other", "[game][kitten]") {
+    const KittenRig rig = makeRig();
+    const Matrices rest = rig.pose(0.0F, 0.0F, KittenPose{});
     const float angle = deg(20.0F);
     using Parts = std::set<Part>;
     const Parts armL{Part::UpperArmLeft, Part::ForearmLeft, Part::FrontPawLeft};
     const Parts armR{Part::UpperArmRight, Part::ForearmRight, Part::FrontPawRight};
     const Parts tail{Part::TailBase, Part::TailMid, Part::TailTip};
-    const auto moved = [&](const CatPose& joints) {
+    const auto moved = [&](const KittenPose& joints) {
         return movedParts<Part>(rest, rig.pose(0.0F, 0.0F, joints));
     };
 
     SECTION("the legs") {
-        CHECK(moved(withLeft(&CatSidePose::upperArm, angle)) == armL);
-        CHECK(moved(withLeft(&CatSidePose::forearm, angle)) ==
+        CHECK(moved(withLeft(&KittenSidePose::upperArm, angle)) == armL);
+        CHECK(moved(withLeft(&KittenSidePose::forearm, angle)) ==
               Parts{Part::ForearmLeft, Part::FrontPawLeft});
-        CHECK(moved(withLeft(&CatSidePose::frontPaw, angle)) == Parts{Part::FrontPawLeft});
-        CHECK(moved(withRight(&CatSidePose::upperArm, angle)) == armR);
-        CHECK(moved(withRight(&CatSidePose::frontPaw, angle)) == Parts{Part::FrontPawRight});
-        CHECK(moved(withLeft(&CatSidePose::thigh, angle)) ==
+        CHECK(moved(withLeft(&KittenSidePose::frontPaw, angle)) == Parts{Part::FrontPawLeft});
+        CHECK(moved(withRight(&KittenSidePose::upperArm, angle)) == armR);
+        CHECK(moved(withRight(&KittenSidePose::frontPaw, angle)) == Parts{Part::FrontPawRight});
+        CHECK(moved(withLeft(&KittenSidePose::thigh, angle)) ==
               Parts{Part::ThighLeft, Part::ShankLeft, Part::HindPawLeft});
-        CHECK(moved(withLeft(&CatSidePose::shank, angle)) ==
+        CHECK(moved(withLeft(&KittenSidePose::shank, angle)) ==
               Parts{Part::ShankLeft, Part::HindPawLeft});
-        CHECK(moved(withRight(&CatSidePose::thigh, angle)) ==
+        CHECK(moved(withRight(&KittenSidePose::thigh, angle)) ==
               Parts{Part::ThighRight, Part::ShankRight, Part::HindPawRight});
-        CHECK(moved(withRight(&CatSidePose::hindPaw, angle)) == Parts{Part::HindPawRight});
+        CHECK(moved(withRight(&KittenSidePose::hindPaw, angle)) == Parts{Part::HindPawRight});
     }
     SECTION("the spine and the head") {
         Parts front{Part::Chest, Part::Head};
         front.insert(armL.begin(), armL.end());
         front.insert(armR.begin(), armR.end());
-        CHECK(moved(with(&CatPose::head, angle)) == Parts{Part::Head});
-        CHECK(moved(with(&CatPose::headYaw, angle)) == Parts{Part::Head});
-        CHECK(moved(with(&CatPose::chest, angle)) == front);
-        CHECK(moved(with(&CatPose::hips, angle)).size() == CompanionRig::kPartCount);
-        CHECK(moved(with(&CatPose::yaw, angle)).size() == CompanionRig::kPartCount);
-        CHECK(moved(with(&CatPose::lift, 0.03F)).size() == CompanionRig::kPartCount);
+        CHECK(moved(with(&KittenPose::head, angle)) == Parts{Part::Head});
+        CHECK(moved(with(&KittenPose::headYaw, angle)) == Parts{Part::Head});
+        CHECK(moved(with(&KittenPose::chest, angle)) == front);
+        CHECK(moved(with(&KittenPose::hips, angle)).size() == KittenRig::kPartCount);
+        CHECK(moved(with(&KittenPose::yaw, angle)).size() == KittenRig::kPartCount);
+        CHECK(moved(with(&KittenPose::lift, 0.03F)).size() == KittenRig::kPartCount);
     }
     SECTION("the tail") {
-        CHECK(moved(with(&CatPose::tailSweep, angle)) == tail);
-        CHECK(moved(with(&CatPose::tailBase, angle)) == tail);
-        CHECK(moved(with(&CatPose::tailMid, angle)) == Parts{Part::TailMid, Part::TailTip});
-        CHECK(moved(with(&CatPose::tailTip, angle)) == Parts{Part::TailTip});
+        CHECK(moved(with(&KittenPose::tailSweep, angle)) == tail);
+        CHECK(moved(with(&KittenPose::tailBase, angle)) == tail);
+        CHECK(moved(with(&KittenPose::tailMid, angle)) == Parts{Part::TailMid, Part::TailTip});
+        CHECK(moved(with(&KittenPose::tailTip, angle)) == Parts{Part::TailTip});
     }
 }
 
 // ------------------------------------------------------------------ the lane lag
-TEST_CASE("CompanionRig::update chases the player's x with a kLaneLag time constant",
-          "[game][companion]") {
-    CompanionRig rig = makeRig();
-    REQUIRE_THAT(rig.x(), within(CompanionRig::kOffsetX));
+TEST_CASE("KittenRig::update chases the player's x with a kLaneLag time constant",
+          "[game][kitten]") {
+    KittenRig rig = makeRig();
+    REQUIRE_THAT(rig.x(), within(KittenRig::kOffsetX));
     const float playerX = 2.0F;
-    const float target = playerX + CompanionRig::kOffsetX;
+    const float target = playerX + KittenRig::kOffsetX;
     const float gap = target - rig.x();
 
     SECTION("one time constant closes 1 - 1/e of the gap, whatever the frame rate") {
         const int steps = GENERATE(1, 8, 100);
         for (int i = 0; i < steps; ++i) {
-            rig.update(CompanionRig::kLaneLag / static_cast<float>(steps), {.playerX = playerX});
+            rig.update(KittenRig::kLaneLag / static_cast<float>(steps), {.playerX = playerX});
         }
         CHECK_THAT(rig.x(), within(target - (gap * std::exp(-1.0F)), 1e-4));
     }
@@ -768,12 +767,12 @@ TEST_CASE("CompanionRig::update chases the player's x with a kLaneLag time const
     }
     SECTION("it lags: after one 60 Hz frame it has moved only a fraction of the way") {
         rig.update(kDt, {.playerX = playerX});
-        CHECK(rig.x() > CompanionRig::kOffsetX);
+        CHECK(rig.x() > KittenRig::kOffsetX);
         CHECK(rig.x() < target - (0.5F * gap));
     }
     SECTION("a zero delta time leaves x alone") {
         rig.update(0.0F, {.playerX = playerX});
-        CHECK_THAT(rig.x(), within(CompanionRig::kOffsetX));
+        CHECK_THAT(rig.x(), within(KittenRig::kOffsetX));
     }
     SECTION("reset snaps instead of easing") {
         rig.reset(playerX);
@@ -781,16 +780,16 @@ TEST_CASE("CompanionRig::update chases the player's x with a kLaneLag time const
     }
 }
 
-TEST_CASE("The gallop's phase runs by distance and the wag's by time", "[game][companion]") {
-    CompanionRig rig = makeRig();
+TEST_CASE("The gallop's phase runs by distance and the wag's by time", "[game][kitten]") {
+    KittenRig rig = makeRig();
 
     SECTION("one stride is one cycle, whatever the time; the clock runs at kTailRate") {
-        rig.update(0.1F, {.distance = CompanionRig::kStrideLength / 4.0F});
+        rig.update(0.1F, {.distance = KittenRig::kStrideLength / 4.0F});
         CHECK_THAT(rig.phase(), within(kTau / 4.0F));
-        CHECK_THAT(rig.tailPhase(), within(0.1F * CompanionRig::kTailRate));
-        rig.update(0.0F, {.distance = CompanionRig::kStrideLength / 4.0F});
+        CHECK_THAT(rig.tailPhase(), within(0.1F * KittenRig::kTailRate));
+        rig.update(0.0F, {.distance = KittenRig::kStrideLength / 4.0F});
         CHECK_THAT(rig.phase(), within(kTau / 2.0F));
-        CHECK_THAT(rig.tailPhase(), within(0.1F * CompanionRig::kTailRate));
+        CHECK_THAT(rig.tailPhase(), within(0.1F * KittenRig::kTailRate));
     }
     SECTION("standing still the phase waits and the clock runs on") {
         for (int i = 0; i < 30; ++i) {
@@ -812,7 +811,7 @@ TEST_CASE("The gallop's phase runs by distance and the wag's by time", "[game][c
     SECTION("the kitten takes the same ground as the runner: its stride is its own") {
         // About five and a half cycles a second at 8 m/s: a scurry beside the runner's five
         // steps.
-        const float cyclesPerSecond = 8.0F / CompanionRig::kStrideLength;
+        const float cyclesPerSecond = 8.0F / KittenRig::kStrideLength;
         CHECK(cyclesPerSecond > 4.0F);
         CHECK(cyclesPerSecond < 8.0F);
     }
@@ -820,11 +819,11 @@ TEST_CASE("The gallop's phase runs by distance and the wag's by time", "[game][c
 
 // ------------------------------------------------------------------ standing
 TEST_CASE("A new kitten stands: paws on the floor, the tail in a question mark",
-          "[game][companion][assets]") {
+          "[game][kitten][assets]") {
     const RealKitten& real = realKitten();
-    CompanionRig rig = real.rig;
+    KittenRig rig = real.rig;
     rig.reset(0.0F);
-    const CatPose joints = rig.joints();
+    const KittenPose joints = rig.joints();
     const float floorY = 1.25F;
     const Matrices m = rig.pose(floorY, -4.0F);
 
@@ -852,7 +851,7 @@ TEST_CASE("A new kitten stands: paws on the floor, the tail in a question mark",
         CHECK(joints.left.shank > deg(15.0F));
         CHECK(joints.left.forearm < deg(-10.0F));
         CHECK(fieldsOf(joints) == fieldsOf([&] {
-                  CatPose mirrored = joints;
+                  KittenPose mirrored = joints;
                   std::swap(mirrored.left, mirrored.right);
                   return mirrored;
               }()));
@@ -871,16 +870,16 @@ TEST_CASE("A new kitten stands: paws on the floor, the tail in a question mark",
 }
 
 // ------------------------------------------------------------------ the gallop
-TEST_CASE("The gallop comes in while the kitten covers ground", "[game][companion][assets]") {
-    CompanionRig rig = makeRig();
+TEST_CASE("The gallop comes in while the kitten covers ground", "[game][kitten][assets]") {
+    KittenRig rig = makeRig();
     const float step = 0.05F;
 
     SECTION("the weight rises at kPoseBlend per second and falls when it stands") {
-        rig.update(0.5F / CompanionRig::kPoseBlend, {.distance = step});
+        rig.update(0.5F / KittenRig::kPoseBlend, {.distance = step});
         CHECK_THAT(rig.runWeight(), within(0.5));
         rig.update(1.0F, {.distance = step});
         CHECK(rig.runWeight() == 1.0F);
-        rig.update(0.25F / CompanionRig::kPoseBlend, {});
+        rig.update(0.25F / KittenRig::kPoseBlend, {});
         CHECK_THAT(rig.runWeight(), within(0.75));
         rig.update(1.0F, {});
         CHECK(rig.runWeight() == 0.0F);
@@ -888,9 +887,9 @@ TEST_CASE("The gallop comes in while the kitten covers ground", "[game][companio
     SECTION("the blend goes through the S-curve: a quarter of the way in is under a sixth") {
         // On the hips' height, which the stand and the gallop both give as a plain number.
         const float standing = rig.joints().lift;
-        CompanionRig full = makeRig();
+        KittenRig full = makeRig();
         full.update(1.0F, {.distance = step});
-        rig.update(0.25F / CompanionRig::kPoseBlend, {.distance = step});
+        rig.update(0.25F / KittenRig::kPoseBlend, {.distance = step});
         REQUIRE(rig.phase() == full.phase());
         REQUIRE_THAT(rig.runWeight(), within(0.25));
         const float galloping = full.joints().lift;
@@ -903,10 +902,10 @@ TEST_CASE("The gallop comes in while the kitten covers ground", "[game][companio
         for (const float cycles : {0.0F, 0.2F, 0.45F, 0.7F}) {
             for (const float weight : {0.2F, 0.5F, 0.8F}) {
                 INFO("cycle " << cycles << ", weight " << weight);
-                CompanionRig blending = real.rig;
+                KittenRig blending = real.rig;
                 blending.reset(0.0F);
-                blending.update(weight / CompanionRig::kPoseBlend,
-                                {.distance = CompanionRig::kStrideLength * (1.0F + cycles)});
+                blending.update(weight / KittenRig::kPoseBlend,
+                                {.distance = KittenRig::kStrideLength * (1.0F + cycles)});
                 REQUIRE_THAT(blending.runWeight(), within(weight));
                 CHECK(real.fur.lowest(blending.pose(0.0F, 0.0F)) > -0.01F);
             }
@@ -914,7 +913,7 @@ TEST_CASE("The gallop comes in while the kitten covers ground", "[game][companio
     }
 }
 
-TEST_CASE("A planted paw stays where it landed", "[game][companion]") {
+TEST_CASE("A planted paw stays where it landed", "[game][kitten]") {
     // The done-when of M4.16b, measured in the world: the kitten is moved down the track by the
     // distance the rig is fed, and the sole of each paw is watched through its contact. The
     // spine pitches all the while, carrying the shoulders back and forth over the front paws.
@@ -924,7 +923,7 @@ TEST_CASE("A planted paw stays where it landed", "[game][companion]") {
         {3.0F, 240.0F},
     }));
     INFO("speed " << speed << " m/s at " << hz << " Hz");
-    CompanionRig rig = gallopingRig();
+    KittenRig rig = gallopingRig();
     const float dt = 1.0F / hz;
     const float floorY = 0.5F;
 
@@ -937,9 +936,9 @@ TEST_CASE("A planted paw stays where it landed", "[game][companion]") {
     std::array<Contact, 4> contacts{};
     std::array<int, 4> measured{};
     double distance = 0.0;
-    const double total = 6.0 * static_cast<double>(CompanionRig::kStrideLength);
+    const double total = 6.0 * static_cast<double>(KittenRig::kStrideLength);
     // A margin of one sample at each edge: the step that crosses an edge is on neither side.
-    const float margin = (speed * dt) / CompanionRig::kStrideLength;
+    const float margin = (speed * dt) / KittenRig::kStrideLength;
     REQUIRE(kContact > 6.0F * margin); // a contact is at least five samples long
     while (distance < total) {
         rig.update(dt, {.distance = speed * dt});
@@ -979,19 +978,18 @@ TEST_CASE("A planted paw stays where it landed", "[game][companion]") {
     }
 }
 
-TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
-          "[game][companion][assets]") {
+TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights", "[game][kitten][assets]") {
     constexpr int kSamples = 400;
     const auto cycleOf = [](int i) { return static_cast<float>(i) / static_cast<float>(kSamples); };
 
     SECTION(
         "the footfalls: the front paws a tenth apart, the hind pair together, half a cycle on") {
-        STATIC_CHECK(CompanionRig::kLandFrontLeft == 0.0F);
-        STATIC_CHECK(CompanionRig::kLandFrontRight - CompanionRig::kLandFrontLeft > 0.05F);
-        STATIC_CHECK(CompanionRig::kLandFrontRight - CompanionRig::kLandFrontLeft < 0.15F);
-        STATIC_CHECK(CompanionRig::kLandHindRight >= 0.45F);
-        STATIC_CHECK(CompanionRig::kLandHindLeft - CompanionRig::kLandHindRight > 0.0F);
-        STATIC_CHECK(CompanionRig::kLandHindLeft - CompanionRig::kLandHindRight < 0.05F);
+        STATIC_CHECK(KittenRig::kLandFrontLeft == 0.0F);
+        STATIC_CHECK(KittenRig::kLandFrontRight - KittenRig::kLandFrontLeft > 0.05F);
+        STATIC_CHECK(KittenRig::kLandFrontRight - KittenRig::kLandFrontLeft < 0.15F);
+        STATIC_CHECK(KittenRig::kLandHindRight >= 0.45F);
+        STATIC_CHECK(KittenRig::kLandHindLeft - KittenRig::kLandHindRight > 0.0F);
+        STATIC_CHECK(KittenRig::kLandHindLeft - KittenRig::kLandHindRight < 0.05F);
         // Every paw is planted for the same short share of the cycle.
         STATIC_CHECK(kContact > 0.05F);
         STATIC_CHECK(kContact < 0.2F);
@@ -999,8 +997,8 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
     SECTION("the gathered flight: all four paws off the floor and under the belly") {
         // Between the front pair leaving and the hind pair landing.
         const float cycles =
-            (CompanionRig::kLandFrontRight + kContact + CompanionRig::kLandHindRight) / 2.0F;
-        const CompanionRig rig = gallopingAt(cycles);
+            (KittenRig::kLandFrontRight + kContact + KittenRig::kLandHindRight) / 2.0F;
+        const KittenRig rig = gallopingAt(cycles);
         const Matrices m = rig.pose(0.0F, 0.0F);
         for (const Paw& paw : kPaws) {
             INFO(paw.name);
@@ -1016,8 +1014,8 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
     }
     SECTION(
         "the stretched flight: all four off the floor, front legs reaching, hind legs trailing") {
-        const float cycles = (CompanionRig::kLandHindLeft + kContact + 1.0F) / 2.0F;
-        const CompanionRig rig = gallopingAt(cycles);
+        const float cycles = (KittenRig::kLandHindLeft + kContact + 1.0F) / 2.0F;
+        const KittenRig rig = gallopingAt(cycles);
         const Matrices m = rig.pose(0.0F, 0.0F);
         for (const Paw& paw : kPaws) {
             INFO(paw.name);
@@ -1036,7 +1034,7 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
         float leastHips = 10.0F;
         float whenMost = 0.0F;
         for (int i = 0; i < kSamples; ++i) {
-            const CatPose joints = gallopingAt(cycleOf(i)).joints();
+            const KittenPose joints = gallopingAt(cycleOf(i)).joints();
             if (joints.chest > most) {
                 most = joints.chest;
                 whenMost = cycleOf(i);
@@ -1045,9 +1043,9 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
             mostHips = std::max(mostHips, joints.hips);
             leastHips = std::min(leastHips, joints.hips);
         }
-        CHECK_THAT(most - least, within(2.0F * CompanionRig::kChestArch, 1e-3));
-        CHECK_THAT(mostHips - leastHips, within(2.0F * CompanionRig::kHipsRock, 1e-3));
-        CHECK_THAT(whenMost, within(CompanionRig::kGather, 0.01));
+        CHECK_THAT(most - least, within(2.0F * KittenRig::kChestArch, 1e-3));
+        CHECK_THAT(mostHips - leastHips, within(2.0F * KittenRig::kHipsRock, 1e-3));
+        CHECK_THAT(whenMost, within(KittenRig::kGather, 0.01));
         CHECK(most > deg(15.0F)); // about +20 in the gather
         CHECK(least < 0.0F);      // and under level in the stretch
     }
@@ -1061,11 +1059,11 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
         }
     }
     SECTION("the hips ride low and bob twice a cycle, highest in the flights") {
-        STATIC_CHECK(CompanionRig::kRideHeight < 0.0F);
+        STATIC_CHECK(KittenRig::kRideHeight < 0.0F);
         for (int i = 0; i < kSamples; ++i) {
             const float lift = gallopingAt(cycleOf(i)).joints().lift;
-            CHECK(lift >= CompanionRig::kRideHeight - CompanionRig::kBob - 1e-5F);
-            CHECK(lift <= CompanionRig::kRideHeight + CompanionRig::kBob + 1e-5F);
+            CHECK(lift >= KittenRig::kRideHeight - KittenRig::kBob - 1e-5F);
+            CHECK(lift <= KittenRig::kRideHeight + KittenRig::kBob + 1e-5F);
         }
         const float gathered = gallopingAt(0.35F).joints().lift;
         const float stretched = gallopingAt(0.85F).joints().lift;
@@ -1078,21 +1076,21 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
     }
     SECTION("no part of the kitten goes through the floor anywhere in the cycle") {
         const RealKitten& real = realKitten();
-        CompanionRig rig = real.rig;
+        KittenRig rig = real.rig;
         rig.reset(0.0F);
         rig.update(1.0F, {.distance = 1.0e-6F});
         rig.update(1.0F, {.distance = 1.0e-6F});
         for (int i = 0; i < 200; ++i) {
             INFO("at " << static_cast<float>(i) / 200.0F << " of the cycle");
             CHECK(real.fur.lowest(rig.pose(0.0F, 0.0F)) > -0.01F);
-            rig.update(0.0F, {.distance = CompanionRig::kStrideLength / 200.0F});
+            rig.update(0.0F, {.distance = KittenRig::kStrideLength / 200.0F});
         }
     }
     SECTION("a planted sole is level; the knee and the elbow only ever bend their own way") {
         for (int i = 0; i < kSamples; ++i) {
-            const CompanionRig rig = gallopingAt(cycleOf(i));
-            const CatPose joints = rig.joints();
-            for (const CatSidePose* side : {&joints.left, &joints.right}) {
+            const KittenRig rig = gallopingAt(cycleOf(i));
+            const KittenPose joints = rig.joints();
+            for (const KittenSidePose* side : {&joints.left, &joints.right}) {
                 CHECK(side->shank >= 0.0F);
                 CHECK(side->forearm <= 0.0F);
             }
@@ -1102,7 +1100,7 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
             math::transformDirection(part(m, Part::FrontPawLeft), math::Vec3(0.0F, 1.0F, 0.0F)),
             math::Vec3(0.0F, 1.0F, 0.0F), 1e-4);
         const Matrices hind =
-            gallopingAt(CompanionRig::kLandHindRight + (kContact / 2.0F)).pose(0.0F, 0.0F);
+            gallopingAt(KittenRig::kLandHindRight + (kContact / 2.0F)).pose(0.0F, 0.0F);
         checkVec(
             math::transformDirection(part(hind, Part::HindPawRight), math::Vec3(0.0F, 1.0F, 0.0F)),
             math::Vec3(0.0F, 1.0F, 0.0F), 1e-4);
@@ -1110,7 +1108,7 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
     SECTION("the cycle is continuous: no joint jumps, at the edges of a contact or at the wrap") {
         constexpr int kFine = 2000;
         const auto at = [](int i) {
-            CatPose joints =
+            KittenPose joints =
                 gallopingAt(static_cast<float>(i) / static_cast<float>(kFine)).joints();
             // The tail's springs do not move without time; the rest is the pose alone.
             return fieldsOf(joints);
@@ -1131,20 +1129,19 @@ TEST_CASE("The gallop is a half-bound: two pairs of paws, two flights",
 }
 
 // ------------------------------------------------------------------ the sit
-TEST_CASE("The kitten sits down behind a screen and stands up to run",
-          "[game][companion][assets]") {
+TEST_CASE("The kitten sits down behind a screen and stands up to run", "[game][kitten][assets]") {
     const RealKitten& real = realKitten();
-    CompanionRig rig = real.rig;
+    KittenRig rig = real.rig;
     rig.reset(0.0F);
     const float dt = 1.0F / 120.0F;
-    const CompanionMotion screen{.sit = true};
+    const KittenMotion screen{.sit = true};
 
     SECTION("the weight takes kSitTime to come in, and the same to go") {
-        rig.update(0.5F * CompanionRig::kSitTime, screen);
+        rig.update(0.5F * KittenRig::kSitTime, screen);
         CHECK_THAT(rig.sitWeight(), within(0.5));
         rig.update(1.0F, screen);
         CHECK(rig.sitWeight() == 1.0F);
-        rig.update(0.25F * CompanionRig::kSitTime, {});
+        rig.update(0.25F * KittenRig::kSitTime, {});
         CHECK_THAT(rig.sitWeight(), within(0.75));
         rig.update(1.0F, {});
         CHECK(rig.sitWeight() == 0.0F);
@@ -1173,7 +1170,7 @@ TEST_CASE("The kitten sits down behind a screen and stands up to run",
         CHECK_THAT(real.fur.lowestOf(m, Part::Hips), within(floorY, 0.015)); // the rump
         CHECK(real.fur.lowest(m) > floorY - 0.015F);
         // Upright: the chest is over the hips, not ahead of them as it is standing.
-        const Matrices standing = real.rig.pose(floorY, -3.0F, CatPose{});
+        const Matrices standing = real.rig.pose(floorY, -3.0F, KittenPose{});
         CHECK(pivot(m, Part::Head).z > pivot(standing, Part::Head).z + 0.05F);
         CHECK(pivot(m, Part::Chest).y > pivot(m, Part::Hips).y + 0.05F);
         // The tail is laid behind, not held up.
@@ -1186,7 +1183,7 @@ TEST_CASE("The kitten sits down behind a screen and stands up to run",
     }
     SECTION("all the way down and up again, the paws stay on the floor and nothing sinks") {
         for (int i = 0; i < 80; ++i) {
-            rig.update(dt, i < 40 ? screen : CompanionMotion{});
+            rig.update(dt, i < 40 ? screen : KittenMotion{});
             const Matrices m = rig.pose(0.0F, 0.0F);
             INFO("step " << i << ", sit weight " << rig.sitWeight());
             for (const Paw& paw : kPaws) {
@@ -1202,7 +1199,7 @@ TEST_CASE("The kitten sits down behind a screen and stands up to run",
         const float standing = rig.joints().lift;
         rig.update(dt, screen);
         const float first = standing - rig.joints().lift;
-        rig.update(0.5F * CompanionRig::kSitTime, screen);
+        rig.update(0.5F * KittenRig::kSitTime, screen);
         const float before = rig.joints().lift;
         rig.update(dt, screen);
         const float middle = before - rig.joints().lift;
@@ -1212,11 +1209,11 @@ TEST_CASE("The kitten sits down behind a screen and stands up to run",
 }
 
 // ------------------------------------------------------------------ the turn
-TEST_CASE("A lane change turns the kitten into it, head first", "[game][companion]") {
-    CompanionRig rig = gallopingRig();
+TEST_CASE("A lane change turns the kitten into it, head first", "[game][kitten]") {
+    KittenRig rig = gallopingRig();
     const float dt = 1.0F / 120.0F;
     const auto towardLane = [](float playerX) {
-        return CompanionMotion{.distance = 8.0F / 120.0F, .playerX = playerX};
+        return KittenMotion{.distance = 8.0F / 120.0F, .playerX = playerX};
     };
 
     SECTION("moving toward +x the body and the head turn toward +x, and are capped") {
@@ -1224,18 +1221,18 @@ TEST_CASE("A lane change turns the kitten into it, head first", "[game][companio
         float mostHead = 0.0F;
         for (int i = 0; i < 60; ++i) {
             rig.update(dt, towardLane(2.0F));
-            const CatPose joints = rig.joints();
+            const KittenPose joints = rig.joints();
             CHECK(joints.yaw >= 0.0F);
-            CHECK(joints.yaw <= CompanionRig::kMaxYaw + 1e-5F);
-            CHECK(joints.yaw + joints.headYaw <= CompanionRig::kMaxHeadYaw + 1e-5F);
+            CHECK(joints.yaw <= KittenRig::kMaxYaw + 1e-5F);
+            CHECK(joints.yaw + joints.headYaw <= KittenRig::kMaxHeadYaw + 1e-5F);
             mostYaw = std::max(mostYaw, joints.yaw);
             mostHead = std::max(mostHead, joints.yaw + joints.headYaw);
         }
-        CHECK(mostYaw > 0.4F * CompanionRig::kMaxYaw);
-        CHECK(mostHead > 0.5F * CompanionRig::kMaxHeadYaw);
+        CHECK(mostYaw > 0.4F * KittenRig::kMaxYaw);
+        CHECK(mostHead > 0.5F * KittenRig::kMaxHeadYaw);
     }
     SECTION("the other way is the mirror") {
-        CompanionRig other = rig;
+        KittenRig other = rig;
         for (int i = 0; i < 12; ++i) {
             rig.update(dt, towardLane(2.0F));
             other.update(dt, towardLane(-2.0F));
@@ -1245,10 +1242,10 @@ TEST_CASE("A lane change turns the kitten into it, head first", "[game][companio
         CHECK_THAT(other.joints().headYaw, within(-rig.joints().headYaw, 1e-5));
     }
     SECTION("the head leads: it has turned further than the body in the first steps") {
-        STATIC_CHECK(CompanionRig::kHeadYawRate > CompanionRig::kYawRate);
+        STATIC_CHECK(KittenRig::kHeadYawRate > KittenRig::kYawRate);
         for (int i = 0; i < 4; ++i) {
             rig.update(dt, towardLane(2.0F));
-            const CatPose joints = rig.joints();
+            const KittenPose joints = rig.joints();
             INFO("step " << i);
             CHECK(joints.headYaw > 0.0F);                    // ahead of the body
             CHECK(joints.yaw + joints.headYaw > joints.yaw); // in the world too
@@ -1265,7 +1262,7 @@ TEST_CASE("A lane change turns the kitten into it, head first", "[game][companio
     SECTION("it eases in: no snap on the step the lane change starts") {
         rig.update(dt, towardLane(2.0F));
         CHECK(rig.joints().yaw > 0.0F);
-        CHECK(rig.joints().yaw < 0.1F * CompanionRig::kMaxYaw);
+        CHECK(rig.joints().yaw < 0.1F * KittenRig::kMaxYaw);
     }
     SECTION("arrived, it runs straight again: the turn settles and does not swing past") {
         for (int i = 0; i < 180; ++i) {
@@ -1275,16 +1272,16 @@ TEST_CASE("A lane change turns the kitten into it, head first", "[game][companio
         }
         CHECK_THAT(rig.joints().yaw, within(0.0, 2e-3));
         CHECK_THAT(rig.joints().headYaw, within(0.0, 2e-3));
-        CHECK_THAT(rig.x(), within(2.0F + CompanionRig::kOffsetX, 1e-3));
+        CHECK_THAT(rig.x(), within(2.0F + KittenRig::kOffsetX, 1e-3));
     }
     SECTION("the tail trails the turn: it sweeps away from the side the kitten moves to") {
         float most = 0.0F;
         for (int i = 0; i < 30; ++i) {
             rig.update(dt, towardLane(2.0F));
             most = std::min(most, rig.joints().tailSweep);
-            CHECK(rig.joints().tailSweep >= -CompanionRig::kMaxSweep - 1e-5F);
+            CHECK(rig.joints().tailSweep >= -KittenRig::kMaxSweep - 1e-5F);
         }
-        CHECK(most < -0.3F * CompanionRig::kMaxSweep);
+        CHECK(most < -0.3F * KittenRig::kMaxSweep);
         for (int i = 0; i < 180; ++i) {
             rig.update(dt, towardLane(2.0F));
         }
@@ -1292,13 +1289,13 @@ TEST_CASE("A lane change turns the kitten into it, head first", "[game][companio
     }
     SECTION("the same turn at 30, 60, 120 and 144 frames a second") {
         const auto turned = [](float hz, float seconds) {
-            CompanionRig r = gallopingRig();
+            KittenRig r = gallopingRig();
             const float step = 1.0F / hz;
             const int steps = static_cast<int>(std::lround(seconds * hz));
             for (int i = 0; i < steps; ++i) {
                 r.update(step, {.distance = 8.0F * step, .playerX = 2.0F});
             }
-            const CatPose joints = r.joints();
+            const KittenPose joints = r.joints();
             return std::array<float, 4>{r.x(), joints.yaw, joints.yaw + joints.headYaw,
                                         joints.tailSweep};
         };
@@ -1319,25 +1316,25 @@ TEST_CASE("A lane change turns the kitten into it, head first", "[game][companio
 }
 
 // ------------------------------------------------------------------ the tail
-TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][companion]") {
-    STATIC_CHECK(CompanionRig::kTailBaseRate > CompanionRig::kTailMidRate);
-    STATIC_CHECK(CompanionRig::kTailMidRate > CompanionRig::kTailTipRate);
-    CompanionRig rig = makeRig();
+TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][kitten]") {
+    STATIC_CHECK(KittenRig::kTailBaseRate > KittenRig::kTailMidRate);
+    STATIC_CHECK(KittenRig::kTailMidRate > KittenRig::kTailTipRate);
+    KittenRig rig = makeRig();
     const float dt = 1.0F / 120.0F;
-    const CompanionMotion run{.distance = 8.0F / 120.0F};
-    const CatPose standing = rig.joints();
+    const KittenMotion run{.distance = 8.0F / 120.0F};
+    const KittenPose standing = rig.joints();
 
     SECTION("starting to run, the curl streams back, and each link is later than the one before") {
         // How far each link has gone of its own way from the stand's curl to the gallop's.
-        CompanionRig settled = gallopingRig();
+        KittenRig settled = gallopingRig();
         for (int i = 0; i < 240; ++i) {
             settled.update(dt, run);
         }
-        const CatPose streamed = settled.joints();
+        const KittenPose streamed = settled.joints();
         for (int i = 0; i < 6; ++i) {
             rig.update(dt, run);
         }
-        const CatPose early = rig.joints();
+        const KittenPose early = rig.joints();
         const auto share = [](float from, float now, float to) {
             return (now - from) / (to - from);
         };
@@ -1354,11 +1351,11 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][c
         CHECK(streamed.tailTip < deg(35.0F));
     }
     SECTION("no link ever snaps: a 120 Hz step moves it a few degrees at most") {
-        CatPose last = rig.joints();
+        KittenPose last = rig.joints();
         for (int i = 0; i < 360; ++i) {
             // Run, stop behind a screen, run again.
-            rig.update(dt, (i / 120) % 2 == 0 ? run : CompanionMotion{.sit = true});
-            const CatPose now = rig.joints();
+            rig.update(dt, (i / 120) % 2 == 0 ? run : KittenMotion{.sit = true});
+            const KittenPose now = rig.joints();
             CHECK(std::abs(now.tailBase - last.tailBase) < deg(4.0F));
             CHECK(std::abs(now.tailMid - last.tailMid) < deg(4.0F));
             CHECK(std::abs(now.tailTip - last.tailTip) < deg(4.0F));
@@ -1369,7 +1366,7 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][c
     SECTION("in the gallop the tail gives back the hips' rock, softened: it trails the spine") {
         // The base's target swings with the hips, kTailHold of their rock each way. The spring
         // is slower than the stride, so the tail moves less than that, and less at the tip.
-        CompanionRig galloping = gallopingRig();
+        KittenRig galloping = gallopingRig();
         float baseLow = 10.0F;
         float baseHigh = -10.0F;
         float tipLow = 10.0F;
@@ -1379,7 +1376,7 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][c
             if (i < 240) {
                 continue; // let the start die away
             }
-            const CatPose joints = galloping.joints();
+            const KittenPose joints = galloping.joints();
             baseLow = std::min(baseLow, joints.tailBase);
             baseHigh = std::max(baseHigh, joints.tailBase);
             tipLow = std::min(tipLow, joints.tailTip);
@@ -1388,7 +1385,7 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][c
         const float baseSwing = baseHigh - baseLow;
         const float tipSwing = tipHigh - tipLow;
         CHECK(baseSwing > deg(1.0F)); // it does move with the stride
-        CHECK(baseSwing < 2.0F * CompanionRig::kTailHold * CompanionRig::kHipsRock);
+        CHECK(baseSwing < 2.0F * KittenRig::kTailHold * KittenRig::kHipsRock);
         CHECK(tipSwing < baseSwing);
     }
     SECTION("standing, the tail wags on the clock; galloping, it does not") {
@@ -1399,11 +1396,11 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][c
             low = std::min(low, rig.joints().tailSweep);
             high = std::max(high, rig.joints().tailSweep);
         }
-        CHECK(high > 0.3F * CompanionRig::kTailSwing);
-        CHECK(low < -0.3F * CompanionRig::kTailSwing);
-        CHECK(high <= CompanionRig::kTailSwing);
-        CHECK(low >= -CompanionRig::kTailSwing);
-        CompanionRig galloping = gallopingRig();
+        CHECK(high > 0.3F * KittenRig::kTailSwing);
+        CHECK(low < -0.3F * KittenRig::kTailSwing);
+        CHECK(high <= KittenRig::kTailSwing);
+        CHECK(low >= -KittenRig::kTailSwing);
+        KittenRig galloping = gallopingRig();
         for (int i = 0; i < 240; ++i) {
             galloping.update(dt, run);
             if (i > 60) {
@@ -1415,13 +1412,13 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][c
         // Standing to sitting: the links' targets move with the sit's weight, which every rate
         // steps to the same value at the same time.
         const auto seated = [](float hz, float seconds) {
-            CompanionRig r = makeRig();
+            KittenRig r = makeRig();
             const float step = 1.0F / hz;
             const int steps = static_cast<int>(std::lround(seconds * hz));
             for (int i = 0; i < steps; ++i) {
                 r.update(step, {.sit = true});
             }
-            const CatPose joints = r.joints();
+            const KittenPose joints = r.joints();
             return std::array<float, 3>{joints.tailBase, joints.tailMid, joints.tailTip};
         };
         for (const float seconds : {1.0F / 6.0F, 1.0F / 3.0F, 1.0F}) {
@@ -1438,8 +1435,8 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][c
 }
 
 // ------------------------------------------------------------------ reset
-TEST_CASE("CompanionRig::reset stands the kitten beside the player, at rest", "[game][companion]") {
-    CompanionRig rig = gallopingAt(0.3F);
+TEST_CASE("KittenRig::reset stands the kitten beside the player, at rest", "[game][kitten]") {
+    KittenRig rig = gallopingAt(0.3F);
     for (int i = 0; i < 10; ++i) {
         rig.update(kDt, {.distance = 0.1F, .playerX = 2.0F});
     }
@@ -1449,12 +1446,12 @@ TEST_CASE("CompanionRig::reset stands the kitten beside the player, at rest", "[
     REQUIRE(rig.joints().yaw != 0.0F);
 
     rig.reset(-2.0F);
-    CHECK_THAT(rig.x(), within(-2.0F + CompanionRig::kOffsetX));
+    CHECK_THAT(rig.x(), within(-2.0F + KittenRig::kOffsetX));
     CHECK(rig.phase() == 0.0F);
     CHECK(rig.tailPhase() == 0.0F);
     CHECK(rig.runWeight() == 0.0F);
     CHECK(rig.sitWeight() == 0.0F);
-    CompanionRig fresh = makeRig();
+    KittenRig fresh = makeRig();
     fresh.reset(-2.0F);
     CHECK(fieldsOf(rig.joints()) == fieldsOf(fresh.joints()));
     CHECK(rig.pose(0.0F, 0.0F) == fresh.pose(0.0F, 0.0F));
@@ -1464,24 +1461,24 @@ TEST_CASE("CompanionRig::reset stands the kitten beside the player, at rest", "[
     CHECK(fieldsOf(rig.joints()) == fieldsOf(fresh.joints()));
     // A rig just made is a rig just reset.
     CHECK(fieldsOf(makeRig().joints()) == fieldsOf([] {
-              CompanionRig r = makeRig();
+              KittenRig r = makeRig();
               r.reset(0.0F);
               return r.joints();
           }()));
 }
 
 // ------------------------------------------------------------------ per frame cost
-TEST_CASE("CompanionRig::update, joints and pose never allocate", "[game][companion]") {
-    CompanionRig rig = makeRig();
+TEST_CASE("KittenRig::update, joints and pose never allocate", "[game][kitten]") {
+    KittenRig rig = makeRig();
 
     const std::size_t before = g_allocations;
     for (int i = 0; i < 600; ++i) {
         rig.update(kDt, {.distance = i % 200 < 150 ? 0.15F : 0.0F,
                          .playerX = (static_cast<float>((i / 100) % 3) * 2.0F) - 2.0F,
                          .sit = i % 200 >= 150});
-        const CatPose joints = rig.joints();
+        const KittenPose joints = rig.joints();
         const Matrices m = rig.pose(0.0F, -static_cast<float>(i));
-        const Matrices other = rig.pose(0.0F, 0.0F, lerp(joints, CatPose{}, 0.5F));
+        const Matrices other = rig.pose(0.0F, 0.0F, lerp(joints, KittenPose{}, 0.5F));
         CHECK(m.at(0).at(3, 3) == 1.0F);
         CHECK(other.at(17).at(3, 3) == 1.0F);
     }

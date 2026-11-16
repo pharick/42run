@@ -19,9 +19,9 @@ and scaffolds glue only.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, daylight per room, the
   gradient sky with a day cycle, blended glass, a post-process pass with an outline, the
   runner's fall, and the interface v2: the menu, the pause and the game over as panels in a
-  distance-field font, with the run hud in the same font. Open: M4.3, M4.4, M4.6d, M4.6e,
-  M4.8, M4.11b, M4.15d, M4.18 and the housekeeping of M4.19. Optional: M4.6f, M4.9, M4.13,
-  M4.17e.
+  distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done.
+  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18. Optional: M4.6f, M4.9,
+  M4.13, M4.17e.
 - **M5** has not started.
 - 45 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -32,35 +32,33 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.19 Housekeeping** (yours now). Six steps from the audit of 2026-11-15. Five are done,
-   M4.17d among them. Left: step f, the parsers and `Game::render`, at your pace.
-2. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
-3. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
-4. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
+1. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
+2. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
+3. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
    in the run.
-5. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+4. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-6. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
-7. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+5. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
+6. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-8. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+7. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-9. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+8. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-10. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-11. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-12. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-13. **M5 Packaging**, then the evaluation README.
+9. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+10. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+11. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+12. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
 inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
 panel).
 
-Why this order: the housekeeping comes first because the next steps build on the interface
-pass, and M4.17d let a whole older layer go before more is drawn through it. The story's
-bubble needs the interface's quads and text. Then the slide finishes the obstacle taxonomy.
+Why this order: the housekeeping of M4.19 came first and is done, because the next steps
+build on the interface pass and M4.17d let a whole older layer go before more is drawn
+through it. The story's bubble needs the interface's quads and text. Then the slide finishes the obstacle taxonomy.
 The post keys come before the art pass because that pass is where the look and the pattern
 set get tuned by play. Instancing comes before shadows, which double the draw calls it
 removes. The fade waits until the picture is otherwise final.
@@ -146,7 +144,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 │                    and chunks.json are the tooling's sources, palette.png and the mask PNG
 │                    its images
 ├─ tools/            kitgen.py (+ kit_core.py and the pieces kit_base.py, kit_concept.py,
-│                    kit_campus.py, kit_runner.py, kit_cat.py), fontgen.py (+ fonts/),
+│                    kit_campus.py, kit_runner.py, kit_kitten.py), fontgen.py (+ fonts/),
 │                    json2kit.py, json2chunk.py, png2bmp.py, assets.py (runs them all, checks
 │                    freshness), common.py, preview.py, blender_check.py, blender_render.py
 ├─ third_party/      KHR/ GL/ (Khronos spec headers), catch2/ (tests only)
@@ -159,7 +157,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 frame_timer, file_watch, io, parsing
 │  ├─ game/          game, player, track, chunk, kit, mesh_registry, generator, lanes,
 │  │                 lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty, tuning,
-│  │                 character, companion, leg, screens, sky, daylight, inspector, input, tags
+│  │                 runner, kitten, leg, screens, sky, daylight, inspector, input, tags
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
 ├─ tests/            test_<topic>.cpp, 45 suites; support/ (the shared fake GL, the renderer
@@ -709,7 +707,7 @@ pooling, interleaved vs separate vertex buffers.
         foot) so a pose is data and two poses blend by lerping angles. `pose(feet)` walks the
         tree: each part is its parent's matrix times `T(socket) * R(joint)`, the root
         `T(feet + (0, 0.8 + bob, 0)) * Ry(180°) * Rx(pelvis)`. Claude then drops the v2 `char_*`
-        parts from the kit and updates `test_character`. **Done when** the all-zero pose stands
+        parts from the kit and updates `test_runner`. **Done when** the all-zero pose stands
         with both soles on the floor (y = 0 within 1 cm) and the game draws the v3 runner.
       - [x] **M4.15b Run cycle with bends.** Curves of the distance-driven phase p, not one sine
         per limb: thigh `-A sin p` plus a forward bias; knee `K0 + K1 max(0, sin(p + φ))`, so it
@@ -737,8 +735,8 @@ pooling, interleaved vs separate vertex buffers.
         and the head go on), **recoil** (the arms up, the hips falling back), **seat** (the
         hips on the floor behind the feet, the hands back) and **slump** (the chest and the
         head hanging). The hips' drop accelerates and stops dead, and the `dip_` spring gives
-        the bounce. The feet are held by `solveLeg`. New: `CharacterPose::shift` (hips behind
-        the feet point), `CharacterMotion::crashed`, `CharacterRig::fallTime()`, and
+        the bounce. The feet are held by `solveLeg`. New: `RunnerPose::shift` (hips behind
+        the feet point), `RunnerMotion::crashed`, `RunnerRig::fallTime()`, and
         `Player::fall(deltaTime)` so a crash in the air comes down. `Game` updates the rig in
         GameOver. Once seated the runner keeps **breathing**: a clock of its own moves the
         chest, with the head a little behind it and the arms giving the chest's turn back so
@@ -772,15 +770,15 @@ pooling, interleaved vs separate vertex buffers.
       (stand, sit, and four gallop beats: reach, strike, gather, push) as joint angles:
       `CAT_POSES` in `tools/blender_render.py`, and `uv run tools/blender_render.py cat` renders
       them through the same matrices, each lowered until its lowest vertex meets the floor.
-      - [x] **M4.16a Hierarchy.** `CompanionRig::Part` grows from 3 to 18; `CatSkeleton` reads
+      - [x] **M4.16a Hierarchy.** `KittenRig::Part` grows from 3 to 18; `KittenSkeleton` reads
         the thirteen sockets (`fromKit` prints which one is missing, as the runner's does); a
-        `CatPose` struct (hips and chest pitch, head pitch and yaw, per side the three front and
+        `KittenPose` struct (hips and chest pitch, head pitch and yaw, per side the three front and
         the three hind angles, the three tail links and the tail sweep) with a `lerp`, so a pose
         is data. `pose(feet, joints)` walks the tree: each part is its parent's matrix times
         `T(socket) * R(joint)`, the root `T(feet + (0, 0.22 + bob, 0)) * Ry(180°) * Rx(hips)`,
         the tail root `T(tail) * Rz(sweep) * Rx(base)`. The current motion carries over (bob,
         head nod, tail wag as the sweep, the lane lag). Claude then drops the v1 `cat_*` parts
-        from the kit and updates `test_companion`. **Done when** the all-zero pose stands with
+        from the kit and updates `test_kitten`. **Done when** the all-zero pose stands with
         all four paws on the floor (y = 0 within 1 cm) and the game draws the kitten.
       - [x] **M4.16b Gallop.** The runner's method, four legs: each paw follows a path relative
         to the hips (planted: a line on the floor moving back at the ground speed; swing: the
@@ -889,7 +887,7 @@ pooling, interleaved vs separate vertex buffers.
 > replace the eight sprites of the first concept. The bubble is the mockups' dark panel with
 > an accent outline, not the white "logo cut" panel chosen earlier.
 
-- [ ] **M4.19 Housekeeping** (the audit of 2026-11-15; like M2.11 and M2.12 before M3). No
+- [x] **M4.19 Housekeeping** (the audit of 2026-11-15; like M2.11 and M2.12 before M3). No
       new behaviour: what the last ten steps left stale, doubled or dead. In this order.
       - [x] **a. Docs** (Claude's). The dated notes of finished steps move to
         `docs/HISTORY.md`; this file keeps the plan lines and what is open. The top sections,
@@ -930,20 +928,24 @@ pooling, interleaved vs separate vertex buffers.
         (`cmake/tidy.cmake`). Dead and gone: `S()`, `cbox()`, the `chunks` entry of the isort
         list. Kept: four swatches no mesh uses, since dropping them moves `kit.json` and the
         palette image.
-      - [ ] **f. Parsers and `Game::render`** (yours, at your pace). Done on 2026-11-15, the
-        parsers: an error about the whole file reads `<file>: <message>` in the kit, the
-        chunks, the OBJ loader and the font; one `atLineEnd` in `parsing.hpp` for the four
-        spellings of the extra-token check; `parseNumber` refuses `inf` and `nan`, which only
-        the font did; the texture units 0 to 4 are named constants, and the post pass binds
-        the scene's two textures through `RenderTarget`; `solveLeg` lives in `game/leg.hpp`,
-        so the kitten no longer includes the runner; the plain types of `renderer.hpp` are
-        `frame_stats.hpp`, `scene.hpp` and `ui_quad.hpp`, so `sky.hpp`, `frame_reporter.hpp`
-        and `font.hpp` stopped including the renderer; `Game::render` is seven calls over five
-        private helpers, and whoever owns a mesh submits it: the game every kit mesh, the pops
-        included, the inspector its wireframe cube; `Kit::parse` and `Kit::load` are static
-        factories that return a whole kit or none, `ChunkLibrary::loadDirectory` is one too,
-        and both types are move-only. Left: One name per actor: player, character and runner
-        today; companion, cat and kitten.
+      - [x] **f. Parsers and `Game::render`** (yours; some bodies Claude's on request). Done
+        on 2026-11-15 and 16. The parsers: an error about the whole file reads `<file>:
+        <message>` in the kit, the chunks, the OBJ loader and the font; one `atLineEnd` in
+        `parsing.hpp` for the four spellings of the extra-token check; `parseNumber` refuses
+        `inf` and `nan`, which only the font did; the texture units 0 to 4 are named
+        constants, and the post pass binds the scene's two textures through `RenderTarget`;
+        `solveLeg` lives in `game/leg.hpp`, so the kitten no longer includes the runner; the
+        plain types of `renderer.hpp` are `frame_stats.hpp`, `scene.hpp` and `ui_quad.hpp`, so
+        `sky.hpp`, `frame_reporter.hpp` and `font.hpp` stopped including the renderer;
+        `Game::render` is seven calls over five private helpers, and whoever owns a mesh
+        submits it: the game every kit mesh, the pops included, the inspector its wireframe
+        cube; `Kit::parse` and `Kit::load` are static factories that return a whole kit or
+        none, `ChunkLibrary::loadDirectory` is one too, and both types are move-only; one name
+        per thing: `Player` is the body the simulation moves, the figure drawn on it is
+        `RunnerRig` with `RunnerPose`, `RunnerSkeleton` and `RunnerMotion` in
+        `game/runner.hpp`, and the kitten is `KittenRig`, `KittenMotion`, `KittenPose`,
+        `KittenSidePose`, `KittenSkeleton` and `KittenTargets` in `game/kitten.hpp`, where it
+        was Character, Companion and Cat.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

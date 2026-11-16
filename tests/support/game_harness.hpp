@@ -12,10 +12,10 @@
 
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "game/companion.hpp"
 #include "game/daylight.hpp"
 #include "game/game.hpp"
 #include "game/input.hpp"
+#include "game/kitten.hpp"
 #include "game/screens.hpp"
 #include "game/sky.hpp"
 #include "game/tuning.hpp"
@@ -154,13 +154,13 @@ inline const Draw* findPart(const std::vector<Draw>& draws, math::Vec3 at, float
  * posed at, a body length before and behind and narrower than the gap to the runner, whose
  * nearest part is a hand 0.3 m away.
  */
-inline std::vector<Draw> catDraws(math::Vec3 catFeet) {
+inline std::vector<Draw> kittenDraws(math::Vec3 kittenFeet) {
     std::vector<Draw> out;
     const fakegl::State& g = fakegl::g;
     for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
         const math::Vec3 t = translationOf(g.modelMatrices[i]);
-        if (std::fabs(t.x - catFeet.x) < 0.2F && std::fabs(t.z - catFeet.z) < 0.5F &&
-            t.y >= catFeet.y - 1e-3F && t.y <= catFeet.y + 0.6F) {
+        if (std::fabs(t.x - kittenFeet.x) < 0.2F && std::fabs(t.z - kittenFeet.z) < 0.5F &&
+            t.y >= kittenFeet.y - 1e-3F && t.y <= kittenFeet.y + 0.6F) {
             out.push_back({.matrix = g.modelMatrices[i], .vao = g.drawVaos[i]});
         }
     }
@@ -172,11 +172,11 @@ inline std::vector<Draw> catDraws(math::Vec3 catFeet) {
  * lowest the gallop rides and the height of straight legs. The thighs' pivots are at that height
  * too, a hip's width to each side, so x is matched as well.
  */
-inline const Draw* findCatHips(const std::vector<Draw>& draws, math::Vec3 catFeet) {
-    const float lowest = game::CompanionRig::kRootHeight + game::CompanionRig::kRideHeight -
-                         game::CompanionRig::kBob;
-    return findPart(draws, catFeet + math::Vec3(0.0F, lowest, 0.0F),
-                    game::CompanionRig::kRootHeight - lowest);
+inline const Draw* findKittenHips(const std::vector<Draw>& draws, math::Vec3 kittenFeet) {
+    const float lowest =
+        game::KittenRig::kRootHeight + game::KittenRig::kRideHeight - game::KittenRig::kBob;
+    return findPart(draws, kittenFeet + math::Vec3(0.0F, lowest, 0.0F),
+                    game::KittenRig::kRootHeight - lowest);
 }
 
 } // namespace harness

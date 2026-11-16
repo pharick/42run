@@ -114,14 +114,14 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt;
     }
 
-    const std::optional<CharacterRig> characterRig = CharacterRig::create(kit);
-    if (!characterRig) {
-        return std::nullopt; // CharacterRig::create printed the reason
+    const std::optional<RunnerRig> runnerRig = RunnerRig::create(kit);
+    if (!runnerRig) {
+        return std::nullopt; // RunnerRig::create printed the reason
     }
 
-    const std::optional<CompanionRig> companionRig = CompanionRig::create(kit);
-    if (!companionRig) {
-        return std::nullopt; // CompanionRig::create printed the reason
+    const std::optional<KittenRig> kittenRig = KittenRig::create(kit);
+    if (!kittenRig) {
+        return std::nullopt; // KittenRig::create printed the reason
     }
 
     const std::optional<CollectibleField> collectibles = CollectibleField::create(kit, seed);
@@ -143,8 +143,8 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     return Game{std::move(*meshRegistry),
                 std::move(chunkLibrary),
                 std::move(kit),
-                *characterRig,
-                *companionRig,
+                *runnerRig,
+                *kittenRig,
                 *collectibles,
                 *obstacles,
                 *font,
@@ -181,7 +181,7 @@ void Game::update(float deltaTime, const Input& input) {
     // One state per step: the press that starts or resumes a run is not also its first jump.
     switch (state_) {
     case GameState::Menu: {
-        companionRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
+        kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
         if (input.menu.confirm) {
             state_ = GameState::Running;
         } else if (input.menu.back) {
@@ -205,10 +205,10 @@ void Game::update(float deltaTime, const Input& input) {
     } break;
     case GameState::GameOver: {
         // The run is over and the scene lives on. A crash in the air comes down, the runner
-        // falls back onto its seat and breathes, and the companion stops beside it and sits.
+        // falls back onto its seat and breathes, and the kitten stops beside it and sits.
         player_.fall(deltaTime);
-        characterRig_.update(deltaTime, {.state = player_.state(), .crashed = true});
-        companionRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
+        runnerRig_.update(deltaTime, {.state = player_.state(), .crashed = true});
+        kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
         if (input.menu.confirm) {
             restart();
         } else if (input.menu.back) {
@@ -313,8 +313,8 @@ void Game::loadRun(std::uint32_t seed) {
     collectibles_.fill(track_.chunks(), obstacles_);
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
-    characterRig_.reset();
-    companionRig_.reset(player_.x());
+    runnerRig_.reset();
+    kittenRig_.reset(player_.x());
     runTime_ = 0.0F;
     timeOfDay_ = skyTuning_.startTime;
     speed_ = difficultyTuning_.baseSpeed;
@@ -403,12 +403,12 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     // What the rig reads: the ground covered, how fast the lane change moves the runner
     // sideways, and where in the jump's arc it is.
     const float takeoffSpeed = player_.tuning().takeoffSpeed();
-    characterRig_.update(
+    runnerRig_.update(
         deltaTime, {.distance = advance,
                     .lateralSpeed = deltaTime > 0.0F ? (player_.x() - xBefore) / deltaTime : 0.0F,
                     .rise = takeoffSpeed > 0.0F ? player_.verticalSpeed() / takeoffSpeed : 0.0F,
                     .state = player_.state()});
-    companionRig_.update(deltaTime, {.distance = advance, .playerX = player_.x()});
+    kittenRig_.update(deltaTime, {.distance = advance, .playerX = player_.x()});
     obstacles_.tick(player_.z());
     collectibles_.tick(deltaTime, player_.z());
 
@@ -481,12 +481,12 @@ void Game::applyLights(engine::Renderer& renderer, FrameLights& lights) const {
 
 void Game::submitActors(engine::Renderer& renderer, float alpha) const {
     const math::Vec3 feet = math::lerp(previousFeet_, player_.position(), alpha);
-    submitParts(renderer, meshes_, characterRig_.meshes(), characterRig_.pose(feet));
+    submitParts(renderer, meshes_, runnerRig_.meshes(), runnerRig_.pose(feet));
 
     // The kitten keeps its place beside the blended feet, on the floor under itself.
-    const float companionZ = feet.z + CompanionRig::kOffsetZ;
-    submitParts(renderer, meshes_, companionRig_.meshes(),
-                companionRig_.pose(track_.floorAt(companionZ), companionZ));
+    const float kittenZ = feet.z + KittenRig::kOffsetZ;
+    submitParts(renderer, meshes_, kittenRig_.meshes(),
+                kittenRig_.pose(track_.floorAt(kittenZ), kittenZ));
 }
 
 void Game::drawInterface(engine::Renderer& renderer) const {
@@ -549,15 +549,14 @@ void Game::rebaseIfFar() noexcept {
     }
 }
 
-Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, CharacterRig characterRig,
-           CompanionRig companionRig, CollectibleField collectibles, ObstacleField obstacles,
+Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig,
+           KittenRig kittenRig, CollectibleField collectibles, ObstacleField obstacles,
            engine::Font font, std::uint32_t seed, GameTuning tuning)
     : meshes_{std::move(meshes)}, chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)},
-      font_{font}, characterRig_{characterRig}, companionRig_{companionRig},
-      collectibles_{collectibles}, obstacles_{obstacles},
-      chunkPool_{chunkLibrary_.withTag(kKitTag)}, generator_{chunkPool_, seed, tuning.generator},
-      player_{tuning.player}, difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky},
-      lightTuning_{tuning.light} {
+      font_{font}, runnerRig_{runnerRig}, kittenRig_{kittenRig}, collectibles_{collectibles},
+      obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag(kKitTag)},
+      generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
+      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 

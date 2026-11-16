@@ -17,7 +17,7 @@ namespace game {
  * The kitten's thirteen sockets, each in its parent's model space, m; read from kit.txt attach
  * lines.
  */
-struct CatSkeleton {
+struct KittenSkeleton {
     math::Vec3 waist;         // on the hips
     math::Vec3 hipLeft;       // on the hips
     math::Vec3 hipRight;      // on the hips
@@ -37,11 +37,11 @@ struct CatSkeleton {
      * kitten_thigh, kitten_shank, kitten_tail_base and kitten_tail_mid. Prints one line for each
      * that is missing and returns nullopt.
      */
-    [[nodiscard]] static std::optional<CatSkeleton> fromKit(const Kit& kit);
+    [[nodiscard]] static std::optional<KittenSkeleton> fromKit(const Kit& kit);
 };
 
 /** One side's leg angles, radians about x; all zero hangs both legs straight down. */
-struct CatSidePose {
+struct KittenSidePose {
     float upperArm{0.0F}; // positive swings back
     float forearm{0.0F};  // negative bends
     float frontPaw{0.0F}; // positive points the toes down
@@ -54,7 +54,7 @@ struct CatSidePose {
  * The kitten's whole pose as joint angles, radians about x unless noted. All zero stands on four
  * straight legs with the paws at y = 0 and the tail straight up.
  */
-struct CatPose {
+struct KittenPose {
     float lift{0.0F};      // m, hip joints above kRootHeight
     float yaw{0.0F};       // about y, the body turned toward +x, the kitten's right
     float hips{0.0F};      // positive pitches the nose down
@@ -65,15 +65,15 @@ struct CatPose {
     float tailBase{0.0F};  // positive tips the link forward over the back
     float tailMid{0.0F};   // positive tips the link forward
     float tailTip{0.0F};   // positive tips the link forward
-    CatSidePose left{};
-    CatSidePose right{};
+    KittenSidePose left{};
+    KittenSidePose right{};
 };
 
 /** Returns `a` at t = 0 and `b` at t = 1, every field blended linearly. */
-[[nodiscard]] CatPose lerp(const CatPose& a, const CatPose& b, float t) noexcept;
+[[nodiscard]] KittenPose lerp(const KittenPose& a, const KittenPose& b, float t) noexcept;
 
 /** One step of what the kitten follows, as its rig reads it. */
-struct CompanionMotion {
+struct KittenMotion {
     float distance{0.0F}; // m along the track this step
     float playerX{0.0F};  // m, the runner's x; the kitten keeps kOffsetX beside it
     bool sit{false};      // a screen is up: sit down, unless the kitten is moving
@@ -86,7 +86,7 @@ struct CompanionMotion {
  * where it lands, and the spine arches and stretches. The tail follows on springs. Cosmetic: no
  * collider, never jumps. The gallop's phase is 0 as the left front paw lands.
  */
-class CompanionRig {
+class KittenRig {
 public:
     /** A rig part, parents before children; also the index into pose() and meshes(). */
     enum class Part : std::uint8_t {
@@ -155,7 +155,7 @@ public:
      * Reads the thirteen sockets and the eighteen part assets from `kit`. Prints the reason and
      * returns nullopt when a socket or an asset is missing.
      */
-    [[nodiscard]] static std::optional<CompanionRig> create(const Kit& kit);
+    [[nodiscard]] static std::optional<KittenRig> create(const Kit& kit);
     /** The part meshes, indexed by Part. */
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
 
@@ -164,7 +164,7 @@ public:
      * the distance and the wag clock by the time, moves the run and sit weights, and pulls the
      * turn and the tail toward where they should be.
      */
-    void update(float deltaTime, const CompanionMotion& motion) noexcept;
+    void update(float deltaTime, const KittenMotion& motion) noexcept;
     /** Snaps x to `playerX + kOffsetX`; phase 0, standing, the tail in its curl and at rest. */
     void reset(float playerX) noexcept;
 
@@ -172,14 +172,14 @@ public:
      * The joint angles of this frame: the stand eased into the sit or the gallop, with the turn
      * and the tail's springs on top.
      */
-    [[nodiscard]] CatPose joints() const noexcept;
+    [[nodiscard]] KittenPose joints() const noexcept;
     /**
      * Model matrices for the eighteen parts posed by `joints`, indexed by Part, with the kitten
      * at x() on the floor `floorY` at `z` (world, m; the caller passes playerZ + kOffsetZ and the
      * floor there), facing -z. Never allocates.
      */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(float floorY, float z,
-                                                          const CatPose& joints) const noexcept;
+                                                          const KittenPose& joints) const noexcept;
     /** pose(floorY, z, joints()). */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(float floorY, float z) const noexcept;
 
@@ -195,10 +195,10 @@ public:
     [[nodiscard]] float sitWeight() const noexcept;
 
 private:
-    CompanionRig(const CatSkeleton& skeleton,
-                 const std::array<AssetId, kPartCount>& meshes) noexcept;
+    KittenRig(const KittenSkeleton& skeleton,
+              const std::array<AssetId, kPartCount>& meshes) noexcept;
 
-    CatSkeleton skeleton_;
+    KittenSkeleton skeleton_;
     float x_{kOffsetX};      // m, world
     float phase_{0.0F};      // radians in [0, 2π)
     float tailPhase_{0.0F};  // radians in [0, 2π)

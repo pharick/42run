@@ -1,10 +1,10 @@
 # game: the runner. Pure logic + draw submission; sees engine/ headers only.
 add_library(game STATIC
     aabb.cpp
-    character.cpp
+    runner.cpp
     chunk.cpp
     collectibles.cpp
-    companion.cpp
+    kitten.cpp
     game.cpp
     generator.cpp
     inspector.cpp

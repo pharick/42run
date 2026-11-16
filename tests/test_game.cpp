@@ -12,11 +12,11 @@
 #include "engine/renderer.hpp"
 #include "game/chunk.hpp"
 #include "game/collectibles.hpp"
-#include "game/companion.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "game/input.hpp"
 #include "game/kit.hpp"
+#include "game/kitten.hpp"
 #include "game/lane_occupancy.hpp"
 #include "game/obstacles.hpp"
 #include "game/pattern.hpp"
@@ -50,17 +50,17 @@ using assets::makeRenderer;
 using assets::shippedTuning;
 using engine::FrameStats;
 using engine::Renderer;
-using game::CompanionRig;
 using game::Game;
 using game::GameState;
 using game::Input;
+using game::KittenRig;
 using game::Obstacle;
 using game::PlayerState;
 using harness::advance;
-using harness::catDraws;
 using harness::Draw;
-using harness::findCatHips;
+using harness::findKittenHips;
 using harness::kDt;
+using harness::kittenDraws;
 using harness::makeGame;
 using harness::runHudQuads;
 using harness::translationOf;
@@ -514,8 +514,8 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
         CHECK(game.state() == GameState::Running);
         CHECK(game.player().y() == 1.0F); // standing on the upper floor near the far edge
     }
-    SECTION("the cat stands on the floor under its own z, not the player's, on the ramp") {
-        // Half way up the ramp the cat, 0.3 m behind, is 15 cm lower than the player.
+    SECTION("the kitten stands on the floor under its own z, not the player's, on the ramp") {
+        // Half way up the ramp the kitten, 0.3 m behind, is 15 cm lower than the player.
         Game game = makeGame(seed);
         game.setGhost(true);
         Renderer renderer = makeRenderer();
@@ -530,13 +530,13 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
         game.render(renderer);
         (void)renderer.endFrame();
         const math::Vec3 feet = game.player().position();
-        const float catZ = feet.z + CompanionRig::kOffsetZ;
-        const float catFloor = game.track().floorAt(catZ);
-        REQUIRE(catFloor < feet.y - 0.1F);
-        const math::Vec3 catFeet(feet.x + CompanionRig::kOffsetX, catFloor, catZ);
-        const std::vector<Draw> cat = catDraws(catFeet);
-        REQUIRE(cat.size() == CompanionRig::kPartCount);
-        CHECK(findCatHips(cat, catFeet) != nullptr);
+        const float kittenZ = feet.z + KittenRig::kOffsetZ;
+        const float kittenFloor = game.track().floorAt(kittenZ);
+        REQUIRE(kittenFloor < feet.y - 0.1F);
+        const math::Vec3 kittenFeet(feet.x + KittenRig::kOffsetX, kittenFloor, kittenZ);
+        const std::vector<Draw> kitten = kittenDraws(kittenFeet);
+        REQUIRE(kitten.size() == KittenRig::kPartCount);
+        CHECK(findKittenHips(kitten, kittenFeet) != nullptr);
     }
     SECTION("a jump before the ramp lands on the slope and the player then walks up it") {
         Game game = makeGame(seed);
@@ -1209,7 +1209,7 @@ TEST_CASE("The step that rebases the origin draws the scene around the player",
         INFO("alpha " << alpha);
         CHECK(stats.submitted > 9);
 
-        // Column 3 is the translation: nothing is drawn 480 m away, runner and cat included.
+        // Column 3 is the translation: nothing is drawn 480 m away, runner and kitten included.
         int farAway = 0;
         for (const math::Mat4& model : g.modelMatrices) {
             farAway += std::fabs(model.m[14] - z) > ring + 24.0F ? 1 : 0;

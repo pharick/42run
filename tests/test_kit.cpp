@@ -379,7 +379,7 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(lantern->light.value_or(game::KitLight{}).offset.y < 0.0F);
     }
 
-    SECTION("the sockets the M3.3 character rig hangs parts from") {
+    SECTION("the sockets the M3.3 runner rig hangs parts from") {
         // The runner v3's ten (M4.15) and the kitten v2's thirteen (M4.16). The v2 runner's five
         // and the v1 cat's two went with their meshes when the rigs moved over (M4.15a, M4.16a).
         CHECK(kit.attachments().size() == 23);

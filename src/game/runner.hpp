@@ -17,7 +17,7 @@ namespace game {
 /**
  * The runner's ten sockets, each in its parent's model space, m; read from kit.txt attach lines.
  */
-struct CharacterSkeleton {
+struct RunnerSkeleton {
     math::Vec3 waist;         // on the pelvis
     math::Vec3 hipLeft;       // on the pelvis
     math::Vec3 hipRight;      // on the pelvis
@@ -33,7 +33,7 @@ struct CharacterSkeleton {
      * Reads the sockets of runner_pelvis, runner_chest, runner_upper_arm, runner_forearm,
      * runner_thigh and runner_shin. Prints which one is missing and returns nullopt.
      */
-    [[nodiscard]] static std::optional<CharacterSkeleton> fromKit(const Kit& kit);
+    [[nodiscard]] static std::optional<RunnerSkeleton> fromKit(const Kit& kit);
 };
 
 /** One side's joint angles, radians about x unless noted; all zero hangs straight down. */
@@ -47,7 +47,7 @@ struct SidePose {
 };
 
 /** A whole-body pose as joint angles, radians; all zero stands straight with the soles at y = 0. */
-struct CharacterPose {
+struct RunnerPose {
     float lift{0.0F};     // m, hips above kRootHeight
     float shift{0.0F};    // m, hips behind the feet point, toward +z
     float pelvis{0.0F};   // positive leans forward
@@ -61,10 +61,10 @@ struct CharacterPose {
 };
 
 /** Returns `a` at t = 0 and `b` at t = 1, every field blended linearly. */
-[[nodiscard]] CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noexcept;
+[[nodiscard]] RunnerPose lerp(const RunnerPose& a, const RunnerPose& b, float t) noexcept;
 
 /** One step of the player's motion, as the rig reads it. */
-struct CharacterMotion {
+struct RunnerMotion {
     float distance{0.0F};     // m along the track this step
     float lateralSpeed{0.0F}; // m/s, positive toward +x
     /**
@@ -83,7 +83,7 @@ struct CharacterMotion {
  * foot lands and pi as the right one does. A crash knocks it back onto its seat, where it sits
  * slumped and goes on breathing.
  */
-class CharacterRig {
+class RunnerRig {
 public:
     /** A rig part; also the index into pose() and Game's part mesh table. */
     enum class Part : std::uint8_t {
@@ -158,7 +158,7 @@ public:
      * Reads the ten sockets and the fifteen part assets from `kit`. Prints the reason and returns
      * nullopt when a socket or an asset is missing.
      */
-    [[nodiscard]] static std::optional<CharacterRig> create(const Kit& kit);
+    [[nodiscard]] static std::optional<RunnerRig> create(const Kit& kit);
     /** The part meshes, indexed by Part. */
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
     /**
@@ -166,7 +166,7 @@ public:
      * into the jump by jumpWeight(), with the hips' dip under both and the lean on top. After a
      * crash: the fall at fallTime(), from the pose at the hit, with the breath on the slump.
      */
-    [[nodiscard]] CharacterPose joints() const noexcept;
+    [[nodiscard]] RunnerPose joints() const noexcept;
 
     /**
      * One step of `deltaTime` seconds. Advances the cycle by the distance when grounded; moves
@@ -175,7 +175,7 @@ public:
      * With `motion.crashed` the cycle and the jump stop: the first such step keeps the pose it
      * finds, and time runs the fall's clock and then the breath's.
      */
-    void update(float deltaTime, const CharacterMotion& motion) noexcept;
+    void update(float deltaTime, const RunnerMotion& motion) noexcept;
     /** Returns to phase 0, standing, with no fall. */
     void reset() noexcept;
 
@@ -183,8 +183,8 @@ public:
      * Model matrices for the fifteen parts posed by `joints`, indexed by Part, with the feet at
      * `feet` (world, m), facing -z; never allocates.
      */
-    [[nodiscard]] std::array<math::Mat4, kPartCount>
-    pose(math::Vec3 feet, const CharacterPose& joints) const noexcept;
+    [[nodiscard]] std::array<math::Mat4, kPartCount> pose(math::Vec3 feet,
+                                                          const RunnerPose& joints) const noexcept;
     /** pose(feet, joints()). */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(math::Vec3 feet) const noexcept;
     /** Returns the current phase of the walk cycle, in radians. */
@@ -202,19 +202,19 @@ public:
     [[nodiscard]] float breathPhase() const noexcept;
 
 private:
-    CharacterRig(const CharacterSkeleton& skeleton,
-                 const std::array<AssetId, kPartCount>& meshes) noexcept;
+    RunnerRig(const RunnerSkeleton& skeleton,
+              const std::array<AssetId, kPartCount>& meshes) noexcept;
 
-    CharacterSkeleton skeleton_;
+    RunnerSkeleton skeleton_;
     float phase_{0.0F};       // radians in [0, 2π)
     float jumpWeight_{0.0F};  // 0 run, 1 jump pose
     float runWeight_{0.0F};   // 0 standing, 1 run cycle
-    float rise_{0.0F};        // the last airborne step's CharacterMotion::rise, in [-1, 1]
+    float rise_{0.0F};        // the last airborne step's RunnerMotion::rise, in [-1, 1]
     bool airborne_{false};    // the last step's state
-    bool crashed_{false};     // the last step's CharacterMotion::crashed
+    bool crashed_{false};     // the last step's RunnerMotion::crashed
     float fallTime_{0.0F};    // seconds on the fall's clock
     float breathPhase_{0.0F}; // radians in [0, 2π)
-    CharacterPose hitPose_;   // the joints at the hit, what the fall starts from
+    RunnerPose hitPose_;      // the joints at the hit, what the fall starts from
     math::Spring dip_;        // m, the hips below their pose; kicked on take-off and landing
     math::Spring roll_;       // radians, the chest's lean into a lane change
     math::Spring headRoll_;   // radians, the head's lean in the world, following the chest's

@@ -5,7 +5,7 @@
 Builds the kit from the five piece modules, in the order that fixes the order of kit.json's
 assets, and exports it. The palette, the Mesh class, the primitives and the registry are
 kit_core.py's; the assets are kit_base.py's, kit_concept.py's, kit_campus.py's, kit_runner.py's
-and kit_cat.py's. Edit the numbers there, re-run, re-export.
+and kit_kitten.py's. Edit the numbers there, re-run, re-export.
 
 Run:  uv run tools/kitgen.py       -> writes assets/models/*.obj (+ palette.mtl), assets/palette.png,
                                       assets/emissive_light_mask.png, assets/kit.json
@@ -21,7 +21,6 @@ from typing import Any
 from common import ASSETS, KIT_JSON
 from kit_base import build_base_kit
 from kit_campus import build_campus_kit
-from kit_cat import build_cat_kit
 from kit_concept import build_concept_kit
 from kit_core import (
     BLENDED_MATERIAL,
@@ -35,6 +34,7 @@ from kit_core import (
     write_emissive_light_mask,
     write_palette,
 )
+from kit_kitten import build_kitten_kit
 from kit_runner import build_runner_kit
 
 
@@ -44,7 +44,7 @@ def build_kit():
     build_concept_kit()  # v0.2: pieces from the concept board
     build_campus_kit()  # M3.9-M3.11: pieces from the campus photos
     build_runner_kit()  # M4.13: the runner v3, from the concept sheet's character
-    build_cat_kit()  # M4.16: the kitten v2, from the concept sheet's companion
+    build_kitten_kit()  # M4.16: the kitten v2, from the concept sheet's companion
 
 
 # --------------------------------------------------------------------------- export

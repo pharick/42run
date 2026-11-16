@@ -9,7 +9,7 @@ Renders are local output in `../build/renders/`, which git ignores; none are che
 
 | Script                           | Output                                                   | Needs                     |
 | -------------------------------- | -------------------------------------------------------- | ------------------------- |
-| `kitgen.py` (+ `kit_core.py`, `kit_base.py`, `kit_concept.py`, `kit_campus.py`, `kit_runner.py`, `kit_cat.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (red at the `EMISSIVE` swatches, green the opacity from `OPACITY`; faces of an `OPACITY` swatch go last in the OBJ, after `usemtl glass`), `kit.json`; an obstacle's `context`, a lamp's `light` and a shell piece's `envelope` (floor, ceiling or wall, and how much light it lets through) live on its `register(...)` | numpy, pillow             |
+| `kitgen.py` (+ `kit_core.py`, `kit_base.py`, `kit_concept.py`, `kit_campus.py`, `kit_runner.py`, `kit_kitten.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (red at the `EMISSIVE` swatches, green the opacity from `OPACITY`; faces of an `OPACITY` swatch go last in the OBJ, after `usemtl glass`), `kit.json`; an obstacle's `context`, a lamp's `light` and a shell piece's `envelope` (floor, ceiling or wall, and how much light it lets through) live on its `register(...)` | numpy, pillow             |
 | `assets.py`                      | runs `kitgen.py`, `json2kit.py`, `png2bmp.py`, `json2chunk.py` and `fontgen.py` in that order and lists what changed; `--check` does the same, puts the tree back and exits 1 on a changed file (bytes for text, pixels for images), a new one, or one no generator writes any more | numpy, pillow |
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; measures each chunk's `daylightFactor` from its placements and the kit's `envelope` entries (M4.10); `--check` validates both and fails on a stale factor | — |
@@ -29,7 +29,7 @@ Which file holds what:
   `prism`, `wedge`; `register(...)` and the `KIT` registry it fills. Imports no piece module.
 - The piece modules, one `build_*_kit()` each: `kit_base.py` (v0.1: architecture, lab props, the
   first obstacles, the coin), `kit_concept.py` (the concept board), `kit_campus.py` (the campus
-  photos), `kit_runner.py` (the runner v3), `kit_cat.py` (the kitten v2).
+  photos), `kit_runner.py` (the runner v3), `kit_kitten.py` (the kitten v2).
 - `common.py`: what several tools share. The paths `TOOLS`, `REPO`, `ASSETS`, `RENDERS`,
   `KIT_JSON` and `KIT_TXT`; `read_kit_json()` and `kit_asset_names()`; the obstacle `CONTEXTS`;
   `num()`, the number spelling of `kit.txt` and the `.chunk` files.

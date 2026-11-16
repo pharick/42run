@@ -1,4 +1,4 @@
-#include "game/character.hpp"
+#include "game/runner.hpp"
 
 #include "engine/math/constants.hpp"
 #include "game/leg.hpp"
@@ -11,8 +11,8 @@ namespace game {
 
 namespace {
 
-/** The kit asset drawn for each part, indexed by CharacterRig::Part. */
-constexpr std::array<std::string_view, CharacterRig::kPartCount> kPartAssets{
+/** The kit asset drawn for each part, indexed by RunnerRig::Part. */
+constexpr std::array<std::string_view, RunnerRig::kPartCount> kPartAssets{
     "runner_pelvis", "runner_chest",     "runner_head",    "runner_upper_arm", "runner_forearm",
     "runner_hand",   "runner_upper_arm", "runner_forearm", "runner_hand",      "runner_thigh",
     "runner_shin",   "runner_foot",      "runner_thigh",   "runner_shin",      "runner_foot",
@@ -21,7 +21,7 @@ constexpr std::array<std::string_view, CharacterRig::kPartCount> kPartAssets{
 /** How far the elbow closes with the arm's forward swing, as a share of the swing's angle. */
 constexpr float kElbowFollow{0.3F};
 /** The share of the cycle one foot is planted for. */
-constexpr float kContact{CharacterRig::kContactLength / CharacterRig::kStrideLength};
+constexpr float kContact{RunnerRig::kContactLength / RunnerRig::kStrideLength};
 
 /**
  * One leg's thigh, knee and foot for an ankle `forward` m ahead of the hip, `rise` m above its
@@ -30,9 +30,9 @@ constexpr float kContact{CharacterRig::kContactLength / CharacterRig::kStrideLen
  * which the leg hangs from.
  */
 SidePose legTo(float forward, float rise, float pitch, float hipHeight, float lean,
-               const CharacterSkeleton& skeleton) noexcept {
+               const RunnerSkeleton& skeleton) noexcept {
     const LegAngles leg = solveLeg(math::length(skeleton.knee), math::length(skeleton.ankle),
-                                   forward, hipHeight - CharacterRig::kAnkleHeight - rise);
+                                   forward, hipHeight - RunnerRig::kAnkleHeight - rise);
     // solveLeg's angles are from straight down. The thigh hangs from the leaned pelvis, and the
     // foot from the shin: each joint gives back what its parents already turned.
     return {.thigh = leg.thigh - lean, .knee = leg.knee, .foot = pitch - (leg.thigh + leg.knee)};
@@ -47,7 +47,7 @@ struct FootTarget {
 
 /** legTo backward: where the leg of `side` has its foot, under the same hips and lean. */
 FootTarget footOf(const SidePose& side, float hipHeight, float lean,
-                  const CharacterSkeleton& skeleton) noexcept {
+                  const RunnerSkeleton& skeleton) noexcept {
     const float thigh = side.thigh + lean; // from straight down, positive back
     const float shin = thigh + side.knee;
     const float thighLength = math::length(skeleton.knee);
@@ -55,30 +55,28 @@ FootTarget footOf(const SidePose& side, float hipHeight, float lean,
     const float down = (thighLength * std::cos(thigh)) + (shinLength * std::cos(shin));
     return {
         .forward = (-thighLength * std::sin(thigh)) - (shinLength * std::sin(shin)),
-        .rise = hipHeight - CharacterRig::kAnkleHeight - down,
+        .rise = hipHeight - RunnerRig::kAnkleHeight - down,
         .pitch = side.foot + shin,
     };
 }
 
 /** legTo for the run: `u` is the leg's place in the cycle in [0, 1), 0 as its foot lands. */
-SidePose legAt(float u, float hipHeight, float lean, const CharacterSkeleton& skeleton) noexcept {
-    const float half = CharacterRig::kContactLength / 2.0F;
+SidePose legAt(float u, float hipHeight, float lean, const RunnerSkeleton& skeleton) noexcept {
+    const float half = RunnerRig::kContactLength / 2.0F;
     if (u < kContact) {
         // Planted: the hips pass over the foot at the ground speed, so against the hips the
         // ankle moves back by the distance covered. The slope is the stride, exactly.
-        return legTo(half - (CharacterRig::kStrideLength * u), 0.0F, 0.0F, hipHeight, lean,
-                     skeleton);
+        return legTo(half - (RunnerRig::kStrideLength * u), 0.0F, 0.0F, hipHeight, lean, skeleton);
     }
     // The swing: from behind to ahead, lifted and toe down in the middle. A cubic that leaves
     // the ground and meets it again at the ground's own speed: the foot goes on trailing after
     // it lifts, and reaches past its landing point before it comes down.
     const float t = (u - kContact) / (1.0F - kContact);
     const float ease = math::smoothstep(t);
-    const float speed = -CharacterRig::kStrideLength * (1.0F - kContact); // m per unit t
+    const float speed = -RunnerRig::kStrideLength * (1.0F - kContact); // m per unit t
     const float arc = std::sin(math::kPi * t);
-    return legTo((half * ((2.0F * ease) - 1.0F)) + (speed * (t - ease)),
-                 CharacterRig::kFootLift * arc, CharacterRig::kToePitch * arc, hipHeight, lean,
-                 skeleton);
+    return legTo((half * ((2.0F * ease) - 1.0F)) + (speed * (t - ease)), RunnerRig::kFootLift * arc,
+                 RunnerRig::kToePitch * arc, hipHeight, lean, skeleton);
 }
 
 /**
@@ -143,9 +141,9 @@ constexpr AirKey kReach{
 };
 
 /** The pose of one jump key, with the hips `dip` m lower. */
-CharacterPose airKeyPose(const AirKey& key, float dip, const CharacterSkeleton& skeleton) noexcept {
+RunnerPose airKeyPose(const AirKey& key, float dip, const RunnerSkeleton& skeleton) noexcept {
     const float lift = key.lift - dip;
-    const float hipHeight = CharacterRig::kRootHeight + lift;
+    const float hipHeight = RunnerRig::kRootHeight + lift;
     SidePose left =
         legTo(key.forwardLeft, key.riseLeft, key.pitch, hipHeight, key.pelvis, skeleton);
     SidePose right =
@@ -170,7 +168,7 @@ CharacterPose airKeyPose(const AirKey& key, float dip, const CharacterSkeleton& 
  * the apex, the reach at -1. The square keeps the tuck through the top of the arc and makes the
  * change of direction there smooth.
  */
-CharacterPose airPose(float rise, float dip, const CharacterSkeleton& skeleton) noexcept {
+RunnerPose airPose(float rise, float dip, const RunnerSkeleton& skeleton) noexcept {
     return lerp(airKeyPose(kTuck, dip, skeleton),
                 airKeyPose(rise > 0.0F ? kLaunch : kReach, dip, skeleton), rise * rise);
 }
@@ -179,14 +177,14 @@ CharacterPose airPose(float rise, float dip, const CharacterSkeleton& skeleton) 
  * The run cycle at `phase`, radians: the left foot lands at 0, the right one at pi. The hips are
  * `dip` m lower, and a planted leg bends to stay on its spot.
  */
-CharacterPose runPose(float phase, float dip, const CharacterSkeleton& skeleton) noexcept {
+RunnerPose runPose(float phase, float dip, const RunnerSkeleton& skeleton) noexcept {
     // The hips ride low so a planted leg reaches its contact point, lowest in mid-stance and
     // highest in mid-flight: twice a cycle.
     const float midStance = math::kPi * kContact;
-    const float lift = CharacterRig::kRideHeight -
-                       (CharacterRig::kBob * std::cos(2.0F * (phase - midStance))) - dip;
-    const float hipHeight = CharacterRig::kRootHeight + lift;
-    const float lean = CharacterRig::kPelvisLean;
+    const float lift =
+        RunnerRig::kRideHeight - (RunnerRig::kBob * std::cos(2.0F * (phase - midStance))) - dip;
+    const float hipHeight = RunnerRig::kRootHeight + lift;
+    const float lean = RunnerRig::kPelvisLean;
 
     const float u = phase / math::kTau;
     SidePose left = legAt(u, hipHeight, lean, skeleton);
@@ -196,20 +194,20 @@ CharacterPose runPose(float phase, float dip, const CharacterSkeleton& skeleton)
     // its leg furthest back, and -1 half a cycle later with that leg furthest forward. Then the
     // left arm and shoulder are forward and back in turn, the right ones the other way.
     const float counter = std::cos(phase - (math::kTau * kContact));
-    left.upperArm = -CharacterRig::kArmSwing * counter;
-    right.upperArm = CharacterRig::kArmSwing * counter;
+    left.upperArm = -RunnerRig::kArmSwing * counter;
+    right.upperArm = RunnerRig::kArmSwing * counter;
     for (SidePose* side : {&left, &right}) {
-        side->armSpread = CharacterRig::kArmSpread;
+        side->armSpread = RunnerRig::kArmSpread;
         // The elbow closes as its arm comes forward and opens as it goes back.
-        side->elbow = CharacterRig::kElbowBend + (kElbowFollow * side->upperArm);
+        side->elbow = RunnerRig::kElbowBend + (kElbowFollow * side->upperArm);
     }
 
     return {
         .lift = lift,
         .pelvis = lean,
-        .chest = CharacterRig::kChestLean,
-        .twist = CharacterRig::kTwist * counter,
-        .head = -(lean + CharacterRig::kChestLean), // against both leans: the gaze stays level
+        .chest = RunnerRig::kChestLean,
+        .twist = RunnerRig::kTwist * counter,
+        .head = -(lean + RunnerRig::kChestLean), // against both leans: the gaze stays level
         .left = left,
         .right = right,
     };
@@ -281,9 +279,9 @@ constexpr FallKey kSeat{
     .arms = math::radians(56.0F),
     .elbow = math::radians(-9.0F),
     .spread = math::radians(12.0F),
-    .backLeft = CharacterRig::kFallFeet,
+    .backLeft = RunnerRig::kFallFeet,
     .riseLeft = 0.0F,
-    .backRight = CharacterRig::kFallFeet,
+    .backRight = RunnerRig::kFallFeet,
     .riseRight = 0.0F,
 };
 /**
@@ -298,9 +296,9 @@ constexpr FallKey kSlump{
     .arms = math::radians(-30.0F),
     .elbow = math::radians(-30.0F),
     .spread = math::radians(8.0F),
-    .backLeft = CharacterRig::kFallFeet,
+    .backLeft = RunnerRig::kFallFeet,
     .riseLeft = 0.0F,
-    .backRight = CharacterRig::kFallFeet,
+    .backRight = RunnerRig::kFallFeet,
     .riseRight = 0.0F,
 };
 
@@ -324,13 +322,13 @@ FallKey lerp(const FallKey& a, const FallKey& b, float t) noexcept {
  * the floor, and on its rear edge when it tips back.
  */
 float seatHeight(float lean) noexcept {
-    return (CharacterRig::kSeatDepth * std::cos(lean)) +
-           (CharacterRig::kSeatBack * std::sin(std::fabs(lean)));
+    return (RunnerRig::kSeatDepth * std::cos(lean)) +
+           (RunnerRig::kSeatBack * std::sin(std::fabs(lean)));
 }
 
 /** The pose of one fall key with the hips `hipHeight` m above the feet point and `shift` behind. */
-CharacterPose fallKeyPose(const FallKey& key, float hipHeight, float shift,
-                          const CharacterSkeleton& skeleton) noexcept {
+RunnerPose fallKeyPose(const FallKey& key, float hipHeight, float shift,
+                       const RunnerSkeleton& skeleton) noexcept {
     // The feet are held where the key puts them on the floor, level, while the hips travel:
     // against the hips an ankle is ahead by what the hips have gone back past it.
     SidePose left =
@@ -343,7 +341,7 @@ CharacterPose fallKeyPose(const FallKey& key, float hipHeight, float shift,
         side->elbow = key.elbow;
     }
     return {
-        .lift = hipHeight - CharacterRig::kRootHeight,
+        .lift = hipHeight - RunnerRig::kRootHeight,
         .shift = shift,
         .pelvis = key.pelvis,
         .chest = key.chest,
@@ -357,21 +355,20 @@ CharacterPose fallKeyPose(const FallKey& key, float hipHeight, float shift,
  * The fall at `time` seconds on its clock, from the joints `hit` it started with. Four beats:
  * the impact, the recoil, the seat and the slump.
  */
-CharacterPose fallPose(float time, const CharacterPose& hit,
-                       const CharacterSkeleton& skeleton) noexcept {
-    if (time < CharacterRig::kImpactTime) {
+RunnerPose fallPose(float time, const RunnerPose& hit, const RunnerSkeleton& skeleton) noexcept {
+    if (time < RunnerRig::kImpactTime) {
         // The hit: from whatever the body was doing, fast at first and then held. The hips have
         // not moved back yet.
-        const float left = 1.0F - (time / CharacterRig::kImpactTime);
+        const float left = 1.0F - (time / RunnerRig::kImpactTime);
         const float ease = 1.0F - (left * left);
-        CharacterPose pose =
-            lerp(hit, fallKeyPose(kImpact, CharacterRig::kImpactHips, 0.0F, skeleton), ease);
+        RunnerPose pose =
+            lerp(hit, fallKeyPose(kImpact, RunnerRig::kImpactHips, 0.0F, skeleton), ease);
 
         // The legs are not mixed angle by angle: a leg half way between two bent poses is
         // longer than either, and would go through the floor. Each foot goes straight from
         // where the hit left it to where the key wants it, and its leg is solved again.
-        const float hipHeight = CharacterRig::kRootHeight + pose.lift;
-        const float hitHeight = CharacterRig::kRootHeight + hit.lift;
+        const float hipHeight = RunnerRig::kRootHeight + pose.lift;
+        const float hitHeight = RunnerRig::kRootHeight + hit.lift;
         const auto leg = [&](SidePose& side, const SidePose& from, float back, float rise) {
             const FootTarget foot = footOf(from, hitHeight, hit.pelvis, skeleton);
             const SidePose solved =
@@ -390,41 +387,40 @@ CharacterPose fallPose(float time, const CharacterPose& hit,
     // them starts and ends gently. The way down does not: the arms come down faster and faster
     // and stop on the floor. Then the chest and the head settle forward.
     FallKey key{};
-    if (time < CharacterRig::kRecoilTime) {
+    if (time < RunnerRig::kRecoilTime) {
         key = lerp(kImpact, kRecoil,
-                   math::smoothstep((time - CharacterRig::kImpactTime) /
-                                    (CharacterRig::kRecoilTime - CharacterRig::kImpactTime)));
-    } else if (time < CharacterRig::kSeatTime) {
-        const float down = (time - CharacterRig::kRecoilTime) /
-                           (CharacterRig::kSeatTime - CharacterRig::kRecoilTime);
+                   math::smoothstep((time - RunnerRig::kImpactTime) /
+                                    (RunnerRig::kRecoilTime - RunnerRig::kImpactTime)));
+    } else if (time < RunnerRig::kSeatTime) {
+        const float down =
+            (time - RunnerRig::kRecoilTime) / (RunnerRig::kSeatTime - RunnerRig::kRecoilTime);
         key = lerp(kRecoil, kSeat, down * down);
     } else {
         key = lerp(kSeat, kSlump,
-                   math::smoothstep((time - CharacterRig::kSeatTime) /
-                                    (CharacterRig::kSlumpTime - CharacterRig::kSeatTime)));
+                   math::smoothstep((time - RunnerRig::kSeatTime) /
+                                    (RunnerRig::kSlumpTime - RunnerRig::kSeatTime)));
     }
 
     // The hips are thrown off the obstacle and fall: back at a steady speed, down faster and
     // faster, like anything thrown. They meet the floor at full speed and stop there.
-    const float travel = std::min((time - CharacterRig::kImpactTime) /
-                                      (CharacterRig::kSeatTime - CharacterRig::kImpactTime),
-                                  1.0F);
+    const float travel = std::min(
+        (time - RunnerRig::kImpactTime) / (RunnerRig::kSeatTime - RunnerRig::kImpactTime), 1.0F);
     float hipHeight = 0.0F;
-    if (time < CharacterRig::kSeatTime) {
-        hipHeight = std::lerp(CharacterRig::kImpactHips, seatHeight(kSeat.pelvis), travel * travel);
+    if (time < RunnerRig::kSeatTime) {
+        hipHeight = std::lerp(RunnerRig::kImpactHips, seatHeight(kSeat.pelvis), travel * travel);
     } else {
         // Seated: the pelvis rests on the floor however it is tipped, after one small rebound
         // that rises and dies away.
-        const float since = (time - CharacterRig::kSeatTime) * CharacterRig::kBounceRate;
+        const float since = (time - RunnerRig::kSeatTime) * RunnerRig::kBounceRate;
         hipHeight =
-            seatHeight(key.pelvis) + (CharacterRig::kSeatBounce * since * std::exp(1.0F - since));
+            seatHeight(key.pelvis) + (RunnerRig::kSeatBounce * since * std::exp(1.0F - since));
     }
-    return fallKeyPose(key, hipHeight, CharacterRig::kFallShift * travel, skeleton);
+    return fallKeyPose(key, hipHeight, RunnerRig::kFallShift * travel, skeleton);
 }
 
 } // namespace
 
-CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noexcept {
+RunnerPose lerp(const RunnerPose& a, const RunnerPose& b, float t) noexcept {
     return {
         .lift = std::lerp(a.lift, b.lift, t),
         .shift = std::lerp(a.shift, b.shift, t),
@@ -439,9 +435,9 @@ CharacterPose lerp(const CharacterPose& a, const CharacterPose& b, float t) noex
     };
 }
 
-/* CharacterSkeleton */
+/* RunnerSkeleton */
 
-std::optional<CharacterSkeleton> CharacterSkeleton::fromKit(const Kit& kit) {
+std::optional<RunnerSkeleton> RunnerSkeleton::fromKit(const Kit& kit) {
     bool complete = true;
     // One socket of one asset; prints the missing one, so the kit line to add is named.
     const auto socket = [&kit, &complete](std::string_view asset, std::string_view point) {
@@ -453,7 +449,7 @@ std::optional<CharacterSkeleton> CharacterSkeleton::fromKit(const Kit& kit) {
         return offset.value_or(math::Vec3{});
     };
 
-    const CharacterSkeleton skeleton{
+    const RunnerSkeleton skeleton{
         .waist = socket("runner_pelvis", "waist"),
         .hipLeft = socket("runner_pelvis", "hip_l"),
         .hipRight = socket("runner_pelvis", "hip_r"),
@@ -471,30 +467,30 @@ std::optional<CharacterSkeleton> CharacterSkeleton::fromKit(const Kit& kit) {
     return skeleton;
 }
 
-/* CharacterRig */
+/* RunnerRig */
 
-std::optional<CharacterRig> CharacterRig::create(const Kit& kit) {
-    const std::optional<CharacterSkeleton> skeleton = CharacterSkeleton::fromKit(kit);
+std::optional<RunnerRig> RunnerRig::create(const Kit& kit) {
+    const std::optional<RunnerSkeleton> skeleton = RunnerSkeleton::fromKit(kit);
     if (!skeleton) {
         return std::nullopt; // fromKit printed the reason
     }
     std::array<AssetId, kPartCount> meshes{};
-    if (!kit.resolve(kPartAssets, meshes, "character")) {
+    if (!kit.resolve(kPartAssets, meshes, "runner")) {
         return std::nullopt; // resolve printed the reason
     }
-    return CharacterRig(*skeleton, meshes);
+    return RunnerRig(*skeleton, meshes);
 }
 
-const std::array<AssetId, CharacterRig::kPartCount>& CharacterRig::meshes() const noexcept {
+const std::array<AssetId, RunnerRig::kPartCount>& RunnerRig::meshes() const noexcept {
     return meshes_;
 }
 
-CharacterPose CharacterRig::joints() const noexcept {
+RunnerPose RunnerRig::joints() const noexcept {
     // Standing into the run, then the run into the jump. Each weight moves at a steady rate
     // and goes through the S-curve, so a blend starts and ends gently.
     const float dip = dip_.value;
-    CharacterPose pose =
-        lerp(CharacterPose{}, runPose(phase_, dip, skeleton_), math::smoothstep(runWeight_));
+    RunnerPose pose =
+        lerp(RunnerPose{}, runPose(phase_, dip, skeleton_), math::smoothstep(runWeight_));
     pose = lerp(pose, airPose(rise_, dip, skeleton_), math::smoothstep(jumpWeight_));
 
     if (crashed_) {
@@ -522,7 +518,7 @@ CharacterPose CharacterRig::joints() const noexcept {
     return pose;
 }
 
-void CharacterRig::update(float deltaTime, const CharacterMotion& motion) noexcept {
+void RunnerRig::update(float deltaTime, const RunnerMotion& motion) noexcept {
     const bool airborne = motion.state == PlayerState::Airborne;
 
     if (motion.crashed) {
@@ -597,7 +593,7 @@ void CharacterRig::update(float deltaTime, const CharacterMotion& motion) noexce
     headRoll_.update(roll_.value, kHeadRate, deltaTime);
 }
 
-void CharacterRig::reset() noexcept {
+void RunnerRig::reset() noexcept {
     phase_ = 0.0F;
     jumpWeight_ = 0.0F;
     runWeight_ = 0.0F;
@@ -612,8 +608,8 @@ void CharacterRig::reset() noexcept {
     headRoll_ = {};
 }
 
-std::array<math::Mat4, CharacterRig::kPartCount>
-CharacterRig::pose(math::Vec3 feet, const CharacterPose& joints) const noexcept {
+std::array<math::Mat4, RunnerRig::kPartCount>
+RunnerRig::pose(math::Vec3 feet, const RunnerPose& joints) const noexcept {
     std::array<math::Mat4, kPartCount> matrices{};
 
     // The meshes face +z and the run goes toward -z: the root turns around, and every joint
@@ -659,33 +655,32 @@ CharacterRig::pose(math::Vec3 feet, const CharacterPose& joints) const noexcept 
     return matrices;
 }
 
-std::array<math::Mat4, CharacterRig::kPartCount>
-CharacterRig::pose(math::Vec3 feet) const noexcept {
+std::array<math::Mat4, RunnerRig::kPartCount> RunnerRig::pose(math::Vec3 feet) const noexcept {
     return pose(feet, joints());
 }
 
-float CharacterRig::phase() const noexcept {
+float RunnerRig::phase() const noexcept {
     return phase_;
 }
 
-float CharacterRig::jumpWeight() const noexcept {
+float RunnerRig::jumpWeight() const noexcept {
     return jumpWeight_;
 }
 
-float CharacterRig::runWeight() const noexcept {
+float RunnerRig::runWeight() const noexcept {
     return runWeight_;
 }
 
-float CharacterRig::fallTime() const noexcept {
+float RunnerRig::fallTime() const noexcept {
     return fallTime_;
 }
 
-float CharacterRig::breathPhase() const noexcept {
+float RunnerRig::breathPhase() const noexcept {
     return breathPhase_;
 }
 
-CharacterRig::CharacterRig(const CharacterSkeleton& skeleton,
-                           const std::array<AssetId, kPartCount>& meshes) noexcept
+RunnerRig::RunnerRig(const RunnerSkeleton& skeleton,
+                     const std::array<AssetId, kPartCount>& meshes) noexcept
     : skeleton_{skeleton}, meshes_{meshes} {}
 
 } // namespace game

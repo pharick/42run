@@ -9,17 +9,17 @@
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
-#include "game/character.hpp"
 #include "game/chunk.hpp"
-#include "game/companion.hpp"
 #include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
 #include "game/input.hpp"
 #include "game/kit.hpp"
+#include "game/kitten.hpp"
 #include "game/obstacles.hpp"
 #include "game/pattern.hpp"
 #include "game/player.hpp"
+#include "game/runner.hpp"
 #include "game/screens.hpp"
 #include "game/sky.hpp"
 #include "game/track.hpp"
@@ -47,22 +47,22 @@ using assets::makeRenderer;
 using assets::shippedTuning;
 using engine::FrameStats;
 using engine::Renderer;
-using game::CharacterRig;
-using game::CompanionRig;
 using game::Game;
 using game::GameState;
 using game::Input;
+using game::KittenRig;
 using game::Obstacle;
 using game::PlayerState;
+using game::RunnerRig;
 using harness::advance;
-using harness::catDraws;
 using harness::Draw;
-using harness::findCatHips;
+using harness::findKittenHips;
 using harness::findPart;
 using harness::inked;
 using harness::kConfirm;
 using harness::kDt;
 using harness::kEscape;
+using harness::kittenDraws;
 using harness::lightAt;
 using harness::makeGame;
 using harness::runHudQuads;
@@ -76,7 +76,7 @@ using fakegl::g;
 // ------------------------------------------------------------------ helpers
 // The draws standing on the player's feet: every pivot in a box around the runner's body, 0.4 m
 // to each side, a stride before and behind, from just above the floor to above the head. Floor
-// tiles and lane obstacles sit on the floor and never qualify, and the cat stands 0.65 m to the
+// tiles and lane obstacles sit on the floor and never qualify, and the kitten stands 0.65 m to the
 // left; the fifteen rig parts always do (the lowest pivot is an ankle, 8.5 cm up).
 std::vector<Draw> drawsAtFeet(math::Vec3 feet) {
     std::vector<Draw> out;
@@ -93,9 +93,8 @@ std::vector<Draw> drawsAtFeet(math::Vec3 feet) {
 // The runner's pelvis among `draws`: the pivot over the feet, between the lowest the run rides
 // and the standing height.
 const Draw* findPelvis(const std::vector<Draw>& draws, math::Vec3 feet) {
-    const float lowest = CharacterRig::kRootHeight + CharacterRig::kRideHeight - CharacterRig::kBob;
-    return findPart(draws, feet + math::Vec3(0.0F, lowest, 0.0F),
-                    CharacterRig::kRootHeight - lowest);
+    const float lowest = RunnerRig::kRootHeight + RunnerRig::kRideHeight - RunnerRig::kBob;
+    return findPart(draws, feet + math::Vec3(0.0F, lowest, 0.0F), RunnerRig::kRootHeight - lowest);
 }
 
 } // namespace
@@ -113,7 +112,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
     constGame.render(renderer);
     const FrameStats stats = renderer.endFrame();
 
-    // The kit chunks' placements plus the character's fifteen parts; every mesh switch is one VAO
+    // The kit chunks' placements plus the runner's fifteen parts; every mesh switch is one VAO
     // bind.
     CHECK(stats.submitted >= 2 + 15);
     CHECK(stats.uiQuads == runHudQuads(constGame)); // the run hud and nothing else
@@ -121,28 +120,28 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
     // opens in the entrance chunk, behind glass walls.
     CHECK(stats.blendedDraws > 0);
     CHECK(stats.drawCalls == stats.submitted + stats.blendedDraws + stats.uiQuads);
-    CHECK(stats.vaoBinds >= 9 + 2); // the character's nine meshes, two tiles
+    CHECK(stats.vaoBinds >= 9 + 2); // the runner's nine meshes, two tiles
     CHECK(stats.vaoBinds <= stats.drawCalls);
     CHECK(g.drawCalls == stats.drawCalls);
     CHECK(game.runTime() == before);
     CHECK(game.state() == GameState::Running);
 
-    SECTION("fifteen draws are the character, hung from the player's feet") {
+    SECTION("fifteen draws are the runner, hung from the player's feet") {
         // The renderer sorts draws by mesh, so the parts are found by where they stand: the
         // pelvis pivot is the hips, at the player's x and z, kRootHeight above the feet less
         // what the run rides low by; the other fourteen hang from it, socket by socket
-        // (test_character walks that tree).
+        // (test_runner walks that tree).
         const math::Vec3 feet = game.player().position();
         // One upload per mesh draw. The run hud's quads come last and carry no model matrix,
         // so the two recordings still line up index by index.
         REQUIRE(g.modelMatrices.size() + static_cast<std::size_t>(stats.uiQuads) ==
                 g.drawVaos.size());
         const std::vector<Draw> parts = drawsAtFeet(feet);
-        REQUIRE(parts.size() == CharacterRig::kPartCount);
+        REQUIRE(parts.size() == RunnerRig::kPartCount);
         const Draw* pelvis = findPelvis(parts, feet);
         REQUIRE(pelvis != nullptr);
         const math::Vec3 hips = translationOf(pelvis->matrix);
-        CHECK(hips.y < feet.y + CharacterRig::kRootHeight); // ten frames in, the run is on
+        CHECK(hips.y < feet.y + RunnerRig::kRootHeight); // ten frames in, the run is on
 
         // Facing -z: the model's +x axis is mirrored, and its +z axis points down the track,
         // tipped by the run's forward lean.
@@ -169,7 +168,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         CHECK(std::ranges::count_if(uses, [](const auto& use) { return use.second == 1; }) == 3);
         CHECK(std::ranges::count_if(uses, [](const auto& use) { return use.second == 2; }) == 6);
     }
-    SECTION("the character follows the player into the right lane and up into a jump") {
+    SECTION("the runner follows the player into the right lane and up into a jump") {
         game.update(kDt, Input{.play = {.right = true, .jump = true}});
         advance(game, 10);
         REQUIRE(game.player().x() > 0.1F);
@@ -183,7 +182,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         const math::Vec3 feet = game.player().position();
         const std::vector<Draw> parts = drawsAtFeet(feet);
         // In the lane and up in the air, not on the floor at x = 0.
-        CHECK(parts.size() == CharacterRig::kPartCount);
+        CHECK(parts.size() == RunnerRig::kPartCount);
         CHECK(findPelvis(parts, feet) != nullptr);
     }
     SECTION("a lane change leans the runner into it, and the lean is gone once it arrives") {
@@ -201,13 +200,13 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             const math::Vec3 feet = game.player().position();
             std::vector<Draw> parts = drawsAtFeet(feet);
             if (runnerVaos.empty()) {
-                REQUIRE(parts.size() == CharacterRig::kPartCount);
+                REQUIRE(parts.size() == RunnerRig::kPartCount);
                 for (const Draw& d : parts) {
                     runnerVaos.insert(d.vao);
                 }
             }
             std::erase_if(parts, [&](const Draw& d) { return !runnerVaos.contains(d.vao); });
-            REQUIRE(parts.size() == CharacterRig::kPartCount);
+            REQUIRE(parts.size() == RunnerRig::kPartCount);
             const Draw* pelvis = findPelvis(parts, feet);
             REQUIRE(pelvis != nullptr);
             math::Vec3 top(0.0F, -1.0e9F, 0.0F);
@@ -244,7 +243,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             const std::vector<Draw> parts = drawsAtFeet(feet);
-            REQUIRE(parts.size() >= CharacterRig::kPartCount);
+            REQUIRE(parts.size() >= RunnerRig::kPartCount);
             float lowest = 1.0e9F;
             for (const Draw& d : parts) {
                 lowest = std::min(lowest, translationOf(d.matrix).y - feet.y);
@@ -259,7 +258,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             REQUIRE(++frames < 600);
         }
         REQUIRE(game.player().state() == PlayerState::Airborne);
-        CHECK(lowestOverFeet() > CharacterRig::kAnkleHeight + 0.08F);
+        CHECK(lowestOverFeet() > RunnerRig::kAnkleHeight + 0.08F);
         // Coming down, the legs reach forward for the ground: an ankle is ahead of the hips.
         // Pushing off they trail behind them, so this tells the two ends of the jump apart.
         const float takeoff = game.player().tuning().takeoffSpeed();
@@ -296,27 +295,27 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             advance(game, 1);
             planted = std::min(planted, lowestOverFeet());
         }
-        CHECK(planted < CharacterRig::kAnkleHeight + 0.01F);
-        CHECK(planted > CharacterRig::kAnkleHeight - 0.01F);
+        CHECK(planted < RunnerRig::kAnkleHeight + 0.01F);
+        CHECK(planted > RunnerRig::kAnkleHeight - 0.01F);
     }
     SECTION("eighteen draws are the kitten: left of the player, a step behind, on the floor") {
         const math::Vec3 feet = game.player().position();
-        const math::Vec3 catFeet(feet.x + CompanionRig::kOffsetX, feet.y,
-                                 feet.z + CompanionRig::kOffsetZ);
-        const std::vector<Draw> cat = catDraws(catFeet);
-        REQUIRE(cat.size() == CompanionRig::kPartCount);
-        const Draw* hips = findCatHips(cat, catFeet);
+        const math::Vec3 kittenFeet(feet.x + KittenRig::kOffsetX, feet.y,
+                                    feet.z + KittenRig::kOffsetZ);
+        const std::vector<Draw> kitten = kittenDraws(kittenFeet);
+        REQUIRE(kitten.size() == KittenRig::kPartCount);
+        const Draw* hips = findKittenHips(kitten, kittenFeet);
         REQUIRE(hips != nullptr);
         // Ten frames in it gallops: the hip joints ride lower than they stand, which is just
         // over a centimetre under the height of straight legs.
-        CHECK(translationOf(hips->matrix).y < catFeet.y + CompanionRig::kRootHeight - 0.018F);
+        CHECK(translationOf(hips->matrix).y < kittenFeet.y + KittenRig::kRootHeight - 0.018F);
         // Facing -z like the runner: the model's +x is mirrored, and its +z points down the
         // track, tipped by the spine's pitch.
         CHECK_THAT(hips->matrix.at(0, 0), Catch::Matchers::WithinAbs(-1.0, 1e-5));
         CHECK(hips->matrix.at(2, 2) < -0.9F);
         // Twelve meshes for eighteen parts: the six leg meshes twice each, left and right.
         std::map<GLuint, int> uses;
-        for (const Draw& d : cat) {
+        for (const Draw& d : kitten) {
             ++uses[d.vao];
         }
         CHECK(uses.size() == 12);
@@ -326,17 +325,17 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         // The head is ahead of the hips and the tail behind them: the highest pivots at each end.
         float ahead = 0.0F;
         float behind = 0.0F;
-        for (const Draw& d : cat) {
+        for (const Draw& d : kitten) {
             const math::Vec3 t = translationOf(d.matrix);
-            ahead = std::max(ahead, catFeet.z - t.z);
-            behind = std::max(behind, t.z - catFeet.z);
+            ahead = std::max(ahead, kittenFeet.z - t.z);
+            behind = std::max(behind, t.z - kittenFeet.z);
         }
         CHECK(ahead > 0.15F);
         CHECK(behind > 0.05F);
-        // Nothing of the kitten stands in the character's footprint.
-        CHECK(drawsAtFeet(feet).size() == CharacterRig::kPartCount);
+        // Nothing of the kitten stands in the runner's footprint.
+        CHECK(drawsAtFeet(feet).size() == RunnerRig::kPartCount);
     }
-    SECTION("the cat arrives in the new lane after the player, and snaps there on a restart") {
+    SECTION("the kitten arrives in the new lane after the player, and snaps there on a restart") {
         for (int i = 0; i < 6; ++i) { // 0.1 s of moving right
             game.update(kDt, Input{.play = {.right = true}});
         }
@@ -351,23 +350,22 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         // The hips are the only draw at the kitten's own z, at the height of its hip joints,
         // within 1.5 m to the player's left: it is turned into the lane change, which swings
         // every other pivot off that line...
-        const float lowest =
-            CompanionRig::kRootHeight + CompanionRig::kRideHeight - CompanionRig::kBob;
+        const float lowest = KittenRig::kRootHeight + KittenRig::kRideHeight - KittenRig::kBob;
         int bodies = 0;
-        float catX = 0.0F;
+        float kittenX = 0.0F;
         for (const math::Mat4& m : g.modelMatrices) {
             const math::Vec3 t = translationOf(m);
-            if (std::fabs(t.z - (feet.z + CompanionRig::kOffsetZ)) < 1e-4F && t.x < feet.x &&
+            if (std::fabs(t.z - (feet.z + KittenRig::kOffsetZ)) < 1e-4F && t.x < feet.x &&
                 t.x > feet.x - 1.5F && t.y >= feet.y + lowest - 1e-4F &&
-                t.y <= feet.y + CompanionRig::kRootHeight + 1e-4F) {
+                t.y <= feet.y + KittenRig::kRootHeight + 1e-4F) {
                 ++bodies;
-                catX = t.x;
+                kittenX = t.x;
             }
         }
         REQUIRE(bodies == 1);
         // ...and it trails the lane change: still left of where it will settle.
-        CHECK(catX < playerX + CompanionRig::kOffsetX - 0.05F);
-        CHECK(catX > CompanionRig::kOffsetX); // but it has started moving
+        CHECK(kittenX < playerX + KittenRig::kOffsetX - 0.05F);
+        CHECK(kittenX > KittenRig::kOffsetX); // but it has started moving
 
         game.endRun();
         game.update(kDt,
@@ -378,12 +376,12 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         game.render(renderer);
         (void)renderer.endFrame();
         const math::Vec3 newFeet = game.player().position();
-        const math::Vec3 newCat(newFeet.x + CompanionRig::kOffsetX, newFeet.y,
-                                newFeet.z + CompanionRig::kOffsetZ);
+        const math::Vec3 newKitten(newFeet.x + KittenRig::kOffsetX, newFeet.y,
+                                   newFeet.z + KittenRig::kOffsetZ);
         // ...and so is the kitten, standing square: all eighteen parts around its spot.
-        const std::vector<Draw> cat = catDraws(newCat);
-        CHECK(cat.size() == CompanionRig::kPartCount);
-        CHECK(findCatHips(cat, newCat) != nullptr);
+        const std::vector<Draw> kitten = kittenDraws(newKitten);
+        CHECK(kitten.size() == KittenRig::kPartCount);
+        CHECK(findKittenHips(kitten, newKitten) != nullptr);
     }
     SECTION("the kitten sits down behind a screen and is on its feet for the next run") {
         // M4.16d, the game's side of it: game over and the menu tell the rig to sit. Seated, the
@@ -395,15 +393,15 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             game.render(renderer);
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
-            const float catX = feet.x + CompanionRig::kOffsetX;
-            const float catZ = feet.z + CompanionRig::kOffsetZ;
+            const float kittenX = feet.x + KittenRig::kOffsetX;
+            const float kittenZ = feet.z + KittenRig::kOffsetZ;
             float height = -1.0F;
             int found = 0;
             for (const math::Mat4& m : g.modelMatrices) {
                 const math::Vec3 t = translationOf(m);
                 // The hips and the tail's root are the only pivots on the kitten's own line;
                 // the hips are the lower of the two.
-                if (std::fabs(t.x - catX) < 1e-3F && std::fabs(t.z - catZ) < 1e-3F &&
+                if (std::fabs(t.x - kittenX) < 1e-3F && std::fabs(t.z - kittenZ) < 1e-3F &&
                     t.y > feet.y + 0.02F && t.y < feet.y + 0.3F) {
                     height = found == 0 ? t.y - feet.y : std::min(height, t.y - feet.y);
                     ++found;
@@ -450,15 +448,15 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         CHECK(std::fabs(leftRun.at(2, 1)) > 0.01F);
         CHECK(std::fabs(rightRun.at(2, 1)) > 0.01F);
         CHECK(std::fabs(leftRun.at(2, 1) - rightRun.at(2, 1)) > 0.05F); // not side by side
-        CHECK(hipsRun < CharacterRig::kRootHeight);                     // riding low
+        CHECK(hipsRun < RunnerRig::kRootHeight);                        // riding low
 
         game.endRun();
         game.update(kDt, Input{.menu = {.confirm = true}}); // startRun resets the rig
         const auto [leftNew, rightNew, hipsNew] = legs();
         CHECK(std::fabs(leftNew.at(2, 1)) < 1e-6F); // standing: vertical
         CHECK(std::fabs(rightNew.at(2, 1)) < 1e-6F);
-        CHECK_THAT(hipsNew, Catch::Matchers::WithinAbs(
-                                static_cast<double>(CharacterRig::kRootHeight), 1e-5));
+        CHECK_THAT(hipsNew,
+                   Catch::Matchers::WithinAbs(static_cast<double>(RunnerRig::kRootHeight), 1e-5));
     }
     SECTION("a crash seats the runner behind where it hit, breathing, until the next run") {
         // M4.15e, the game's side of it: on the game-over screen the rig is told it crashed and
@@ -471,7 +469,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         {
             const math::Vec3 feet = game.player().position();
             const std::vector<Draw> parts = drawsAtFeet(feet);
-            REQUIRE(parts.size() == CharacterRig::kPartCount);
+            REQUIRE(parts.size() == RunnerRig::kPartCount);
             const Draw* pelvis = findPelvis(parts, feet);
             REQUIRE(pelvis != nullptr);
             pelvisVao = pelvis->vao;
@@ -511,7 +509,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
                     seen.head = g.modelMatrices[i];
                 }
             }
-            REQUIRE(seen.parts == CharacterRig::kPartCount);
+            REQUIRE(seen.parts == RunnerRig::kPartCount);
             return seen;
         };
         const Seen running = look();
@@ -528,9 +526,9 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         advance(game, 84);        // a second and a half in all: down
         const Seen seated = look();
         CHECK_THAT(seated.hips.z,
-                   Catch::Matchers::WithinAbs(static_cast<double>(CharacterRig::kFallShift), 1e-4));
+                   Catch::Matchers::WithinAbs(static_cast<double>(RunnerRig::kFallShift), 1e-4));
         CHECK(seated.hips.y < 0.25F);
-        CHECK(seated.hips.y > CharacterRig::kSeatDepth - 1e-4F);
+        CHECK(seated.hips.y > RunnerRig::kSeatDepth - 1e-4F);
         CHECK(seated.lowest > 0.05F); // nothing through the floor: the lowest pivot is an ankle
         CHECK_THAT(seated.hips.x, Catch::Matchers::WithinAbs(0.0, 1e-5));
         // The run itself has stopped where it was: the fall is the rig's, not the player's.
@@ -554,8 +552,8 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         REQUIRE(game.state() == GameState::Running);
         const Seen again = look();
         CHECK_THAT(again.hips.z, Catch::Matchers::WithinAbs(0.0, 1e-6));
-        CHECK_THAT(again.hips.y, Catch::Matchers::WithinAbs(
-                                     static_cast<double>(CharacterRig::kRootHeight), 1e-5));
+        CHECK_THAT(again.hips.y,
+                   Catch::Matchers::WithinAbs(static_cast<double>(RunnerRig::kRootHeight), 1e-5));
     }
     SECTION("a crash in the air comes down before it sits") {
         // The pelvis among the draws, by its VAO, from the frame above: the hips' pivot.
@@ -597,7 +595,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         // until the touchdown: the flight is longer than kRecoilTime, and without the wait the
         // runner would be seated the moment it lands. The seat comes kSeatTime - kRecoilTime
         // after the touchdown: 8 frames on the hips are still coming down, 6 more and they rest.
-        REQUIRE(static_cast<float>(frames) * kDt > CharacterRig::kRecoilTime);
+        REQUIRE(static_cast<float>(frames) * kDt > RunnerRig::kRecoilTime);
         const auto hipsOverFloor = [&] {
             g.modelMatrices.clear();
             g.drawVaos.clear();
@@ -642,9 +640,9 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
                 ++nearby;
             }
         }
-        CHECK(nearby >= CharacterRig::kPartCount);
-        CHECK_THAT(lowest, Catch::Matchers::WithinAbs(
-                               static_cast<double>(CharacterRig::kAnkleHeight), 2e-3));
+        CHECK(nearby >= RunnerRig::kPartCount);
+        CHECK_THAT(lowest,
+                   Catch::Matchers::WithinAbs(static_cast<double>(RunnerRig::kAnkleHeight), 2e-3));
     }
     SECTION("the same again on the game-over screen") {
         game.endRun();
@@ -660,7 +658,7 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
     advance(game, 1); // the camera is placed in update
 
     // (0, floor + 2.5, z + kCameraBack) looking at (0, floor + 1.1, z - 8): behind and above, down
-    // the track, and it does not sway with the player's x. 4.5 m back keeps the feet, the cat at
+    // the track, and it does not sway with the player's x. 4.5 m back keeps the feet, the kitten at
     // z + 0.3 and the outer lanes inside a 50-degree frame (M3.4). The camera rides the floor
     // under the player, which is 0 for the first 24 m: the generator's first three picks are flat.
     const auto expectCamera = [&](float z) {
@@ -1377,7 +1375,7 @@ TEST_CASE("Game blends the feet and the chase camera between the last two steps"
             CHECK(cam.up == stepStart.up);
         }
     }
-    SECTION("render moves only the runner and the cat, by the blended step") {
+    SECTION("render moves only the runner and the kitten, by the blended step") {
         const auto modelsAt = [&](float alpha) {
             g.modelMatrices.clear();
             renderer.beginFrame(1280, 720, game.camera(alpha));
@@ -1404,7 +1402,7 @@ TEST_CASE("Game blends the feet and the chase camera between the last two steps"
             CHECK_THAT(half[i].m[14] - start[i].m[14],
                        Catch::Matchers::WithinAbs(static_cast<double>(dz * 0.5F), 1e-4));
         }
-        CHECK(moved == CharacterRig::kPartCount + CompanionRig::kPartCount);
+        CHECK(moved == RunnerRig::kPartCount + KittenRig::kPartCount);
     }
     SECTION("render with the default alpha draws the current step") {
         g.modelMatrices.clear();

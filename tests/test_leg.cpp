@@ -17,7 +17,7 @@ using rig::within;
 
 namespace {
 
-// The runner's bones, as test_character.cpp has them; any pair would do.
+// The runner's bones, as test_runner.cpp has them; any pair would do.
 constexpr float kThigh = 0.375F; // hip to knee
 constexpr float kShin = 0.34F;   // knee to ankle
 

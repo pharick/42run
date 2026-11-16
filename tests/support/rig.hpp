@@ -1,7 +1,7 @@
-// What the two rig tests share, test_character.cpp and test_companion.cpp: the matchers, where a
+// What the two rig tests share, test_runner.cpp and test_kitten.cpp: the matchers, where a
 // part of a posed rig lands, the kit text a rig is built from, and a rig's real meshes as points.
-// The helpers that touch a rig's own types are templates over them, so CharacterRig and
-// CompanionRig both fit.
+// The helpers that touch a rig's own types are templates over them, so RunnerRig and
+// KittenRig both fit.
 //
 // Usage: name each helper once at the top of the test, `using rig::pivot;`, and call it bare. The
 // tests call their rig `rig`, and `rig::pivot(rig.pose(...), ...)` next to that reads badly.

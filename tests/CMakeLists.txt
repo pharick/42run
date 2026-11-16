@@ -136,16 +136,16 @@ run_add_test(test_difficulty test_difficulty.cpp LIBS game)
 # kit's triangle column cross-checked against the OBJ files.
 run_add_test(test_mesh_registry test_mesh_registry.cpp ASSETS LIBS game platform)
 
-# M3.3: the character rig - sockets from assets/kit.txt, the distance-driven walk cycle, the
+# M3.3: the runner's rig - sockets from assets/kit.txt, the distance-driven walk cycle, the
 # jump pose blend and the fifteen part matrices (pure math, no GL).
-run_add_test(test_character test_character.cpp ASSETS LIBS game platform)
+run_add_test(test_runner test_runner.cpp ASSETS LIBS game platform)
 
 # M4.19f: solveLeg, the two-bone leg solver both rigs use (game/leg.hpp) - pure maths.
 run_add_test(test_leg test_leg.cpp LIBS game)
 
-# M3.4: the cat companion - sockets from assets/kit.txt, the lagging lane follow, bob, tail clock
+# M3.4: the kitten - sockets from assets/kit.txt, the lagging lane follow, bob, tail clock
 # and the eighteen part matrices (pure math, no GL).
-run_add_test(test_companion test_companion.cpp ASSETS LIBS game platform)
+run_add_test(test_kitten test_kitten.cpp ASSETS LIBS game platform)
 
 # M3.5: collectibles - lane occupancy from the chunk files resolved against the kit by hand, then
 # the pooled pickups, rows, score and pops (pure logic, no GL).

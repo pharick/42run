@@ -1,4 +1,4 @@
-#include "game/companion.hpp"
+#include "game/kitten.hpp"
 
 #include "engine/math/constants.hpp"
 #include "game/leg.hpp"
@@ -11,8 +11,8 @@ namespace game {
 
 namespace {
 
-/** The kit asset drawn for each part, indexed by CompanionRig::Part. */
-constexpr std::array<std::string_view, CompanionRig::kPartCount> kPartAssets{
+/** The kit asset drawn for each part, indexed by KittenRig::Part. */
+constexpr std::array<std::string_view, KittenRig::kPartCount> kPartAssets{
     "kitten_hips",      "kitten_chest",     "kitten_head",      "kitten_upper_arm",
     "kitten_forearm",   "kitten_front_paw", "kitten_upper_arm", "kitten_forearm",
     "kitten_front_paw", "kitten_thigh",     "kitten_shank",     "kitten_hind_paw",
@@ -21,7 +21,7 @@ constexpr std::array<std::string_view, CompanionRig::kPartCount> kPartAssets{
 };
 
 /** The share of the gallop one paw is planted for. */
-constexpr float kContact{CompanionRig::kContactLength / CompanionRig::kStrideLength};
+constexpr float kContact{KittenRig::kContactLength / KittenRig::kStrideLength};
 /** The share of the cycle where the hips are lowest: the front pair on the ground. */
 constexpr float kLowest{0.1F};
 constexpr float kHipsMean{math::radians(2.0F)};  // radians, the gallop's hips pitch at rest
@@ -39,7 +39,7 @@ struct PawTarget {
  * where the four paws are. The legs' angles are solved from it, so the paws are where it says
  * whatever the spine does, and two of these blend into a third that still stands on the floor.
  */
-struct CatTargets {
+struct KittenTargets {
     float lift{0.0F};     // m, hip joints against kRootHeight
     float hips{0.0F};     // radians, positive nose down
     float chest{0.0F};    // radians, on top of the hips
@@ -55,7 +55,7 @@ struct CatTargets {
 
 /** Standing: the legs a little bent, the front paws just behind the shoulders, the tail a question
  * mark. */
-constexpr CatTargets kStand{
+constexpr KittenTargets kStand{
     .lift = -0.012F,
     .gaze = math::radians(-6.0F),
     .tailBase = math::radians(-30.0F),
@@ -68,7 +68,7 @@ constexpr CatTargets kStand{
  * Sitting: the hips down and pitched back, the hind legs folded under them, the front legs
  * straight under the shoulders, which have come back with the spine; the tail laid behind.
  */
-constexpr CatTargets kSit{
+constexpr KittenTargets kSit{
     .lift = -0.13F,
     .hips = math::radians(-45.0F),
     .chest = math::radians(-2.0F),
@@ -95,7 +95,7 @@ PawTarget lerp(const PawTarget& a, const PawTarget& b, float t) noexcept {
     };
 }
 
-CatTargets lerp(const CatTargets& a, const CatTargets& b, float t) noexcept {
+KittenTargets lerp(const KittenTargets& a, const KittenTargets& b, float t) noexcept {
     return {
         .lift = std::lerp(a.lift, b.lift, t),
         .hips = std::lerp(a.hips, b.hips, t),
@@ -111,7 +111,7 @@ CatTargets lerp(const CatTargets& a, const CatTargets& b, float t) noexcept {
     };
 }
 
-CatSidePose lerp(const CatSidePose& a, const CatSidePose& b, float t) noexcept {
+KittenSidePose lerp(const KittenSidePose& a, const KittenSidePose& b, float t) noexcept {
     return {
         .upperArm = std::lerp(a.upperArm, b.upperArm, t),
         .forearm = std::lerp(a.forearm, b.forearm, t),
@@ -128,18 +128,18 @@ CatSidePose lerp(const CatSidePose& a, const CatSidePose& b, float t) noexcept {
  * which leaves the ground and meets it again at that speed.
  */
 PawTarget pawAt(float u) noexcept {
-    const float half = CompanionRig::kContactLength / 2.0F;
+    const float half = KittenRig::kContactLength / 2.0F;
     if (u < kContact) {
-        return {.forward = half - (CompanionRig::kStrideLength * u)};
+        return {.forward = half - (KittenRig::kStrideLength * u)};
     }
     const float t = (u - kContact) / (1.0F - kContact);
     const float ease = math::smoothstep(t);
-    const float speed = -CompanionRig::kStrideLength * (1.0F - kContact); // m per unit t
+    const float speed = -KittenRig::kStrideLength * (1.0F - kContact); // m per unit t
     const float arc = std::sin(math::kPi * t);
     return {
         .forward = (half * ((2.0F * ease) - 1.0F)) + (speed * (t - ease)),
-        .rise = CompanionRig::kPawLift * arc,
-        .pitch = CompanionRig::kPawPitch * arc,
+        .rise = KittenRig::kPawLift * arc,
+        .pitch = KittenRig::kPawPitch * arc,
     };
 }
 
@@ -153,34 +153,34 @@ float wrapCycle(float cycles) noexcept {
  * the hind pair almost together half a cycle later, and between the pairs the kitten is in the
  * air, gathered with the back arched or stretched out long.
  */
-CatTargets gallopTargets(float phase) noexcept {
+KittenTargets gallopTargets(float phase) noexcept {
     const float u = phase / math::kTau;
     // 1 where the back is most arched, in the gathered flight; -1 half a cycle on, stretched.
-    const float arch = std::cos(math::kTau * (u - CompanionRig::kGather));
-    const float rock = CompanionRig::kHipsRock * arch;
+    const float arch = std::cos(math::kTau * (u - KittenRig::kGather));
+    const float rock = KittenRig::kHipsRock * arch;
     return {
         // Lowest as each pair takes the ground, highest in the two flights between: twice a
         // cycle.
-        .lift = CompanionRig::kRideHeight -
-                (CompanionRig::kBob * std::cos(2.0F * math::kTau * (u - kLowest))),
+        .lift = KittenRig::kRideHeight -
+                (KittenRig::kBob * std::cos(2.0F * math::kTau * (u - kLowest))),
         .hips = kHipsMean + rock,
-        .chest = kChestMean + (CompanionRig::kChestArch * arch),
+        .chest = kChestMean + (KittenRig::kChestArch * arch),
         .gaze = kGallopGaze,
         // The tail gives back most of the hips' rock, each link less than the one before: it
         // tries to stay where it is while the spine pitches under it.
-        .tailBase = kStreamBase - (CompanionRig::kTailHold * rock),
-        .tailMid = kStreamMid - (0.5F * CompanionRig::kTailHold * rock),
-        .tailTip = kStreamTip - (0.25F * CompanionRig::kTailHold * rock),
-        .frontLeft = pawAt(wrapCycle(u - CompanionRig::kLandFrontLeft)),
-        .frontRight = pawAt(wrapCycle(u - CompanionRig::kLandFrontRight)),
-        .hindLeft = pawAt(wrapCycle(u - CompanionRig::kLandHindLeft)),
-        .hindRight = pawAt(wrapCycle(u - CompanionRig::kLandHindRight)),
+        .tailBase = kStreamBase - (KittenRig::kTailHold * rock),
+        .tailMid = kStreamMid - (0.5F * KittenRig::kTailHold * rock),
+        .tailTip = kStreamTip - (0.25F * KittenRig::kTailHold * rock),
+        .frontLeft = pawAt(wrapCycle(u - KittenRig::kLandFrontLeft)),
+        .frontRight = pawAt(wrapCycle(u - KittenRig::kLandFrontRight)),
+        .hindLeft = pawAt(wrapCycle(u - KittenRig::kLandHindLeft)),
+        .hindRight = pawAt(wrapCycle(u - KittenRig::kLandHindRight)),
     };
 }
 
 /** The stand eased into the sit by `sit`, then into the gallop by `run`, both in [0, 1]. */
-CatTargets blendedTargets(float phase, float run, float sit) noexcept {
-    const CatTargets still = lerp(kStand, kSit, math::smoothstep(sit));
+KittenTargets blendedTargets(float phase, float run, float sit) noexcept {
+    const KittenTargets still = lerp(kStand, kSit, math::smoothstep(sit));
     return lerp(still, gallopTargets(phase), math::smoothstep(run));
 }
 
@@ -195,8 +195,8 @@ math::Vec3 pitched(const math::Vec3& v, float angle) noexcept {
  * The joint angles that meet `targets`. The tail's three angles are the targets' curl as it is;
  * the yaw, the head's yaw and the sweep stay zero.
  */
-CatPose poseOf(const CatTargets& targets, const CatSkeleton& skeleton) noexcept {
-    const float hipHeight = CompanionRig::kRootHeight + targets.lift;
+KittenPose poseOf(const KittenTargets& targets, const KittenSkeleton& skeleton) noexcept {
+    const float hipHeight = KittenRig::kRootHeight + targets.lift;
     const float spine = targets.hips + targets.chest; // the chest's pitch in the world
 
     // Where the spine carries the shoulders, against the hip joints. The hips' pitch turns
@@ -206,7 +206,7 @@ CatPose poseOf(const CatTargets& targets, const CatSkeleton& skeleton) noexcept 
         pitched(skeleton.waist, targets.hips) + pitched(skeleton.shoulderLeft, spine);
     const float shoulderRest = skeleton.waist.z + skeleton.shoulderLeft.z;
 
-    CatPose pose{
+    KittenPose pose{
         .lift = targets.lift,
         .hips = targets.hips,
         .chest = targets.chest,
@@ -216,12 +216,12 @@ CatPose poseOf(const CatTargets& targets, const CatSkeleton& skeleton) noexcept 
         .tailTip = targets.tailTip,
     };
 
-    const auto front = [&](const PawTarget& paw, CatSidePose& side) {
+    const auto front = [&](const PawTarget& paw, KittenSidePose& side) {
         // A paw's place is given against the shoulder's place at rest, so it stays put on the
         // floor while the spine moves the shoulder over it. The elbow points back where a knee
         // points forward: solve the mirror image and turn the angles round.
         const float forward = (shoulderRest + paw.forward) - shoulder.z;
-        const float down = hipHeight + shoulder.y - CompanionRig::kFrontPawHeight - paw.rise;
+        const float down = hipHeight + shoulder.y - KittenRig::kFrontPawHeight - paw.rise;
         const LegAngles mirror =
             solveLeg(math::length(skeleton.elbow), math::length(skeleton.wrist), -forward, down);
         const float upper = -mirror.thigh; // from straight down, positive back
@@ -230,10 +230,10 @@ CatPose poseOf(const CatTargets& targets, const CatSkeleton& skeleton) noexcept 
         side.forearm = bend;
         side.frontPaw = paw.pitch - (upper + bend);
     };
-    const auto hind = [&](const PawTarget& paw, CatSidePose& side) {
+    const auto hind = [&](const PawTarget& paw, KittenSidePose& side) {
         const LegAngles leg =
             solveLeg(math::length(skeleton.knee), math::length(skeleton.hock), paw.forward,
-                     hipHeight - CompanionRig::kHindPawHeight - paw.rise);
+                     hipHeight - KittenRig::kHindPawHeight - paw.rise);
         side.thigh = leg.thigh - targets.hips; // the thigh hangs from the pitched hips
         side.shank = leg.knee;
         side.hindPaw = paw.pitch - (leg.thigh + leg.knee);
@@ -247,7 +247,7 @@ CatPose poseOf(const CatTargets& targets, const CatSkeleton& skeleton) noexcept 
 
 } // namespace
 
-CatPose lerp(const CatPose& a, const CatPose& b, float t) noexcept {
+KittenPose lerp(const KittenPose& a, const KittenPose& b, float t) noexcept {
     return {
         .lift = std::lerp(a.lift, b.lift, t),
         .yaw = std::lerp(a.yaw, b.yaw, t),
@@ -264,9 +264,9 @@ CatPose lerp(const CatPose& a, const CatPose& b, float t) noexcept {
     };
 }
 
-/* CatSkeleton */
+/* KittenSkeleton */
 
-std::optional<CatSkeleton> CatSkeleton::fromKit(const Kit& kit) {
+std::optional<KittenSkeleton> KittenSkeleton::fromKit(const Kit& kit) {
     bool complete = true;
     // One socket of one asset; prints the missing one, so the kit line to add is named.
     const auto socket = [&kit, &complete](std::string_view asset, std::string_view point) {
@@ -278,7 +278,7 @@ std::optional<CatSkeleton> CatSkeleton::fromKit(const Kit& kit) {
         return offset.value_or(math::Vec3{});
     };
 
-    const CatSkeleton skeleton{
+    const KittenSkeleton skeleton{
         .waist = socket("kitten_hips", "waist"),
         .hipLeft = socket("kitten_hips", "hip_l"),
         .hipRight = socket("kitten_hips", "hip_r"),
@@ -299,25 +299,25 @@ std::optional<CatSkeleton> CatSkeleton::fromKit(const Kit& kit) {
     return skeleton;
 }
 
-/* CompanionRig */
+/* KittenRig */
 
-std::optional<CompanionRig> CompanionRig::create(const Kit& kit) {
-    const std::optional<CatSkeleton> skeleton = CatSkeleton::fromKit(kit);
+std::optional<KittenRig> KittenRig::create(const Kit& kit) {
+    const std::optional<KittenSkeleton> skeleton = KittenSkeleton::fromKit(kit);
     if (!skeleton) {
         return std::nullopt; // fromKit printed the reason
     }
     std::array<AssetId, kPartCount> meshes{};
-    if (!kit.resolve(kPartAssets, meshes, "companion")) {
+    if (!kit.resolve(kPartAssets, meshes, "kitten")) {
         return std::nullopt; // resolve printed the reason
     }
-    return CompanionRig(*skeleton, meshes);
+    return KittenRig(*skeleton, meshes);
 }
 
-const std::array<AssetId, CompanionRig::kPartCount>& CompanionRig::meshes() const noexcept {
+const std::array<AssetId, KittenRig::kPartCount>& KittenRig::meshes() const noexcept {
     return meshes_;
 }
 
-void CompanionRig::update(float deltaTime, const CompanionMotion& motion) noexcept {
+void KittenRig::update(float deltaTime, const KittenMotion& motion) noexcept {
     // Ease x toward the target
     const float targetX = motion.playerX + kOffsetX;
     const float alpha = 1.0F - std::exp(-deltaTime / kLaneLag);
@@ -351,7 +351,7 @@ void CompanionRig::update(float deltaTime, const CompanionMotion& motion) noexce
     // Each link of the tail chases its angle on a softer spring than the one before, so a
     // change runs down the tail and the tip arrives last. The sweep trails the turn, and wags
     // on the clock while the kitten is not galloping.
-    const CatTargets targets = blendedTargets(phase_, runWeight_, sitWeight_);
+    const KittenTargets targets = blendedTargets(phase_, runWeight_, sitWeight_);
     tailBase_.update(targets.tailBase, kTailBaseRate, deltaTime);
     tailMid_.update(targets.tailMid, kTailMidRate, deltaTime);
     tailTip_.update(targets.tailTip, kTailTipRate, deltaTime);
@@ -359,7 +359,7 @@ void CompanionRig::update(float deltaTime, const CompanionMotion& motion) noexce
     tailSweep_.update(wag - (turn * kMaxSweep), kTailBaseRate, deltaTime);
 }
 
-void CompanionRig::reset(float playerX) noexcept {
+void KittenRig::reset(float playerX) noexcept {
     x_ = playerX + kOffsetX;
     phase_ = 0.0F;
     tailPhase_ = 0.0F;
@@ -374,8 +374,8 @@ void CompanionRig::reset(float playerX) noexcept {
     tailTip_ = {.value = kStand.tailTip};
 }
 
-CatPose CompanionRig::joints() const noexcept {
-    CatPose pose = poseOf(blendedTargets(phase_, runWeight_, sitWeight_), skeleton_);
+KittenPose KittenRig::joints() const noexcept {
+    KittenPose pose = poseOf(blendedTargets(phase_, runWeight_, sitWeight_), skeleton_);
     // The springs hold the turn and the tail. The head's spring is its turn in the world, and
     // the joint is that against the body's.
     pose.yaw = yaw_.value;
@@ -387,8 +387,8 @@ CatPose CompanionRig::joints() const noexcept {
     return pose;
 }
 
-std::array<math::Mat4, CompanionRig::kPartCount>
-CompanionRig::pose(float floorY, float z, const CatPose& joints) const noexcept {
+std::array<math::Mat4, KittenRig::kPartCount>
+KittenRig::pose(float floorY, float z, const KittenPose& joints) const noexcept {
     std::array<math::Mat4, kPartCount> matrices{};
 
     // The meshes face +z and the run goes toward -z: the root turns around, less the yaw, which
@@ -416,7 +416,7 @@ CompanionRig::pose(float floorY, float z, const CatPose& joints) const noexcept 
         matrices[i + 2] = matrices[i + 1] * math::translate(bottom) * math::rotateX(bottomAngle);
     };
     const auto legs = [&](Part arm, Part leg, const math::Vec3& shoulder, const math::Vec3& hip,
-                          const CatSidePose& side) {
+                          const KittenSidePose& side) {
         limb(arm, chest, shoulder, skeleton_.elbow, skeleton_.wrist, side.upperArm, side.forearm,
              side.frontPaw);
         limb(leg, hips, hip, skeleton_.knee, skeleton_.hock, side.thigh, side.shank, side.hindPaw);
@@ -435,33 +435,33 @@ CompanionRig::pose(float floorY, float z, const CatPose& joints) const noexcept 
     return matrices;
 }
 
-std::array<math::Mat4, CompanionRig::kPartCount> CompanionRig::pose(float floorY,
-                                                                    float z) const noexcept {
+std::array<math::Mat4, KittenRig::kPartCount> KittenRig::pose(float floorY,
+                                                              float z) const noexcept {
     return pose(floorY, z, joints());
 }
 
-float CompanionRig::x() const noexcept {
+float KittenRig::x() const noexcept {
     return x_;
 }
 
-float CompanionRig::phase() const noexcept {
+float KittenRig::phase() const noexcept {
     return phase_;
 }
 
-float CompanionRig::tailPhase() const noexcept {
+float KittenRig::tailPhase() const noexcept {
     return tailPhase_;
 }
 
-float CompanionRig::runWeight() const noexcept {
+float KittenRig::runWeight() const noexcept {
     return runWeight_;
 }
 
-float CompanionRig::sitWeight() const noexcept {
+float KittenRig::sitWeight() const noexcept {
     return sitWeight_;
 }
 
-CompanionRig::CompanionRig(const CatSkeleton& skeleton,
-                           const std::array<AssetId, kPartCount>& meshes) noexcept
+KittenRig::KittenRig(const KittenSkeleton& skeleton,
+                     const std::array<AssetId, kPartCount>& meshes) noexcept
     : skeleton_{skeleton}, meshes_{meshes} {
     reset(0.0F);
 }

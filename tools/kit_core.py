@@ -4,7 +4,7 @@ with its OBJ writer, the primitives, and the KIT registry that register() fills.
 
 The meshes are grid-snapped and low-poly, and their UVs point at swatches of a single palette
 PNG (palette.png). The piece modules (kit_base.py, kit_concept.py, kit_campus.py, kit_runner.py,
-kit_cat.py) build meshes from these and register them; kitgen.py exports what is registered.
+kit_kitten.py) build meshes from these and register them; kitgen.py exports what is registered.
 This module imports none of them.
 
 Conventions (match them in your engine):

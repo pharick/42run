@@ -72,7 +72,7 @@ def toe_paw(height: float, length: float, color_top: str = FUR) -> Mesh:
     return m
 
 
-def build_cat_kit():
+def build_kitten_kit():
     notes = "Kitten v2 (concept sheet). Faces +Z; pivot = "
 
     # ---------------------------------------------------------------- hips: rump and belly

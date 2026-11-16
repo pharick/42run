@@ -265,7 +265,7 @@ TEST_CASE("composition order matches the kit's T @ RY @ RX", "[engine][math][tra
         math::transformPoint(math::rotateY(0.4F), math::transformPoint(math::rotateX(-1.1F), p)));
     CHECK_THAT(math::transformPoint(g, p), IsApprox(stepwise));
 
-    // Character rig: root @ T(joint) @ RX(stride) keeps the joint itself in place.
+    // Runner rig: root @ T(joint) @ RX(stride) keeps the joint itself in place.
     const Vec3 shoulder = v3(0.25F, 1.35F, 0.0F);
     const Mat4 arm = math::translate(shoulder) * math::rotateX(math::radians(35.0F));
     CHECK_THAT(math::transformPoint(arm, Vec3{}), IsApprox(shoulder));

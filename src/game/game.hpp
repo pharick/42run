@@ -3,18 +3,18 @@
 #include "engine/camera.hpp"
 #include "engine/font.hpp"
 #include "engine/renderer.hpp"
-#include "game/character.hpp"
 #include "game/collectibles.hpp"
-#include "game/companion.hpp"
 #include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/generator.hpp"
 #include "game/input.hpp"
 #include "game/inspector.hpp"
 #include "game/kit.hpp"
+#include "game/kitten.hpp"
 #include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
+#include "game/runner.hpp"
 #include "game/sky.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
@@ -114,7 +114,7 @@ public:
      * Menu: `confirm` starts the loaded run. Running: `pause` pauses, else the run advances:
      * player input, speed from the difficulty curve, the move split into sub-steps of at most
      * kMaxStep with a collision test after each, then the camera. Paused: `confirm` or `resume`
-     * resumes. GameOver: the runner falls and the companion sits; `confirm` retries with the
+     * resumes. GameOver: the runner falls and the kitten sits; `confirm` retries with the
      * next seed. On each of the three screens `back` asks to quit. The inspect toggle works in
      * any state, and `resume` leaves the orbit walk. Keeps the feet and the camera it started
      * from, so render() and camera() can blend from them. Never allocates.
@@ -123,7 +123,7 @@ public:
     /**
      * Submits chunks, player, the distance and score (not on the menu), the state's screen (not
      * while inspecting) and the inspector's overlay. Behind a screen the post pass darkens the
-     * picture so the text reads. The player and the companion stand at the feet blended by `alpha`:
+     * picture so the text reads. The player and the kitten stand at the feet blended by `alpha`:
      * 0 where the last step started, 1 where it ended.
      */
     void render(engine::Renderer& renderer, float alpha = 1.0F) const;
@@ -185,10 +185,9 @@ private:
         std::size_t count{0}; // filled so far
     };
 
-    explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit,
-                  CharacterRig characterRig, CompanionRig companionRig,
-                  CollectibleField collectibles, ObstacleField obstacles, engine::Font font,
-                  std::uint32_t seed, GameTuning tuning);
+    explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig,
+                  KittenRig kittenRig, CollectibleField collectibles, ObstacleField obstacles,
+                  engine::Font font, std::uint32_t seed, GameTuning tuning);
 
     /** Sets the sky, the fog and the post settings; the orbit walk gets no fog and no post. */
     void applyAtmosphere(engine::Renderer& renderer, const SkyState& sky) const;
@@ -228,8 +227,8 @@ private:
     Kit kit_;
     engine::Font font_; // the interface font
 
-    CharacterRig characterRig_;
-    CompanionRig companionRig_;
+    RunnerRig runnerRig_;
+    KittenRig kittenRig_;
 
     CollectibleField collectibles_;
     ObstacleField obstacles_;
