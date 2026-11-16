@@ -46,26 +46,6 @@ void Inspector::update(const InspectInput& input, std::span<const PlacedChunk> c
     orbitCamera_.zoom(input.zoom);
 }
 
-void Inspector::render(engine::Renderer& renderer, const Aabb& playerBox,
-                       const ObstacleField& obstacles) const {
-    if (!active_ || !wireframes_) {
-        return;
-    }
-
-    const auto wire = [&](const Aabb& box) {
-        renderer.submitWireframe(unitCubeMesh_,
-                                 math::translate(box.min) * math::scale(box.max - box.min));
-    };
-    wire(playerBox);
-
-    for (const Obstacle& obstacle : obstacles.items()) {
-        if (!obstacle.live) {
-            continue;
-        }
-        wire(obstacle.box);
-    }
-}
-
 bool Inspector::active() const noexcept {
     return active_;
 }

@@ -6,6 +6,7 @@
 #include "game/chunk.hpp"
 #include "game/daylight.hpp"
 #include "game/game.hpp"
+#include "game/game_view.hpp"
 #include "game/input.hpp"
 #include "game/sky.hpp"
 #include "game/track.hpp"
@@ -26,6 +27,7 @@ using assets::shippedTuning;
 using engine::Renderer;
 using game::Game;
 using game::GameState;
+using game::GameView;
 using game::Input;
 using harness::advance;
 using harness::kConfirm;
@@ -34,6 +36,7 @@ using harness::kEscape;
 using harness::lightAt;
 using harness::makeGame;
 using harness::makeMenuGame;
+using harness::makeView;
 
 namespace {
 
@@ -43,14 +46,15 @@ using fakegl::g;
 
 // ------------------------------------------------------------------ M4.6b: the sky
 // M4.6b: a screen no longer tints the sky. The post pass darkens the finished picture instead
-// (the post case in test_game_render.cpp), so the sky a screen uploads is the run's.
+// (the post case in test_game_view.cpp), so the sky a screen uploads is the run's.
 TEST_CASE("The sky is the clock's in every state", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeMenuGame(7);
+    const GameView view = makeView(game);
     const auto frame = [&] {
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
     };
     // The sky as skyAt gives it for the game's clock.
@@ -214,6 +218,7 @@ TEST_CASE("The sky, the fog and the daylight move together through a day", "[gam
     game::GameTuning tuning = shippedTuning();
     tuning.sky = game::SkyTuning{.dayLength = 12.0F, .startTime = 0.0F}; // a day in 12 s
     Game game = makeGame(7, tuning);
+    const GameView view = makeView(game);
     game.setGhost(true);
 
     float darkestOpenSky = 1.0F;
@@ -222,7 +227,7 @@ TEST_CASE("The sky, the fog and the daylight move together through a day", "[gam
     for (int tenth = 0; tenth < 120; ++tenth) { // one whole day, sampled ten times a second
         advance(game, 6);
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
 
         const game::SkyState sky = game::skyAt(game.timeOfDay());

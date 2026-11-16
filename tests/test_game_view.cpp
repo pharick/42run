@@ -1,18 +1,20 @@
-// game::Game, what a frame submits: the scene and the chase camera, the run hud, fog, the
-// brightness zone of each slot, the point lights, the post pass and the blend between two steps,
-// and that a steady-state frame allocates nothing. Every frame goes through support/fake_gl.hpp
-// with the real assets/ copy, and the uniforms it recorded are read back. The run itself is in
-// test_game.cpp.
+// game::GameView, what a frame of a Game submits: the scene and the chase camera, the run hud,
+// fog, the brightness zone of each slot, the point lights, the post pass and the blend between
+// two steps, and that a steady-state frame allocates nothing. Also what the view loads and owns.
+// Every frame goes through support/fake_gl.hpp with the real assets/ copy, and the uniforms it
+// recorded are read back. The run itself is in test_game.cpp.
 
 #include "engine/camera.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/renderer.hpp"
+#include "game/aabb.hpp"
 #include "game/chunk.hpp"
 #include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
+#include "game/game_view.hpp"
 #include "game/input.hpp"
 #include "game/kit.hpp"
 #include "game/kitten.hpp"
@@ -24,10 +26,13 @@
 #include "game/sky.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
+#include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/capture_stderr.hpp"
 #include "support/fake_gl.hpp"
 #include "support/game_assets.hpp"
 #include "support/game_harness.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -36,8 +41,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
+#include <filesystem>
 #include <map>
+#include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <tuple>
 #include <utility>
@@ -49,6 +57,7 @@ using engine::FrameStats;
 using engine::Renderer;
 using game::Game;
 using game::GameState;
+using game::GameView;
 using game::Input;
 using game::KittenRig;
 using game::Obstacle;
@@ -65,6 +74,7 @@ using harness::kEscape;
 using harness::kittenDraws;
 using harness::lightAt;
 using harness::makeGame;
+using harness::makeView;
 using harness::runHudQuads;
 using harness::started;
 using harness::translationOf;
@@ -99,17 +109,119 @@ const Draw* findPelvis(const std::vector<Draw>& draws, math::Vec3 feet) {
 
 } // namespace
 
+// ------------------------------------------------------------------ create
+TEST_CASE("GameView::create loads the kit's meshes and the font, or nothing", "[game][assets]") {
+    fakegl::install();
+    const std::filesystem::path root = platform::fs::assetRoot();
+
+    SECTION("one mesh per asset of the game's kit and the cube of the collider boxes") {
+        const Game game = makeGame();
+        REQUIRE(g.liveVaos.empty()); // the game itself owns none
+        {
+            const std::optional<GameView> view = GameView::create(root, game.kit());
+            REQUIRE(view.has_value());
+            CHECK(g.liveVaos.size() == game.kit().assets().size() + 1);
+        }
+        CHECK(g.liveVaos.empty()); // released with the view
+    }
+    SECTION("a root without the meshes gives no view and leaves nothing behind") {
+        const Game game = makeGame();
+        const CaptureStderr err;
+        CHECK_FALSE(GameView::create(root / "does_not_exist", game.kit()).has_value());
+        CHECK_FALSE(err.str().empty()); // the mesh loader printed the reason
+        CHECK(g.liveVaos.empty());
+    }
+    SECTION("the font is the view's too: a root without it gives no view") {
+        // An empty kit asks for no mesh, so the font is the only file read.
+        const game::Kit empty;
+        const TempDir dir;
+        const CaptureStderr err;
+        CHECK_FALSE(GameView::create(dir.path(), empty).has_value());
+        CHECK(err.str().find("ui.txt") != std::string::npos);
+        CHECK(GameView::create(root, empty).has_value());
+    }
+}
+
+TEST_CASE("One view draws every game made from the same kit", "[game][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    const Game first = makeGame(7);
+    const Game second = makeGame(31);
+    const GameView view = makeView(first);
+    const GameView own = makeView(second);
+
+    const auto frame = [&](const GameView& with) {
+        renderer.beginFrame(1280, 720, second.camera());
+        with.render(second, renderer);
+        return renderer.endFrame();
+    };
+    const FrameStats borrowed = frame(view);
+    const FrameStats native = frame(own);
+    CHECK(borrowed.submitted == native.submitted);
+    CHECK(borrowed.drawCalls == native.drawCalls);
+    CHECK(borrowed.vaoBinds == native.vaoBinds);
+    CHECK(borrowed.uiQuads == native.uiQuads);
+}
+
+// ------------------------------------------------------------------ collider boxes
+TEST_CASE("The orbit walk's wireframes are the colliders themselves", "[game][inspector][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    Game game = makeGame(7);
+    const GameView view = makeView(game);
+    advance(game, 30);
+    game.update(kDt, Input{.toggleInspect = true});
+    REQUIRE(game.inspector().active());
+    REQUIRE(game.obstacles().liveCount() > 0);
+
+    // How many of the frame's draws span `box`: the unit cube's corners 0 and 1 on its two.
+    // No kit mesh can: a placement only moves and turns, so its 0 and 1 stay a cube's apart.
+    const auto drawsSpanning = [&](const game::Aabb& box) {
+        g.modelMatrices.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        view.render(game, renderer);
+        (void)renderer.endFrame();
+        return std::ranges::count_if(g.modelMatrices, [&](const math::Mat4& m) {
+            return math::transformPoint(m, math::Vec3(0.0F, 0.0F, 0.0F)) == box.min &&
+                   math::transformPoint(m, math::Vec3(1.0F, 1.0F, 1.0F)) == box.max;
+        });
+    };
+
+    SECTION("one box on the player, from its least corner to its greatest") {
+        CHECK(drawsSpanning(game.player().box()) == 1);
+    }
+    SECTION("one box on every live obstacle") {
+        for (const Obstacle& obstacle : game.obstacles().items()) {
+            if (obstacle.live) {
+                CHECK(drawsSpanning(obstacle.box) >= 1); // two obstacles may share a box
+            }
+        }
+    }
+    SECTION("switched off, or outside the walk, no box is drawn") {
+        game.update(kDt, Input{.inspect = {.toggleWireframe = true}});
+        REQUIRE_FALSE(game.inspector().wireframes());
+        CHECK(drawsSpanning(game.player().box()) == 0);
+
+        game.update(kDt, Input{.inspect = {.toggleWireframe = true}});
+        game.update(kDt, Input{.menu = {.resume = true}}); // Escape leaves the walk
+        REQUIRE_FALSE(game.inspector().active());
+        REQUIRE(game.inspector().wireframes());
+        CHECK(drawsSpanning(game.player().box()) == 0);
+    }
+}
+
 // ------------------------------------------------------------------ render
-TEST_CASE("Game::render submits the scene without touching state", "[game][assets]") {
+TEST_CASE("GameView::render submits the scene without touching state", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame();
     advance(game, 10);
     const float before = game.runTime();
 
-    const Game& constGame = game; // render is const: it must compile on a const reference
+    const Game& constGame = game; // the view only reads: it must compile on a const reference
+    const GameView view = makeView(constGame);
     renderer.beginFrame(1280, 720, constGame.camera());
-    constGame.render(renderer);
+    view.render(constGame, renderer);
     const FrameStats stats = renderer.endFrame();
 
     // The kit chunks' placements plus the runner's fifteen parts; every mesh switch is one VAO
@@ -177,7 +289,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         const math::Vec3 feet = game.player().position();
         const std::vector<Draw> parts = drawsAtFeet(feet);
@@ -195,7 +307,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             std::vector<Draw> parts = drawsAtFeet(feet);
@@ -239,7 +351,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             const std::vector<Draw> parts = drawsAtFeet(feet);
@@ -271,7 +383,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             float ahead = 0.0F; // of the feet point, which is under the hips; -z is ahead
@@ -344,7 +456,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         const math::Vec3 feet = game.player().position();
         // The hips are the only draw at the kitten's own z, at the height of its hip joints,
@@ -373,7 +485,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         const math::Vec3 newFeet = game.player().position();
         const math::Vec3 newKitten(newFeet.x + KittenRig::kOffsetX, newFeet.y,
@@ -390,7 +502,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             const float kittenX = feet.x + KittenRig::kOffsetX;
@@ -430,7 +542,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             const std::vector<Draw> parts = drawsAtFeet(feet);
@@ -492,7 +604,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
             const math::Vec3 feet = game.player().position();
             Seen seen;
@@ -600,7 +712,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
             float up = -1.0F;
             for (std::size_t i = 0; i < g.modelMatrices.size() && i < g.drawVaos.size(); ++i) {
@@ -626,7 +738,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         // Seated on the floor: the lowest pivot near the runner is an ankle on it, and no
         // pivot of the fifteen is left up where the jump was.
@@ -647,7 +759,7 @@ TEST_CASE("Game::render submits the scene without touching state", "[game][asset
     SECTION("the same again on the game-over screen") {
         game.endRun();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         CHECK(renderer.endFrame().submitted == stats.submitted);
     }
 }
@@ -700,6 +812,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame();
+    const GameView view = makeView(game);
 
     const auto frame = [&] {
         g.modelMatrices.clear();
@@ -709,7 +822,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
         g.floats.clear();
         game.update(kDt, Input{});
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
     };
 
@@ -742,7 +855,7 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
         g.floats.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
     }
     const std::size_t allocations = g_allocations - before;
@@ -751,26 +864,28 @@ TEST_CASE("A steady-state frame allocates nothing", "[game][assets]") {
 
 TEST_CASE("Fog: set every frame, saturated before the far plane, the horizon as its color",
           "[game][assets]") {
-    STATIC_CHECK(Game::kFogStart > 0.0F);
-    STATIC_CHECK(Game::kFogStart < Game::kFogEnd);
-    STATIC_CHECK(Game::kFogEnd < Game::kFarPlane); // nothing reaches the clip plane unfogged
+    STATIC_CHECK(GameView::kFogStart > 0.0F);
+    STATIC_CHECK(GameView::kFogStart < GameView::kFogEnd);
+    STATIC_CHECK(GameView::kFogEnd < Game::kFarPlane); // nothing reaches the clip plane unfogged
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
+    const GameView view = makeView(game);
 
     const auto frame = [&] {
         g.floats.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
     };
     frame();
     frame(); // the second frame clears with the game's horizon
     // The solids' pass carries the game's distances, the overlays kNoFog.
-    CHECK(g.floats == std::vector<std::pair<GLint, float>>{{fakegl::kLocFogStart, Game::kFogStart},
-                                                           {fakegl::kLocFogEnd, Game::kFogEnd},
-                                                           {fakegl::kLocFogStart, Renderer::kNoFog},
-                                                           {fakegl::kLocFogEnd, Renderer::kNoFog}});
+    CHECK(g.floats ==
+          std::vector<std::pair<GLint, float>>{{fakegl::kLocFogStart, GameView::kFogStart},
+                                               {fakegl::kLocFogEnd, GameView::kFogEnd},
+                                               {fakegl::kLocFogStart, Renderer::kNoFog},
+                                               {fakegl::kLocFogEnd, Renderer::kNoFog}});
     CHECK(g.lastFogColor == g.lastClearColor);
     CHECK(g.lastFogColor == game::skyAt(game.timeOfDay()).colors.horizon);
     CHECK(g.lastCameraPosition == game.camera().position);
@@ -791,10 +906,11 @@ TEST_CASE("The run hud shows the distance while the run goes", "[game][assets]")
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
+    const GameView view = makeView(game);
 
     const auto uiQuads = [&] {
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         return renderer.endFrame().uiQuads;
     };
 
@@ -850,10 +966,11 @@ TEST_CASE("daylightLevel: outside light times the room's factor, never under the
     SUCCEED("checked at compile time");
 }
 
-TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game][assets]") {
+TEST_CASE("GameView::render hands the renderer one brightness zone per slot", "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(31);
+    const GameView view = makeView(game);
     game.setGhost(true);
     const game::LightTuning light = shippedTuning().light;
 
@@ -879,7 +996,7 @@ TEST_CASE("Game::render hands the renderer one brightness zone per slot", "[game
     };
     const auto frame = [&] {
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
     };
 
@@ -1012,9 +1129,9 @@ std::vector<Lamp> lampsInRing(const Game& game) {
 
 // One frame through `renderer`, then the uploaded lights against lampsInRing: the nearest
 // kMaxPointLights of them, each at its spot with its color and reach.
-void drawAndCheckLights(Renderer& renderer, const Game& game) {
+void drawAndCheckLights(Renderer& renderer, const GameView& view, const Game& game) {
     renderer.beginFrame(1280, 720, game.camera());
-    game.render(renderer);
+    view.render(game, renderer);
     (void)renderer.endFrame();
 
     const std::vector<Lamp> lamps = lampsInRing(game);
@@ -1075,13 +1192,14 @@ const Obstacle* nearestLitObstacleAhead(const Game& game) {
 
 } // namespace
 
-TEST_CASE("Game::render hands the renderer the lamps and screens in the ring, nearest first",
+TEST_CASE("GameView::render hands the renderer the lamps and screens in the ring, nearest first",
           "[game][assets]") {
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(31);
+    const GameView view = makeView(game);
 
-    drawAndCheckLights(renderer, game);
+    drawAndCheckLights(renderer, view, game);
     CHECK(g.pointLightUpload > 0); // the opening chunks have strip lights
     // The count goes up for the solids and back to 0 for the overlay pass.
     REQUIRE(g.pointLightCounts.size() == 2);
@@ -1090,9 +1208,9 @@ TEST_CASE("Game::render hands the renderer the lamps and screens in the ring, ne
 
     SECTION("the list follows the ring through a run and a restart") {
         advance(game, 240);
-        drawAndCheckLights(renderer, game);
+        drawAndCheckLights(renderer, view, game);
         game.restart();
-        drawAndCheckLights(renderer, game);
+        drawAndCheckLights(renderer, view, game);
     }
 }
 
@@ -1103,6 +1221,7 @@ TEST_CASE("A spawned obstacle with a light shines like a placed one", "[game][as
     // Dodges on every metre the gap allows: indoors one in four is the kiosk, the only obstacle
     // with a `light` line in kit.txt. Ghost mode, so the run goes on through them.
     Game game = makeGame(31, onlyPattern(".D."));
+    const GameView view = makeView(game);
     game.setGhost(true);
 
     // Run until a kiosk stands a few metres ahead: near enough to be among the nearest 64
@@ -1123,7 +1242,7 @@ TEST_CASE("A spawned obstacle with a light shines like a placed one", "[game][as
     INFO(asset->name << " at z " << kiosk->position.z << ", player at " << game.player().z());
 
     SECTION("its light is uploaded at the piece's position plus the model-space offset") {
-        drawAndCheckLights(renderer, game);
+        drawAndCheckLights(renderer, view, game);
         const math::Vec3 spot = kiosk->position + light.offset; // obstacles are not rotated
         REQUIRE(light.offset != math::Vec3(0.0F, 0.0F, 0.0F));  // or the offset proves nothing
         CHECK(uploadedAt(spot));
@@ -1142,7 +1261,7 @@ TEST_CASE("A spawned obstacle with a light shines like a placed one", "[game][as
         }
         REQUIRE_FALSE(kiosk->live);
         REQUIRE(kiosk->position.z == z); // the pool entry still holds the old position
-        drawAndCheckLights(renderer, game);
+        drawAndCheckLights(renderer, view, game);
         CHECK_FALSE(uploadedAt(spot));
     }
     SECTION("the lights follow their pieces across an origin rebase") {
@@ -1150,7 +1269,7 @@ TEST_CASE("A spawned obstacle with a light shines like a placed one", "[game][as
             game.update(kDt, Input{});
         }
         REQUIRE(game.player().z() > -Game::kRebaseDistance); // the world did shift back
-        drawAndCheckLights(renderer, game);
+        drawAndCheckLights(renderer, view, game);
         const Obstacle* ahead = nearestLitObstacleAhead(game);
         REQUIRE(ahead != nullptr);
         if (game.player().z() - ahead->position.z < 30.0F) {
@@ -1160,7 +1279,7 @@ TEST_CASE("A spawned obstacle with a light shines like a placed one", "[game][as
     SECTION("every frame of a long run uploads exactly the lights in the scene") {
         for (int round = 0; round < 20; ++round) {
             advance(game, 120); // two seconds
-            drawAndCheckLights(renderer, game);
+            drawAndCheckLights(renderer, view, game);
         }
     }
 }
@@ -1170,13 +1289,14 @@ TEST_CASE("A run without lit obstacles uploads the chunks' lights and nothing el
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(31, onlyPattern(".j.")); // hops only: no kiosk can spawn
+    const GameView view = makeView(game);
     game.setGhost(true);
     for (int round = 0; round < 10; ++round) {
         advance(game, 120); // two seconds
         const std::vector<Lamp> lamps = lampsInRing(game);
         CHECK(std::ranges::none_of(lamps, &Lamp::onObstacle));
         REQUIRE(game.obstacles().liveCount() > 0);
-        drawAndCheckLights(renderer, game);
+        drawAndCheckLights(renderer, view, game);
     }
 }
 
@@ -1185,12 +1305,13 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(31);
+    const GameView view = makeView(game);
     advance(game, 30);
 
     constexpr int kFrames = 5;
     for (int i = 0; i < kFrames; ++i) {
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         advance(game, 1);
     }
@@ -1212,30 +1333,30 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
     CHECK(g.drawsToWindow + g.drawsToTarget == g.drawCalls);
 
     SECTION("the game's own look: a soft vignette, a little more color and contrast, no tint") {
-        // Game::kPost: first numbers, not yet tuned by play.
-        CHECK(g.lastVignette == Game::kPost.vignette);
-        CHECK(g.lastSaturation == Game::kPost.saturation);
-        CHECK(g.lastContrast == Game::kPost.contrast);
-        CHECK(g.lastTint == Game::kPost.tint);
-        STATIC_CHECK(Game::kPost.vignette > 0.0F); // there is a look to see
-        STATIC_CHECK(Game::kPost.tint == math::Vec3(1.0F, 1.0F, 1.0F));
+        // GameView::kPost: first numbers, not yet tuned by play.
+        CHECK(g.lastVignette == GameView::kPost.vignette);
+        CHECK(g.lastSaturation == GameView::kPost.saturation);
+        CHECK(g.lastContrast == GameView::kPost.contrast);
+        CHECK(g.lastTint == GameView::kPost.tint);
+        STATIC_CHECK(GameView::kPost.vignette > 0.0F); // there is a look to see
+        STATIC_CHECK(GameView::kPost.tint == math::Vec3(1.0F, 1.0F, 1.0F));
         // A look, not an effect: mild enough that the palette still reads as the palette.
-        STATIC_CHECK(Game::kPost.vignette <= 0.6F);
-        STATIC_CHECK(Game::kPost.saturation >= 1.0F);
-        STATIC_CHECK(Game::kPost.saturation <= 1.5F);
-        STATIC_CHECK(Game::kPost.contrast >= 1.0F);
-        STATIC_CHECK(Game::kPost.contrast <= 1.3F);
+        STATIC_CHECK(GameView::kPost.vignette <= 0.6F);
+        STATIC_CHECK(GameView::kPost.saturation >= 1.0F);
+        STATIC_CHECK(GameView::kPost.saturation <= 1.5F);
+        STATIC_CHECK(GameView::kPost.contrast >= 1.0F);
+        STATIC_CHECK(GameView::kPost.contrast <= 1.3F);
     }
     SECTION("the run is drawn with an outline that is gone before the fog closes (M4.6c)") {
-        CHECK(g.lastOutline == Game::kPost.outline);
-        CHECK(g.lastOutlineStart == Game::kPost.outlineStart);
-        CHECK(g.lastOutlineEnd == Game::kPost.outlineEnd);
-        STATIC_CHECK(Game::kPost.outline > 0.0F);
-        STATIC_CHECK(Game::kPost.outline <= 1.0F);
-        STATIC_CHECK(Game::kPost.outlineStart > 0.0F);
-        STATIC_CHECK(Game::kPost.outlineStart < Game::kPost.outlineEnd);
+        CHECK(g.lastOutline == GameView::kPost.outline);
+        CHECK(g.lastOutlineStart == GameView::kPost.outlineStart);
+        CHECK(g.lastOutlineEnd == GameView::kPost.outlineEnd);
+        STATIC_CHECK(GameView::kPost.outline > 0.0F);
+        STATIC_CHECK(GameView::kPost.outline <= 1.0F);
+        STATIC_CHECK(GameView::kPost.outlineStart > 0.0F);
+        STATIC_CHECK(GameView::kPost.outlineStart < GameView::kPost.outlineEnd);
         // Far lines pack into a tangle at the end of the track: none where the fog is full.
-        STATIC_CHECK(Game::kPost.outlineEnd <= Game::kFogEnd);
+        STATIC_CHECK(GameView::kPost.outlineEnd <= GameView::kFogEnd);
         // Depth becomes metres with the chase camera's own clip planes.
         CHECK(g.lastNear == game.camera().zNear);
         CHECK(g.lastFar == game.camera().zFar);
@@ -1245,7 +1366,7 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
     SECTION("each screen has its own picture: the post settings follow the state") {
         const auto frame = [&] {
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
         };
         const auto uploaded = [&](const engine::PostSettings& post) {
@@ -1255,51 +1376,52 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
                    g.lastOutline == post.outline && g.lastOutlineStart == post.outlineStart &&
                    g.lastOutlineEnd == post.outlineEnd;
         };
-        CHECK(&Game::postOf(GameState::Running) == &Game::kPost);
-        CHECK(&Game::postOf(GameState::Menu) == &Game::kScreenPost);
-        CHECK(&Game::postOf(GameState::Paused) == &Game::kScreenPost);
-        CHECK(&Game::postOf(GameState::GameOver) == &Game::kGameOverPost);
+        CHECK(&GameView::postOf(GameState::Running) == &GameView::kPost);
+        CHECK(&GameView::postOf(GameState::Menu) == &GameView::kScreenPost);
+        CHECK(&GameView::postOf(GameState::Paused) == &GameView::kScreenPost);
+        CHECK(&GameView::postOf(GameState::GameOver) == &GameView::kGameOverPost);
 
         REQUIRE(game.state() == GameState::Running);
-        CHECK(uploaded(Game::kPost));
+        CHECK(uploaded(GameView::kPost));
         game.update(kDt, kEscape);
         REQUIRE(game.state() == GameState::Paused);
-        CHECK(uploaded(Game::kScreenPost));
+        CHECK(uploaded(GameView::kScreenPost));
         game.update(kDt, kConfirm); // resumed: the run's look is back
-        CHECK(uploaded(Game::kPost));
+        CHECK(uploaded(GameView::kPost));
         game.endRun();
         REQUIRE(game.state() == GameState::GameOver);
-        CHECK(uploaded(Game::kGameOverPost));
+        CHECK(uploaded(GameView::kGameOverPost));
         game.update(kDt, kConfirm); // retried: the run's look again
         REQUIRE(game.state() == GameState::Running);
-        CHECK(uploaded(Game::kPost));
+        CHECK(uploaded(GameView::kPost));
     }
     SECTION("a screen's picture steps back from the run's, and game over leans red") {
         // M4.17c: the panel carries the text, so the picture beside it only has to be calmer
         // than the run's: darker, no more vivid, and still in colour. Before the panel it had
         // to be dark and gray enough for white text to read on it.
-        constexpr math::Vec3 screen = Game::kScreenPost.tint;
+        constexpr math::Vec3 screen = GameView::kScreenPost.tint;
         STATIC_CHECK(screen.x == screen.y); // gray: no color cast behind the menu and the pause
         STATIC_CHECK(screen.y == screen.z);
         STATIC_CHECK(screen.x >= 0.5F);  // the scene is still there to look at
         STATIC_CHECK(screen.x <= 0.85F); // and plainly darker than the run's 1
-        STATIC_CHECK(Game::kScreenPost.saturation < Game::kPost.saturation);
-        STATIC_CHECK(Game::kScreenPost.saturation >= 0.5F); // in colour
-        STATIC_CHECK(Game::kScreenPost.vignette >= Game::kPost.vignette);
+        STATIC_CHECK(GameView::kScreenPost.saturation < GameView::kPost.saturation);
+        STATIC_CHECK(GameView::kScreenPost.saturation >= 0.5F); // in colour
+        STATIC_CHECK(GameView::kScreenPost.vignette >= GameView::kPost.vignette);
 
-        constexpr math::Vec3 over = Game::kGameOverPost.tint;
+        constexpr math::Vec3 over = GameView::kGameOverPost.tint;
         STATIC_CHECK(over.x > over.y); // a lean to red, not a red screen
         STATIC_CHECK(over.y == over.z);
         STATIC_CHECK(over.x < 1.5F * over.y);
         STATIC_CHECK(over.x <= screen.x); // no channel brighter than behind the pause
         STATIC_CHECK(over.y > 0.0F);
-        STATIC_CHECK(Game::kGameOverPost.saturation < Game::kScreenPost.saturation);
-        STATIC_CHECK(Game::kGameOverPost.saturation > 0.0F); // the fallen runner keeps its colour
+        STATIC_CHECK(GameView::kGameOverPost.saturation < GameView::kScreenPost.saturation);
+        STATIC_CHECK(GameView::kGameOverPost.saturation >
+                     0.0F); // the fallen runner keeps its colour
     }
     SECTION("the inspect mode shows the true palette: no vignette, no grade") {
         const auto frame = [&] {
             renderer.beginFrame(1280, 720, game.camera());
-            game.render(renderer);
+            view.render(game, renderer);
             (void)renderer.endFrame();
         };
         game.update(kDt, Input{.toggleInspect = true});
@@ -1314,8 +1436,8 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         game.update(kDt, Input{.toggleInspect = true}); // and the look is back with the run
         REQUIRE_FALSE(game.inspector().active());
         frame();
-        CHECK(g.lastVignette == Game::kPost.vignette);
-        CHECK(g.lastSaturation == Game::kPost.saturation);
+        CHECK(g.lastVignette == GameView::kPost.vignette);
+        CHECK(g.lastSaturation == GameView::kPost.saturation);
 
         game.endRun(); // the walk lifts a screen's picture as well, in any state
         game.update(kDt, Input{.toggleInspect = true});
@@ -1334,6 +1456,7 @@ TEST_CASE("Game blends the feet and the chase camera between the last two steps"
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
+    const GameView view = makeView(game);
     advance(game, 60);
     REQUIRE(game.state() == GameState::Running);
 
@@ -1379,7 +1502,7 @@ TEST_CASE("Game blends the feet and the chase camera between the last two steps"
         const auto modelsAt = [&](float alpha) {
             g.modelMatrices.clear();
             renderer.beginFrame(1280, 720, game.camera(alpha));
-            game.render(renderer, alpha);
+            view.render(game, renderer, alpha);
             (void)renderer.endFrame();
             return g.modelMatrices;
         };
@@ -1407,13 +1530,13 @@ TEST_CASE("Game blends the feet and the chase camera between the last two steps"
     SECTION("render with the default alpha draws the current step") {
         g.modelMatrices.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         const std::vector<math::Mat4> byDefault = g.modelMatrices;
 
         g.modelMatrices.clear();
         renderer.beginFrame(1280, 720, game.camera(1.0F));
-        game.render(renderer, 1.0F);
+        view.render(game, renderer, 1.0F);
         (void)renderer.endFrame();
         REQUIRE(byDefault.size() == g.modelMatrices.size());
         for (std::size_t i = 0; i < byDefault.size(); ++i) {

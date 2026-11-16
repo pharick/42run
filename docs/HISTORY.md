@@ -1506,3 +1506,42 @@ as `kit_kitten.py`, and the two diagnostics of `Kit::resolve` say "for the runne
 Notes above this one keep the names of their day. Done by Claude on request. With it the
 six steps of M4.19 are closed.
 
+**2026-11-16 note (M4.20, the view):** raised by the user while `Game::render` was being
+split in M4.19f ("Game looks a bit overloaded"), and done as its own step right after the
+housekeeping, before the portraits add more drawing. The test for whether it is a real
+class and not a namespace with a longer name: it has members. `meshes_` and `font_` were
+read by nothing but `render`, so they are the view's now, with the fog range, the three
+post settings and `postOf`. `GameView::create(assetRoot, kit)` takes the game's kit, since
+an `AssetId` is a position in it; main creates the game, then the view from `game->kit()`.
+The view holds no pointer to the game, which lives in an `optional` and moves: the game is
+an argument of every `render`. Of the five helpers M4.19f left, three stayed private
+members because they read a member (`submitChunks`, `submitActors`, `drawInterface`); the
+sky, fog and post settings and the choice of the nearest lights read none and are
+file-local functions, and `FrameLights` with its cap went into the `.cpp` with them, so the
+header names neither. `Game` gained six getters: `feet(alpha)` beside `camera(alpha)`, so
+the blend start that a rebase shifts stays in one place, `runnerRig()`, `kittenRig()`,
+`kit()`, `lightTuning()` and `wholeMeters()`, public where it was private. The light tuning
+stayed in `Game` so `applyTuning` remains the one door for a reload; M4.6d, which adds
+`post.*` keys, is where the view gets tuning of its own. The inspector's cube was left in
+`Game` at first, one vertex array where it had owned ninety-five, and the user asked for
+that one too the next day (see the note below). The tests: `test_game_render.cpp` is
+`test_game_view.cpp`, every `game.render(renderer)` is `view.render(game, renderer)` with a
+`harness::makeView(game)` beside the game, and no assertion changed but the count of the
+game's own vertex arrays, which is zero. New cases: what `create` loads and releases, a root without the
+meshes or the font, one view drawing two games of one kit, and the six getters. The seed
+line now prints before the mesh count, since the game is made first. Written by Claude on
+request ("make this refactoring for me").
+
+**2026-11-17 note (M4.20, the inspector's cube):** the last GL object in `Game`. The
+`Inspector` held the unit cube it outlined the colliders with, and a `render` that
+submitted it, so `Game::create` needed a GL context for one vertex array and `game.hpp`
+still reached `renderer.hpp` through `inspector.hpp`. Both went to the view:
+`GameView::submitWireframes` reads `inspector().active()` and `wireframes()`, both public
+already, and draws its own `wireCube_`. The rule of M4.19f holds, whoever owns a mesh
+submits it. The inspector is plain state now, trivially copyable, and its tests install no
+fake GL and link the game library alone; `game.hpp` reaches no renderer, mesh, font or GL
+header, checked with the compiler's `-M` list. The check that the boxes are the colliders
+moved to `test_game_view.cpp` and runs through a game in the orbit walk: one draw spans the
+player's box and one every live obstacle's, none with the switch off or outside the walk.
+A new case pins that making a game, running it and entering the walk hands out no GL id.
+Written by Claude on request.

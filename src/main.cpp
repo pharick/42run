@@ -7,6 +7,7 @@
 #include "engine/gl/gl.hpp"
 #include "engine/renderer.hpp"
 #include "game/game.hpp"
+#include "game/game_view.hpp"
 #include "platform/fs/fs.hpp"
 #include "platform/platform.hpp"
 
@@ -166,6 +167,12 @@ int run(int argc, char** argv) {
         return 1; // Game::create printed the reason
     }
 
+    // The view's meshes are indexed by the game's kit, so it is made from that kit.
+    const std::optional<game::GameView> view = game::GameView::create(assetRoot, game->kit());
+    if (!view) {
+        return 1; // GameView::create printed the reason
+    }
+
     if (options.ghostMode) {
         game->setGhost(true);
         std::cout << "game: ghost mode, collisions off\n";
@@ -200,7 +207,7 @@ int run(int argc, char** argv) {
         const platform::Dimension framebufferSize = platform->framebufferSize();
         renderer->beginFrame(framebufferSize.width, framebufferSize.height,
                              game->camera(fixedStep.alpha()));
-        game->render(*renderer, fixedStep.alpha());
+        view->render(*game, *renderer, fixedStep.alpha());
 
         const engine::FrameStats stats = renderer->endFrame();
         if (const std::optional<std::string> reportLine =

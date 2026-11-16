@@ -1,41 +1,23 @@
-// M3.8: game::Inspector, the orbit walk. Enter on the slot under the player, orbit it with the
-// camera's own clamps, step along the ring, draw the collider boxes. The unit cube it draws with
-// is uploaded through support/fake_gl.hpp; the obstacle field for render() comes from the real
-// kit and the shipped pattern set.
+// M3.8: game::Inspector, the orbit walk as state. Enter on the slot under the player, orbit it
+// with the camera's own clamps, step along the ring, switch the collider boxes on and off. It
+// draws nothing and needs no GL: the boxes are GameView's, in test_game_view.cpp.
 
 #include "engine/camera.hpp"
-#include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/renderer.hpp"
-#include "game/aabb.hpp"
 #include "game/input.hpp"
 #include "game/inspector.hpp"
-#include "game/kit.hpp"
-#include "game/obstacles.hpp"
-#include "game/player.hpp"
 #include "game/track.hpp"
-#include "game/tuning.hpp"
-#include "support/fake_gl.hpp"
-#include "support/game_assets.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cmath>
 #include <cstddef>
-#include <cstdlib>
-#include <optional>
+#include <type_traits>
 #include <vector>
 
-using engine::Renderer;
 using game::InspectInput;
 using game::Inspector;
 using game::PlacedChunk;
-
-namespace {
-
-using fakegl::g;
-
-} // namespace
 
 namespace {
 
@@ -63,7 +45,8 @@ float eyeDistance(const Inspector& inspector) {
 } // namespace
 
 TEST_CASE("Inspector starts inactive with the wireframes on", "[game][inspector]") {
-    fakegl::install();
+    // Plain state: no mesh, so it copies. The cube of the boxes is the view's (M4.20).
+    STATIC_CHECK(std::is_trivially_copyable_v<Inspector>);
     const Inspector inspector;
     CHECK_FALSE(inspector.active());
     CHECK(inspector.wireframes());
@@ -74,7 +57,6 @@ TEST_CASE("Inspector starts inactive with the wireframes on", "[game][inspector]
 
 TEST_CASE("Inspector::toggle enters on the slot that contains the player and aims at its centre",
           "[game][inspector]") {
-    fakegl::install();
     Inspector inspector;
     const std::vector<PlacedChunk> slots = ring(0.5F);
 
@@ -132,7 +114,6 @@ TEST_CASE("Inspector::toggle enters on the slot that contains the player and aim
 }
 
 TEST_CASE("Inspector::update: the slot step walks the ring and wraps", "[game][inspector]") {
-    fakegl::install();
     Inspector inspector;
     const std::vector<PlacedChunk> slots = ring(0.25F);
     inspector.toggle(slots, -6.0F);
@@ -165,7 +146,6 @@ TEST_CASE("Inspector::update: the slot step walks the ring and wraps", "[game][i
 }
 
 TEST_CASE("Inspector::update: orbit deltas go through the camera's clamps", "[game][inspector]") {
-    fakegl::install();
     Inspector inspector;
     const std::vector<PlacedChunk> slots = ring();
     inspector.toggle(slots, -30.0F);
@@ -214,52 +194,5 @@ TEST_CASE("Inspector::update: orbit deltas go through the camera's clamps", "[ga
     SECTION("a zoom of 1 and no deltas is a still frame") {
         inspector.update(InspectInput{}, slots);
         CHECK(inspector.camera(kFar).position == start.position);
-    }
-}
-
-TEST_CASE("Inspector::render submits the player box and every live obstacle box",
-          "[game][inspector][assets]") {
-    fakegl::install();
-    Renderer renderer = assets::makeRenderer();
-    const game::Kit kit = assets::shippedKit();
-    const game::GameTuning tuning = assets::shippedTuning();
-    std::optional<game::ObstacleField> created =
-        game::ObstacleField::create(kit, tuning.spawn, game::PlayerTuning{}.maxJumpTop(), 3);
-    if (!created) {
-        std::abort(); // no value_or: the field has no default; clang-tidy sees the abort
-    }
-    const game::ObstacleField& field = *created;
-    const std::vector<PlacedChunk> slots = ring();
-    // The field needs prefabs to fill; nothing to draw is the honest state of a bare ring, so
-    // the live count is checked against whatever the fill produced, zero included.
-    const game::Aabb playerBox{.min = math::Vec3(-0.2F, 0.0F, -30.2F),
-                               .max = math::Vec3(0.2F, 1.7F, -29.8F)};
-    Inspector inspector;
-    const auto wireframesDrawn = [&] {
-        renderer.beginFrame(800, 600, inspector.camera(kFar));
-        inspector.render(renderer, playerBox, field);
-        return renderer.endFrame().wireframes;
-    };
-
-    SECTION("nothing while inactive") {
-        CHECK(wireframesDrawn() == 0);
-    }
-    SECTION("active: one box per live obstacle plus the player's; off switches them all off") {
-        inspector.toggle(slots, -30.0F);
-        REQUIRE(inspector.active());
-        CHECK(static_cast<std::size_t>(wireframesDrawn()) == 1 + field.liveCount());
-        inspector.update(InspectInput{.toggleWireframe = true}, slots);
-        CHECK(wireframesDrawn() == 0);
-        inspector.update(InspectInput{.toggleWireframe = true}, slots);
-        CHECK(static_cast<std::size_t>(wireframesDrawn()) == 1 + field.liveCount());
-    }
-    SECTION("the boxes are the colliders: the player's model matrix spans its Aabb") {
-        inspector.toggle(slots, -30.0F);
-        g.modelMatrices.clear();
-        (void)wireframesDrawn();
-        REQUIRE_FALSE(g.modelMatrices.empty());
-        const math::Mat4& m = g.modelMatrices.front();
-        CHECK(math::transformPoint(m, math::Vec3(0.0F, 0.0F, 0.0F)) == playerBox.min);
-        CHECK(math::transformPoint(m, math::Vec3(1.0F, 1.0F, 1.0F)) == playerBox.max);
     }
 }

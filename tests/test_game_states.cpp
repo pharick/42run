@@ -10,6 +10,7 @@
 #include "game/collectibles.hpp"
 #include "game/daylight.hpp"
 #include "game/game.hpp"
+#include "game/game_view.hpp"
 #include "game/input.hpp"
 #include "game/inspector.hpp"
 #include "game/obstacles.hpp"
@@ -35,6 +36,7 @@ using engine::FrameStats;
 using engine::Renderer;
 using game::Game;
 using game::GameState;
+using game::GameView;
 using game::Input;
 using game::PlayerState;
 using harness::advance;
@@ -45,6 +47,7 @@ using harness::kEscape;
 using harness::lightAt;
 using harness::makeGame;
 using harness::makeMenuGame;
+using harness::makeView;
 using harness::runHudQuads;
 
 namespace {
@@ -62,6 +65,7 @@ TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
+    const GameView view = makeView(game);
     advance(game, 60);
     REQUIRE(game.state() == GameState::Running);
     CHECK_FALSE(game.inspector().active());
@@ -73,11 +77,11 @@ TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game
     const auto frame = [&] {
         g.floats.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         return renderer.endFrame();
     };
     (void)frame();
-    CHECK(g.floats.front().second == Game::kFogStart); // running: the real fog
+    CHECK(g.floats.front().second == GameView::kFogStart); // running: the real fog
 
     game.update(kDt, Input{.toggleInspect = true});
     REQUIRE(game.inspector().active());
@@ -125,7 +129,7 @@ TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game
         CHECK(game.camera().position.z < runner.position.z);
         CHECK(game.camera().position.z > runner.position.z - 0.3F);
         (void)frame();
-        CHECK(g.floats.front().second == Game::kFogStart);
+        CHECK(g.floats.front().second == GameView::kFogStart);
         CHECK(frame().wireframes == 0); // no overlay outside the walk
         advance(game, 10);
         CHECK(game.distance() > distance + 1.0F);
@@ -571,13 +575,14 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeMenuGame(7);
+    const GameView view = makeView(game);
     // Two frames: render() names the state's clear color and the next beginFrame clears with it.
     const auto frame = [&] {
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         return renderer.endFrame();
     };
     // M4.17c: a screen is interface quads, not glyph meshes. Every screen has eight shapes
@@ -698,7 +703,7 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
         const auto renderAllocations = [&] {
             renderer.beginFrame(1280, 720, game.camera());
             const std::size_t before = g_allocations;
-            game.render(renderer);
+            view.render(game, renderer);
             const std::size_t allocations = g_allocations - before;
             (void)renderer.endFrame();
             return allocations;

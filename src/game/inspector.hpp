@@ -1,11 +1,7 @@
 #pragma once
 
 #include "engine/camera.hpp"
-#include "engine/mesh.hpp"
-#include "engine/primitives.hpp"
-#include "engine/renderer.hpp"
 #include "game/input.hpp"
-#include "game/obstacles.hpp"
 #include "game/track.hpp"
 
 #include <cstddef>
@@ -14,8 +10,8 @@
 namespace game {
 
 /**
- * The orbit walk: pauses the run, orbits one slot of the ring and steps along it.
- * Needs a current GL context.
+ * The orbit walk as state: whether it is on, the slot of the ring it orbits and steps along,
+ * and whether the collider boxes show. It draws nothing: GameView submits the boxes.
  */
 class Inspector {
 public:
@@ -31,14 +27,8 @@ public:
     void leave() noexcept;
     /** Applies one frame of orbit input: the slot step wraps around the ring. Never allocates. */
     void update(const InspectInput& input, std::span<const PlacedChunk> chunks) noexcept;
-    /**
-     * Submits the player box and every live obstacle box as wireframes, when on and active.
-     * Never allocates.
-     */
-    void render(engine::Renderer& renderer, const Aabb& playerBox,
-                const ObstacleField& obstacles) const;
-
     [[nodiscard]] bool active() const noexcept;
+    /** True while the collider boxes are switched on; they show only while active() too. */
     [[nodiscard]] bool wireframes() const noexcept;
     /** The slot the orbit targets, an index into the ring; meaningful while active. */
     [[nodiscard]] std::size_t slot() const noexcept;
@@ -53,7 +43,6 @@ private:
     bool wireframes_{true}; // on by default: the walk is for the colliders
     std::size_t slot_{0};
     engine::OrbitCamera orbitCamera_;
-    engine::Mesh unitCubeMesh_{engine::unitCube()}; // for the wireframe boxes
 };
 
 } // namespace game

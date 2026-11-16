@@ -100,7 +100,7 @@ run_add_test(test_game test_game.cpp ASSETS LIBS game platform)
 
 # M2.1: Game, what a frame submits - the scene and the camera, the run hud, fog, brightness
 # zones, point lights, the post pass, the blend between steps, no per-frame allocation.
-run_add_test(test_game_render test_game_render.cpp ASSETS LIBS game platform)
+run_add_test(test_game_view test_game_view.cpp ASSETS LIBS game platform)
 
 # M4.7: Game, the screens around the run - the menu, the pause, the game over and the orbit walk.
 run_add_test(test_game_states test_game_states.cpp ASSETS LIBS game platform)
@@ -170,7 +170,7 @@ run_add_test(test_screens test_screens.cpp ASSETS LIBS game platform)
 
 # M3.8: the orbit walk - enter on the player's slot, step the ring, orbit through the camera's
 # clamps, draw the collider boxes (fake GL for the cube, the real kit for the obstacles).
-run_add_test(test_inspector test_inspector.cpp ASSETS LIBS game platform)
+run_add_test(test_inspector test_inspector.cpp LIBS game)
 
 # M3.7d: the tuning file grammar and the shipped assets/tuning.txt.
 run_add_test(test_tuning test_tuning.cpp ASSETS LIBS game platform)

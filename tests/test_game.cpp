@@ -2,7 +2,7 @@
 // behind it, collision, the stairs, collectibles, difficulty, ghost mode, the tuning and the
 // origin rebase. The state machine and the run time are pure logic; create() and render() go
 // through support/fake_gl.hpp (Mesh upload, Renderer draw calls) with the real assets/ copy.
-// What a frame submits is in test_game_render.cpp, the screens in test_game_states.cpp and the
+// What a frame submits is in test_game_view.cpp, the screens in test_game_states.cpp and the
 // day's clock in test_game_time.cpp; what the four share is in support/game_harness.hpp.
 
 #include "engine/camera.hpp"
@@ -12,8 +12,10 @@
 #include "engine/renderer.hpp"
 #include "game/chunk.hpp"
 #include "game/collectibles.hpp"
+#include "game/daylight.hpp"
 #include "game/difficulty.hpp"
 #include "game/game.hpp"
+#include "game/game_view.hpp"
 #include "game/input.hpp"
 #include "game/kit.hpp"
 #include "game/kitten.hpp"
@@ -21,6 +23,7 @@
 #include "game/obstacles.hpp"
 #include "game/pattern.hpp"
 #include "game/player.hpp"
+#include "game/runner.hpp"
 #include "game/tags.hpp"
 #include "game/track.hpp"
 #include "game/tuning.hpp"
@@ -52,6 +55,7 @@ using engine::FrameStats;
 using engine::Renderer;
 using game::Game;
 using game::GameState;
+using game::GameView;
 using game::Input;
 using game::KittenRig;
 using game::Obstacle;
@@ -62,6 +66,7 @@ using harness::findKittenHips;
 using harness::kDt;
 using harness::kittenDraws;
 using harness::makeGame;
+using harness::makeView;
 using harness::runHudQuads;
 using harness::translationOf;
 
@@ -97,18 +102,73 @@ TEST_CASE("Game::create loads the scene", "[game][assets]") {
         const Game game = makeGame();
         CHECK(game.state() == GameState::Running);
         CHECK(game.runTime() == 0.0F);
-        CHECK_FALSE(g.liveVaos.empty()); // owns at least one mesh
     }
     SECTION("fails cleanly when the assets are missing") {
         CHECK_FALSE(Game::create(root / "does_not_exist").has_value());
-        CHECK(g.liveVaos.empty());
     }
-    SECTION("releases its meshes when destroyed") {
-        {
-            const std::optional<Game> game = Game::create(root);
-            REQUIRE(game.has_value());
-        }
+    SECTION("is state and rules only: it makes no GL object, and a run needs none") {
+        // Everything drawn is the view's (test_game_view.cpp). The fake GL hands out ids from
+        // 1, so an untouched counter means no vertex array, buffer, texture or program was made.
+        Game game = makeGame();
+        advance(game, 30);
+        game.update(kDt, Input{.toggleInspect = true}); // the orbit walk is state too
+        REQUIRE(game.inspector().active());
+        CHECK(g.nextId == 1);
         CHECK(g.liveVaos.empty());
+        CHECK(g.liveBuffers.empty());
+        CHECK(g.liveTextures.empty());
+        CHECK(g.livePrograms.empty());
+    }
+}
+
+TEST_CASE("Game shows a view what it needs to draw the run", "[game][assets]") {
+    fakegl::install();
+    game::GameTuning tuning = shippedTuning();
+    tuning.light = game::LightTuning{.outside = 0.8F, .floor = 0.25F};
+    Game game = makeGame(7, tuning);
+    advance(game, 60);
+    REQUIRE(game.state() == GameState::Running);
+
+    SECTION("feet(alpha) blends from where the last step started to where it ended") {
+        const math::Vec3 start = game.player().position();
+        game.update(kDt, Input{.play = {.right = true}});
+        const math::Vec3 end = game.player().position();
+        REQUIRE(end.z < start.z);
+        REQUIRE(end.x > start.x);
+
+        CHECK(game.feet(0.0F) == start);
+        CHECK(game.feet(1.0F) == end);
+        CHECK(game.feet() == end); // the default is the step's end
+        const math::Vec3 half = game.feet(0.5F);
+        CHECK(half.x == Catch::Approx((start.x + end.x) * 0.5F).margin(1e-5));
+        CHECK(half.z == Catch::Approx((start.z + end.z) * 0.5F).margin(1e-5));
+    }
+    SECTION("a restart leaves the feet nothing to blend from") {
+        game.restart();
+        CHECK(game.feet(0.0F) == game.player().position());
+        CHECK(game.feet(0.0F) == game.feet(1.0F));
+    }
+    SECTION("the rigs' meshes are positions in kit()") {
+        const std::size_t assets = game.kit().assets().size();
+        REQUIRE(assets > 0);
+        for (const game::AssetId id : game.runnerRig().meshes()) {
+            CHECK(id < assets);
+        }
+        for (const game::AssetId id : game.kittenRig().meshes()) {
+            CHECK(id < assets);
+        }
+    }
+    SECTION("lightTuning() is the tuning's light, and follows applyTuning") {
+        CHECK(game.lightTuning().outside == 0.8F);
+        CHECK(game.lightTuning().floor == 0.25F);
+        tuning.light = game::LightTuning{.outside = 0.4F, .floor = 0.1F};
+        game.applyTuning(tuning);
+        CHECK(game.lightTuning().outside == 0.4F);
+        CHECK(game.lightTuning().floor == 0.1F);
+    }
+    SECTION("wholeMeters() is the distance in whole metres") {
+        REQUIRE(game.distance() > 1.0F);
+        CHECK(game.wholeMeters() == static_cast<int>(game.distance()));
     }
 }
 
@@ -517,6 +577,7 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
     SECTION("the kitten stands on the floor under its own z, not the player's, on the ramp") {
         // Half way up the ramp the kitten, 0.3 m behind, is 15 cm lower than the player.
         Game game = makeGame(seed);
+        const GameView view = makeView(game);
         game.setGhost(true);
         Renderer renderer = makeRenderer();
         while (game.player().z() > -29.0F) {
@@ -527,7 +588,7 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         const math::Vec3 feet = game.player().position();
         const float kittenZ = feet.z + KittenRig::kOffsetZ;
@@ -575,6 +636,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(100);
+    const GameView view = makeView(game);
     const std::uint32_t first = game.seed();
 
     const auto frame = [&](const Input& input) {
@@ -585,7 +647,7 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
         g.floats.clear();
         game.update(kDt, input);
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
     };
     // Warm-up: one run into a game over and back, so every path has sized its containers; the
@@ -654,6 +716,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
 
     SECTION("a fresh run has rows ahead and draws every live one at its own position") {
         Game game = makeGame(5);
+        const GameView view = makeView(game);
         CHECK(game.score() == 0);
         // The nine slots were filled at startRun; the spawn is random per segment, but over
         // eight chunks ahead there is always something.
@@ -664,7 +727,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         REQUIRE(live > 0);
         g.modelMatrices.clear();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         (void)renderer.endFrame();
         // Every live item is drawn exactly where transformOf puts it (clock 0: rest position).
         for (const game::Collectible& c : game.collectibles().items()) {
@@ -729,11 +792,12 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         const std::optional<std::uint32_t> seed = seedThatScores(600);
         REQUIRE(seed.has_value());
         Game game = makeGame(seed.value_or(1));
+        const GameView view = makeView(game);
         game.setGhost(true);
         advance(game, 600);
         REQUIRE(game.score() > 0);
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         CHECK(renderer.endFrame().uiQuads == runHudQuads(game));
     }
 }
@@ -768,6 +832,7 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
     fakegl::install();
     constexpr std::uint32_t kSeed = 7; // a passive run dies within a minute (see above)
     Game game = makeGame(kSeed);
+    const GameView view = makeView(game);
     CHECK_FALSE(game.ghost()); // off by default
     game.setGhost(true);
     CHECK(game.ghost());
@@ -784,7 +849,7 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
         CHECK(game.inspector().active());
         Renderer renderer = makeRenderer();
         renderer.beginFrame(1280, 720, game.camera());
-        game.render(renderer);
+        view.render(game, renderer);
         const FrameStats stats = renderer.endFrame();
         CHECK(stats.submitted > 0);
         CHECK(static_cast<std::size_t>(stats.wireframes) == 1 + game.obstacles().liveCount());
@@ -1194,6 +1259,7 @@ TEST_CASE("The step that rebases the origin draws the scene around the player",
     fakegl::install();
     Renderer renderer = makeRenderer();
     Game game = makeGame(7);
+    const GameView view = makeView(game);
     game.setGhost(true);
     advanceToRebase(game);
     const float z = game.player().z();
@@ -1204,7 +1270,7 @@ TEST_CASE("The step that rebases the origin draws the scene around the player",
     for (const float alpha : {0.0F, 0.5F, 1.0F}) {
         g.modelMatrices.clear();
         renderer.beginFrame(1280, 720, game.camera(alpha));
-        game.render(renderer, alpha);
+        view.render(game, renderer, alpha);
         const FrameStats stats = renderer.endFrame();
         INFO("alpha " << alpha);
         CHECK(stats.submitted > 9);

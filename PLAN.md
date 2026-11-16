@@ -8,7 +8,7 @@ the platform layer is hand-written per OS (Cocoa on macOS, Win32 on Windows, X11
 — no GLFW, no SDL. Educational project: you write the code; Claude Code explains, reviews
 and scaffolds glue only.
 
-## Where it stands (2026-11-15)
+## Where it stands (2026-11-16)
 
 - **M0 to M2** are done and tagged `v0.2-mandatory`: three native backends, the GL loader, the
   math, shaders, meshes, textures, and a complete runner on colored cubes.
@@ -19,7 +19,8 @@ and scaffolds glue only.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, daylight per room, the
   gradient sky with a day cycle, blended glass, a post-process pass with an outline, the
   runner's fall, and the interface v2: the menu, the pause and the game over as panels in a
-  distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done.
+  distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done,
+  and the drawing left `Game` for `GameView` (M4.20).
   Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18. Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
@@ -56,12 +57,13 @@ Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from
 inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
 panel).
 
-Why this order: the housekeeping of M4.19 came first and is done, because the next steps
-build on the interface pass and M4.17d let a whole older layer go before more is drawn
-through it. The story's bubble needs the interface's quads and text. Then the slide finishes the obstacle taxonomy.
-The post keys come before the art pass because that pass is where the look and the pattern
-set get tuned by play. Instancing comes before shadows, which double the draw calls it
-removes. The fade waits until the picture is otherwise final.
+Why this order: the housekeeping of M4.19 and the view of M4.20 came first and are done,
+because every step after them adds drawing: none of it should land in `Game`, and M4.17d let
+a whole older layer go before more is drawn through the interface pass. The story's bubble
+needs the interface's quads and text. Then the slide finishes the obstacle taxonomy. The
+post keys come before the art pass because that pass is where the look and the pattern set
+get tuned by play. Instancing comes before shadows, which double the draw calls it removes.
+The fade waits until the picture is otherwise final.
 
 ## How to use this plan with Claude Code
 
@@ -120,11 +122,13 @@ Dependencies point one way: **game → engine → platform → OS**.
 
 - `game/` — the run: player, track, chunks and the kit, generator, the obstacle and
   collectible fields on a lane grid, HUD and screens, the runner's and the kitten's rigs, sky and
-  daylight, tuning, the inspect mode. `Game::update(dt, input)` at the fixed step and
-  `Game::render(renderer, alpha)`; sees only engine headers.
+  daylight, tuning, the inspect mode. `Game` is the state and the rules, `update(dt, input)`
+  at the fixed step; `GameView` owns the meshes and the font and draws it,
+  `render(game, renderer, alpha)`. Sees only engine headers.
 - `engine/` — GL loader, vec/mat4, shader with hot reload, mesh + OBJ, texture + BMP, camera,
-  the renderer (sky, opaque, glass, post, wireframe, interface and HUD passes), the off-screen
-  target, the font, fixed step, frame timer, file watch, text parsing. Every GL call goes through `gl.hpp`; no window, no input.
+  the renderer (sky, opaque, glass, post, wireframe and interface passes), the off-screen
+  target, the font, fixed step, frame timer, file watch, text parsing. Every GL call goes
+  through `gl.hpp`; no window, no input.
 - `platform/` — `platform.hpp` interface, exactly one backend compiled per build (Cocoa M0.4,
   X11 M0.5, Win32 M0.6, a stub for builds without a window system, Wayland M5.6). Window +
   GL 4.1 context, key edges, the mouse, monotonic time, exe-relative asset root.
@@ -155,9 +159,9 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 shader, mesh, mesh_data, obj, bmp, image, texture, render_target, camera,
 │  │                 renderer, frame_stats, scene, ui_quad, font, primitives, fixed_step,
 │  │                 frame_timer, file_watch, io, parsing
-│  ├─ game/          game, player, track, chunk, kit, mesh_registry, generator, lanes,
-│  │                 lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty, tuning,
-│  │                 runner, kitten, leg, screens, sky, daylight, inspector, input, tags
+│  ├─ game/          game, game_view, player, track, chunk, kit, mesh_registry, generator,
+│  │                 lanes, lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty,
+│  │                 tuning, runner, kitten, leg, screens, sky, daylight, inspector, input, tags
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
 ├─ tests/            test_<topic>.cpp, 45 suites; support/ (the shared fake GL, the renderer
@@ -946,6 +950,21 @@ pooling, interleaved vs separate vertex buffers.
         `game/runner.hpp`, and the kitten is `KittenRig`, `KittenMotion`, `KittenPose`,
         `KittenSidePose`, `KittenSkeleton` and `KittenTargets` in `game/kitten.hpp`, where it
         was Character, Companion and Cat.
+
+- [x] **M4.20 GameView** (written by Claude on request, tests included). No new behaviour.
+      `Game` did four jobs: it owned the assets, simulated a run, ran the state machine and
+      presented a frame. The fourth left for `game::GameView` in `game/game_view.hpp`, which
+      owns what only drawing reads, the `MeshRegistry`, the interface font and the cube of the
+      collider boxes, and holds what a frame looks like: the fog range, the three post settings
+      with `postOf`, the light gathering. `view.render(game, renderer, alpha)` reads the game through its public const
+      interface and never changes it; `Game` gained the getters that read needs (`feet(alpha)`,
+      the two rigs, the kit, the light tuning, `wholeMeters`) and lost `render`, its five
+      helpers and every name above. The camera stays: `update` computes it and `beginFrame`
+      needs it before the view runs. The inspector stays in `Game` as state, the slot, the
+      orbit and the switch of the boxes; its cube and its `render` are the view's, so `Game`
+      makes no GL object and needs no context. **Done when** `game.hpp` reaches no mesh, font,
+      post setting or renderer header, main draws through the view, and the render tests pass
+      with their assertions moved, not changed.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

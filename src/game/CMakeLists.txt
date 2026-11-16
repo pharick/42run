@@ -6,6 +6,7 @@ add_library(game STATIC
     collectibles.cpp
     kitten.cpp
     game.cpp
+    game_view.cpp
     generator.cpp
     inspector.cpp
     kit.cpp

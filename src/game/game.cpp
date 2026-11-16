@@ -1,12 +1,10 @@
 #include "game/game.hpp"
 
-#include "engine/math/transform.hpp"
 #include "game/obstacles.hpp"
 #include "game/screens.hpp"
 #include "game/tags.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <iostream>
@@ -14,64 +12,6 @@
 #include <utility>
 
 namespace game {
-
-namespace {
-
-/** Submits each part's mesh with its matrix; `meshIds` and `pose` are indexed alike. */
-template <std::size_t N>
-void submitParts(engine::Renderer& renderer, const MeshRegistry& meshes,
-                 const std::array<AssetId, N>& meshIds, const std::array<math::Mat4, N>& pose) {
-    for (std::size_t i = 0; i < N; ++i) {
-        renderer.submitMesh(meshes.mesh(meshIds[i]), pose[i]);
-    }
-}
-
-/** Submits the live pickups, then the pops of the ones just taken. */
-void submitCollectibles(engine::Renderer& renderer, const MeshRegistry& meshes,
-                        const CollectibleField& collectibles) {
-    for (const Collectible& item : collectibles.items()) {
-        if (!item.live) {
-            continue;
-        }
-        const math::Mat4 transform = collectibles.transformOf(item);
-        renderer.submitMesh(meshes.mesh(collectibles.meshOf(item.kind)), transform);
-    }
-    for (const CollectibleField::Pop& pop : collectibles.pops()) {
-        renderer.submitMesh(meshes.mesh(pop.mesh), CollectibleField::transformOf(pop));
-    }
-}
-
-/**
- * Appends the point light of `asset`, if it has one, placed by `model`; drops it when
- * `lights` is full.
- */
-void gatherLight(const KitAsset& asset, const math::Mat4& model,
-                 std::span<engine::PointLight> lights, std::size_t& count) {
-    if (!asset.light || count >= lights.size()) {
-        return;
-    }
-    lights[count++] = {
-        .position = math::transformPoint(model, asset.light->offset),
-        .color = asset.light->color,
-        .radius = asset.light->radius,
-    };
-}
-
-/** Submits the live obstacles and appends the lights of the ones that carry one. */
-void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
-                     const ObstacleField& obstacles, std::span<engine::PointLight> lights,
-                     std::size_t& count) {
-    for (const Obstacle& obstacle : obstacles.items()) {
-        if (!obstacle.live) {
-            continue;
-        }
-        const math::Mat4 transform = ObstacleField::transformOf(obstacle);
-        renderer.submitMesh(meshes.mesh(obstacles.specOf(obstacle).asset->index), transform);
-        gatherLight(*obstacles.specOf(obstacle).asset, transform, lights, count);
-    }
-}
-
-} // namespace
 
 std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed) {
     const std::optional<GameTuning> tuning = loadTuning(assetRoot / "tuning.txt");
@@ -104,11 +44,6 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     // and the obstacle specs point.
     Kit& kit = *loadedKit;
 
-    std::optional<MeshRegistry> meshRegistry = MeshRegistry::load(kit, assetRoot);
-    if (!meshRegistry) {
-        return std::nullopt; // MeshRegistry::load printed the reason
-    }
-
     const int unresolvedAssets = chunkLibrary.resolveAssets(kit);
     if (unresolvedAssets > 0) {
         return std::nullopt;
@@ -135,21 +70,8 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // ObstacleField::create printed the reason
     }
 
-    std::optional<engine::Font> font = engine::Font::load(assetRoot / "fonts/ui.txt");
-    if (!font) {
-        return std::nullopt; // engine::Font::load printed the reason
-    }
-
-    return Game{std::move(*meshRegistry),
-                std::move(chunkLibrary),
-                std::move(kit),
-                *runnerRig,
-                *kittenRig,
-                *collectibles,
-                *obstacles,
-                *font,
-                seed,
-                tuning};
+    return Game{std::move(chunkLibrary), std::move(kit), *runnerRig, *kittenRig,
+                *collectibles,           *obstacles,     seed,       tuning};
 }
 
 void Game::applyTuning(const GameTuning& tuning) {
@@ -218,29 +140,24 @@ void Game::update(float deltaTime, const Input& input) {
     }
 }
 
-void Game::render(engine::Renderer& renderer, float alpha) const {
-    const SkyState sky = skyAt(timeOfDay_);
-    applyAtmosphere(renderer, sky);
-
-    // The chunks and the obstacles both add lights; the nearest are picked once both have.
-    FrameLights lights;
-    submitChunks(renderer, sky.outside, lights);
-    submitObstacles(renderer, meshes_, obstacles_, lights.lights, lights.count);
-    applyLights(renderer, lights);
-
-    submitActors(renderer, alpha);
-    submitCollectibles(renderer, meshes_, collectibles_);
-
-    drawInterface(renderer);
-    inspector_.render(renderer, player_.box(), obstacles_);
-}
-
 const Track& Game::track() const noexcept {
     return track_;
 }
 
 const Player& Game::player() const noexcept {
     return player_;
+}
+
+const RunnerRig& Game::runnerRig() const noexcept {
+    return runnerRig_;
+}
+
+const KittenRig& Game::kittenRig() const noexcept {
+    return kittenRig_;
+}
+
+const Kit& Game::kit() const noexcept {
+    return kit_;
 }
 
 engine::Camera Game::camera(float alpha) const noexcept {
@@ -251,6 +168,10 @@ engine::Camera Game::camera(float alpha) const noexcept {
     blended.position = math::lerp(previousCamera_.position, camera_.position, alpha);
     blended.target = math::lerp(previousCamera_.target, camera_.target, alpha);
     return blended;
+}
+
+math::Vec3 Game::feet(float alpha) const noexcept {
+    return math::lerp(previousFeet_, player_.position(), alpha);
 }
 
 GameState Game::state() const noexcept {
@@ -360,18 +281,8 @@ float Game::timeOfDay() const noexcept {
     return timeOfDay_;
 }
 
-const engine::PostSettings& Game::postOf(GameState state) noexcept {
-    switch (state) {
-    case GameState::Running:
-        return kPost;
-    case GameState::Menu:
-    case GameState::Paused:
-        return kScreenPost;
-    case GameState::GameOver:
-        return kGameOverPost;
-    default:
-        return kPost;
-    }
+const LightTuning& Game::lightTuning() const noexcept {
+    return lightTuning_;
 }
 
 void Game::advanceRun(float deltaTime, const PlayInput& input) {
@@ -417,103 +328,6 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     camera_ = chaseCamera();
 }
 
-void Game::applyAtmosphere(engine::Renderer& renderer, const SkyState& sky) const {
-    renderer.setSky(sky.colors);
-    if (inspector_.active()) { // the orbit walk looks at the scene as it is
-        renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
-        renderer.setPost({});
-        return;
-    }
-    renderer.setFog(kFogStart, kFogEnd);
-    renderer.setPost(postOf(state_));
-}
-
-void Game::submitChunks(engine::Renderer& renderer, float outside, FrameLights& lights) const {
-    std::array<engine::BrightnessZone, Track::kChunkCount> zones{};
-    std::size_t zoneCount{0};
-
-    LightTuning lightTuning = lightTuning_;
-    lightTuning.outside *= outside;
-
-    for (const PlacedChunk& chunk : track_.chunks()) {
-        if (chunk.prefab == nullptr) {
-            continue;
-        }
-
-        for (const Placement& p : chunk.prefab->placements) {
-            if (p.kitAsset == nullptr) {
-                continue;
-            }
-            const engine::Mesh& mesh = meshes_.mesh(p.kitAsset->index);
-            const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
-                                 chunk.zEnd() + p.position.z);
-            const math::Mat4 modelMatrix = math::translate(pos) *
-                                           math::rotateY(math::radians(p.rotY)) *
-                                           math::scale(math::Vec3(p.scale, p.scale, p.scale));
-            renderer.submitMesh(mesh, modelMatrix);
-
-            gatherLight(*p.kitAsset, modelMatrix, lights.lights, lights.count);
-        }
-
-        zones[zoneCount++] = {
-            .zStart = chunk.zStart,
-            .zEnd = chunk.zEnd(),
-            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning),
-        };
-    }
-
-    renderer.setBrightnessZones({zones.data(), zoneCount});
-}
-
-void Game::applyLights(engine::Renderer& renderer, FrameLights& lights) const {
-    const float playerZ = player_.z();
-    const std::size_t kept = std::min(lights.count, engine::Renderer::kMaxPointLights);
-    if (kept < lights.count) {
-        std::nth_element(
-            lights.lights.begin(), lights.lights.begin() + static_cast<std::ptrdiff_t>(kept),
-            lights.lights.begin() + static_cast<std::ptrdiff_t>(lights.count),
-            [playerZ](const engine::PointLight& a, const engine::PointLight& b) {
-                return std::fabs(a.position.z - playerZ) < std::fabs(b.position.z - playerZ);
-            });
-    }
-    renderer.setPointLights({lights.lights.data(), kept});
-}
-
-void Game::submitActors(engine::Renderer& renderer, float alpha) const {
-    const math::Vec3 feet = math::lerp(previousFeet_, player_.position(), alpha);
-    submitParts(renderer, meshes_, runnerRig_.meshes(), runnerRig_.pose(feet));
-
-    // The kitten keeps its place beside the blended feet, on the floor under itself.
-    const float kittenZ = feet.z + KittenRig::kOffsetZ;
-    submitParts(renderer, meshes_, kittenRig_.meshes(),
-                kittenRig_.pose(track_.floorAt(kittenZ), kittenZ));
-}
-
-void Game::drawInterface(engine::Renderer& renderer) const {
-    // The run hud first: quads draw in submit order. A screen shows the same numbers on its
-    // panel, so the hud is the run's alone, and the orbit walk through a stopped run keeps it.
-    if (state_ == GameState::Running || (inspector_.active() && state_ != GameState::Menu)) {
-        screens::drawRunHud(renderer, font_, wholeMeters(), collectibles_.score());
-    }
-    if (inspector_.active()) { // the orbit walk looks at the scene, not at a screen
-        return;
-    }
-    switch (state_) {
-    case GameState::Menu:
-        screens::drawMenu(renderer, font_, bestDistance_);
-        break;
-    case GameState::Paused:
-        screens::drawPause(renderer, font_, wholeMeters(), collectibles_.score());
-        break;
-    case GameState::GameOver:
-        screens::drawGameOver(renderer, font_, wholeMeters(), collectibles_.score(), bestDistance_,
-                              newBest_);
-        break;
-    case GameState::Running:
-        break;
-    }
-}
-
 int Game::wholeMeters() const noexcept {
     // Clamp as a float first: a value past INT_MAX must not reach the int conversion.
     return static_cast<int>(std::clamp(distance(), 0.0F, static_cast<float>(screens::kMaxNumber)));
@@ -549,14 +363,14 @@ void Game::rebaseIfFar() noexcept {
     }
 }
 
-Game::Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig,
-           KittenRig kittenRig, CollectibleField collectibles, ObstacleField obstacles,
-           engine::Font font, std::uint32_t seed, GameTuning tuning)
-    : meshes_{std::move(meshes)}, chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)},
-      font_{font}, runnerRig_{runnerRig}, kittenRig_{kittenRig}, collectibles_{collectibles},
-      obstacles_{obstacles}, chunkPool_{chunkLibrary_.withTag(kKitTag)},
-      generator_{chunkPool_, seed, tuning.generator}, player_{tuning.player},
-      difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky}, lightTuning_{tuning.light} {
+Game::Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig kittenRig,
+           CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
+           GameTuning tuning)
+    : chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)}, runnerRig_{runnerRig},
+      kittenRig_{kittenRig}, collectibles_{collectibles}, obstacles_{obstacles},
+      chunkPool_{chunkLibrary_.withTag(kKitTag)}, generator_{chunkPool_, seed, tuning.generator},
+      player_{tuning.player}, difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky},
+      lightTuning_{tuning.light} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
 }
 

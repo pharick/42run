@@ -1,4 +1,4 @@
-// What the game tests share, test_game.cpp, test_game_render.cpp, test_game_states.cpp and
+// What the game tests share, test_game.cpp, test_game_view.cpp, test_game_states.cpp and
 // test_game_time.cpp: a game on the menu or with its first run under way, the keys that move it
 // between screens, the frames that advance it, and what one of its frames left in the shared fake
 // GL (the kitten's draws, the run hud's quad count, the light of the hour). On top of
@@ -14,6 +14,7 @@
 #include "engine/math/vec.hpp"
 #include "game/daylight.hpp"
 #include "game/game.hpp"
+#include "game/game_view.hpp"
 #include "game/input.hpp"
 #include "game/kitten.hpp"
 #include "game/screens.hpp"
@@ -87,7 +88,21 @@ inline game::Game makeGame(std::uint32_t seed, const game::GameTuning& tuning) {
 }
 
 /**
- * The light Game::render uses this frame: `light` with its outside level scaled by the sky's at
+ * The view that draws `game`: the meshes of its kit and the interface font. Any game made from
+ * the shipped assets has the same kit, so one view draws them all. Needs a fake GL installed.
+ * Aborts when it does not load.
+ */
+inline game::GameView makeView(const game::Game& game) {
+    std::optional<game::GameView> view =
+        game::GameView::create(platform::fs::assetRoot(), game.kit());
+    if (!view) {
+        std::abort();
+    }
+    return std::move(*view);
+}
+
+/**
+ * The light GameView::render uses this frame: `light` with its outside level scaled by the sky's at
  * the game's time of day (M4.10b), in the same two steps so the floats are bit for bit equal.
  */
 inline game::LightTuning lightAt(const game::Game& game, game::LightTuning light) {

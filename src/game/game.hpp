@@ -1,8 +1,6 @@
 #pragma once
 
 #include "engine/camera.hpp"
-#include "engine/font.hpp"
-#include "engine/renderer.hpp"
 #include "game/collectibles.hpp"
 #include "game/daylight.hpp"
 #include "game/difficulty.hpp"
@@ -11,7 +9,6 @@
 #include "game/inspector.hpp"
 #include "game/kit.hpp"
 #include "game/kitten.hpp"
-#include "game/mesh_registry.hpp"
 #include "game/obstacles.hpp"
 #include "game/player.hpp"
 #include "game/runner.hpp"
@@ -38,11 +35,12 @@ enum class GameState : std::uint8_t {
 };
 
 /**
- * The whole runner: owns the meshes, kit, chunk library, generator, track, player, camera and
- * the interface font. Per fixed step: update(dt, input); per frame: render(renderer, alpha),
- * with `alpha` the part of the next step already elapsed. Starts on the menu; a run ends on a
- * collision and the next one takes the next seed. Keeps the best distance, which main loads and
- * saves. Prints the seed line and the game-over line on std::cout.
+ * The whole runner as state and rules: owns the kit, chunk library, generator, track, player,
+ * the two rigs and the camera. Per fixed step: update(dt, input). It draws nothing: a GameView
+ * reads it once per frame, with `alpha` the part of the next step already elapsed. Starts on
+ * the menu; a run ends on a collision and the next one takes the next seed. Keeps the best
+ * distance, which main loads and saves. Prints the seed line and the game-over line on
+ * std::cout.
  */
 class Game {
 public:
@@ -53,41 +51,11 @@ public:
     static constexpr float kCameraBack{4.5F};   // eye z offset behind the player
     static constexpr float kLookAtHeight{1.1F}; // target y
     static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
-    static constexpr float kFogStart{35.0F};    // m from the eye
-    static constexpr float kFogEnd{75.0F};      // m, under kFarPlane
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
 
-    /** The run's look: a soft vignette, a little more color and contrast. */
-    static constexpr engine::PostSettings kPost{
-        .vignette = 0.6F,
-        .saturation = 1.35F,
-        .contrast = 1.15F,
-        .outline = 0.5F,
-    };
     /**
-     * Behind the menu and the pause: the run's picture a little darker and calmer. The panel
-     * carries the text (M4.17c), so the scene only has to step back, not to go gray.
-     */
-    static constexpr engine::PostSettings kScreenPost{
-        .vignette = 0.7F,
-        .saturation = 0.9F,
-        .contrast = 1.05F,
-        .tint = math::Vec3(0.7F, 0.7F, 0.7F),
-        .outline = 0.5F,
-    };
-    /** Behind the game over: darker, half its colour gone, and a little red. */
-    static constexpr engine::PostSettings kGameOverPost{
-        .vignette = 0.8F,
-        .saturation = 0.5F,
-        .contrast = 1.05F,
-        .tint = math::Vec3(0.66F, 0.5F, 0.5F),
-        .outline = 0.5F,
-    };
-
-    /**
-     * Loads every asset under `assetRoot` (meshes, kit, chunks, font, tuning.txt), loads the first
-     * run with `seed` and shows the menu over it. Prints the reason and returns nullopt on
-     * failure. Needs a current GL context.
+     * Loads the kit, the chunks and tuning.txt from under `assetRoot`, loads the first run with
+     * `seed` and shows the menu over it. Prints the reason and returns nullopt on failure.
      */
     [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
                                                     std::uint32_t seed = kDefaultSeed);
@@ -117,29 +85,30 @@ public:
      * resumes. GameOver: the runner falls and the kitten sits; `confirm` retries with the
      * next seed. On each of the three screens `back` asks to quit. The inspect toggle works in
      * any state, and `resume` leaves the orbit walk. Keeps the feet and the camera it started
-     * from, so render() and camera() can blend from them. Never allocates.
+     * from, so feet() and camera() can blend from them. Never allocates.
      */
     void update(float deltaTime, const Input& input);
-    /**
-     * Submits chunks, player, the distance and score (not on the menu), the state's screen (not
-     * while inspecting) and the inspector's overlay. Behind a screen the post pass darkens the
-     * picture so the text reads. The player and the kitten stand at the feet blended by `alpha`:
-     * 0 where the last step started, 1 where it ended.
-     */
-    void render(engine::Renderer& renderer, float alpha = 1.0F) const;
 
     /**
-     * The chase camera with eye and target blended by `alpha` as in render(); the orbit camera,
-     * unblended, while inspecting.
+     * The chase camera with eye and target blended by `alpha`: 0 where the last step started, 1
+     * where it ended. The orbit camera, unblended, while inspecting.
      */
     [[nodiscard]] engine::Camera camera(float alpha = 1.0F) const noexcept;
+    /** The player's feet blended by `alpha` as in camera(): where the actors are drawn. */
+    [[nodiscard]] math::Vec3 feet(float alpha = 1.0F) const noexcept;
     [[nodiscard]] const Track& track() const noexcept;
     [[nodiscard]] const Player& player() const noexcept;
+    [[nodiscard]] const RunnerRig& runnerRig() const noexcept;
+    [[nodiscard]] const KittenRig& kittenRig() const noexcept;
+    /** The kit every AssetId of this game indexes; valid until the game moves or dies. */
+    [[nodiscard]] const Kit& kit() const noexcept;
     [[nodiscard]] GameState state() const noexcept;
     /** Seconds of the current run. */
     [[nodiscard]] float runTime() const noexcept;
     /** Metres run this run, across rebases. */
     [[nodiscard]] float distance() const noexcept;
+    /** distance() in whole metres, clamped to [0, screens::kMaxNumber]. */
+    [[nodiscard]] int wholeMeters() const noexcept;
     /** Current run speed, m/s. */
     [[nodiscard]] float speed() const noexcept;
     [[nodiscard]] std::uint32_t seed() const noexcept;
@@ -172,39 +141,13 @@ public:
     [[nodiscard]] bool quitRequested() const noexcept;
     /** Time of day of the current run, 0 midnight to 1. */
     [[nodiscard]] float timeOfDay() const noexcept;
-    /** The post settings behind `state`: kPost for a run, a darker picture behind a screen. */
-    [[nodiscard]] static const engine::PostSettings& postOf(GameState state) noexcept;
+    /** The light levels of the tuning file, before the sky scales the outside one. */
+    [[nodiscard]] const LightTuning& lightTuning() const noexcept;
 
 private:
-    /** The gather cap: lights past it are dropped. */
-    static constexpr std::size_t kMaxSceneLights{Track::kChunkCount * 24};
-
-    /** The point lights of one frame, gathered before the nearest are kept. */
-    struct FrameLights {
-        std::array<engine::PointLight, kMaxSceneLights> lights{};
-        std::size_t count{0}; // filled so far
-    };
-
-    explicit Game(MeshRegistry meshes, ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig,
-                  KittenRig kittenRig, CollectibleField collectibles, ObstacleField obstacles,
-                  engine::Font font, std::uint32_t seed, GameTuning tuning);
-
-    /** Sets the sky, the fog and the post settings; the orbit walk gets no fog and no post. */
-    void applyAtmosphere(engine::Renderer& renderer, const SkyState& sky) const;
-    /**
-     * Submits every chunk placement, sets one brightness zone per slot and gathers the
-     * placements' lights. `outside` is the sky's light level, 0 to 1.
-     */
-    void submitChunks(engine::Renderer& renderer, float outside, FrameLights& lights) const;
-    /** Hands the renderer the kMaxPointLights lights nearest the player in z; reorders `lights`. */
-    void applyLights(engine::Renderer& renderer, FrameLights& lights) const;
-    /** Submits the runner at the feet blended by `alpha`, and the kitten beside them. */
-    void submitActors(engine::Renderer& renderer, float alpha) const;
-    /**
-     * Draws the run hud or the state's screen; the orbit walk keeps the hud and hides the
-     * screens.
-     */
-    void drawInterface(engine::Renderer& renderer) const;
+    explicit Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig kittenRig,
+                  CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
+                  GameTuning tuning);
 
     /** The chase camera for where the player stands now: behind and above the floor there. */
     [[nodiscard]] engine::Camera chaseCamera() const noexcept;
@@ -219,13 +162,9 @@ private:
     void loadRun(std::uint32_t seed);
     /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
     void advanceRun(float deltaTime, const PlayInput& input);
-    /** distance() in whole metres, clamped to [0, screens::kMaxNumber]. */
-    [[nodiscard]] int wholeMeters() const noexcept;
 
-    MeshRegistry meshes_;
     ChunkLibrary chunkLibrary_;
     Kit kit_;
-    engine::Font font_; // the interface font
 
     RunnerRig runnerRig_;
     KittenRig kittenRig_;
