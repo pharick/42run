@@ -1482,3 +1482,12 @@ the grammar out of the header as in the chunk and tuning parsers. Claude wrote i
 request, it passed every test, and the user chose to keep them as private members: they are
 the kit's own parsing and read better beside its tables.
 
+**2026-11-16 note (M4.19f, the chunk library's factory):** the last two-phase load.
+`ChunkLibrary::loadDirectory(dir)` is static and returns `std::optional<ChunkLibrary>`: it
+fills a local library and returns it, so a folder with one bad file gives no library, where
+the old form left one holding the files before the bad one. The default constructor and
+`add` stay public, since the generator and track tests build libraries by hand. The type is
+move-only for the kit's reason: the pool, the generator and the track point at its prefabs,
+and `Game::create` moves it into the `Game`. Written by Claude on request. No loader in the
+project fails on an object that already exists any more.
+

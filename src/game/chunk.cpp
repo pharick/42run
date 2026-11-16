@@ -137,18 +137,19 @@ float ChunkPrefab::floorAt(float z) const noexcept {
 
 /* ChunkLibrary */
 
-bool ChunkLibrary::loadDirectory(const std::filesystem::path& dir) {
+std::optional<ChunkLibrary> ChunkLibrary::loadDirectory(const std::filesystem::path& dir) {
     std::error_code ec;
     std::vector<std::filesystem::directory_entry> entries{
         std::filesystem::directory_iterator(dir, ec), {}};
     if (ec) {
         std::cerr << dir.string() << ": failed to read directory (" << ec.message() << ")\n";
-        return false;
+        return std::nullopt;
     }
 
     std::ranges::sort(entries, {}, [](const auto& entry) { return entry.path().filename(); });
 
-    int chunksLoaded{0};
+    // Filled in a local library: a bad file returns nothing, so no half-loaded one can get out.
+    ChunkLibrary library;
     for (const auto& entry : entries) {
         if (!entry.is_regular_file()) {
             continue;
@@ -159,17 +160,16 @@ bool ChunkLibrary::loadDirectory(const std::filesystem::path& dir) {
         }
         auto prefab = loadChunk(path);
         if (!prefab) {
-            return false;
+            return std::nullopt; // loadChunk printed the reason
         }
-        add(std::move(*prefab));
-        ++chunksLoaded;
+        library.add(std::move(*prefab));
     }
 
-    if (chunksLoaded == 0) {
+    if (library.chunks_.empty()) {
         std::cerr << dir.string() << ": no .chunk files found\n";
-        return false;
+        return std::nullopt;
     }
-    return true;
+    return library;
 }
 
 void ChunkLibrary::add(ChunkPrefab chunk) {

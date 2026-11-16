@@ -11,7 +11,9 @@
 #include "game/tags.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
+#include "support/capture_stderr.hpp"
 #include "support/fixtures.hpp"
+#include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
@@ -21,9 +23,11 @@
 #include <cstdlib>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <set>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -51,6 +55,17 @@ ChunkLibrary cubeLibrary() {
     lib.add(chunk("cube_slalom", {"cube", "filler"}));
     lib.add(chunk("cube_wall", {"cube", "feature"}));
     return lib;
+}
+
+// The library of the .chunk files in `dir`. The type is move-only, so there is no value_or, and
+// clang-tidy does not take a REQUIRE for a check of the optional: hence the second test.
+ChunkLibrary loaded(const fs::path& dir) {
+    std::optional<ChunkLibrary> library = ChunkLibrary::loadDirectory(dir);
+    REQUIRE(library.has_value());
+    if (!library) {
+        std::abort();
+    }
+    return std::move(*library);
 }
 
 std::vector<std::string> sequence(Generator& g, int n) {
@@ -85,8 +100,7 @@ TEST_CASE("ChunkLibrary finds by name and filters by tag", "[game][generator]") 
 TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
           "[game][generator][assets]") {
     const fs::path dir = fs::path(platform::fs::assetRoot()) / "chunks";
-    ChunkLibrary lib;
-    REQUIRE(lib.loadDirectory(dir));
+    const ChunkLibrary lib = loaded(dir);
     CHECK(lib.chunks().size() == 12);
 
     // Sorted by file name, so a seed means the same sequence on every machine.
@@ -106,18 +120,20 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
     REQUIRE(lib.find("stairs_down") != nullptr);
     CHECK(lib.find("stairs_down")->exitY == -1.0F);
 
-    SECTION("a missing directory fails instead of throwing") {
-        ChunkLibrary empty;
-        CHECK_FALSE(empty.loadDirectory(dir / "does_not_exist"));
-        CHECK(empty.chunks().empty());
+    SECTION("a missing directory gives no library instead of throwing") {
+        const CaptureStderr capture;
+        CHECK_FALSE(ChunkLibrary::loadDirectory(dir / "does_not_exist").has_value());
+        CHECK(capture.str().find("does_not_exist: failed to read directory (") !=
+              std::string::npos);
     }
     SECTION("a directory without chunks fails") {
-        ChunkLibrary empty;
-        CHECK_FALSE(empty.loadDirectory(fs::path(platform::fs::assetRoot()) / "shaders"));
+        const CaptureStderr capture;
+        CHECK_FALSE(ChunkLibrary::loadDirectory(fs::path(platform::fs::assetRoot()) / "shaders")
+                        .has_value());
+        CHECK(capture.str().ends_with("shaders: no .chunk files found\n"));
     }
     SECTION("the fixtures directory loads the same way: three cube chunks, none tagged kit") {
-        ChunkLibrary cubes;
-        REQUIRE(cubes.loadDirectory(fixtures::root() / "chunks"));
+        const ChunkLibrary cubes = loaded(fixtures::root() / "chunks");
         CHECK(cubes.chunks().size() == 3);
         CHECK(cubes.withTag("cube").size() == 3);
         CHECK(cubes.withTag("kit").empty());
@@ -127,6 +143,63 @@ TEST_CASE("ChunkLibrary::loadDirectory reads assets/chunks in name order",
 }
 
 // ------------------------------------------------------------------ determinism
+// M4.19f: loadDirectory is a static factory. It returns a whole library or none, as Kit::load
+// does, where the two-phase `ChunkLibrary lib; lib.loadDirectory(dir)` could leave a library
+// holding the files before the bad one.
+TEST_CASE("ChunkLibrary::loadDirectory gives a whole library or none", "[game][generator]") {
+    const TempDir tmp;
+    const std::string good = "tag t\nplace box 0 0 -1 0 1\n";
+
+    SECTION("one bad file among good ones gives no library, and names the file") {
+        (void)tmp.write("a_good.chunk", good);
+        (void)tmp.write("b_bad.chunk", "tag t\nplace box 0 0\n");
+        (void)tmp.write("c_good.chunk", good);
+        const CaptureStderr capture;
+        CHECK_FALSE(ChunkLibrary::loadDirectory(tmp.path()).has_value());
+        CHECK(capture.str().find("b_bad.chunk:2: ") != std::string::npos);
+        CHECK(std::ranges::count(capture.str(), '\n') == 1); // printed once, by loadChunk
+    }
+    SECTION("only .chunk files count, in name order") {
+        (void)tmp.write("b.chunk", good);
+        (void)tmp.write("a.chunk", good);
+        (void)tmp.write("notes.txt", "not a chunk");
+        const ChunkLibrary library = loaded(tmp.path());
+        REQUIRE(library.chunks().size() == 2);
+        CHECK(library.chunks()[0].name == "a");
+        CHECK(library.chunks()[1].name == "b");
+    }
+}
+
+TEST_CASE("ChunkLibrary is move-only, and a move keeps every prefab where the pointers point",
+          "[game][generator]") {
+    // The pool Game hands the Generator, and the Track's slots, hold `const ChunkPrefab*` into
+    // the library. Game::create loads it and then moves it into the Game: the prefabs must not
+    // move. A copy would leave every pointer in the library it was copied from, so there is none.
+    STATIC_CHECK_FALSE(std::is_copy_constructible_v<ChunkLibrary>);
+    STATIC_CHECK_FALSE(std::is_copy_assignable_v<ChunkLibrary>);
+    STATIC_CHECK(std::is_nothrow_move_constructible_v<ChunkLibrary>);
+    STATIC_CHECK(std::is_nothrow_move_assignable_v<ChunkLibrary>);
+    STATIC_CHECK(std::is_default_constructible_v<ChunkLibrary>); // empty: add() fills it
+
+    SECTION("move construction, as Game::create does it") {
+        ChunkLibrary source = cubeLibrary();
+        const std::vector<const ChunkPrefab*> pool = source.withTag("cube");
+        REQUIRE(pool.size() == 3);
+        const ChunkLibrary library(std::move(source));
+        CHECK(library.withTag("cube") == pool);
+        CHECK(library.find("cube_wall") == pool[2]);
+        CHECK(pool[0]->name == "cube_empty"); // and the prefab is still whole
+    }
+    SECTION("move assignment") {
+        ChunkLibrary source = cubeLibrary();
+        const std::vector<const ChunkPrefab*> pool = source.withTag("cube");
+        ChunkLibrary library;
+        CHECK(library.chunks().empty());
+        library = std::move(source);
+        CHECK(library.withTag("cube") == pool);
+    }
+}
+
 TEST_CASE("The same seed gives the same sequence; a different seed does not", "[game][generator]") {
     const ChunkLibrary lib = cubeLibrary();
     const std::vector<const ChunkPrefab*> pool = lib.withTag("cube");

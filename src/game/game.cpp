@@ -83,11 +83,13 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
 
 std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::uint32_t seed,
                                  const GameTuning& tuning) {
-    // Initialize the chunk library
-    ChunkLibrary chunkLibrary;
-    if (!chunkLibrary.loadDirectory(assetRoot / "chunks")) {
+    // Initialize the chunk library. It is moved into the Game at the end, as the kit is: a
+    // move keeps the prefabs where the pool, the generator and the track point.
+    std::optional<ChunkLibrary> loadedChunks = ChunkLibrary::loadDirectory(assetRoot / "chunks");
+    if (!loadedChunks) {
         return std::nullopt; // loadDirectory printed the reason
     }
+    ChunkLibrary& chunkLibrary = *loadedChunks;
     if (chunkLibrary.withTag(kKitTag).empty()) {
         std::cerr << "game: no chunks with tag 'kit' found in " << (assetRoot / "chunks").string()
                   << "\n";
@@ -122,12 +124,12 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // CompanionRig::create printed the reason
     }
 
-    std::optional<CollectibleField> collectibles = CollectibleField::create(kit, seed);
+    const std::optional<CollectibleField> collectibles = CollectibleField::create(kit, seed);
     if (!collectibles) {
         return std::nullopt; // CollectibleField::create printed the reason
     }
 
-    std::optional<ObstacleField> obstacles =
+    const std::optional<ObstacleField> obstacles =
         ObstacleField::create(kit, tuning.spawn, tuning.player.maxJumpTop(), seed);
     if (!obstacles) {
         return std::nullopt; // ObstacleField::create printed the reason

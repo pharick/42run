@@ -941,9 +941,9 @@ pooling, interleaved vs separate vertex buffers.
         and `font.hpp` stopped including the renderer; `Game::render` is seven calls over five
         private helpers, and whoever owns a mesh submits it: the game every kit mesh, the pops
         included, the inspector its wireframe cube; `Kit::parse` and `Kit::load` are static
-        factories that return a whole kit or none, and `Kit` is move-only. Left:
-        `ChunkLibrary::loadDirectory` as a static factory like the rest. One name per actor:
-        player, character and runner today; companion, cat and kitten.
+        factories that return a whole kit or none, `ChunkLibrary::loadDirectory` is one too,
+        and both types are move-only. Left: One name per actor: player, character and runner
+        today; companion, cat and kitten.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

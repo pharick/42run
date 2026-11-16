@@ -44,15 +44,28 @@ struct ChunkPrefab {
 
 /**
  * Owns every ChunkPrefab. Pointers from find() and withTag() stay valid until the next add(); the
- * Generator and Track hold such pointers, so load everything first.
+ * Generator and Track hold such pointers, so load everything first. Move-only: a move keeps the
+ * prefabs where those pointers point, and a copy would not.
  */
 class ChunkLibrary {
 public:
     /**
-     * Loads every .chunk file in `dir` in filename order;
-     * prints the reason and returns false on failure.
+     * Loads every .chunk file in `dir` in filename order; prints the reason and returns nullopt
+     * when the directory cannot be read, a file is bad, or it holds no .chunk file.
      */
-    [[nodiscard]] bool loadDirectory(const std::filesystem::path& dir);
+    [[nodiscard]] static std::optional<ChunkLibrary>
+    loadDirectory(const std::filesystem::path& dir);
+
+    ChunkLibrary() = default; // empty: add() fills it
+
+    ChunkLibrary(const ChunkLibrary&) = delete;
+    ChunkLibrary(ChunkLibrary&&) noexcept = default;
+
+    ChunkLibrary& operator=(const ChunkLibrary&) = delete;
+    ChunkLibrary& operator=(ChunkLibrary&&) noexcept = default;
+
+    ~ChunkLibrary() = default;
+
     void add(ChunkPrefab chunk);
     /**
      * Points every placement at its KitAsset;
