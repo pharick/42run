@@ -2,7 +2,7 @@
 // box-sphere test the pickups use. No GL, no files.
 
 #include "engine/math/vec.hpp"
-#include "game/aabb.hpp"
+#include "game/world/aabb.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

@@ -1,7 +1,7 @@
 // M2.1: engine::FrameTimer turns monotonic clock readings into clamped per-frame deltas.
 // Pure arithmetic: the tests feed it numbers in place of Platform::now().
 
-#include "engine/frame_timer.hpp"
+#include "engine/time/frame_timer.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

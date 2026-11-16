@@ -4,13 +4,13 @@
 // objects.frag. The mirror lives here: the engine has no CPU ramp since M4.19, only the shader
 // draws one.
 
-#include "engine/io.hpp"
+#include "engine/data/mesh_data.hpp"
+#include "engine/data/obj.hpp"
+#include "engine/io/io.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh_data.hpp"
-#include "engine/obj.hpp"
-#include "engine/renderer.hpp"
+#include "engine/render/renderer.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/approx.hpp"
 

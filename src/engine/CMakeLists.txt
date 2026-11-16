@@ -1,26 +1,26 @@
 # engine: portable rendering + math. OpenGL 4.1 core through the loader in gl/, no OS calls.
 add_library(engine STATIC
-    bmp.cpp
-    camera.cpp
-    file_watch.cpp
-    fixed_step.cpp
-    font.cpp
-    frame_timer.cpp
+    data/bmp.cpp
+    data/image.cpp
+    data/mesh_data.cpp
+    data/obj.cpp
+    data/primitives.cpp
     gl/gl.cpp
-    image.cpp
-    io.cpp
-    mesh_data.cpp
-    mesh.cpp
-    obj.cpp
-    passes/object_pass.cpp
-    passes/post_pass.cpp
-    passes/sky_pass.cpp
-    passes/ui_pass.cpp
-    primitives.cpp
-    render_target.cpp
-    renderer.cpp
-    shader.cpp
-    texture.cpp
+    gpu/mesh.cpp
+    gpu/render_target.cpp
+    gpu/shader.cpp
+    gpu/texture.cpp
+    io/file_watch.cpp
+    io/io.cpp
+    render/camera.cpp
+    render/font.cpp
+    render/passes/object_pass.cpp
+    render/passes/post_pass.cpp
+    render/passes/sky_pass.cpp
+    render/passes/ui_pass.cpp
+    render/renderer.cpp
+    time/fixed_step.cpp
+    time/frame_timer.cpp
 )
 
 target_include_directories(engine PUBLIC ${CMAKE_SOURCE_DIR}/src)

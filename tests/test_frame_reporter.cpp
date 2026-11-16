@@ -2,7 +2,7 @@
 // cadence, the counter reset, the arithmetic over the *actual* elapsed time and the exact text
 // shape the smoke run shows ("8.87313 ms/frame (112.7 fps), submitted 329, ...").
 #include "app/frame_reporter.hpp"
-#include "engine/frame_stats.hpp"
+#include "engine/render/frame_stats.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

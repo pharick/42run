@@ -1574,3 +1574,21 @@ rewritten as `setAtmosphere`. The passes load in a new order (each pass its shad
 its textures, where all four shaders came first), and no test minded. New cases: the
 atmosphere's defaults and that a set replaces every field; what each pass alone owns and
 releases, and that a root without the assets gives no pass. Written by Claude on request.
+
+**2026-11-17 note (M4.22, source directories):** asked for by the user right after the
+passes ("too many files in one dir"). 85 files moved with `git mv` and 119 files had paths
+rewritten, by one script holding the map from old path to new, which checked that every
+unit of the two flat folders was either mapped or meant to stay, that every entry of the
+map was hit, and that the CMake source lists equal the `.cpp` files on disk. The groups
+follow the include graph as it was, so no folder includes from a later one. Three
+placements that could have gone the other way. `aabb`, `lanes` and `lane_occupancy` are in
+`world/` and not `play/`: `chunk.cpp` includes the lane grid and the lane grid includes
+`chunk`, so apart they would make a cycle. `sky` and `daylight` are in `world/` and not
+`view/`: `tuning.hpp` and `game.hpp` need `SkyTuning` and `LightTuning`, and state should
+not include from `view/`. `camera` and `font` are in `render/`: the first is the renderer's
+input, the second submits quads to it. One wart the layout shows and this step left alone:
+`game.cpp` includes `view/screens.hpp` for one constant, `screens::kMaxNumber`. Not moved:
+`src/app`, `src/platform` and `tests/`. Nothing in the build but the two source lists
+changed: the lint globs are git pathspecs, which cross `/`. Notes above this one keep the
+paths of their day. The docstring in `tools/png2bmp.py` named `src/engine/texture` for the
+BMP header rules, which are `bmp.cpp`'s; it names `src/engine/data/bmp` now.

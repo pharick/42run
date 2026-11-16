@@ -7,8 +7,8 @@
 // `const engine::Font font = assets::shippedFont();`, `game::Kit::load(assets::kitPath())`.
 #pragma once
 
-#include "engine/font.hpp"
-#include "engine/renderer.hpp"
+#include "engine/render/font.hpp"
+#include "engine/render/renderer.hpp"
 #include "platform/fs/fs.hpp"
 
 #include <cstdlib>

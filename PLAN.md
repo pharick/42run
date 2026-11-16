@@ -20,8 +20,8 @@ and scaffolds glue only.
   gradient sky with a day cycle, blended glass, a post-process pass with an outline, the
   runner's fall, and the interface v2: the menu, the pause and the game over as panels in a
   distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done,
-  the drawing left `Game` for `GameView` (M4.20), and the renderer is four pass classes
-  under one frame (M4.21).
+  the drawing left `Game` for `GameView` (M4.20), the renderer is four pass classes under
+  one frame (M4.21), and `src/engine` and `src/game` are in folders by layer (M4.22).
   Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18. Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
@@ -58,8 +58,8 @@ Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from
 inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
 panel).
 
-Why this order: the housekeeping of M4.19, the view of M4.20 and the passes of M4.21 came
-first and are done, because every step after them adds drawing: none of it should land in
+Why this order: the housekeeping of M4.19, the view of M4.20, the passes of M4.21 and the
+folders of M4.22 came first and are done, because every step after them adds drawing: none of it should land in
 `Game`, and M4.17d let a whole older layer go before more is drawn through the interface
 pass. The story's bubble needs the interface's quads and text. Then the slide finishes the
 obstacle taxonomy. The post keys come before the art pass because that pass is where the
@@ -121,16 +121,21 @@ y = 3, props modelled facing +Z, runner root rotated 180°.
 
 Dependencies point one way: **game → engine → platform → OS**.
 
-- `game/` — the run: player, track, chunks and the kit, generator, the obstacle and
-  collectible fields on a lane grid, HUD and screens, the runner's and the kitten's rigs, sky and
-  daylight, tuning, the inspect mode. `Game` is the state and the rules, `update(dt, input)`
-  at the fixed step; `GameView` owns the meshes and the font and draws it,
-  `render(game, renderer, alpha)`. Sees only engine headers.
-- `engine/` — GL loader, vec/mat4, shader with hot reload, mesh + OBJ, texture + BMP, camera,
-  the renderer, which owns the frame and the off-screen target, over four passes that each
-  own their shader, textures and list (`passes/`: sky, object with the wireframes, post,
-  ui), the font, fixed step, frame timer, file watch, text parsing. Every GL call goes
-  through `gl.hpp`; no window, no input.
+- `game/` — the run, in four folders that each include only from the ones before them:
+  `world/` (the space: boxes, the lane grid, the kit, chunks, generator, track, sky and
+  daylight), `play/` (what happens in it: input, player, difficulty, patterns, the obstacle
+  and collectible fields), `rig/` (the runner's and the kitten's figures over one leg
+  solver) and `view/` (what draws it: `GameView` with the meshes and the font, the
+  screens). On top of them `Game`, the state and the rules, `update(dt, input)` at the
+  fixed step, with the tuning file and the inspect mode; `GameView::render(game, renderer,
+  alpha)` draws it. Sees only engine headers.
+- `engine/` — seven folders, each including only from the ones before it: `gl/` (the
+  loader), `math/` (vec, mat4, transforms), `io/` (files, text parsing, file watch), `time/`
+  (fixed step, frame timer), `data/` (images and BMP, mesh data and OBJ, primitives),
+  `gpu/` (shader with hot reload, mesh, texture, the off-screen target) and `render/` (the
+  renderer, which owns the frame, over the four passes of `render/passes/`, with the
+  camera, the scene types and the font). Every GL call goes through `gl.hpp`; no window,
+  no input.
 - `platform/` — `platform.hpp` interface, exactly one backend compiled per build (Cocoa M0.4,
   X11 M0.5, Win32 M0.6, a stub for builds without a window system, Wayland M5.6). Window +
   GL 4.1 context, key edges, the mouse, monotonic time, exe-relative asset root.
@@ -157,14 +162,21 @@ Dependencies point one way: **game → engine → platform → OS**.
 ├─ src/
 │  ├─ platform/      platform.hpp, cocoa/platform_cocoa.mm, win32/platform_win32.cpp,
 │  │                 x11/platform_x11.cpp, stub/platform_stub.cpp, fs/{fs.hpp,fs_posix,fs_win}
-│  ├─ engine/        gl/{gl.hpp,gl.cpp}, math/{vec,mat4,transform,constants,spring}.hpp,
-│  │                 shader, mesh, mesh_data, obj, bmp, image, texture, render_target, camera,
-│  │                 renderer, passes/{sky,object,post,ui}_pass, passes/{frame_view,
-│  │                 texture_units}.hpp, frame_stats, scene, ui_quad, font, primitives,
-│  │                 fixed_step, frame_timer, file_watch, io, parsing
-│  ├─ game/          game, game_view, player, track, chunk, kit, mesh_registry, generator,
-│  │                 lanes, lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty,
-│  │                 tuning, runner, kitten, leg, screens, sky, daylight, inspector, input, tags
+│  ├─ engine/
+│  │  ├─ gl/         gl
+│  │  ├─ math/       vec, mat4, transform, constants, spring (headers only)
+│  │  ├─ io/         io, parsing, file_watch
+│  │  ├─ time/       fixed_step, frame_timer
+│  │  ├─ data/       image, bmp, mesh_data, obj, primitives
+│  │  ├─ gpu/        shader, mesh, texture, render_target
+│  │  └─ render/     renderer, camera, scene, frame_stats, ui_quad, font;
+│  │                 passes/{sky,object,post,ui}_pass, passes/{frame_view,texture_units}.hpp
+│  ├─ game/          game, tuning, inspector
+│  │  ├─ world/      aabb, lanes, lane_occupancy, tags, kit, chunk, generator, track, sky,
+│  │  │              daylight
+│  │  ├─ play/       input, player, difficulty, pattern, obstacles, collectibles
+│  │  ├─ rig/        leg, runner, kitten
+│  │  └─ view/       game_view, mesh_registry, screens
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
 ├─ tests/            test_<topic>.cpp, 45 suites; support/ (the shared fake GL, the renderer
@@ -422,7 +434,7 @@ At the end of M2 the project is defensible.
 - [x] **M2.11 Housekeeping** (pre-M3 audit, tier 1): file I/O reports the OS reason, one parse
       diagnostic formatter, parenthesised vector init everywhere, direct includes, dead API out.
 - [x] **M2.12 Housekeeping** (pre-M3 audit, tier 2): one `release()` per RAII type, one Track loop,
-      one GL info-log reader, named camera rig, `ChunkPrefab`, `engine/primitives.hpp`.
+      one GL info-log reader, named camera rig, `ChunkPrefab`, `engine/data/primitives.hpp`.
 - [x] **M2.13 main.cpp split**: command-line parsing and the stats line leave main.cpp for a testable
       `app` library.
 - [x] **M2.14 Comment convention**: one style for declaration comments, applied to every header.
@@ -528,13 +540,13 @@ chunk prefabs are the track. No new engine features.
       jumping, so passability does not change, only which kinds a cell may draw.
       Proposed interface (no bodies):
       ```cpp
-      // game/lane_occupancy.hpp: stronger kinds still win a cell, passable ones sort first
+      // game/world/lane_occupancy.hpp: stronger kinds still win a cell, passable ones sort first
       enum class CellKind : std::uint8_t { Free, Hop, Hurdle, Dodge };
-      // game/obstacles.hpp
+      // game/play/obstacles.hpp
       static constexpr float kHopMaxTop{0.75F}; // m; a jumpable top at or below is a hop
       /** Hop at or under kHopMaxTop, Hurdle up to `maxJumpTop`, Dodge above (m). */
       [[nodiscard]] static CellKind kindFor(const KitAsset& asset, float maxJumpTop) noexcept;
-      // game/pattern.hpp: row glyphs `.` `j` `J` `D`
+      // game/play/pattern.hpp: row glyphs `.` `j` `J` `D`
       [[nodiscard]] bool parsePatternRow(std::string_view token, PatternRow& out) noexcept;
       [[nodiscard]] char cellGlyph(CellKind kind) noexcept;
       ```
@@ -941,7 +953,7 @@ pooling, interleaved vs separate vertex buffers.
         `parsing.hpp` for the four spellings of the extra-token check; `parseNumber` refuses
         `inf` and `nan`, which only the font did; the texture units 0 to 4 are named
         constants, and the post pass binds the scene's two textures through `RenderTarget`;
-        `solveLeg` lives in `game/leg.hpp`, so the kitten no longer includes the runner; the
+        `solveLeg` lives in `game/rig/leg.hpp`, so the kitten no longer includes the runner; the
         plain types of `renderer.hpp` are `frame_stats.hpp`, `scene.hpp` and `ui_quad.hpp`, so
         `sky.hpp`, `frame_reporter.hpp` and `font.hpp` stopped including the renderer;
         `Game::render` is seven calls over five private helpers, and whoever owns a mesh
@@ -950,13 +962,13 @@ pooling, interleaved vs separate vertex buffers.
         none, `ChunkLibrary::loadDirectory` is one too, and both types are move-only; one name
         per thing: `Player` is the body the simulation moves, the figure drawn on it is
         `RunnerRig` with `RunnerPose`, `RunnerSkeleton` and `RunnerMotion` in
-        `game/runner.hpp`, and the kitten is `KittenRig`, `KittenMotion`, `KittenPose`,
-        `KittenSidePose`, `KittenSkeleton` and `KittenTargets` in `game/kitten.hpp`, where it
-        was Character, Companion and Cat.
+        `game/rig/runner.hpp`, and the kitten is `KittenRig`, `KittenMotion`, `KittenPose`,
+        `KittenSidePose`, `KittenSkeleton` and `KittenTargets` in `game/rig/kitten.hpp`,
+        where it was Character, Companion and Cat.
 
 - [x] **M4.20 GameView** (written by Claude on request, tests included). No new behaviour.
       `Game` did four jobs: it owned the assets, simulated a run, ran the state machine and
-      presented a frame. The fourth left for `game::GameView` in `game/game_view.hpp`, which
+      presented a frame. The fourth left for `game::GameView` in `game/view/game_view.hpp`, which
       owns what only drawing reads, the `MeshRegistry`, the interface font and the cube of the
       collider boxes, and holds what a frame looks like: the fog range, the three post settings
       with `postOf`, the light gathering. `view.render(game, renderer, alpha)` reads the game through its public const
@@ -972,7 +984,7 @@ pooling, interleaved vs separate vertex buffers.
 - [x] **M4.21 Renderer in passes** (written by Claude on request, tests included). No new
       behaviour. `Renderer` held everything five passes need in one flat list of 27 members.
       Now it owns the frame, the off-screen target, the order of the passes and the counters,
-      and four classes in `engine/passes/` each own their shader, textures and list:
+      and four classes in `engine/render/passes/` each own their shader, textures and list:
       `SkyPass`, `ObjectPass` (the lit list and the wireframes, one shader), `PostPass` and
       `UiPass`. What they share is one `FrameView` that `beginFrame` fills, and the texture
       units in one header. The look of a frame is one value, `engine::Atmosphere` in
@@ -982,6 +994,16 @@ pooling, interleaved vs separate vertex buffers.
       `scene.hpp` with it. The rest of the public interface is as it was, the constants now
       naming the passes' own. **Done when** the three renderer test files pass with no
       assertion changed and the GL calls of a frame are in the same order.
+
+- [x] **M4.22 Source directories** (done by Claude on request). A pure move, no declaration
+      or body changed. `src/engine` had 20 units in one folder and `src/game` 23. Now
+      `engine/` is `gl/`, `math/`, `io/`, `time/`, `data/`, `gpu/` and `render/` with
+      `render/passes/`, and `game/` is `world/`, `play/`, `rig/` and `view/` under `game`,
+      `tuning` and `inspector`; the file lists are in the repository layout above. Each
+      folder includes only from the ones before it. Includes stay rooted at `src/`:
+      `engine/render/renderer.hpp`, `game/world/chunk.hpp`. Both libraries are one CMake
+      target each, as before. **Done when** git shows the files as renames, no old include
+      path is left, and the build, the 45 suites, the lint and the whole-tree tidy pass.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

@@ -2,10 +2,10 @@
 // file looks like, and one compiler-style line for every way a file can be wrong. The second
 // half pins the pen: what Font::width measures and which quads Font::draw queues, read back from
 // the uniforms the renderer uploads for them.
-#include "engine/camera.hpp"
-#include "engine/font.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/renderer.hpp"
+#include "engine/render/camera.hpp"
+#include "engine/render/font.hpp"
+#include "engine/render/renderer.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"

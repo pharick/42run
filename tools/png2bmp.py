@@ -26,7 +26,7 @@ def convert(src: Path, dst: Path) -> tuple[int, int]:
 
 
 def check(path: Path) -> None:
-    """Assert the header is what src/engine/texture expects; fail loudly otherwise."""
+    """Assert the header is what src/engine/data/bmp expects; fail loudly otherwise."""
     data = path.read_bytes()
     magic, _size, _r1, _r2, offset = struct.unpack_from("<2sIHHI", data, 0)
     header_size, width, height, planes, bpp, compression = struct.unpack_from("<IiiHHI", data, 14)

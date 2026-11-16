@@ -3,10 +3,10 @@
 // Real GLSL compilation is exercised by the game itself from M1.4 on.
 
 #include "engine/gl/gl.hpp"
+#include "engine/gpu/shader.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/shader.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/temp_dir.hpp"
 

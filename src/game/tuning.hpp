@@ -1,11 +1,11 @@
 #pragma once
 
-#include "game/daylight.hpp"
-#include "game/difficulty.hpp"
-#include "game/generator.hpp"
-#include "game/obstacles.hpp"
-#include "game/player.hpp"
-#include "game/sky.hpp"
+#include "game/play/difficulty.hpp"
+#include "game/play/obstacles.hpp"
+#include "game/play/player.hpp"
+#include "game/world/daylight.hpp"
+#include "game/world/generator.hpp"
+#include "game/world/sky.hpp"
 
 #include <filesystem>
 #include <optional>

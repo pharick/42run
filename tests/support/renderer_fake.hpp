@@ -13,13 +13,13 @@
 // interface setting), so those REQUIREs count in the test that drew the frame.
 #pragma once
 
-#include "engine/camera.hpp"
+#include "engine/data/mesh_data.hpp"
 #include "engine/gl/gl.hpp"
+#include "engine/gpu/mesh.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh.hpp"
-#include "engine/mesh_data.hpp"
-#include "engine/renderer.hpp"
+#include "engine/render/camera.hpp"
+#include "engine/render/renderer.hpp"
 #include "support/assets.hpp"
 #include "support/uniforms.hpp"
 

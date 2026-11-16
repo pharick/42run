@@ -2,9 +2,9 @@
 // replay main's frame loop over a Player: a press on a frame with no step still lands, and a
 // lane change is the same whatever frame rate feeds the accumulator.
 
-#include "engine/fixed_step.hpp"
-#include "game/input.hpp"
-#include "game/player.hpp"
+#include "engine/time/fixed_step.hpp"
+#include "game/play/input.hpp"
+#include "game/play/player.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

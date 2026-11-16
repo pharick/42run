@@ -3,9 +3,9 @@
 // The track only moves with a Generator in hand, so the tests drive it with one over a single
 // flat prefab; the ring's edges are read off chunks().
 
-#include "game/chunk.hpp"
-#include "game/generator.hpp"
-#include "game/track.hpp"
+#include "game/world/chunk.hpp"
+#include "game/world/generator.hpp"
+#include "game/world/track.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

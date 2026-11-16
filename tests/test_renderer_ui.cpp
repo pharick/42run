@@ -4,11 +4,11 @@
 // support/renderer_fake.hpp with the real assets/ copy. The frame and its lists are in
 // test_renderer.cpp, the sky, glass and post passes in test_renderer_passes.cpp.
 
+#include "engine/gpu/mesh.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh.hpp"
-#include "engine/renderer.hpp"
+#include "engine/render/renderer.hpp"
 #include "support/renderer_fake.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

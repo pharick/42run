@@ -2,11 +2,11 @@
 // with the camera's own clamps, step along the ring, switch the collider boxes on and off. It
 // draws nothing and needs no GL: the boxes are GameView's, in test_game_view.cpp.
 
-#include "engine/camera.hpp"
 #include "engine/math/vec.hpp"
-#include "game/input.hpp"
+#include "engine/render/camera.hpp"
 #include "game/inspector.hpp"
-#include "game/track.hpp"
+#include "game/play/input.hpp"
+#include "game/world/track.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

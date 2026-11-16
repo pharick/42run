@@ -1,10 +1,10 @@
 // engine/primitives: hand-built mesh data that needs no asset file. unitCube() is the wireframe
 // box the debug overlay draws; these checks pin its geometry so a later tweak cannot flip a
 // winding or move a corner unnoticed.
+#include "engine/data/mesh_data.hpp"
+#include "engine/data/primitives.hpp"
+#include "engine/gpu/mesh.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh.hpp"
-#include "engine/mesh_data.hpp"
-#include "engine/primitives.hpp"
 #include "support/fake_gl.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

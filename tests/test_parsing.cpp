@@ -1,7 +1,7 @@
-// engine/parsing.hpp: the text primitives the OBJ, kit and chunk parsers and the command line
+// engine/io/parsing.hpp: the text primitives the OBJ, kit and chunk parsers and the command line
 // share. The parsers' own tests cover them indirectly; this pins each contract on its own.
+#include "engine/io/parsing.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/parsing.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

@@ -1,6 +1,6 @@
 // M0.7: executable-relative asset root (platform::fs) + engine::readFile / readTextFile.
 
-#include "engine/io.hpp"
+#include "engine/io/io.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/temp_dir.hpp"
 

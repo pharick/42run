@@ -82,7 +82,7 @@ tailBase = hips  * T(tail)  * Rz(sweep) * Rx(base) // positive tips forward over
 tailMid  = tailBase * T(mid) * Rx(mid)
 tailTip  = tailMid  * T(tip) * Rx(tip)
 ```
-The game's side is `game::KittenRig` (`src/game/kitten.hpp`). A pose is given as where the
+The game's side is `game::KittenRig` (`src/game/rig/kitten.hpp`). A pose is given as where the
 hips and the four paws are, and the leg angles are solved from it, so the paws stand on the
 floor in the stand, the sit and every moment of the gallop. `yaw` and `headYaw` turn toward +x,
 the kitten's right; the render tool's `head_y` is the other way round. `uv run
@@ -145,7 +145,7 @@ hop, `J` a hurdle, `D` a dodge; see the file for the rules the set is built by).
 
 Fifteen rigid parts on nine meshes, each pivoted at the joint it turns about: see "Runner v3"
 above for the parts, the sockets and the chain of matrices. The game's side is
-`game::RunnerRig` (`src/game/runner.hpp`): a pose is a struct of joint angles, and one
+`game::RunnerRig` (`src/game/rig/runner.hpp`): a pose is a struct of joint angles, and one
 function walks the tree from the pelvis out. That is a hierarchy of matrices you compute
 yourself, exactly what the subject asks for.
 

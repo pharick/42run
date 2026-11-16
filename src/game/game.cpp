@@ -1,8 +1,8 @@
 #include "game/game.hpp"
 
-#include "game/obstacles.hpp"
-#include "game/screens.hpp"
-#include "game/tags.hpp"
+#include "game/play/obstacles.hpp"
+#include "game/view/screens.hpp"
+#include "game/world/tags.hpp"
 
 #include <algorithm>
 #include <cmath>

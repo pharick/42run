@@ -1,7 +1,7 @@
 // M3.7d: engine::FileWatch, the write-time poll behind the tuning file's hot reload. Write
 // times are set explicitly so the test does not sleep for a filesystem's clock to tick.
 
-#include "engine/file_watch.hpp"
+#include "engine/io/file_watch.hpp"
 #include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

@@ -2,11 +2,11 @@
 // engine::Mesh through a fake GL table (upload sizes, interleaved layout, draw, ownership).
 // M4.12: the blended tail the parser marks after `usemtl glass`.
 
+#include "engine/data/mesh_data.hpp"
+#include "engine/data/obj.hpp"
 #include "engine/gl/gl.hpp"
+#include "engine/gpu/mesh.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh.hpp"
-#include "engine/mesh_data.hpp"
-#include "engine/obj.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/approx.hpp" // IWYU pragma: keep (the Vec2 and Vec3 printers for Catch)
 #include "support/capture_stderr.hpp"

@@ -2,8 +2,8 @@
 // kit order, so an asset's index is its mesh, and the kit's cached triangle column agrees with the
 // OBJ files, so a stale kit.txt fails here instead of at launch.
 #include "engine/math/vec.hpp"
-#include "game/kit.hpp"
-#include "game/mesh_registry.hpp"
+#include "game/view/mesh_registry.hpp"
+#include "game/world/kit.hpp"
 #include "support/fake_gl.hpp"
 #include "support/game_assets.hpp"
 #include "support/temp_dir.hpp"

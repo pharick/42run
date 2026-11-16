@@ -3,7 +3,7 @@
 // sky, the fog (the horizon color) and the daylight cannot drift apart. Pure logic.
 
 #include "engine/math/vec.hpp"
-#include "game/sky.hpp"
+#include "game/world/sky.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

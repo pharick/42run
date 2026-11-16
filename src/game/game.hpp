@@ -1,20 +1,20 @@
 #pragma once
 
-#include "engine/camera.hpp"
-#include "game/collectibles.hpp"
-#include "game/daylight.hpp"
-#include "game/difficulty.hpp"
-#include "game/generator.hpp"
-#include "game/input.hpp"
+#include "engine/render/camera.hpp"
 #include "game/inspector.hpp"
-#include "game/kit.hpp"
-#include "game/kitten.hpp"
-#include "game/obstacles.hpp"
-#include "game/player.hpp"
-#include "game/runner.hpp"
-#include "game/sky.hpp"
-#include "game/track.hpp"
+#include "game/play/collectibles.hpp"
+#include "game/play/difficulty.hpp"
+#include "game/play/input.hpp"
+#include "game/play/obstacles.hpp"
+#include "game/play/player.hpp"
+#include "game/rig/kitten.hpp"
+#include "game/rig/runner.hpp"
 #include "game/tuning.hpp"
+#include "game/world/daylight.hpp"
+#include "game/world/generator.hpp"
+#include "game/world/kit.hpp"
+#include "game/world/sky.hpp"
+#include "game/world/track.hpp"
 
 #include <cstdint>
 #include <filesystem>

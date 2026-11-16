@@ -5,11 +5,11 @@
 // M4.17d: the run hud, a plate in the top-right corner after docs/ui_hud.png. It is laid out from
 // its right edge to the left, with every digit in a cell of one width.
 
-#include "engine/camera.hpp"
-#include "engine/font.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/renderer.hpp"
-#include "game/screens.hpp"
+#include "engine/render/camera.hpp"
+#include "engine/render/font.hpp"
+#include "engine/render/renderer.hpp"
+#include "game/view/screens.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/assets.hpp"
 #include "support/ui_capture.hpp"

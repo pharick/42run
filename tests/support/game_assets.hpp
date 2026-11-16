@@ -10,9 +10,9 @@
 // through `assets::resolvePlacements(prefab, kit)`.
 #pragma once
 
-#include "game/chunk.hpp"
-#include "game/kit.hpp"
 #include "game/tuning.hpp"
+#include "game/world/chunk.hpp"
+#include "game/world/kit.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
 

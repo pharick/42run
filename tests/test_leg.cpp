@@ -1,9 +1,9 @@
-// game/leg.hpp: solveLeg, the two-bone inverse kinematics the runner's legs and the kitten's four
-// share. Pure maths: no rig, no kit. The angles are checked by running them forward again, hip
+// game/rig/leg.hpp: solveLeg, the two-bone inverse kinematics the runner's legs and the kitten's
+// four share. Pure maths: no rig, no kit. The angles are checked by running them forward again, hip
 // to knee to ankle, and seeing where the ankle lands.
 
 #include "engine/math/constants.hpp"
-#include "game/leg.hpp"
+#include "game/rig/leg.hpp"
 #include "support/rig.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

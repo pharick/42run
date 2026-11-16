@@ -1,8 +1,8 @@
 #pragma once
 
-#include "engine/camera.hpp"
-#include "game/input.hpp"
-#include "game/track.hpp"
+#include "engine/render/camera.hpp"
+#include "game/play/input.hpp"
+#include "game/world/track.hpp"
 
 #include <cstddef>
 #include <span>

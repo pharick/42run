@@ -1,7 +1,7 @@
 #include "game/tuning.hpp"
 
-#include "engine/io.hpp"
-#include "engine/parsing.hpp"
+#include "engine/io/io.hpp"
+#include "engine/io/parsing.hpp"
 
 #include <algorithm>
 #include <iostream>

@@ -6,12 +6,12 @@
 // are tiny inline triangles. The interface is in test_renderer_ui.cpp, the sky, glass and post
 // passes in test_renderer_passes.cpp.
 
-#include "engine/camera.hpp"
+#include "engine/gpu/mesh.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh.hpp"
-#include "engine/renderer.hpp"
+#include "engine/render/camera.hpp"
+#include "engine/render/renderer.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/renderer_fake.hpp"

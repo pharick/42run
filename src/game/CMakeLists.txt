@@ -1,25 +1,25 @@
 # game: the runner. Pure logic + draw submission; sees engine/ headers only.
 add_library(game STATIC
-    aabb.cpp
-    runner.cpp
-    chunk.cpp
-    collectibles.cpp
-    kitten.cpp
     game.cpp
-    game_view.cpp
-    generator.cpp
     inspector.cpp
-    kit.cpp
-    lane_occupancy.cpp
-    leg.cpp
-    mesh_registry.cpp
-    obstacles.cpp
-    pattern.cpp
-    player.cpp
-    screens.cpp
-    sky.cpp
-    track.cpp
+    play/collectibles.cpp
+    play/obstacles.cpp
+    play/pattern.cpp
+    play/player.cpp
+    rig/kitten.cpp
+    rig/leg.cpp
+    rig/runner.cpp
     tuning.cpp
+    view/game_view.cpp
+    view/mesh_registry.cpp
+    view/screens.cpp
+    world/aabb.cpp
+    world/chunk.cpp
+    world/generator.cpp
+    world/kit.cpp
+    world/lane_occupancy.cpp
+    world/sky.cpp
+    world/track.cpp
 )
 
 target_include_directories(game PUBLIC ${CMAKE_SOURCE_DIR}/src)

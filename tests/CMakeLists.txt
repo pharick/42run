@@ -42,7 +42,7 @@ run_add_test(test_math test_math.cpp)
 # M1.3: ShaderProgram through a scripted fake GL table (compile/link results, no context).
 run_add_test(test_shader test_shader.cpp)
 
-# M2.13: engine/parsing.hpp primitives (nextLine, nextToken, parseNumber, parseVec*, parseError).
+# M2.13: engine/io/parsing.hpp primitives (nextLine, nextToken, parseNumber, parseVec*, parseError).
 run_add_test(test_parsing test_parsing.cpp)
 
 # M1.5: OBJ parser on inline snippets and the kit, Mesh through a recording fake GL table.
@@ -140,7 +140,7 @@ run_add_test(test_mesh_registry test_mesh_registry.cpp ASSETS LIBS game platform
 # jump pose blend and the fifteen part matrices (pure math, no GL).
 run_add_test(test_runner test_runner.cpp ASSETS LIBS game platform)
 
-# M4.19f: solveLeg, the two-bone leg solver both rigs use (game/leg.hpp) - pure maths.
+# M4.19f: solveLeg, the two-bone leg solver both rigs use (game/rig/leg.hpp) - pure maths.
 run_add_test(test_leg test_leg.cpp LIBS game)
 
 # M3.4: the kitten - sockets from assets/kit.txt, the lagging lane follow, bob, tail clock
@@ -151,7 +151,7 @@ run_add_test(test_kitten test_kitten.cpp ASSETS LIBS game platform)
 # the pooled pickups, rows, score and pops (pure logic, no GL).
 run_add_test(test_collectibles test_collectibles.cpp ASSETS LIBS game platform)
 
-# M3.6: the lanes - the lane constants (game/lanes.hpp) and the lane grid (game/lane_occupancy.hpp):
+# M3.6: the lanes - the lane constants (game/world/lanes.hpp) and the lane grid (game/world/lane_occupancy.hpp):
 # mark/at/allFree and the chunk validator of() on hand-built prefabs and the cube fixtures (pure
 # logic, no GL).
 run_add_test(test_lanes test_lanes.cpp ASSETS LIBS game platform)

@@ -1,15 +1,15 @@
-// M3.6: the lanes - the track's lane constants (game/lanes.hpp) and the lane grid
-// (game/lane_occupancy.hpp), a slot as 3 lanes x 12 metres of CellKind. The spawners write it with
-// mark() and read it with at(); of() rasterises a prefab's own box colliders, in chunk-local
+// M3.6: the lanes - the track's lane constants (game/world/lanes.hpp) and the lane grid
+// (game/world/lane_occupancy.hpp), a slot as 3 lanes x 12 metres of CellKind. The spawners write it
+// with mark() and read it with at(); of() rasterises a prefab's own box colliders, in chunk-local
 // space, and is the validator behind the kit invariant "a chunk never blocks a lane" (allFree);
 // the box it gives a placement (scaled about the pivot, turned about y, moved to its position) is
 // covered through it. Pure logic: chunk files are resolved against the loaded Kit by hand, no GL.
 
 #include "engine/math/vec.hpp"
-#include "game/chunk.hpp"
-#include "game/kit.hpp"
-#include "game/lane_occupancy.hpp"
-#include "game/lanes.hpp"
+#include "game/world/chunk.hpp"
+#include "game/world/kit.hpp"
+#include "game/world/lane_occupancy.hpp"
+#include "game/world/lanes.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/fixtures.hpp"
 #include "support/game_assets.hpp"

@@ -1,7 +1,7 @@
 // M2.9: game::DifficultyTuning, the speed and obstacle-density curve as a function of distance run.
 // Pure constexpr arithmetic; the defaults are the shipped tuning.
 
-#include "game/difficulty.hpp"
+#include "game/play/difficulty.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

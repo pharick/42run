@@ -3,9 +3,9 @@
 // box every hit test is given, and the fall of a player whose run has ended.
 
 #include "engine/math/vec.hpp"
-#include "game/aabb.hpp"
-#include "game/input.hpp"
-#include "game/player.hpp"
+#include "game/play/input.hpp"
+#include "game/play/player.hpp"
+#include "game/world/aabb.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

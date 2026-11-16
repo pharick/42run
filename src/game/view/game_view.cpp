@@ -1,0 +1,263 @@
+#include "game/view/game_view.hpp"
+
+#include "engine/math/transform.hpp"
+#include "engine/render/renderer.hpp"
+#include "game/play/collectibles.hpp"
+#include "game/play/obstacles.hpp"
+#include "game/view/screens.hpp"
+#include "game/world/aabb.hpp"
+#include "game/world/daylight.hpp"
+#include "game/world/sky.hpp"
+#include "game/world/track.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <utility>
+
+namespace game {
+
+namespace {
+
+/** The gather cap: lights past it are dropped. */
+constexpr std::size_t kMaxSceneLights{Track::kChunkCount * 24};
+
+/** The point lights of one frame, gathered before the nearest are kept. */
+struct FrameLights {
+    std::array<engine::PointLight, kMaxSceneLights> lights{};
+    std::size_t count{0}; // filled so far
+};
+
+/** Submits each part's mesh with its matrix; `meshIds` and `pose` are indexed alike. */
+template <std::size_t N>
+void submitParts(engine::Renderer& renderer, const MeshRegistry& meshes,
+                 const std::array<AssetId, N>& meshIds, const std::array<math::Mat4, N>& pose) {
+    for (std::size_t i = 0; i < N; ++i) {
+        renderer.submitMesh(meshes.mesh(meshIds[i]), pose[i]);
+    }
+}
+
+/** Submits the live pickups, then the pops of the ones just taken. */
+void submitCollectibles(engine::Renderer& renderer, const MeshRegistry& meshes,
+                        const CollectibleField& collectibles) {
+    for (const Collectible& item : collectibles.items()) {
+        if (!item.live) {
+            continue;
+        }
+        const math::Mat4 transform = collectibles.transformOf(item);
+        renderer.submitMesh(meshes.mesh(collectibles.meshOf(item.kind)), transform);
+    }
+    for (const CollectibleField::Pop& pop : collectibles.pops()) {
+        renderer.submitMesh(meshes.mesh(pop.mesh), CollectibleField::transformOf(pop));
+    }
+}
+
+/**
+ * Appends the point light of `asset`, if it has one, placed by `model`; drops it when
+ * `lights` is full.
+ */
+void gatherLight(const KitAsset& asset, const math::Mat4& model,
+                 std::span<engine::PointLight> lights, std::size_t& count) {
+    if (!asset.light || count >= lights.size()) {
+        return;
+    }
+    lights[count++] = {
+        .position = math::transformPoint(model, asset.light->offset),
+        .color = asset.light->color,
+        .radius = asset.light->radius,
+    };
+}
+
+/** Submits the live obstacles and appends the lights of the ones that carry one. */
+void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
+                     const ObstacleField& obstacles, std::span<engine::PointLight> lights,
+                     std::size_t& count) {
+    for (const Obstacle& obstacle : obstacles.items()) {
+        if (!obstacle.live) {
+            continue;
+        }
+        const math::Mat4 transform = ObstacleField::transformOf(obstacle);
+        renderer.submitMesh(meshes.mesh(obstacles.specOf(obstacle).asset->index), transform);
+        gatherLight(*obstacles.specOf(obstacle).asset, transform, lights, count);
+    }
+}
+
+/** Sets the sky, the fog and the post settings; the orbit walk gets no fog and no post. */
+void applyAtmosphere(const Game& game, engine::Renderer& renderer, const SkyState& sky) {
+    if (game.inspector().active()) { // the orbit walk looks at the scene as it is
+        renderer.setAtmosphere({.sky = sky.colors});
+        return;
+    }
+    renderer.setAtmosphere({
+        .sky = sky.colors,
+        .fogStart = GameView::kFogStart,
+        .fogEnd = GameView::kFogEnd,
+        .post = GameView::postOf(game.state()),
+    });
+}
+
+/**
+ * Hands the renderer the kMaxPointLights lights nearest `playerZ` in z; reorders `lights`.
+ */
+void applyLights(engine::Renderer& renderer, FrameLights& lights, float playerZ) {
+    const std::size_t kept = std::min(lights.count, engine::Renderer::kMaxPointLights);
+    if (kept < lights.count) {
+        std::nth_element(
+            lights.lights.begin(), lights.lights.begin() + static_cast<std::ptrdiff_t>(kept),
+            lights.lights.begin() + static_cast<std::ptrdiff_t>(lights.count),
+            [playerZ](const engine::PointLight& a, const engine::PointLight& b) {
+                return std::fabs(a.position.z - playerZ) < std::fabs(b.position.z - playerZ);
+            });
+    }
+    renderer.setPointLights({lights.lights.data(), kept});
+}
+
+} // namespace
+
+std::optional<GameView> GameView::create(const std::filesystem::path& assetRoot, const Kit& kit) {
+    std::optional<MeshRegistry> meshes = MeshRegistry::load(kit, assetRoot);
+    if (!meshes) {
+        return std::nullopt; // MeshRegistry::load printed the reason
+    }
+
+    const std::optional<engine::Font> font = engine::Font::load(assetRoot / "fonts/ui.txt");
+    if (!font) {
+        return std::nullopt; // engine::Font::load printed the reason
+    }
+
+    return GameView{std::move(*meshes), *font};
+}
+
+void GameView::render(const Game& game, engine::Renderer& renderer, float alpha) const {
+    const SkyState sky = skyAt(game.timeOfDay());
+    applyAtmosphere(game, renderer, sky);
+
+    // The chunks and the obstacles both add lights; the nearest are picked once both have.
+    FrameLights lights;
+    submitChunks(game, renderer, sky.outside, lights.lights, lights.count);
+    submitObstacles(renderer, meshes_, game.obstacles(), lights.lights, lights.count);
+    applyLights(renderer, lights, game.player().z());
+
+    submitActors(game, renderer, alpha);
+    submitCollectibles(renderer, meshes_, game.collectibles());
+
+    drawInterface(game, renderer);
+    submitWireframes(game, renderer);
+}
+
+const engine::PostSettings& GameView::postOf(GameState state) noexcept {
+    switch (state) {
+    case GameState::Running:
+        return kPost;
+    case GameState::Menu:
+    case GameState::Paused:
+        return kScreenPost;
+    case GameState::GameOver:
+        return kGameOverPost;
+    default:
+        return kPost;
+    }
+}
+
+void GameView::submitChunks(const Game& game, engine::Renderer& renderer, float outside,
+                            std::span<engine::PointLight> lights, std::size_t& count) const {
+    std::array<engine::BrightnessZone, Track::kChunkCount> zones{};
+    std::size_t zoneCount{0};
+
+    LightTuning lightTuning = game.lightTuning();
+    lightTuning.outside *= outside;
+
+    for (const PlacedChunk& chunk : game.track().chunks()) {
+        if (chunk.prefab == nullptr) {
+            continue;
+        }
+
+        for (const Placement& p : chunk.prefab->placements) {
+            if (p.kitAsset == nullptr) {
+                continue;
+            }
+            const engine::Mesh& mesh = meshes_.mesh(p.kitAsset->index);
+            const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
+                                 chunk.zEnd() + p.position.z);
+            const math::Mat4 modelMatrix = math::translate(pos) *
+                                           math::rotateY(math::radians(p.rotY)) *
+                                           math::scale(math::Vec3(p.scale, p.scale, p.scale));
+            renderer.submitMesh(mesh, modelMatrix);
+
+            gatherLight(*p.kitAsset, modelMatrix, lights, count);
+        }
+
+        zones[zoneCount++] = {
+            .zStart = chunk.zStart,
+            .zEnd = chunk.zEnd(),
+            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning),
+        };
+    }
+
+    renderer.setBrightnessZones({zones.data(), zoneCount});
+}
+
+void GameView::submitActors(const Game& game, engine::Renderer& renderer, float alpha) const {
+    const math::Vec3 feet = game.feet(alpha);
+    const RunnerRig& runner = game.runnerRig();
+    submitParts(renderer, meshes_, runner.meshes(), runner.pose(feet));
+
+    // The kitten keeps its place beside the blended feet, on the floor under itself.
+    const KittenRig& kitten = game.kittenRig();
+    const float kittenZ = feet.z + KittenRig::kOffsetZ;
+    submitParts(renderer, meshes_, kitten.meshes(),
+                kitten.pose(game.track().floorAt(kittenZ), kittenZ));
+}
+
+void GameView::drawInterface(const Game& game, engine::Renderer& renderer) const {
+    const GameState state = game.state();
+    const bool inspecting = game.inspector().active();
+
+    // The run hud first: quads draw in submit order. A screen shows the same numbers on its
+    // panel, so the hud is the run's alone, and the orbit walk through a stopped run keeps it.
+    if (state == GameState::Running || (inspecting && state != GameState::Menu)) {
+        screens::drawRunHud(renderer, font_, game.wholeMeters(), game.score());
+    }
+    if (inspecting) { // the orbit walk looks at the scene, not at a screen
+        return;
+    }
+    switch (state) {
+    case GameState::Menu:
+        screens::drawMenu(renderer, font_, game.bestDistance());
+        break;
+    case GameState::Paused:
+        screens::drawPause(renderer, font_, game.wholeMeters(), game.score());
+        break;
+    case GameState::GameOver:
+        screens::drawGameOver(renderer, font_, game.wholeMeters(), game.score(),
+                              game.bestDistance(), game.newBest());
+        break;
+    case GameState::Running:
+        break;
+    }
+}
+
+void GameView::submitWireframes(const Game& game, engine::Renderer& renderer) const {
+    if (!game.inspector().active() || !game.inspector().wireframes()) {
+        return;
+    }
+
+    // The unit cube moved to the box's least corner and stretched to its size.
+    const auto wire = [&](const Aabb& box) {
+        renderer.submitWireframe(wireCube_,
+                                 math::translate(box.min) * math::scale(box.max - box.min));
+    };
+    wire(game.player().box());
+
+    for (const Obstacle& obstacle : game.obstacles().items()) {
+        if (!obstacle.live) {
+            continue;
+        }
+        wire(obstacle.box);
+    }
+}
+
+GameView::GameView(MeshRegistry meshes, engine::Font font)
+    : meshes_{std::move(meshes)}, font_{font} {}
+
+} // namespace game

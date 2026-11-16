@@ -1,20 +1,20 @@
 // M3.6: game::ObstacleField - the obstacle kinds resolved from the kit's `obstacle` lines, the
 // pattern spawner on the lane grid (opening, gap, ramp margin, context), the pooled obstacles with
 // their cached boxes, hit(), tick() and the occupancy the coin spawner reads. M3.7e: a pattern is
-// rows of `.JD` cells from the tuning file (game/pattern.hpp), stamped as written, one lane per
-// piece. The field is built from the kit and the pattern set alone: pure logic, no GL.
+// rows of `.JD` cells from the tuning file (game/play/pattern.hpp), stamped as written, one lane
+// per piece. The field is built from the kit and the pattern set alone: pure logic, no GL.
 
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
-#include "game/aabb.hpp"
-#include "game/chunk.hpp"
-#include "game/kit.hpp"
-#include "game/lane_occupancy.hpp"
-#include "game/obstacles.hpp"
-#include "game/pattern.hpp"
-#include "game/player.hpp"
-#include "game/track.hpp"
+#include "game/play/obstacles.hpp"
+#include "game/play/pattern.hpp"
+#include "game/play/player.hpp"
 #include "game/tuning.hpp"
+#include "game/world/aabb.hpp"
+#include "game/world/chunk.hpp"
+#include "game/world/kit.hpp"
+#include "game/world/lane_occupancy.hpp"
+#include "game/world/track.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/game_assets.hpp"

@@ -2,15 +2,15 @@
 // daylight that follow it, read back from support/fake_gl.hpp with the real assets/ copy. The run
 // itself is in test_game.cpp.
 
-#include "engine/renderer.hpp"
-#include "game/chunk.hpp"
-#include "game/daylight.hpp"
+#include "engine/render/renderer.hpp"
 #include "game/game.hpp"
-#include "game/game_view.hpp"
-#include "game/input.hpp"
-#include "game/sky.hpp"
-#include "game/track.hpp"
+#include "game/play/input.hpp"
 #include "game/tuning.hpp"
+#include "game/view/game_view.hpp"
+#include "game/world/chunk.hpp"
+#include "game/world/daylight.hpp"
+#include "game/world/sky.hpp"
+#include "game/world/track.hpp"
 #include "support/fake_gl.hpp"
 #include "support/game_assets.hpp"
 #include "support/game_harness.hpp"

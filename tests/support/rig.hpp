@@ -7,12 +7,12 @@
 // tests call their rig `rig`, and `rig::pivot(rig.pose(...), ...)` next to that reads badly.
 #pragma once
 
+#include "engine/data/mesh_data.hpp"
+#include "engine/data/obj.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
-#include "engine/mesh_data.hpp"
-#include "engine/obj.hpp"
-#include "game/kit.hpp"
+#include "game/world/kit.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

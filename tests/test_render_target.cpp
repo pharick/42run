@@ -3,7 +3,7 @@
 // is not complete, and that it owns its three GL objects across moves.
 
 #include "engine/gl/gl.hpp"
-#include "engine/render_target.hpp"
+#include "engine/gpu/render_target.hpp"
 #include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>

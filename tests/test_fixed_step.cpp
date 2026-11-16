@@ -1,8 +1,8 @@
 // M4.2: engine::FixedStep turns frame deltas into whole simulation steps plus the fraction that
 // render blends by. Pure arithmetic: the tests feed it deltas in place of FrameTimer::tick.
 
-#include "engine/fixed_step.hpp"
-#include "engine/frame_timer.hpp"
+#include "engine/time/fixed_step.hpp"
+#include "engine/time/frame_timer.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 

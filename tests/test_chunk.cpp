@@ -3,9 +3,9 @@
 // Inline fixtures for the grammar and the error paths; the real files under assets/chunks/
 // for the integration side (needs the assets/ copy next to the binaries).
 
-#include "game/chunk.hpp"
-#include "game/kit.hpp"
-#include "game/lane_occupancy.hpp"
+#include "game/world/chunk.hpp"
+#include "game/world/kit.hpp"
+#include "game/world/lane_occupancy.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/fixtures.hpp"
 #include "support/game_assets.hpp"

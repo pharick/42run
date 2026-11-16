@@ -2,9 +2,9 @@
 // GameTuning defaults, and the shipped assets/tuning.txt, which must spell out exactly those
 // defaults so the file and the structs cannot drift.
 
-#include "engine/io.hpp"
-#include "engine/parsing.hpp"
-#include "game/pattern.hpp"
+#include "engine/io/io.hpp"
+#include "engine/io/parsing.hpp"
+#include "game/play/pattern.hpp"
 #include "game/tuning.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"

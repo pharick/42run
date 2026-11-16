@@ -2,7 +2,7 @@
 // collider kind per asset now, mesh file + triangle count for the M3.1 registry. Inline
 // fixtures go through temporary files because the parser is reached via load().
 
-#include "game/kit.hpp"
+#include "game/world/kit.hpp"
 #include "support/assets.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/game_assets.hpp"

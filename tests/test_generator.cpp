@@ -6,9 +6,9 @@
 // is the prefab and nothing else: the M3.7b light level per pick is gone, and with it the
 // second draw, so one pick is one draw of the seeded stream.
 
-#include "game/chunk.hpp"
-#include "game/generator.hpp"
-#include "game/tags.hpp"
+#include "game/world/chunk.hpp"
+#include "game/world/generator.hpp"
+#include "game/world/tags.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"

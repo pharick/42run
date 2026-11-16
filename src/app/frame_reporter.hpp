@@ -1,6 +1,6 @@
 #pragma once
 
-#include "engine/frame_stats.hpp"
+#include "engine/render/frame_stats.hpp"
 
 #include <optional>
 #include <string>
