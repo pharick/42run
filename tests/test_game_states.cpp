@@ -108,7 +108,7 @@ TEST_CASE("F1 pauses the run for the orbit walk and F1 again resumes it", "[game
             static_cast<double>(math::length(orbit.position - orbit.target)),
             Catch::Matchers::WithinAbs(static_cast<double>(game::Inspector::kDistance), 1e-3));
         (void)frame();
-        CHECK(g.floats.front().second == Renderer::kNoFog);
+        CHECK(g.floats.front().second == engine::kNoFog);
     }
     SECTION("the wireframes are on by default: the player box and one per live obstacle") {
         const FrameStats on = frame();

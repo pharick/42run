@@ -84,14 +84,16 @@ void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
 
 /** Sets the sky, the fog and the post settings; the orbit walk gets no fog and no post. */
 void applyAtmosphere(const Game& game, engine::Renderer& renderer, const SkyState& sky) {
-    renderer.setSky(sky.colors);
     if (game.inspector().active()) { // the orbit walk looks at the scene as it is
-        renderer.setFog(engine::Renderer::kNoFog, engine::Renderer::kNoFog);
-        renderer.setPost({});
+        renderer.setAtmosphere({.sky = sky.colors});
         return;
     }
-    renderer.setFog(GameView::kFogStart, GameView::kFogEnd);
-    renderer.setPost(GameView::postOf(game.state()));
+    renderer.setAtmosphere({
+        .sky = sky.colors,
+        .fogStart = GameView::kFogStart,
+        .fogEnd = GameView::kFogEnd,
+        .post = GameView::postOf(game.state()),
+    });
 }
 
 /**

@@ -884,8 +884,8 @@ TEST_CASE("Fog: set every frame, saturated before the far plane, the horizon as 
     CHECK(g.floats ==
           std::vector<std::pair<GLint, float>>{{fakegl::kLocFogStart, GameView::kFogStart},
                                                {fakegl::kLocFogEnd, GameView::kFogEnd},
-                                               {fakegl::kLocFogStart, Renderer::kNoFog},
-                                               {fakegl::kLocFogEnd, Renderer::kNoFog}});
+                                               {fakegl::kLocFogStart, engine::kNoFog},
+                                               {fakegl::kLocFogEnd, engine::kNoFog}});
     CHECK(g.lastFogColor == g.lastClearColor);
     CHECK(g.lastFogColor == game::skyAt(game.timeOfDay()).colors.horizon);
     CHECK(g.lastCameraPosition == game.camera().position);

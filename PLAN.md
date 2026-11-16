@@ -20,7 +20,8 @@ and scaffolds glue only.
   gradient sky with a day cycle, blended glass, a post-process pass with an outline, the
   runner's fall, and the interface v2: the menu, the pause and the game over as panels in a
   distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done,
-  and the drawing left `Game` for `GameView` (M4.20).
+  the drawing left `Game` for `GameView` (M4.20), and the renderer is four pass classes
+  under one frame (M4.21).
   Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18. Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
@@ -57,13 +58,13 @@ Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from
 inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
 panel).
 
-Why this order: the housekeeping of M4.19 and the view of M4.20 came first and are done,
-because every step after them adds drawing: none of it should land in `Game`, and M4.17d let
-a whole older layer go before more is drawn through the interface pass. The story's bubble
-needs the interface's quads and text. Then the slide finishes the obstacle taxonomy. The
-post keys come before the art pass because that pass is where the look and the pattern set
-get tuned by play. Instancing comes before shadows, which double the draw calls it removes.
-The fade waits until the picture is otherwise final.
+Why this order: the housekeeping of M4.19, the view of M4.20 and the passes of M4.21 came
+first and are done, because every step after them adds drawing: none of it should land in
+`Game`, and M4.17d let a whole older layer go before more is drawn through the interface
+pass. The story's bubble needs the interface's quads and text. Then the slide finishes the
+obstacle taxonomy. The post keys come before the art pass because that pass is where the
+look and the pattern set get tuned by play. Instancing comes before shadows, which double
+the draw calls it removes. The fade waits until the picture is otherwise final.
 
 ## How to use this plan with Claude Code
 
@@ -126,8 +127,9 @@ Dependencies point one way: **game → engine → platform → OS**.
   at the fixed step; `GameView` owns the meshes and the font and draws it,
   `render(game, renderer, alpha)`. Sees only engine headers.
 - `engine/` — GL loader, vec/mat4, shader with hot reload, mesh + OBJ, texture + BMP, camera,
-  the renderer (sky, opaque, glass, post, wireframe and interface passes), the off-screen
-  target, the font, fixed step, frame timer, file watch, text parsing. Every GL call goes
+  the renderer, which owns the frame and the off-screen target, over four passes that each
+  own their shader, textures and list (`passes/`: sky, object with the wireframes, post,
+  ui), the font, fixed step, frame timer, file watch, text parsing. Every GL call goes
   through `gl.hpp`; no window, no input.
 - `platform/` — `platform.hpp` interface, exactly one backend compiled per build (Cocoa M0.4,
   X11 M0.5, Win32 M0.6, a stub for builds without a window system, Wayland M5.6). Window +
@@ -157,8 +159,9 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │                 x11/platform_x11.cpp, stub/platform_stub.cpp, fs/{fs.hpp,fs_posix,fs_win}
 │  ├─ engine/        gl/{gl.hpp,gl.cpp}, math/{vec,mat4,transform,constants,spring}.hpp,
 │  │                 shader, mesh, mesh_data, obj, bmp, image, texture, render_target, camera,
-│  │                 renderer, frame_stats, scene, ui_quad, font, primitives, fixed_step,
-│  │                 frame_timer, file_watch, io, parsing
+│  │                 renderer, passes/{sky,object,post,ui}_pass, passes/{frame_view,
+│  │                 texture_units}.hpp, frame_stats, scene, ui_quad, font, primitives,
+│  │                 fixed_step, frame_timer, file_watch, io, parsing
 │  ├─ game/          game, game_view, player, track, chunk, kit, mesh_registry, generator,
 │  │                 lanes, lane_occupancy, pattern, obstacles, collectibles, aabb, difficulty,
 │  │                 tuning, runner, kitten, leg, screens, sky, daylight, inspector, input, tags
@@ -965,6 +968,20 @@ pooling, interleaved vs separate vertex buffers.
       makes no GL object and needs no context. **Done when** `game.hpp` reaches no mesh, font,
       post setting or renderer header, main draws through the view, and the render tests pass
       with their assertions moved, not changed.
+
+- [x] **M4.21 Renderer in passes** (written by Claude on request, tests included). No new
+      behaviour. `Renderer` held everything five passes need in one flat list of 27 members.
+      Now it owns the frame, the off-screen target, the order of the passes and the counters,
+      and four classes in `engine/passes/` each own their shader, textures and list:
+      `SkyPass`, `ObjectPass` (the lit list and the wireframes, one shader), `PostPass` and
+      `UiPass`. What they share is one `FrameView` that `beginFrame` fills, and the texture
+      units in one header. The look of a frame is one value, `engine::Atmosphere` in
+      `scene.hpp` (sky, fog, light direction, post settings), set by `setAtmosphere` where
+      there were `setSky`, `setFog`, `setPost` and `setLightDirection`; the zones and the
+      point lights keep their setters. `kNoFog` and `kDefaultLightDirection` moved to
+      `scene.hpp` with it. The rest of the public interface is as it was, the constants now
+      naming the passes' own. **Done when** the three renderer test files pass with no
+      assertion changed and the GL calls of a frame are in the same order.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

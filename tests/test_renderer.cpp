@@ -208,9 +208,9 @@ TEST_CASE("beginFrame sets up the frame and remembers the camera", "[engine][ren
     SECTION("viewport, the horizon as clear color, clear, depth test and culling") {
         // The sky covers every pixel; the clear color is its horizon, so a frame whose sky
         // program failed to reload still shows the fog color and not garbage.
-        s.renderer.setSky({.zenith = v3(0.9F, 0.8F, 0.7F),
-                           .horizon = v3(0.1F, 0.2F, 0.3F),
-                           .ground = v3(0.6F, 0.5F, 0.4F)});
+        s.renderer.setAtmosphere({.sky = {.zenith = v3(0.9F, 0.8F, 0.7F),
+                                          .horizon = v3(0.1F, 0.2F, 0.3F),
+                                          .ground = v3(0.6F, 0.5F, 0.4F)}});
         s.renderer.beginFrame(1280, 720, s.camera);
 
         REQUIRE(g.viewports.size() == 1);
@@ -321,7 +321,7 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         // Three vec3s: the light direction, the eye for the fog and the fog color.
         REQUIRE(g.vec3s.size() == 3);
         CHECK(g.vec3s[0].first == kLocLightDirection);
-        const Vec3 sun = engine::Renderer::kDefaultLightDirection;
+        const Vec3 sun = engine::kDefaultLightDirection;
         CHECK(g.vec3s[0].second == std::array<float, 3>{sun.x, sun.y, sun.z});
         CHECK(g.vec3s[1].first == kLocCameraPosition);
         CHECK(g.vec3s[2].first == kLocFogColor);
@@ -363,11 +363,11 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
     }
 }
 
-TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the sky's horizon",
+TEST_CASE("Fog: the solids get the fog, the overlays none, the color is the sky's horizon",
           "[engine][renderer][assets]") {
     installFakeGl();
     Scene s = makeScene();
-    STATIC_CHECK(Renderer::kNoFog == 1.0e9F);
+    STATIC_CHECK(engine::kNoFog == 1.0e9F);
     // Every Uniform1f upload at `loc`, in call order.
     const auto floatsAt = [](GLint loc) {
         std::vector<float> out;
@@ -383,17 +383,17 @@ TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the s
         s.renderer.beginFrame(800, 600, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
         (void)s.renderer.endFrame();
-        CHECK(floatsAt(kLocFogStart) == std::vector<float>{Renderer::kNoFog, Renderer::kNoFog});
-        CHECK(floatsAt(kLocFogEnd) == std::vector<float>{Renderer::kNoFog, Renderer::kNoFog});
+        CHECK(floatsAt(kLocFogStart) == std::vector<float>{engine::kNoFog, engine::kNoFog});
+        CHECK(floatsAt(kLocFogEnd) == std::vector<float>{engine::kNoFog, engine::kNoFog});
     }
-    SECTION("setFog is the solids' pass; the wireframe pass gets kNoFog") {
-        s.renderer.setFog(35.0F, 75.0F);
+    SECTION("the atmosphere's fog is the solids' pass; the wireframe pass gets kNoFog") {
+        s.renderer.setAtmosphere({.fogStart = 35.0F, .fogEnd = 75.0F});
         s.renderer.beginFrame(800, 600, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
         s.renderer.submitWireframe(s.a, Mat4::identity());
         (void)s.renderer.endFrame();
-        CHECK(floatsAt(kLocFogStart) == std::vector<float>{35.0F, Renderer::kNoFog});
-        CHECK(floatsAt(kLocFogEnd) == std::vector<float>{75.0F, Renderer::kNoFog});
+        CHECK(floatsAt(kLocFogStart) == std::vector<float>{35.0F, engine::kNoFog});
+        CHECK(floatsAt(kLocFogEnd) == std::vector<float>{75.0F, engine::kNoFog});
         // The fog is set before the first solid draw, and cleared between it and the wireframe.
         const auto firstDraw = std::ranges::find_if(
             g.trace, [](const std::string& e) { return e.starts_with("DrawElements"); });
@@ -407,9 +407,9 @@ TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the s
         CHECK(noFog < lineMode);
     }
     SECTION("the fog color is the sky's horizon, and the eye is the camera's") {
-        s.renderer.setSky({.zenith = v3(0.9F, 0.8F, 0.7F),
-                           .horizon = v3(0.2F, 0.3F, 0.4F),
-                           .ground = v3(0.6F, 0.5F, 0.4F)});
+        s.renderer.setAtmosphere({.sky = {.zenith = v3(0.9F, 0.8F, 0.7F),
+                                          .horizon = v3(0.2F, 0.3F, 0.4F),
+                                          .ground = v3(0.6F, 0.5F, 0.4F)}});
         s.camera.position = v3(1.0F, 2.5F, -40.0F);
         s.renderer.beginFrame(800, 600, s.camera);
         s.renderer.submitMesh(s.a, Mat4::identity());
@@ -422,11 +422,11 @@ TEST_CASE("setFog: the solids get the fog, the overlays none, the color is the s
         CHECK(find(kLocFogColor)->second == std::array<float, 3>{0.2F, 0.3F, 0.4F});
         CHECK(find(kLocCameraPosition)->second == std::array<float, 3>{1.0F, 2.5F, -40.0F});
     }
-    SECTION("setFog is read every frame, like the sky") {
-        s.renderer.setFog(10.0F, 20.0F);
+    SECTION("the fog is read every frame, like the sky") {
+        s.renderer.setAtmosphere({.fogStart = 10.0F, .fogEnd = 20.0F});
         s.renderer.beginFrame(800, 600, s.camera);
         (void)s.renderer.endFrame();
-        s.renderer.setFog(30.0F, 60.0F);
+        s.renderer.setAtmosphere({.fogStart = 30.0F, .fogEnd = 60.0F});
         s.renderer.beginFrame(800, 600, s.camera);
         (void)s.renderer.endFrame();
         const std::vector<float> starts = floatsAt(kLocFogStart);
@@ -465,8 +465,10 @@ TEST_CASE("Renderer frames are independent", "[engine][renderer][assets]") {
         CHECK(g.draws.empty());
     }
     SECTION("the light and the sky are read every frame") {
-        s.renderer.setLightDirection(math::normalize(v3(0, 1, 0)));
-        s.renderer.setSky({.zenith = v3(0, 0, 1), .horizon = v3(1, 1, 1), .ground = v3(0, 0, 0)});
+        s.renderer.setAtmosphere({
+            .sky = {.zenith = v3(0, 0, 1), .horizon = v3(1, 1, 1), .ground = v3(0, 0, 0)},
+            .lightDirection = math::normalize(v3(0, 1, 0)),
+        });
         s.renderer.beginFrame(800, 600, s.camera);
         (void)s.renderer.endFrame();
         // The light direction, the eye and the fog color: the light is the first of the three.

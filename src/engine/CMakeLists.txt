@@ -12,6 +12,10 @@ add_library(engine STATIC
     mesh_data.cpp
     mesh.cpp
     obj.cpp
+    passes/object_pass.cpp
+    passes/post_pass.cpp
+    passes/sky_pass.cpp
+    passes/ui_pass.cpp
     primitives.cpp
     render_target.cpp
     renderer.cpp

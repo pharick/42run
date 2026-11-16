@@ -10,7 +10,13 @@
 #include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
 #include "engine/mesh_data.hpp"
+#include "engine/passes/object_pass.hpp"
+#include "engine/passes/post_pass.hpp"
+#include "engine/passes/sky_pass.hpp"
+#include "engine/passes/texture_units.hpp"
+#include "engine/passes/ui_pass.hpp"
 #include "engine/renderer.hpp"
+#include "engine/scene.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/capture_stderr.hpp"
 #include "support/renderer_fake.hpp"
@@ -25,6 +31,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -97,7 +104,7 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
     };
     s.camera.position = v3(0.0F, 2.5F, 4.5F);
     s.camera.target = v3(0.0F, 1.1F, -8.0F);
-    s.renderer.setSky(sky);
+    s.renderer.setAtmosphere({.sky = sky});
     s.renderer.beginFrame(1600, 900, s.camera);
     s.renderer.submitMesh(s.a, Mat4::identity());
     s.renderer.submitWireframe(s.b, Mat4::identity());
@@ -204,9 +211,9 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         REQUIRE_FALSE(g.clearColors.empty());
         CHECK(g.clearColors.back() == std::array<float, 4>{0.7F, 0.85F, 0.95F, 1.0F});
     }
-    SECTION("setSky is read every frame, and the sky is drawn on an empty frame too") {
-        s.renderer.setSky(
-            {.zenith = v3(0, 0, 0.1F), .horizon = v3(0.1F, 0, 0), .ground = v3(0, 0, 0)});
+    SECTION("the sky is read every frame, and is drawn on an empty frame too") {
+        s.renderer.setAtmosphere(
+            {.sky = {.zenith = v3(0, 0, 0.1F), .horizon = v3(0.1F, 0, 0), .ground = v3(0, 0, 0)}});
         g.skyColors.clear();
         s.renderer.beginFrame(1600, 900, s.camera);
         const FrameStats empty = s.renderer.endFrame();
@@ -646,7 +653,7 @@ TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults
     CHECK(vert.find("layout(location = 0) in vec3 aPos;") != std::string::npos);
 }
 
-TEST_CASE("setPost: the settings reach the post shader every frame, neutral by default",
+TEST_CASE("Post settings: they reach the post shader every frame, neutral by default",
           "[engine][renderer][assets]") {
     installFakeGl();
     Scene s = makeScene();
@@ -689,7 +696,8 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
         CHECK(uploaded(kLocFar)[0] == s.camera.zFar);
     }
     SECTION("the outline's settings go up as given") {
-        s.renderer.setPost({.outline = 0.7F, .outlineStart = 12.0F, .outlineEnd = 30.0F});
+        s.renderer.setAtmosphere(
+            {.post = {.outline = 0.7F, .outlineStart = 12.0F, .outlineEnd = 30.0F}});
         frame();
         CHECK(uploaded(kLocOutlineStrength)[0] == 0.7F);
         CHECK(uploaded(kLocOutlineStart)[0] == 12.0F);
@@ -709,11 +717,11 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
         CHECK(uploaded(kLocNear)[0] == 0.5F);
         CHECK(uploaded(kLocFar)[0] == 250.0F);
     }
-    SECTION("what setPost was given is what goes up") {
-        s.renderer.setPost({.vignette = 0.35F,
-                            .saturation = 1.15F,
-                            .contrast = 1.1F,
-                            .tint = v3(1.0F, 0.95F, 0.9F)});
+    SECTION("what the atmosphere was given is what goes up") {
+        s.renderer.setAtmosphere({.post = {.vignette = 0.35F,
+                                           .saturation = 1.15F,
+                                           .contrast = 1.1F,
+                                           .tint = v3(1.0F, 0.95F, 0.9F)}});
         frame();
         CHECK(uploaded(kLocVignette)[0] == 0.35F);
         CHECK(uploaded(kLocSaturation)[0] == 1.15F);
@@ -721,7 +729,7 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
         CHECK(uploaded(kLocTint) == std::array<float, 3>{1.0F, 0.95F, 0.9F});
     }
     SECTION("they are uploaded to the post program, before its draw") {
-        s.renderer.setPost({.vignette = 0.5F});
+        s.renderer.setAtmosphere({.post = {.vignette = 0.5F}});
         frame();
         REQUIRE(g.postDraws.size() == 1);
         REQUIRE(g.postUploads.size() == 9); // four of the grade, five of the outline
@@ -741,17 +749,18 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
         CHECK(vignette < post);
     }
     SECTION("the settings are read every frame, and stay until changed") {
-        s.renderer.setPost({.vignette = 0.8F});
+        s.renderer.setAtmosphere({.post = {.vignette = 0.8F}});
         frame();
         CHECK(uploaded(kLocVignette)[0] == 0.8F);
         frame();
         CHECK(uploaded(kLocVignette)[0] == 0.8F);
-        s.renderer.setPost(engine::PostSettings{});
+        s.renderer.setAtmosphere({.post = engine::PostSettings{}});
         frame();
         CHECK(uploaded(kLocVignette)[0] == 0.0F);
     }
     SECTION("the meshes' own uniforms are untouched by them") {
-        s.renderer.setPost({.vignette = 1.0F, .saturation = 0.0F, .contrast = 2.0F});
+        s.renderer.setAtmosphere(
+            {.post = {.vignette = 1.0F, .saturation = 0.0F, .contrast = 2.0F}});
         frame();
         // The objects program's floats are still only the fog's: twice each, scene and overlays.
         CHECK(g.floats.size() == 4);
@@ -759,5 +768,149 @@ TEST_CASE("setPost: the settings reach the post shader every frame, neutral by d
             CHECK((location == kLocFogStart || location == kLocFogEnd));
         }
         CHECK(g.vec3s.size() == 3); // light direction, eye, fog color
+    }
+}
+
+// ------------------------------------------------------------------ the atmosphere
+TEST_CASE("The atmosphere is one value: its defaults change nothing, a set replaces all of it",
+          "[engine][renderer][assets]") {
+    STATIC_CHECK(engine::Atmosphere{}.fogStart == engine::kNoFog);
+    STATIC_CHECK(engine::Atmosphere{}.fogEnd == engine::kNoFog);
+    STATIC_CHECK(engine::Atmosphere{}.lightDirection == engine::kDefaultLightDirection);
+    STATIC_CHECK(engine::Atmosphere{}.post.vignette == 0.0F);
+    STATIC_CHECK(engine::Atmosphere{}.post.saturation == 1.0F);
+
+    installFakeGl();
+    Scene s = makeScene();
+    // One frame with a mesh; then the last fog start, vignette and light direction uploaded.
+    struct Seen {
+        float fogStart{-1.0F};
+        float vignette{-1.0F};
+        std::array<float, 3> light{};
+    };
+    const auto frame = [&] {
+        clearRecording();
+        g.floats.clear();
+        g.vec3s.clear();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+        Seen seen;
+        for (const auto& [location, value] : g.floats) {
+            if (location == kLocFogStart && seen.fogStart < 0.0F) {
+                seen.fogStart = value; // the first is the solids', the second the overlays'
+            }
+        }
+        for (const PostUpload& u : g.postUploads) {
+            if (u.location == kLocVignette) {
+                seen.vignette = u.value[0];
+            }
+        }
+        for (const auto& [location, value] : g.vec3s) {
+            if (location == rendererfake::kLocLightDirection) {
+                seen.light = value;
+            }
+        }
+        return seen;
+    };
+
+    const Vec3 up = v3(0.0F, 1.0F, 0.0F);
+    s.renderer.setAtmosphere({
+        .fogStart = 12.0F,
+        .fogEnd = 34.0F,
+        .lightDirection = up,
+        .post = {.vignette = 0.5F},
+    });
+    const Seen set = frame();
+    CHECK(set.fogStart == 12.0F);
+    CHECK(set.vignette == 0.5F);
+    CHECK(set.light == std::array<float, 3>{0.0F, 1.0F, 0.0F});
+
+    SECTION("it stays as set from frame to frame") {
+        const Seen again = frame();
+        CHECK(again.fogStart == 12.0F);
+        CHECK(again.vignette == 0.5F);
+    }
+    SECTION("a set that names only the sky puts every other field back to its default") {
+        s.renderer.setAtmosphere({.sky = {.zenith = v3(0.0F, 0.0F, 0.1F),
+                                          .horizon = v3(0.1F, 0.2F, 0.3F),
+                                          .ground = v3(0.0F, 0.0F, 0.0F)}});
+        const Seen reset = frame();
+        CHECK(reset.fogStart == engine::kNoFog);
+        CHECK(reset.vignette == 0.0F);
+        const Vec3 sun = engine::kDefaultLightDirection;
+        CHECK(reset.light == std::array<float, 3>{sun.x, sun.y, sun.z});
+    }
+}
+
+// ------------------------------------------------------------------ the passes alone
+TEST_CASE("Each pass owns its shader and its textures, and the renderer names their limits",
+          "[engine][renderer][assets]") {
+    STATIC_CHECK(Renderer::kCanvasHeight == engine::UiPass::kCanvasHeight);
+    STATIC_CHECK(Renderer::kUiAtlasSpread == engine::UiPass::kAtlasSpread);
+    STATIC_CHECK(Renderer::kMaxBrightnessZones == engine::ObjectPass::kMaxBrightnessZones);
+    STATIC_CHECK(Renderer::kMaxPointLights == engine::ObjectPass::kMaxPointLights);
+    STATIC_CHECK(Renderer::kBrightnessBlend == engine::ObjectPass::kBrightnessBlend);
+    // Five samplers in a frame, five units: no pass reads what another left bound.
+    const std::set<int> units{engine::kPaletteTextureUnit, engine::kEmissiveLightMaskTextureUnit,
+                              engine::kSceneColorTextureUnit, engine::kSceneDepthTextureUnit,
+                              engine::kUiFontMapTextureUnit};
+    CHECK(units.size() == 5);
+
+    installFakeGl();
+    const fs::path root = platform::fs::assetRoot();
+
+    SECTION("the sky pass: one program") {
+        {
+            const std::optional<engine::SkyPass> pass = engine::SkyPass::create(root);
+            REQUIRE(pass.has_value());
+            CHECK(g.livePrograms.size() == 1);
+            CHECK(g.liveTextures.empty());
+        }
+        CHECK(g.livePrograms.empty());
+    }
+    SECTION("the object pass: one program, the palette and the mask") {
+        {
+            const std::optional<engine::ObjectPass> pass = engine::ObjectPass::create(root);
+            REQUIRE(pass.has_value());
+            CHECK(g.livePrograms.size() == 1);
+            CHECK(g.liveTextures.size() == 2);
+        }
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("the post pass: one program; the target it reads is the renderer's") {
+        {
+            const std::optional<engine::PostPass> pass = engine::PostPass::create(root);
+            REQUIRE(pass.has_value());
+            CHECK(g.livePrograms.size() == 1);
+            CHECK(g.liveTextures.empty());
+            CHECK(g.liveFramebuffers.empty());
+        }
+        CHECK(g.livePrograms.empty());
+    }
+    SECTION("the ui pass: one program and the font atlas") {
+        {
+            const std::optional<engine::UiPass> pass = engine::UiPass::create(root);
+            REQUIRE(pass.has_value());
+            CHECK(g.livePrograms.size() == 1);
+            CHECK(g.liveTextures.size() == 1);
+        }
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("a root without the assets gives no pass, prints why and leaves nothing behind") {
+        const fs::path missing = root / "does_not_exist";
+        const CaptureStderr err;
+        CHECK_FALSE(engine::SkyPass::create(missing).has_value());
+        CHECK_FALSE(engine::ObjectPass::create(missing).has_value());
+        CHECK_FALSE(engine::PostPass::create(missing).has_value());
+        CHECK_FALSE(engine::UiPass::create(missing).has_value());
+        CHECK(err.str().find("sky.vert") != std::string::npos);
+        CHECK(err.str().find("objects.vert") != std::string::npos);
+        CHECK(err.str().find("post.vert") != std::string::npos);
+        CHECK(err.str().find("ui.vert") != std::string::npos);
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
     }
 }

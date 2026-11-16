@@ -1545,3 +1545,32 @@ moved to `test_game_view.cpp` and runs through a game in the orbit walk: one dra
 player's box and one every live obstacle's, none with the switch off or outside the walk.
 A new case pins that making a game, running it and entering the walk hands out no GL id.
 Written by Claude on request.
+
+**2026-11-17 note (M4.21, the renderer in passes):** raised by the user the day after the
+view ("renderer.hpp still looks overloaded"). The count behind the feeling: 27 data
+members for five passes with nothing saying which pass reads which, six setters over twelve
+members for the look of a frame, six more members copied from the camera, and two public
+names only `renderer.cpp` used. Three pieces, done together.
+The header: the public part is three blocks, the frame, what it draws, what it looks like;
+`IndexRange` and the list capacity went private, into the object pass.
+One value for the look: `Atmosphere` holds the sky, the fog range, the light direction and
+the post settings, and `setAtmosphere` replaces four setters. A set replaces all of it, so a
+field left out goes back to its default, where the old setters each kept their own; the
+game sets everything every frame, so nothing changed for it, and M4.6e can blend two such
+values. The two struct members carry `{}` because a designated initializer that leaves out
+a member with no default is a clang-tidy error.
+The passes: each class owns its shader, its textures and its list and has a `draw` that
+says what GL state it expects and leaves, the contract `renderer.hpp` used to state once
+for all. Binding a framebuffer is the renderer's alone, so `PostPass::draw` no longer
+binds the window. The wireframes stayed in `ObjectPass`: same shader, and they reuse the
+view-projection its `draw` uploaded. The full-screen triangle is the sky's and the post
+pass's both, so the renderer keeps it and lends it. The texture units are in
+`passes/texture_units.hpp`, five samplers on five units across the passes. `Renderer` is
+left with nine members. Considered and left out: `Font` and the screens taking a `UiPass`
+in place of the whole `Renderer`, about twenty signatures, easy to do once wanted.
+The safety net was the three renderer test files, about 1,900 lines against a fake GL that
+records the order of calls: they pass with no assertion changed, only the four setters
+rewritten as `setAtmosphere`. The passes load in a new order (each pass its shader and then
+its textures, where all four shaders came first), and no test minded. New cases: the
+atmosphere's defaults and that a set replaces every field; what each pass alone owns and
+releases, and that a root without the assets gives no pass. Written by Claude on request.

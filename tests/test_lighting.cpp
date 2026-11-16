@@ -54,7 +54,7 @@ constexpr float kRampLit = 1.0F;
 
 // The band a face with world-space normal `n` lands in under the default light.
 float bandOf(Vec3 n) {
-    const float cosine = math::dot(math::normalize(n), engine::Renderer::kDefaultLightDirection);
+    const float cosine = math::dot(math::normalize(n), engine::kDefaultLightDirection);
     const float lambert = cosine > 0.0F ? cosine : 0.0F;
     if (lambert < kRampShadowBelow) {
         return kRampShadow;
@@ -142,7 +142,7 @@ TEST_CASE("normalMatrix falls back to the linear part for a singular model", "[e
 // ------------------------------------------------------------------ the light
 TEST_CASE("the default directional light is a unit vector from above and the +X/+Z side",
           "[engine][lighting]") {
-    const Vec3 l = engine::Renderer::kDefaultLightDirection;
+    const Vec3 l = engine::kDefaultLightDirection;
     CHECK_THAT(math::length(l), IsApprox(1.0F, 1e-3F));
     CHECK(l.y > 0.0F); // from above: Y up
     CHECK(l.x > 0.0F);

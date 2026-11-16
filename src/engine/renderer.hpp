@@ -3,53 +3,46 @@
 #include "engine/camera.hpp"
 #include "engine/frame_stats.hpp"
 #include "engine/math/mat4.hpp"
-#include "engine/math/vec.hpp"
 #include "engine/mesh.hpp"
+#include "engine/passes/frame_view.hpp"
+#include "engine/passes/object_pass.hpp"
+#include "engine/passes/post_pass.hpp"
+#include "engine/passes/sky_pass.hpp"
+#include "engine/passes/ui_pass.hpp"
 #include "engine/primitives.hpp"
 #include "engine/render_target.hpp"
 #include "engine/scene.hpp"
-#include "engine/shader.hpp"
-#include "engine/texture.hpp"
 #include "engine/ui_quad.hpp"
 
-#include <array>
 #include <cstddef>
-#include <cstdint>
 #include <filesystem>
 #include <optional>
 #include <span>
-#include <vector>
 
 namespace engine {
 
 /**
- * Draws one frame in two parts. Into an off-screen target the size of the window: the
- * full-screen sky triangle, then the lit meshes sorted by VAO in two passes, every opaque index
- * range and then the blended tails with blending on and depth writes off. Onto the window: that
- * picture through the post shader, then debug wireframes, then the interface quads in submit
- * order with blending on, on a virtual canvas kCanvasHeight units high. The post pass touches
- * neither of the two. Per frame: beginFrame, submit*, endFrame.
- * Submitted meshes are referenced, not copied, and must outlive endFrame; interface quads are
- * copied. Needs a current GL context.
+ * Draws one frame through four passes, in two parts. Into an off-screen target the size of the
+ * window: the sky, then the lit meshes. Onto the window: that picture through the post pass,
+ * then the debug wireframes, then the interface quads in submit order on a virtual canvas
+ * kCanvasHeight units high. The post pass touches neither of the two.
+ *
+ * The renderer owns the frame: the target, the order of the passes and the counters. Each pass
+ * owns its shader, its textures and its list (engine/passes/). Per frame: beginFrame, the
+ * submits and the setters in any order, endFrame. Submitted meshes are referenced, not copied,
+ * and must outlive endFrame; interface quads are copied. Needs a current GL context.
  */
 class Renderer {
 public:
-    static constexpr int kDefaultDrawListCapacity{2048}; // reserved per list; frames never allocate
-    static constexpr float kCanvasHeight{100.0F}; // interface canvas height; width is this * aspect
-    static constexpr std::size_t kMaxBrightnessZones{16}; // the shader's array size
-    static constexpr float kBrightnessBlend{4.0F};        // m, total width of the zone edge
-    static constexpr std::size_t kMaxPointLights{64};     // the shader's array size
-    static constexpr float kNoFog{1.0e9F};                // start and end for an unfogged pass
-    static constexpr float kUiAtlasSpread{8.0F}; // the spread of the font atlas in atlas texels
-    /** Unit, world space, from the surface toward the light: normalized (0.4, 0.8, 0.45). */
-    static constexpr math::Vec3 kDefaultLightDirection{math::Vec3(0.3995F, 0.7990F, 0.4494F)};
-
-    /** The part of each mesh a list draws. */
-    enum class IndexRange : std::uint8_t { All, Opaque, Blended };
+    static constexpr float kCanvasHeight{UiPass::kCanvasHeight}; // interface canvas units
+    static constexpr float kUiAtlasSpread{UiPass::kAtlasSpread}; // font atlas texels
+    static constexpr std::size_t kMaxBrightnessZones{ObjectPass::kMaxBrightnessZones};
+    static constexpr float kBrightnessBlend{ObjectPass::kBrightnessBlend}; // m
+    static constexpr std::size_t kMaxPointLights{ObjectPass::kMaxPointLights};
 
     /**
-     * Loads the objects, sky, post and ui shaders, the font atlas, the palette and the emissive
-     * light mask from `assetRoot`; prints the reason and returns nullopt on failure.
+     * Makes the four passes, each loading its shaders and textures from `assetRoot`; prints the
+     * reason and returns nullopt on failure.
      */
     [[nodiscard]] static std::optional<Renderer> create(const std::filesystem::path& assetRoot);
 
@@ -61,6 +54,8 @@ public:
 
     ~Renderer() = default;
 
+    // The frame.
+
     /**
      * Starts a frame: hot-reloads the shaders if changed, makes the off-screen target or
      * remakes it at a new size, binds and clears it, takes the view-projection from `camera` and
@@ -68,12 +63,29 @@ public:
      * that frame's endFrame draws nothing.
      */
     void beginFrame(int framebufferWidth, int framebufferHeight, const Camera& camera);
+    /**
+     * Draws the sky and the lit list into the target, the target through the post shader onto
+     * the window, then the wireframe list and the interface quads on top; returns this frame's
+     * counters.
+     */
+    FrameStats endFrame();
+    [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
+    /** The interface canvas' width, canvas units: kCanvasHeight * aspect of the last beginFrame. */
+    [[nodiscard]] float canvasWidth() const noexcept;
+
+    // What the frame draws.
+
     /** Queues a lit mesh for endFrame; `mesh` must stay alive until then. */
     void submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix);
     /** Queues a mesh drawn as lines, no depth test or culling, on top of the scene. */
     void submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix);
     /** Queues a rectangle of the interface, drawn last, in submit order. The quad is copied. */
     void submitUi(const UiQuad& quad);
+
+    // What the frame looks like. Each stays as set until it is set again.
+
+    /** The sky, the fog, the light direction and the post settings of the next endFrame. */
+    void setAtmosphere(const Atmosphere& atmosphere) noexcept;
     /**
      * The zones the next endFrame lights its meshes with; copied, the first kMaxBrightnessZones
      * if there are more. Outside every zone brightness is 1. Never allocates.
@@ -84,109 +96,22 @@ public:
      * kMaxPointLights if there are more. Never allocates.
      */
     void setPointLights(std::span<const PointLight> lights) noexcept;
-    /**
-     * Linear fog from the eye: none up to start, the sky's horizon color from end on,
-     * linear in between.
-     */
-    void setFog(float start, float end) noexcept;
-    /** The post settings the next endFrame applies. */
-    void setPost(const PostSettings& post) noexcept;
-    /**
-     * Draws the sky and the lit list into the target, the target through the post shader onto
-     * the window, then the wireframe list and the interface quads on top; returns this frame's
-     * counters.
-     */
-    FrameStats endFrame();
-
-    [[nodiscard]] const FrameStats& lastFrameStats() const noexcept;
-    /** The interface canvas' width, canvas units: kCanvasHeight * aspect of the last beginFrame. */
-    [[nodiscard]] float canvasWidth() const noexcept;
-
-    /** The sky the next endFrame draws behind everything and fogs toward. */
-    void setSky(const Sky& sky) noexcept;
-    /** The direction toward the light for the next endFrame: unit length, world space. */
-    void setLightDirection(math::Vec3 direction) noexcept;
 
 private:
-    /** Texture units: a sampler uniform and the bind of its texture name the same one. */
-    static constexpr int kPaletteTextureUnit{0};
-    static constexpr int kEmissiveLightMaskTextureUnit{1};
-    static constexpr int kSceneColorTextureUnit{2}; // the off-screen target's color
-    static constexpr int kSceneDepthTextureUnit{3}; // the off-screen target's depth
-    static constexpr int kUiFontMapTextureUnit{4};
+    explicit Renderer(SkyPass sky, ObjectPass objects, PostPass post, UiPass ui);
 
-    /** One queued draw; `mesh` is borrowed from the caller. */
-    struct DrawItem {
-        const Mesh* mesh{};
-        math::Mat4 modelMatrix;
-    };
+    // The passes, in draw order; the object pass draws twice, its wireframes after the post pass.
+    SkyPass sky_;
+    ObjectPass objects_;
+    PostPass post_;
+    UiPass ui_;
 
-    Renderer(ShaderProgram objectsShaderProgram, ShaderProgram skyShaderProgram,
-             ShaderProgram postShaderProgram, ShaderProgram uiShaderProgram, Texture paletteTexture,
-             Texture emissiveLightMask, Texture uiFontMap);
-
-    /**
-     * Draws `range` of each item with the current program, rebinding the VAO only when it
-     * changes. Skips an item whose range is empty.
-     */
-    void drawList(std::span<const DrawItem> items, IndexRange range, GLuint& boundVao);
-
-    // The passes of endFrame, in call order. Each relies on the GL state the one before leaves.
-
-    /** Draws the sky triangle into the bound scene target, with the depth test off for it. */
-    void renderSky();
-    /**
-     * Sorts the lit list by VAO and draws it twice: every opaque range, then the blended tails
-     * with blending on and depth writes off. Leaves blending off and depth writes on.
-     */
-    void renderObjects();
-    /**
-     * Binds the window's framebuffer and draws `target` through the post shader. Leaves the depth
-     * test off for the two passes after it; beginFrame turns it back on.
-     */
-    void renderPostProcessing(const RenderTarget& target);
-    /**
-     * Draws the wireframe list as lines with no culling and no brightness zones, lights or fog, so
-     * it shows on top of the scene. Leaves filled polygons and culling on.
-     */
-    void renderWireframes();
-    /**
-     * Draws the interface quads in submit order on the interface canvas, with blending on.
-     * Leaves blending off and no VAO bound.
-     */
-    void renderUi();
-
-    ShaderProgram objectsShaderProgram_;
-    ShaderProgram skyShaderProgram_;
-    ShaderProgram postShaderProgram_;
-    ShaderProgram uiShaderProgram_;
     /** The scene's off-screen target; empty before the first beginFrame and at 0 x 0. */
     std::optional<RenderTarget> sceneTarget_;
-    Mesh fullScreenTriangleMesh_{engine::fullScreenTriangle()};
-    Mesh unitQuadMesh_{engine::unitQuad()};
-    Texture paletteTexture_;
-    /** Palette layout: red is 1 where the swatch is unlit, green is the swatch's opacity. */
-    Texture emissiveLightMask_;
-    Texture uiFontMap_;
-    math::Mat4 viewProjectionMatrix_{math::Mat4::identity()};
-    std::vector<DrawItem> drawList_;
-    std::vector<DrawItem> wireframeList_;
-    std::vector<UiQuad> uiQuads_;
+    Mesh fullScreenTriangle_{engine::fullScreenTriangle()}; // the sky's and the post pass's
+    FrameView view_;        // the camera and the window of the last beginFrame
+    Atmosphere atmosphere_; // the look of the next endFrame
     FrameStats lastFrameStats_{};
-    math::Vec3 lightDirection_{kDefaultLightDirection};
-    std::array<BrightnessZone, kMaxBrightnessZones> brightnessZones_{};
-    std::size_t brightnessZoneCount_{0};
-    std::array<PointLight, kMaxPointLights> pointLights_{};
-    std::size_t pointLightCount_{0};
-    math::Vec3 cameraPosition_{}; // eye of the last beginFrame, m
-    Sky sky_; // the sky for the next endFrame, drawn behind everything and fogged toward
-    PostSettings postSettings_; // the post-processing settings for the next endFrame
-    float fogStart_{kNoFog};    // m
-    float fogEnd_{kNoFog};      // m
-    float aspectRatio_{1.0F};
-    int framebufferHeight_{0}; // pixels, of the last beginFrame
-    float zNear_{0.1F};        // m, of the last beginFrame
-    float zFar_{100.0F};       // m, of the last beginFrame
 };
 
 } // namespace engine

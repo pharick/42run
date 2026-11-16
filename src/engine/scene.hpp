@@ -36,4 +36,22 @@ struct PostSettings {
     float outlineEnd{45.0F};                       // m from the eye, no line from here on
 };
 
+/** Fog start and end for an unfogged frame: farther than anything drawn, m. */
+inline constexpr float kNoFog{1.0e9F};
+/** Unit, world space, from the surface toward the light: normalized (0.4, 0.8, 0.45). */
+inline constexpr math::Vec3 kDefaultLightDirection{math::Vec3(0.3995F, 0.7990F, 0.4494F)};
+
+/**
+ * What a frame looks like apart from its meshes: the sky, the fog, the light and the post pass.
+ * The defaults are a black sky, no fog, the default sun and a post pass that changes nothing.
+ */
+struct Atmosphere {
+    Sky sky{}; // drawn behind everything; its horizon is the fog color
+    /** Linear fog from the eye: none up to the start, the horizon color from the end on. */
+    float fogStart{kNoFog};                            // m
+    float fogEnd{kNoFog};                              // m
+    math::Vec3 lightDirection{kDefaultLightDirection}; // unit, world space, toward the light
+    PostSettings post{};                               // the defaults change nothing
+};
+
 } // namespace engine
