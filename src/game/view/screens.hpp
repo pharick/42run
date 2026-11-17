@@ -16,7 +16,8 @@
  * and does not depend on the canvas' width. The run hud is a plate in the top-right corner and
  * hangs from the right edge. Lengths are interface canvas units, y up from the bottom edge.
  * Each screen has one accent: teal on the menu and the pause, coral on game over. The top-left
- * corner is for Mint's face (M4.18a) and its speech bubble (M4.18b).
+ * corner is Mint's: her face in a frame and a speech bubble beside it (M4.18), on the pause
+ * and on game over. The menu's corner stays empty, as on its mockup.
  */
 namespace game::screens {
 
@@ -38,7 +39,10 @@ inline constexpr std::string_view kRetry{"Retry run"};
 inline constexpr std::string_view kQuit{"Quit game"};
 inline constexpr std::string_view kConfirmKey{"Space"};
 inline constexpr std::string_view kBackKey{"Q"};
-inline constexpr std::string_view kMeterUnit{"m"}; // after the run hud's distance
+inline constexpr std::string_view kMeterUnit{"m"};  // after the run hud's distance
+inline constexpr std::string_view kSpeaker{"MINT"}; // over every line of the speech bubble
+inline constexpr std::string_view kPauseLine{"Ready when you are."};
+inline constexpr std::string_view kGameOverLine{"I can beat that."};
 
 /* Colours: rgba, straight alpha */
 
@@ -54,6 +58,8 @@ inline constexpr math::Vec4 kOutline{math::Vec4(0.34F, 0.44F, 0.47F, 1.0F)};
 inline constexpr math::Vec4 kPlainFill{math::Vec4(0.11F, 0.17F, 0.2F, 1.0F)}; // outlined button
 inline constexpr math::Vec4 kPlainChip{math::Vec4(0.2F, 0.28F, 0.32F, 1.0F)}; // its key chip
 inline constexpr float kChipShade{0.3F}; // a filled button's chip: its accent times this
+/** The speech bubble's plate. Opaque: its tail lies over it, and two blends would show. */
+inline constexpr math::Vec4 kBubbleFill{math::Vec4(0.078F, 0.137F, 0.173F, 1.0F)};
 
 /* The panel */
 
@@ -121,6 +127,20 @@ inline constexpr float kFaceTop{5.1F};      // from the canvas' top edge to the 
 inline constexpr float kFaceCut{0.155F};    // its top-left and bottom-right corners, of its side
 inline constexpr float kFaceBorder{0.047F}; // the outline in the accent, of its side
 
+/* The speech bubble: right of the face, after docs/ui_pause.png and docs/ui_game_over.png */
+
+inline constexpr float kBubbleGap{1.8F};       // from the frame's right edge to the plate
+inline constexpr float kBubbleHeight{9.4F};    // the plate; centred on the frame
+inline constexpr float kBubbleBorder{0.22F};   // the outline in the accent
+inline constexpr float kBubbleCut{1.3F};       // the plate's bottom-right corner
+inline constexpr float kBubblePadLeft{2.45F};  // from the plate's left edge to the text
+inline constexpr float kBubblePadRight{3.4F};  // from the longer line's end to the right edge
+inline constexpr float kBubbleTail{2.4F};      // the tail's height; it reaches half of it out
+inline constexpr float kSpeakerCap{1.2F};      // the name, in the accent
+inline constexpr float kSpeakerBaseline{6.8F}; // above the plate's bottom
+inline constexpr float kLineCap{2.25F};        // what she says, cream
+inline constexpr float kLineBaseline{3.2F};    // above the plate's bottom
+
 /* The run hud: a plate in the top-right corner, after docs/ui_hud.png */
 
 inline constexpr float kRunRight{6.0F}; // from the canvas' right edge to the plate
@@ -163,18 +183,27 @@ void drawFace(engine::Renderer& renderer, Face face, math::Vec2 origin, float si
               math::Vec4 accent);
 
 /**
+ * Submits Mint's corner: `face` in its frame at the top left, and right of it a speech bubble
+ * with kSpeaker over `line`, both outlined in `accent`. The bubble is as wide as its text and
+ * its tail points at the frame. Three shapes after the face, then the text. Never allocates.
+ */
+void drawSpeech(engine::Renderer& renderer, const engine::Font& font, Face face,
+                std::string_view line, math::Vec4 accent);
+
+/**
  * Submits the panel, the title, the best distance when `bestMeters` is above 0, and the start
  * and quit buttons. Never allocates.
  */
 void drawMenu(engine::Renderer& renderer, const engine::Font& font, int bestMeters);
 /**
- * Submits the panel, PAUSED, the run's distance and coins so far, and the resume and quit
- * buttons. Never allocates.
+ * Submits the panel, PAUSED, the run's distance and coins so far, the resume and quit buttons,
+ * and Mint's corner with kPauseLine. Never allocates.
  */
 void drawPause(engine::Renderer& renderer, const engine::Font& font, int meters, int coins);
 /**
  * Submits the panel, GAME OVER, the run's distance and coins, then NEW BEST when `newBest`, else
- * "BEST <bestMeters> m", and the retry and quit buttons. Never allocates.
+ * "BEST <bestMeters> m", the retry and quit buttons, and Mint's corner with kGameOverLine. Never
+ * allocates.
  */
 void drawGameOver(engine::Renderer& renderer, const engine::Font& font, int meters, int coins,
                   int bestMeters, bool newBest);

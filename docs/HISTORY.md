@@ -1638,3 +1638,23 @@ and it looked clean; the smaller face of M4.18c is where to look again, and
 `faceCell`, each face's cell landing on that painting's background), a picture quad through
 the fake GL, `drawFace`, and the pause's row; the count of textures a renderer owns went
 from three to four.
+
+**2026-11-17 note (M4.18b, the bubble):** written by Claude on request, game side only.
+The mockups' bubble is a dark plate with a thin outline in the accent, one cut corner and
+a tail whose outline runs on from the plate's. The shape language has rectangles with 45
+degree cuts and no triangle, and a cut is clamped to the short half-side, so a triangle is
+half of a square: a square with both left corners cut by half its side is an arrow, the
+left half the tail, the right half a body. The body lies over the plate's left edge and
+opens the outline there; its own outline, inside the plate, is painted over by a small
+box that starts just past the plate's outline. Three shapes, in that order, and a fill
+that must be opaque, or the overlap would blend twice. Measured from the two mockups at
+900 pixels: the plate 9.4 high and centred on the frame, 1.8 right of it, the text 2.45
+in from the left and 3.4 from the right, the name 1.2 high and the line 2.25. The menu's
+mockup has no bubble, so the menu has none; the narrator of M4.18c may give it one. The
+row of eight faces that proved M4.18a left the pause screen. Seen on screen in two
+scratch builds that open on the pause and on game over. `drawSpeech` is public so the
+narrator can call it with its own face and line. Tests: the bubble's four quads and their
+order, the tail's place, the patch, both text lines against the same text drawn alone,
+the width following the line, the accent, and that the shipped lines end on the solid
+part of the panel; the test that kept the top-left corner free now holds that only
+Mint's corner is above y 82.

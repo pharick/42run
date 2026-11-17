@@ -22,8 +22,9 @@ and scaffolds glue only.
   distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done,
   the drawing left `Game` for `GameView` (M4.20), the renderer is four pass classes under
   one frame (M4.21), and `src/engine` and `src/game` are in folders by layer (M4.22). The
-  story has its first piece: Mint's eight faces as framed picture quads (M4.18a).
-  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18b to d. Optional: M4.6f, M4.9,
+  story has its first two pieces: Mint's eight faces as framed picture quads (M4.18a), and
+  on the pause and game over her face beside a speech bubble with one fixed line (M4.18b).
+  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d, M4.18c and M4.18d. Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
 - 46 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
@@ -35,23 +36,22 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
-2. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
+1. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
    in the run.
-3. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+2. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-4. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
-5. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+3. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
+4. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-6. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+5. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-7. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+6. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-8. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-9. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-10. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-11. **M5 Packaging**, then the evaluation README.
+7. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+8. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+9. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+10. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
@@ -887,14 +887,17 @@ pooling, interleaved vs separate vertex buffers.
         quad's own edge, so the cut corners and the outline need no alpha channel and the
         24-bit loader is enough. `game::Face` and `faceCell` in `game/view/portraits.hpp`
         turn a face into its cell; `screens::drawFace` is one quad, the picture in a
-        cut-corner frame outlined in the accent. The pause screen shows a row of all eight
-        until M4.18b puts one face beside its bubble. **Done when** each face shows in a
+        cut-corner frame outlined in the accent. **Done when** each face shows in a
         cut-corner frame.
-      - [ ] **M4.18b Bubble.** The framed face, the bubble with its tail and one cut corner,
-        the name in the accent and the line in cream, as on the pause and game-over
-        mockups. The frame and the bubble take the screen's accent. First with one fixed
-        line per screen. **Done when** the pause and game-over screens match their mockups'
-        top left corner.
+      - [x] **M4.18b Bubble.** `screens::drawSpeech` draws Mint's corner: the framed face
+        and, right of it, a bubble as wide as its text, with her name in the accent over the
+        line in cream, one cut corner and a tail that points at the frame. The frame and the
+        bubble take the screen's accent. The bubble is three shapes of the existing kind:
+        the plate, a square cut to an arrow over the plate's left edge, and a patch over the
+        arrow's inner outline; the engine did not change. One fixed line per screen for now:
+        the pause has FOCUS and "Ready when you are.", game over TEARY and "I can beat
+        that."; the menu's corner stays empty, as on its mockup. **Done when** the pause and
+        game-over screens match their mockups' top left corner.
       - [ ] **M4.18c Narrator.** `assets/story.txt`: one line per entry with its event, its
         face and its text. `Narrator` picks a line when something happens: the run starts,
         every 250 m, a row of coins taken, the speed stepping up, a near miss, the crash, a

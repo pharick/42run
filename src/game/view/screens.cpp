@@ -255,6 +255,51 @@ void drawFace(Renderer& renderer, Face face, math::Vec2 origin, float size, math
     });
 }
 
+void drawSpeech(Renderer& renderer, const Font& font, Face face, std::string_view line,
+                math::Vec4 accent) {
+    const math::Vec2 frame(kFaceLeft, Renderer::kCanvasHeight - kFaceTop - kFaceSize);
+    drawFace(renderer, face, frame, kFaceSize, accent);
+
+    // The plate: as wide as the longer of its two lines, centred on the frame's height.
+    const float text = std::max(font.width(line, kLineCap), font.width(kSpeaker, kSpeakerCap));
+    const math::Vec2 plate(frame.x + kFaceSize + kBubbleGap,
+                           frame.y + (0.5F * (kFaceSize - kBubbleHeight)));
+    renderer.submitUi({
+        .origin = plate,
+        .size = math::Vec2(kBubblePadLeft + text + kBubblePadRight, kBubbleHeight),
+        .fill = kBubbleFill,
+        .fillRight = kBubbleFill,
+        .border = accent,
+        .borderWidth = kBubbleBorder,
+        .cut = math::Vec4(0.0F, 0.0F, kBubbleCut, 0.0F),
+    });
+
+    // The tail. A square with both left corners cut to its middle is an arrow pointing left:
+    // its left half is the triangle, and its right half lies over the plate's left edge, so
+    // the outline opens where the tail joins.
+    const float half = 0.5F * kBubbleTail;
+    const float tailBottom = plate.y + (0.5F * (kBubbleHeight - kBubbleTail));
+    renderer.submitUi({
+        .origin = math::Vec2(plate.x - half, tailBottom),
+        .size = math::Vec2(kBubbleTail, kBubbleTail),
+        .fill = kBubbleFill,
+        .fillRight = kBubbleFill,
+        .border = accent,
+        .borderWidth = kBubbleBorder,
+        .cut = math::Vec4(half, 0.0F, 0.0F, half),
+    });
+    // The arrow's right half has an outline of its own, inside the plate. This box paints it
+    // over. It starts past the plate's outline, which must stay whole above and below the tail.
+    constexpr float kOver{0.15F}; // past the arrow's edges, to take their soft pixel too
+    box(renderer, math::Vec2(plate.x + kBubbleBorder, tailBottom - kOver),
+        math::Vec2(half - kBubbleBorder + kOver, kBubbleTail + (2.0F * kOver)), kBubbleFill);
+
+    const float left = plate.x + kBubblePadLeft;
+    font.draw(renderer, kSpeaker, math::Vec2(left, plate.y + kSpeakerBaseline), kSpeakerCap,
+              accent);
+    font.draw(renderer, line, math::Vec2(left, plate.y + kLineBaseline), kLineCap, kCream);
+}
+
 void drawMenu(Renderer& renderer, const Font& font, int bestMeters) {
     panel(renderer);
 
@@ -291,15 +336,7 @@ void drawPause(Renderer& renderer, const Font& font, int meters, int coins) {
                  kValueCap, kAmber);
 
     buttons(renderer, font, kResume, kQuit, kTeal);
-
-    // TODO(M4.18b): this row of all eight faces is M4.18a's proof that each one shows. The
-    // bubble keeps the first place and one face.
-    constexpr float kRowGap{1.5F}; // between two frames
-    const float row = Renderer::kCanvasHeight - kFaceTop - kFaceSize;
-    for (int i = 0; i < kFaceCount; ++i) {
-        const float x = kFaceLeft + (static_cast<float>(i) * (kFaceSize + kRowGap));
-        drawFace(renderer, static_cast<Face>(i), math::Vec2(x, row), kFaceSize, kTeal);
-    }
+    drawSpeech(renderer, font, Face::Focus, kPauseLine, kTeal);
 }
 
 void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, int bestMeters,
@@ -330,6 +367,7 @@ void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, i
     }
 
     buttons(renderer, font, kRetry, kQuit, kCoral);
+    drawSpeech(renderer, font, Face::Teary, kGameOverLine, kCoral);
 }
 
 void drawRunHud(Renderer& renderer, const Font& font, int meters, int coins) {

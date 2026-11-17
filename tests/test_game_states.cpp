@@ -603,13 +603,20 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
         return inked(screens::kDistanceLabel) + inked(screens::metersText(buffer, meters)) +
                inked(screens::kCoinsLabel) + inked(screens::groupedNumber(buffer, coins));
     };
+    // M4.18b: the pause and the game over have Mint's corner: her face, the three shapes of
+    // the speech bubble (the plate, the tail, the patch over the tail's inner outline), her
+    // name and what she says. The menu's corner is empty.
+    const auto speech = [](std::string_view line) {
+        return 1 + 3 + inked(screens::kSpeaker) + inked(line);
+    };
     const auto pauseText = [&](int meters, int coins) {
         return kShapes + inked(screens::kPaused) + numbers(meters, coins) +
-               inked(screens::kResume) + inked(screens::kQuit) + keys;
+               inked(screens::kResume) + inked(screens::kQuit) + keys + speech(screens::kPauseLine);
     };
     const auto overText = [&](int meters, int coins) {
         return kShapes + inked(screens::kGameOver) + numbers(meters, coins) +
-               inked(screens::kRetry) + inked(screens::kQuit) + keys;
+               inked(screens::kRetry) + inked(screens::kQuit) + keys +
+               speech(screens::kGameOverLine);
     };
 
     SECTION("menu: the title and the buttons, no meter, the best once there is one") {
@@ -640,9 +647,7 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
         REQUIRE(game.score() < 10);
         const FrameStats stats = frame();
         // To the quad: the panel shows the same numbers, so the run hud is gone.
-        // TODO(M4.18b): plus M4.18a's row of all eight faces; the bubble keeps one of them.
-        CHECK(stats.uiQuads ==
-              pauseText(static_cast<int>(game.distance()), game.score()) + game::kFaceCount);
+        CHECK(stats.uiQuads == pauseText(static_cast<int>(game.distance()), game.score()));
         CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
     SECTION("game over with a record: the distance, the coins and NEW BEST") {
