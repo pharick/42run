@@ -10,15 +10,16 @@ uniform vec4 uCut;          // 45 degree cuts: top left, top right, bottom right
 uniform float uBorderWidth; // inside the edge, 0 for no outline
 uniform float uRadius;      // every corner, 0 for a sharp one
 uniform float uPixel;       // canvas units per framebuffer pixel
-uniform sampler2D uFontMap; // the font atlas for glyphs
-uniform int uSource;        // 0 - shape, 1 - glyph
-uniform vec4 uCell;         // a glyph's cell in the font map: x, y, width, height
+uniform sampler2D uFontMap;    // the font atlas for glyphs
+uniform sampler2D uPictureMap; // the picture atlas, rgb as painted
+uniform int uSource;           // 0 - shape, 1 - glyph, 2 - picture
+uniform vec4 uCell;            // the cell in the source's map: x, y, width, height
 uniform float uSpread;      // texels the atlas' distance reaches each way
 uniform float uWeight;      // the glyph's weight; texels, positive is bolder
 
 in vec2 vLocal;   // canvas units from the rectangle's centre
 in float vAcross; // 0 at the left edge, 1 at the right
-in vec2 vCell;    // texture coordinate in the font map
+in vec2 vCell;    // texture coordinate in the source's map
 
 out vec4 fragColor;
 
@@ -70,7 +71,7 @@ void main()
         float perTexel = uRect.z / (uCell.z * textureSize(uFontMap, 0).x);
         d = texels * perTexel;
     } else {
-        // A shape: the rectangle's own edge.
+        // A shape or a picture: the rectangle's own edge.
         d = shapeDistance(vLocal, halfSize, radius, cut);
     }
 
@@ -82,6 +83,10 @@ void main()
     // alpha, then divide the colour back out, because the pass blends with straight alpha. A
     // plain mix of the two colours would tint the edge pixels with the border even at width 0.
     vec4 fill = mix(uFillLeft, uFillRight, vAcross);
+    if (uSource == 2) {
+        // A picture: the texel as painted, tinted by the fill. White leaves it as it is.
+        fill.rgb *= texture(uPictureMap, vCell).rgb;
+    }
     float fillAlpha = fill.a * inside;
     float ringAlpha = uBorder.a * ring;
     float alpha = fillAlpha + ringAlpha;

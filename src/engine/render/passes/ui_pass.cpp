@@ -21,7 +21,13 @@ std::optional<UiPass> UiPass::create(const std::filesystem::path& assetRoot) {
         return std::nullopt; // loadBmp printed the reason
     }
 
-    return UiPass{std::move(*shader), Texture(*fontMapImage, TextureFilter::Linear)};
+    const std::optional<Image> pictureMapImage = loadBmp(assetRoot / "images/portraits.bmp");
+    if (!pictureMapImage) {
+        return std::nullopt; // loadBmp printed the reason
+    }
+
+    return UiPass{std::move(*shader), Texture(*fontMapImage, TextureFilter::Linear),
+                  Texture(*pictureMapImage, TextureFilter::Linear)};
 }
 
 void UiPass::reloadIfChanged() {
@@ -48,6 +54,8 @@ void UiPass::draw(const FrameView& view, FrameStats& stats) {
 
     fontMap_.bind(kUiFontMapTextureUnit);
     shader_.setInt("uFontMap", kUiFontMapTextureUnit);
+    pictureMap_.bind(kUiPictureMapTextureUnit);
+    shader_.setInt("uPictureMap", kUiPictureMapTextureUnit);
 
     GL_CHECK(gl::BindVertexArray(unitQuad_.vao()));
 
@@ -71,8 +79,8 @@ void UiPass::draw(const FrameView& view, FrameStats& stats) {
     GL_CHECK(gl::BindVertexArray(0));
 }
 
-UiPass::UiPass(ShaderProgram shader, Texture fontMap)
-    : shader_{std::move(shader)}, fontMap_{std::move(fontMap)} {
+UiPass::UiPass(ShaderProgram shader, Texture fontMap, Texture pictureMap)
+    : shader_{std::move(shader)}, fontMap_{std::move(fontMap)}, pictureMap_{std::move(pictureMap)} {
     quads_.reserve(kListCapacity);
 }
 

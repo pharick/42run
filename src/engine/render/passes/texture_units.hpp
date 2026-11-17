@@ -11,5 +11,6 @@ inline constexpr int kEmissiveLightMaskTextureUnit{1};
 inline constexpr int kSceneColorTextureUnit{2}; // the off-screen target's color
 inline constexpr int kSceneDepthTextureUnit{3}; // the off-screen target's depth
 inline constexpr int kUiFontMapTextureUnit{4};
+inline constexpr int kUiPictureMapTextureUnit{5};
 
 } // namespace engine

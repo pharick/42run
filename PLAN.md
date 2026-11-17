@@ -21,11 +21,12 @@ and scaffolds glue only.
   runner's fall, and the interface v2: the menu, the pause and the game over as panels in a
   distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done,
   the drawing left `Game` for `GameView` (M4.20), the renderer is four pass classes under
-  one frame (M4.21), and `src/engine` and `src/game` are in folders by layer (M4.22).
-  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18. Optional: M4.6f, M4.9,
+  one frame (M4.21), and `src/engine` and `src/game` are in folders by layer (M4.22). The
+  story has its first piece: Mint's eight faces as framed picture quads (M4.18a).
+  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18b to d. Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
-- 45 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 46 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -34,24 +35,23 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.18a Portraits** (atlas tool Claude's, the rest yours). The eight faces of Mint.
-2. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
-3. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
+1. **M4.18b Bubble** (yours). The framed face and its speech bubble, top left.
+2. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
    in the run.
-4. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+3. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-5. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
-6. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+4. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
+5. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-7. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+6. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-8. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+7. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-9. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-10. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-11. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-12. **M5 Packaging**, then the evaluation README.
+8. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+9. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+10. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+11. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
@@ -156,8 +156,9 @@ Dependencies point one way: **game → engine → platform → OS**.
 │                    its images
 ├─ tools/            kitgen.py (+ kit_core.py and the pieces kit_base.py, kit_concept.py,
 │                    kit_campus.py, kit_runner.py, kit_kitten.py), fontgen.py (+ fonts/),
-│                    json2kit.py, json2chunk.py, png2bmp.py, assets.py (runs them all, checks
-│                    freshness), common.py, preview.py, blender_check.py, blender_render.py
+│                    json2kit.py, json2chunk.py, png2bmp.py, portraits.py, assets.py (runs
+│                    them all, checks freshness), common.py, preview.py, blender_check.py,
+│                    blender_render.py
 ├─ third_party/      KHR/ GL/ (Khronos spec headers), catch2/ (tests only)
 ├─ src/
 │  ├─ platform/      platform.hpp, cocoa/platform_cocoa.mm, win32/platform_win32.cpp,
@@ -176,10 +177,10 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │  │              daylight
 │  │  ├─ play/       input, player, difficulty, pattern, obstacles, collectibles
 │  │  ├─ rig/        leg, runner, kitten
-│  │  └─ view/       game_view, mesh_registry, screens
+│  │  └─ view/       game_view, mesh_registry, screens, portraits
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 45 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 46 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
@@ -879,12 +880,16 @@ pooling, interleaved vs separate vertex buffers.
       late for her evaluation. Her face and a speech bubble sit in the top left corner and
       comment on the run. No ending: the run never reaches the evaluation. The kitten is
       Norminet.
-      - [ ] **M4.18a Portraits.** `tools/portraits.py` (Claude's) packs the eight paintings in
-        `docs/portraits/` into `assets/images/portraits.bmp`, four by two at 256 pixels:
-        FOCUS, GRIN, OUCH, PANIC, SMUG, TEARY, WOW, YIKES. A picture mode on `UiQuad` reads
-        a rectangle of a texture and masks it with the quad's own shape, so the cut corners
-        need no alpha channel and the 24-bit loader is enough. **Done when** each face
-        shows in a cut-corner frame.
+      - [x] **M4.18a Portraits.** `tools/portraits.py` (Claude's) packs the eight paintings in
+        `docs/portraits/` into `assets/images/portraits.bmp`, the interface's picture atlas,
+        four by two at 256 pixels: FOCUS, GRIN, OUCH, PANIC, SMUG, TEARY, WOW, YIKES.
+        `UiSource::Picture` fills a quad from a cell of that atlas and keeps the
+        quad's own edge, so the cut corners and the outline need no alpha channel and the
+        24-bit loader is enough. `game::Face` and `faceCell` in `game/view/portraits.hpp`
+        turn a face into its cell; `screens::drawFace` is one quad, the picture in a
+        cut-corner frame outlined in the accent. The pause screen shows a row of all eight
+        until M4.18b puts one face beside its bubble. **Done when** each face shows in a
+        cut-corner frame.
       - [ ] **M4.18b Bubble.** The framed face, the bubble with its tail and one cut corner,
         the name in the accent and the line in cream, as on the pause and game-over
         mockups. The frame and the bubble take the screen's accent. First with one fixed

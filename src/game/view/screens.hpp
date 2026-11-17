@@ -3,6 +3,7 @@
 #include "engine/math/vec.hpp"
 #include "engine/render/font.hpp"
 #include "engine/render/renderer.hpp"
+#include "game/view/portraits.hpp"
 
 #include <array>
 #include <cstddef>
@@ -15,7 +16,7 @@
  * and does not depend on the canvas' width. The run hud is a plate in the top-right corner and
  * hangs from the right edge. Lengths are interface canvas units, y up from the bottom edge.
  * Each screen has one accent: teal on the menu and the pause, coral on game over. The top-left
- * corner stays free for the portrait and the speech bubble of M4.18.
+ * corner is for Mint's face (M4.18a) and its speech bubble (M4.18b).
  */
 namespace game::screens {
 
@@ -112,6 +113,14 @@ inline constexpr float kChipInset{1.9F}; // from the button's right edge
 inline constexpr float kChipRadius{0.4F};
 inline constexpr float kChipCap{1.6F};
 
+/* The face: Mint's portrait in a cut-corner frame, top left, after docs/ui_pause.png */
+
+inline constexpr float kFaceSize{11.7F};    // the square frame's side on a screen
+inline constexpr float kFaceLeft{6.1F};     // from the canvas' left edge to the frame
+inline constexpr float kFaceTop{5.1F};      // from the canvas' top edge to the frame
+inline constexpr float kFaceCut{0.155F};    // its top-left and bottom-right corners, of its side
+inline constexpr float kFaceBorder{0.047F}; // the outline in the accent, of its side
+
 /* The run hud: a plate in the top-right corner, after docs/ui_hud.png */
 
 inline constexpr float kRunRight{6.0F}; // from the canvas' right edge to the plate
@@ -144,6 +153,14 @@ inline constexpr std::size_t kMaxNumberText{16}; // "999,999,999 m" fits
 /** groupedNumber followed by " m": "1,782 m". */
 [[nodiscard]] std::string_view metersText(std::array<char, kMaxNumberText>& buffer,
                                           int meters) noexcept;
+
+/**
+ * Submits `face` in a square frame `size` canvas units wide with its bottom-left corner at
+ * `origin`: the picture inside an outline in `accent`, the top-left and the bottom-right corner
+ * cut. The cuts and the outline grow with `size`. One quad. Never allocates.
+ */
+void drawFace(engine::Renderer& renderer, Face face, math::Vec2 origin, float size,
+              math::Vec4 accent);
 
 /**
  * Submits the panel, the title, the best distance when `bestMeters` is above 0, and the start

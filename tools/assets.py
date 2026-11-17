@@ -2,8 +2,9 @@
 
 The generators, in the order they depend on each other: kitgen.py (meshes, palette, mask,
 kit.json), json2kit.py (kit.txt), png2bmp.py (the two BMPs), json2chunk.py (the chunks and the
-test fixtures), fontgen.py (the interface font). Everything under assets/ and
-tests/fixtures/chunks/ is theirs except the hand-written files named in HAND_WRITTEN.
+test fixtures), fontgen.py (the interface font), portraits.py (the portrait atlas). Everything
+under assets/ and tests/fixtures/chunks/ is theirs except the hand-written files named in
+HAND_WRITTEN.
 
 A file counts as changed when its bytes differ, or for an image when its pixels differ: Pillow
 does not write the same PNG bytes twice, so an image that only changed its encoding is put back
@@ -26,7 +27,14 @@ from PIL import Image
 
 from common import ASSETS, REPO, TOOLS
 
-STEPS = ("kitgen.py", "json2kit.py", "png2bmp.py", "json2chunk.py", "fontgen.py")
+STEPS = (
+    "kitgen.py",
+    "json2kit.py",
+    "png2bmp.py",
+    "json2chunk.py",
+    "fontgen.py",
+    "portraits.py",
+)
 ROOTS = (ASSETS, REPO / "tests" / "fixtures" / "chunks")
 # Written by hand, relative to assets/: the generators' sources and what no tool makes.
 HAND_WRITTEN = ("README.md", "chunks.json", "tuning.txt", "fonts/OFL.txt", "shaders/")

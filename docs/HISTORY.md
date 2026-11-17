@@ -1610,3 +1610,31 @@ slip in `wholeMeters`: the cap was cast to `float` for the clamp, and a `float` 
 is clamped once more as an `int` after the cast. No run reaches it, so no test drives it. The same pass fixed three
 shader comments that named `renderer.hpp` and the "HUD canvas" (`post.frag`, `ui.frag`,
 `ui.vert`), comment text only, by Claude on the user's word.
+
+**2026-11-17 note (M4.18a, the portraits):** the first piece of the story. The tool and the
+atlas are Claude's: `tools/portraits.py` scales the eight 1024 pixel paintings of
+`docs/portraits/` to 256 and packs them four by two, alphabetical, row by row from the
+top-left, with no metrics file, since `game::Face` has the same order and a cell is
+arithmetic. No gutter either: every painting sits on a flat background, so a cell inset by
+half a texel never reads its neighbour through the linear filter. The file is
+`assets/images/portraits.bmp`, as the plan named it: the user's first `UiPass` loaded
+`pictures/ui.bmp`, the tool followed it there, and the user had it moved back the same
+day. The picture mode is the third `UiSource`: the edge stays the shape's own distance,
+so the radius, the cuts and the outline work unchanged, and only the fill is replaced by
+the texel times the fill colour. One quad is a framed face: the outline is drawn over the
+picture's outer ring.
+The atlas is on its own unit, the sixth, named to the shader every frame. Colours go
+through as painted: the pipeline has no sRGB step and the interface's colours are display
+values. The user wrote `UiSource::Picture`, the second texture in `UiPass` and the first
+`faceCell`, which read the grid as eight by one and added half a texel to a coordinate that
+runs from 0 to 1; Claude rewrote it on request, and then finished the step on request: the
+unit, the bind, the branch in `ui.frag` (asked for by name, as the rule for shaders wants),
+`screens::drawFace`, and a row of all eight faces on the pause screen as the step's proof,
+marked `TODO(M4.18b)`. Seen on screen in a scratch build that put the row on the menu:
+eight faces in order, upright, corners cut, no bleed, at 6, 11.7 and 30 canvas units.
+Not done: mipmaps. A face is 105 pixels high on a 900 pixel window from a 256 pixel cell,
+and it looked clean; the smaller face of M4.18c is where to look again, and
+`glGenerateMipmap` is not in the loader. Tests: `test_portraits.cpp` (the atlas' layout and
+`faceCell`, each face's cell landing on that painting's background), a picture quad through
+the fake GL, `drawFace`, and the pause's row; the count of textures a renderer owns went
+from three to four.

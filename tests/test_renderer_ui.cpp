@@ -36,6 +36,7 @@ using rendererfake::kLocUiCut;
 using rendererfake::kLocUiFillLeft;
 using rendererfake::kLocUiFillRight;
 using rendererfake::kLocUiFontMap;
+using rendererfake::kLocUiPictureMap;
 using rendererfake::kLocUiPixel;
 using rendererfake::kLocUiProjection;
 using rendererfake::kLocUiRadius;
@@ -430,5 +431,76 @@ TEST_CASE("submitUi keeps the quad it is given and the order it is given in",
         CHECK(stats.uiQuads == 1);
         CHECK(g.draws.size() == 1);
         CHECK(uiUploadsAt(kLocUiRect).size() == 1);
+    }
+}
+
+// ------------------------------------------------------------------ pictures (M4.18a)
+TEST_CASE("A picture quad: the shape's own edge, filled from the picture atlas",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const UiQuad picture{
+        .origin = math::Vec2(10.0F, 20.0F),
+        .size = math::Vec2(12.0F, 12.0F),
+        .fill = math::Vec4(1.0F, 1.0F, 1.0F, 1.0F),
+        .fillRight = math::Vec4(1.0F, 1.0F, 1.0F, 1.0F),
+        .border = math::Vec4(0.3F, 0.9F, 0.8F, 1.0F),
+        .borderWidth = 0.5F,
+        .cut = math::Vec4(1.8F, 0.0F, 1.8F, 0.0F),
+        .source = engine::UiSource::Picture,
+        .cell = math::Vec4(0.25F, 0.5F, 0.25F, 0.5F),
+    };
+    clearRecording();
+    s.renderer.beginFrame(1600, 900, s.camera);
+    s.renderer.submitUi(picture);
+    const FrameStats stats = s.renderer.endFrame();
+    REQUIRE(stats.uiQuads == 1);
+
+    SECTION("the source goes up as ui.frag's 2, with the cell, the cuts and the outline") {
+        // The order of UiSource is part of the shader's contract.
+        STATIC_CHECK(static_cast<int>(engine::UiSource::Picture) == 2);
+        const auto only = [](GLint location) {
+            const std::vector<UiUpload> uploads = uiUploadsAt(location);
+            REQUIRE(uploads.size() == 1);
+            return uploads.front().value;
+        };
+        CHECK(only(kLocUiSource)[0] == 2.0F);
+        CHECK(only(kLocUiCell) == std::array<float, 4>{0.25F, 0.5F, 0.25F, 0.5F});
+        // The edge is the shape's: the same cuts and outline a plain rectangle would get.
+        CHECK(only(kLocUiCut) == std::array<float, 4>{1.8F, 0.0F, 1.8F, 0.0F});
+        CHECK(only(kLocUiBorderWidth)[0] == 0.5F);
+        CHECK(only(kLocUiFillLeft) == std::array<float, 4>{1.0F, 1.0F, 1.0F, 1.0F});
+    }
+    SECTION("the picture atlas is on a unit of its own and named to the shader once") {
+        const std::vector<UiUpload> samplers = uiUploadsAt(kLocUiPictureMap);
+        REQUIRE(samplers.size() == 1);
+        CHECK(samplers[0].value[0] == 5.0F);
+        CHECK(samplers[0].program == g.uiProgram);
+        CHECK(samplers[0].draws == 0); // before the pass's first quad
+
+        const auto heldOn = [](GLenum unit) {
+            const auto bind =
+                std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                     [unit](const auto& b) { return b.first == unit; });
+            REQUIRE(bind != g.textureBinds.rend());
+            return bind->second;
+        };
+        const GLuint pictures = heldOn(GL_TEXTURE5);
+        CHECK(g.liveTextures.contains(pictures));
+        CHECK(pictures != heldOn(GL_TEXTURE4)); // the font atlas keeps its unit
+        // Bound once a frame, not once a quad.
+        CHECK(std::ranges::count(g.textureBinds,
+                                 std::pair<GLenum, GLuint>{GL_TEXTURE5, pictures}) == 1);
+        // Painted pictures are drawn smaller than their cells: read between the texels.
+        CHECK(g.minFilters.at(pictures) == GL_LINEAR);
+        CHECK(g.magFilters.at(pictures) == GL_LINEAR);
+    }
+    SECTION("a frame with no picture still names the atlas: the sampler never reads unit 0") {
+        clearRecording();
+        s.renderer.beginFrame(1600, 900, s.camera);
+        (void)s.renderer.endFrame();
+        const std::vector<UiUpload> samplers = uiUploadsAt(kLocUiPictureMap);
+        REQUIRE(samplers.size() == 1);
+        CHECK(samplers[0].value[0] == 5.0F);
     }
 }

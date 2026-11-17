@@ -75,6 +75,7 @@ using uniforms::kLocUiCut;
 using uniforms::kLocUiFillLeft;
 using uniforms::kLocUiFillRight;
 using uniforms::kLocUiFontMap;
+using uniforms::kLocUiPictureMap;
 using uniforms::kLocUiPixel;
 using uniforms::kLocUiProjection;
 using uniforms::kLocUiRadius;
@@ -98,11 +99,11 @@ constexpr bool isPostSetting(GLint location) {
            (location >= kLocNear && location <= kLocOutlineStrength);
 }
 /**
- * True for the interface pass's floats, vec4s and ints (M4.17a, M4.17b), recorded apart too. Its
- * projection is a matrix and stays in `mat4s`.
+ * True for the interface pass's floats, vec4s and ints (M4.17a, M4.17b, M4.18a), recorded apart
+ * too. Its projection is a matrix and stays in `mat4s`.
  */
 constexpr bool isUiSetting(GLint location) {
-    return location >= kLocUiRect && location <= kLocUiWeight;
+    return location >= kLocUiRect && location <= kLocUiPictureMap;
 }
 
 /** One upload of an interface setting: a float or an int, or a vec4's four. */

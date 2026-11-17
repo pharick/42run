@@ -640,7 +640,9 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
         REQUIRE(game.score() < 10);
         const FrameStats stats = frame();
         // To the quad: the panel shows the same numbers, so the run hud is gone.
-        CHECK(stats.uiQuads == pauseText(static_cast<int>(game.distance()), game.score()));
+        // TODO(M4.18b): plus M4.18a's row of all eight faces; the bubble keeps one of them.
+        CHECK(stats.uiQuads ==
+              pauseText(static_cast<int>(game.distance()), game.score()) + game::kFaceCount);
         CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
     SECTION("game over with a record: the distance, the coins and NEW BEST") {

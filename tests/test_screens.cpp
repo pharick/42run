@@ -108,8 +108,15 @@ std::vector<Quad> leftToRight(const std::vector<Quad>& quads) {
 std::vector<Quad> shapesOf(const std::vector<Quad>& quads) {
     std::vector<Quad> shapes;
     std::ranges::copy_if(quads, std::back_inserter(shapes),
-                         [](const Quad& quad) { return !quad.glyph(); });
+                         [](const Quad& quad) { return quad.shape(); });
     return shapes;
+}
+
+std::vector<Quad> picturesOf(const std::vector<Quad>& quads) {
+    std::vector<Quad> pictures;
+    std::ranges::copy_if(quads, std::back_inserter(pictures),
+                         [](const Quad& quad) { return quad.picture(); });
+    return pictures;
 }
 
 // `near` is a macro in the Windows headers.
@@ -425,6 +432,9 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
             }
             SECTION("everything but the panel stays on it, and off the corner kept for M4.18") {
                 for (std::size_t i = 2; i < quads.size(); ++i) {
+                    if (quads[i].picture()) {
+                        continue; // the faces are what the corner is kept for (M4.18a)
+                    }
                     INFO("quad " << i);
                     CHECK(quads[i].left() >= 5.0F);
                     CHECK(quads[i].right() <= screens::kPanelSolid + screens::kPanelFade);
@@ -556,6 +566,101 @@ TEST_CASE("screens::drawPause: the run so far, resume and quit", "[game][screens
         CHECK(std::ranges::count_if(quads, [](const Quad& quad) {
                   return quad.glyph() && quad.fill == asArray(screens::kAmber);
               }) == 2); // "13"
+    }
+    SECTION("M4.18a's proof: a row of all eight faces, the first where the mockup has it") {
+        // TODO(M4.18b): the row goes; the bubble keeps the first place and one face.
+        const std::vector<Quad> pictures =
+            picturesOf(frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 38, 13); }));
+        REQUIRE(pictures.size() == static_cast<std::size_t>(game::kFaceCount));
+        for (std::size_t i = 0; i < pictures.size(); ++i) {
+            INFO("face " << i);
+            CHECK(pictures[i].cell == asArray(game::faceCell(static_cast<game::Face>(i))));
+            CHECK(about(pictures[i].rect[2], screens::kFaceSize));
+            CHECK(about(pictures[i].top(), Renderer::kCanvasHeight - screens::kFaceTop));
+            CHECK(pictures[i].border == asArray(screens::kTeal)); // the pause's accent
+            if (i > 0) {
+                CHECK(pictures[i].left() > pictures[i - 1].right()); // side by side, in order
+            }
+        }
+        CHECK(about(pictures.front().left(), screens::kFaceLeft));
+    }
+}
+
+TEST_CASE("screens::drawFace: one picture quad in a cut-corner frame", "[game][screens][assets]") {
+    uicapture::install();
+    Renderer renderer = assets::makeRenderer();
+    const math::Vec2 origin(20.0F, 30.0F);
+
+    SECTION("the picture, as painted, inside an outline in the accent") {
+        const std::vector<Quad> quads = frame(renderer, [&](Renderer& r) {
+            screens::drawFace(r, game::Face::Wow, origin, screens::kFaceSize, screens::kCoral);
+        });
+        REQUIRE(quads.size() == 1);
+        const Quad& face = quads.front();
+        CHECK(face.picture());
+        CHECK(static_cast<int>(engine::UiSource::Picture) == 2); // what ui.frag compares with
+        CHECK(sameRect(face, origin.x, origin.y, screens::kFaceSize, screens::kFaceSize));
+        // White on both sides: the fill multiplies the painting, so anything else tints it, and
+        // the default, all zeros, would hide it.
+        CHECK(face.fill == std::array<float, 4>{1.0F, 1.0F, 1.0F, 1.0F});
+        CHECK(face.fillRight == face.fill);
+        CHECK(face.border == asArray(screens::kCoral));
+        CHECK(face.borderWidth > 0.0F);
+        CHECK(face.radius == 0.0F);
+    }
+    SECTION("the top-left and the bottom-right corner are cut, the other two are square") {
+        const std::vector<Quad> quads = frame(renderer, [&](Renderer& r) {
+            screens::drawFace(r, game::Face::Focus, origin, screens::kFaceSize, screens::kTeal);
+        });
+        REQUIRE(quads.size() == 1);
+        // Top left, top right, bottom right, bottom left, as UiQuad::cut lists them.
+        const std::array<float, 4> cut = quads.front().cut;
+        CHECK(cut[0] > 0.0F);
+        CHECK(cut[1] == 0.0F);
+        CHECK(cut[2] == cut[0]);
+        CHECK(cut[3] == 0.0F);
+        CHECK(cut[0] < 0.5F * screens::kFaceSize); // the two cuts do not meet
+    }
+    SECTION("every face reads its own cell of the atlas") {
+        for (int i = 0; i < game::kFaceCount; ++i) {
+            const auto which = static_cast<game::Face>(i);
+            const std::vector<Quad> quads = frame(renderer, [&](Renderer& r) {
+                screens::drawFace(r, which, origin, screens::kFaceSize, screens::kTeal);
+            });
+            REQUIRE(quads.size() == 1);
+            INFO("face " << i);
+            CHECK(quads.front().cell == asArray(game::faceCell(which)));
+        }
+    }
+    SECTION("the frame keeps its proportions at another size") {
+        const auto drawn = [&](float size) {
+            const std::vector<Quad> quads = frame(renderer, [&](Renderer& r) {
+                screens::drawFace(r, game::Face::Grin, origin, size, screens::kTeal);
+            });
+            REQUIRE(quads.size() == 1);
+            return quads.front();
+        };
+        const Quad screen = drawn(screens::kFaceSize);
+        const Quad small = drawn(0.5F * screens::kFaceSize); // as in a run (M4.18c)
+        CHECK(about(small.rect[2], 0.5F * screen.rect[2]));
+        CHECK(about(small.rect[3], 0.5F * screen.rect[3]));
+        CHECK(about(small.cut[0], 0.5F * screen.cut[0]));
+        CHECK(about(small.borderWidth, 0.5F * screen.borderWidth));
+        CHECK(small.cell == screen.cell); // the same picture, only smaller
+    }
+    SECTION("the frame's numbers are the mockup's: 105 pixels of 900, 6 in from the corner") {
+        STATIC_CHECK(screens::kFaceSize > 11.0F);
+        STATIC_CHECK(screens::kFaceSize < 12.5F);
+        STATIC_CHECK(screens::kFaceCut * screens::kFaceSize > 1.5F);
+        STATIC_CHECK(screens::kFaceCut * screens::kFaceSize < 2.1F);
+        STATIC_CHECK(screens::kFaceBorder * screens::kFaceSize > 0.4F);
+        STATIC_CHECK(screens::kFaceBorder * screens::kFaceSize < 0.7F);
+        // Left of the heading's margin and inside the solid part of the panel.
+        STATIC_CHECK(screens::kFaceLeft < screens::kMargin);
+        STATIC_CHECK(screens::kFaceLeft + screens::kFaceSize < screens::kPanelSolid);
+        // Clear of the headings below it.
+        STATIC_CHECK(Renderer::kCanvasHeight - screens::kFaceTop - screens::kFaceSize >
+                     screens::kTitleBaseline + screens::kTitleCap);
     }
 }
 

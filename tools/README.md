@@ -10,11 +10,12 @@ Renders are local output in `../build/renders/`, which git ignores; none are che
 | Script                           | Output                                                   | Needs                     |
 | -------------------------------- | -------------------------------------------------------- | ------------------------- |
 | `kitgen.py` (+ `kit_core.py`, `kit_base.py`, `kit_concept.py`, `kit_campus.py`, `kit_runner.py`, `kit_kitten.py`) | `assets/models/*.obj` (+ `palette.mtl`), `palette.png`, `emissive_light_mask.png` (red at the `EMISSIVE` swatches, green the opacity from `OPACITY`; faces of an `OPACITY` swatch go last in the OBJ, after `usemtl glass`), `kit.json`; an obstacle's `context`, a lamp's `light` and a shell piece's `envelope` (floor, ceiling or wall, and how much light it lets through) live on its `register(...)` | numpy, pillow             |
-| `assets.py`                      | runs `kitgen.py`, `json2kit.py`, `png2bmp.py`, `json2chunk.py` and `fontgen.py` in that order and lists what changed; `--check` does the same, puts the tree back and exits 1 on a changed file (bytes for text, pixels for images), a new one, or one no generator writes any more | numpy, pillow |
+| `assets.py`                      | runs `kitgen.py`, `json2kit.py`, `png2bmp.py`, `json2chunk.py`, `fontgen.py` and `portraits.py` in that order and lists what changed; `--check` does the same, puts the tree back and exits 1 on a changed file (bytes for text, pixels for images), a new one, or one no generator writes any more | numpy, pillow |
 | `png2bmp.py`                     | `assets/images/palette.bmp` and `emissive_light_mask.bmp` (24-bit BI_RGB, what the engine's own loader reads) | pillow |
 | `json2chunk.py`                  | `assets/chunks/*.chunk` from `chunks.json`, the three cube test fixtures under `tests/fixtures/chunks/`; measures each chunk's `daylightFactor` from its placements and the kit's `envelope` entries (M4.10); `--check` validates both and fails on a stale factor | — |
 | `json2kit.py`                    | `assets/kit.txt` (bounds, collider kind, sockets, one-lane obstacle and light lines per asset) from `kit.json`; `--check` validates, including the M3.9 obstacle bands (hop 0.5 m, hurdle 1.0 m, dodge >= 1.8 m) | — |
 | `fontgen.py`                     | `assets/fonts/ui.bmp` and `ui.txt` (M4.17b): a 1024 x 1024 distance-field atlas of ASCII 32 to 126, 128 texels to the em, from `fonts/BarlowCondensed-SemiBold.ttf` (SIL Open Font License, `fonts/OFL.txt`) and one metrics line per glyph; `--proof out.png` draws the mockups' strings from the atlas with `ui.frag`'s maths | numpy, pillow |
+| `portraits.py`                   | `assets/images/portraits.bmp` (M4.18a), the interface's picture atlas: the eight paintings of `docs/portraits/` in a 4 x 2 atlas of 256 pixel cells, alphabetical, row by row from the top-left; no metrics file, the game's `Face` enum has the same order | pillow |
 | `preview.py`                     | `build/renders/preview_*.png` (quick software raster)  | numpy, pillow, matplotlib |
 | `blender_check.py`               | mesh validation report                                   | `bpy` (Blender 5.2)       |
 | `blender_render.py all`          | `build/renders/blender_*.png` (the ground-truth look)  | `bpy`                     |
@@ -48,6 +49,7 @@ uv run tools/kitgen.py && uv run tools/json2kit.py      # meshes, palette, mask,
 uv run tools/png2bmp.py                                  # palette.png, emissive_light_mask.png -> images/*.bmp
 uv run tools/json2chunk.py                               # chunks.json -> assets/chunks/*.chunk
 uv run tools/fontgen.py                                  # the interface font -> assets/fonts/ui.bmp, ui.txt
+uv run tools/portraits.py                                # docs/portraits/*.png -> assets/images/portraits.bmp
 uv run tools/blender_check.py             # mesh validation in real Blender
 uv run tools/blender_render.py all        # reference renders -> build/renders/
 uv run ruff format tools                  # formatter

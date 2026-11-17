@@ -16,8 +16,9 @@ a quick software raster for a sanity check. The commands, in the order to run th
 [tools/README.md](../tools/README.md).
 
 Beside the kit this directory holds what else the game loads: `shaders/` (four programs, see
-"Shaders and passes"), `fonts/` (the interface font), `images/` (the palette and the mask as
-BMP) and `tuning.txt` (every number that shapes a run, reloaded on save).
+"Shaders and passes"), `fonts/` (the interface font), `images/` (the palette and the mask,
+and the interface's picture atlas `portraits.bmp` with Mint's eight faces, all BMP) and
+`tuning.txt` (every number that shapes a run, reloaded on save).
 
 ## Runner v3 (M4.15, from the concept sheet's character)
 
@@ -180,7 +181,7 @@ target the size of the window, the rest onto the window itself.
 | Glass      | `objects` | the same                          | each mesh's blended tail, blending on, depth writes off (M4.12)           |
 | Post       | `post`    | scene colour (2), scene depth (3) | the target onto the window: outline, saturation, contrast, tint, vignette |
 | Wireframes | `objects` | palette (0), mask (1)             | the inspector's collider boxes as lines; no fog, zones or lights          |
-| Interface  | `ui`      | font atlas (4)                    | each `engine::UiQuad` on one unit quad, blended, in submit order (M4.17)  |
+| Interface  | `ui`      | font atlas (4), picture atlas (5) | each `engine::UiQuad` on one unit quad, blended, in submit order (M4.17); a quad is a shape, a glyph or a picture (M4.18a) |
 
 Nothing after the post pass is graded. The interface draws on a canvas 100 units high
 whatever the window, origin bottom-left: the three screens and the run hud in the top-right

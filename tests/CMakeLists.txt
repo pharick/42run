@@ -57,6 +57,10 @@ run_add_test(test_camera test_camera.cpp)
 # M1.7: BMP parser on hand-built files and assets/palette.bmp, Texture via a recording fake GL.
 run_add_test(test_bmp test_bmp.cpp ASSETS LIBS platform)
 
+# M4.18a: the portrait atlas tools/portraits.py packs: its size, the order of its eight cells
+# and that no cell bleeds into the next.
+run_add_test(test_portraits test_portraits.cpp ASSETS LIBS platform)
+
 # M1.8: normalMatrix and the default light; spirit_house bands on the mesh data under a mirror
 # of the shader's ramp, shader text contract.
 run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)

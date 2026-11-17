@@ -239,6 +239,22 @@ std::string_view metersText(std::array<char, kMaxNumberText>& buffer, int meters
     return {buffer.data(), length};
 }
 
+void drawFace(Renderer& renderer, Face face, math::Vec2 origin, float size, math::Vec4 accent) {
+    constexpr math::Vec4 kAsPainted{math::Vec4(1.0F, 1.0F, 1.0F, 1.0F)}; // no tint
+    const float cut = kFaceCut * size;
+    renderer.submitUi({
+        .origin = origin,
+        .size = math::Vec2(size, size),
+        .fill = kAsPainted,
+        .fillRight = kAsPainted,
+        .border = accent,
+        .borderWidth = kFaceBorder * size,
+        .cut = math::Vec4(cut, 0.0F, cut, 0.0F),
+        .source = engine::UiSource::Picture,
+        .cell = faceCell(face),
+    });
+}
+
 void drawMenu(Renderer& renderer, const Font& font, int bestMeters) {
     panel(renderer);
 
@@ -275,6 +291,15 @@ void drawPause(Renderer& renderer, const Font& font, int meters, int coins) {
                  kValueCap, kAmber);
 
     buttons(renderer, font, kResume, kQuit, kTeal);
+
+    // TODO(M4.18b): this row of all eight faces is M4.18a's proof that each one shows. The
+    // bubble keeps the first place and one face.
+    constexpr float kRowGap{1.5F}; // between two frames
+    const float row = Renderer::kCanvasHeight - kFaceTop - kFaceSize;
+    for (int i = 0; i < kFaceCount; ++i) {
+        const float x = kFaceLeft + (static_cast<float>(i) * (kFaceSize + kRowGap));
+        drawFace(renderer, static_cast<Face>(i), math::Vec2(x, row), kFaceSize, kTeal);
+    }
 }
 
 void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, int bestMeters,

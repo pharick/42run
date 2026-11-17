@@ -78,7 +78,7 @@ static_assert(std::is_nothrow_move_constructible_v<Renderer>);
 static_assert(std::is_nothrow_move_assignable_v<Renderer>);
 
 // ------------------------------------------------------------------ create
-TEST_CASE("Renderer::create loads four shader programs, the palette, the mask and the font atlas",
+TEST_CASE("Renderer::create loads four shader programs, the palette, the mask and two atlases",
           "[engine][renderer][assets]") {
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
@@ -87,7 +87,8 @@ TEST_CASE("Renderer::create loads four shader programs, the palette, the mask an
         const std::optional<Renderer> renderer = Renderer::create(root);
         CHECK(renderer.has_value());
         CHECK(g.livePrograms.size() == 4); // objects + sky + post + ui
-        CHECK(g.liveTextures.size() == 3); // palette + emissive light mask + font atlas
+        // palette + emissive light mask + font atlas + picture atlas (M4.18a)
+        CHECK(g.liveTextures.size() == 4);
         CHECK(g.liveFramebuffers.empty()); // the target waits for the first frame's size
     }
     SECTION("fails cleanly when the assets are missing") {

@@ -15,8 +15,9 @@
 namespace engine {
 
 /**
- * The interface: rectangles and glyphs on a virtual canvas kCanvasHeight units high, drawn last
- * in submit order. Owns the ui shader, the font atlas, the unit quad and the quad list.
+ * The interface: rectangles, glyphs and pictures on a virtual canvas kCanvasHeight units high,
+ * drawn last in submit order. Owns the ui shader, the font atlas, the picture atlas, the unit
+ * quad and the quad list.
  */
 class UiPass {
 public:
@@ -24,8 +25,9 @@ public:
     static constexpr float kAtlasSpread{8.0F};    // the spread of the font atlas in atlas texels
 
     /**
-     * Loads the ui shader and the font atlas from `assetRoot`; prints the reason and returns
-     * nullopt on failure. Needs a current GL context.
+     * Loads the ui shader, the font atlas (fonts/ui.bmp) and the picture atlas
+     * (images/portraits.bmp) from `assetRoot`; prints the reason and returns nullopt on failure.
+     * Needs a current GL context.
      */
     [[nodiscard]] static std::optional<UiPass> create(const std::filesystem::path& assetRoot);
 
@@ -44,10 +46,11 @@ public:
 private:
     static constexpr int kListCapacity{2048}; // quads reserved; frames never allocate
 
-    explicit UiPass(ShaderProgram shader, Texture fontMap);
+    explicit UiPass(ShaderProgram shader, Texture fontMap, Texture pictureMap);
 
     ShaderProgram shader_;
-    Texture fontMap_;
+    Texture fontMap_;    // the font's distance field; a Glyph quad reads it
+    Texture pictureMap_; // painted pictures side by side; a Picture quad reads a cell of it
     Mesh unitQuad_{engine::unitQuad()};
     std::vector<UiQuad> quads_;
 };

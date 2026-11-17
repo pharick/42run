@@ -26,12 +26,14 @@ struct Quad {
     std::array<float, 4> border{};    // uBorder
     std::array<float, 4> cut{};       // uCut: top left, top right, bottom right, bottom left
     std::array<float, 4> cell{};      // uCell
-    int source{-1};                   // uSource: 0 a shape, 1 a glyph
+    int source{-1};                   // uSource: 0 a shape, 1 a glyph, 2 a picture
     float weight{-1.0F};              // uWeight, atlas texels
     float borderWidth{-1.0F};         // uBorderWidth
     float radius{-1.0F};              // uRadius
 
+    [[nodiscard]] bool shape() const { return source == 0; }
     [[nodiscard]] bool glyph() const { return source == 1; }
+    [[nodiscard]] bool picture() const { return source == 2; }
     [[nodiscard]] float left() const { return rect[0]; }
     [[nodiscard]] float bottom() const { return rect[1]; }
     [[nodiscard]] float right() const { return rect[0] + rect[2]; }

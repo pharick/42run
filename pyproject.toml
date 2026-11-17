@@ -65,6 +65,7 @@ known-first-party = [
     "kit_campus",
     "kit_runner",
     "kit_kitten",
+    "png2bmp",
 ]
 # bmesh / mathutils only exist after `import bpy`, so bpy gets its own section ahead of them
 section-order = ["future", "standard-library", "bpy", "third-party", "first-party", "local-folder"]

@@ -66,6 +66,8 @@ inline constexpr GLint kLocUiSource{40};
 inline constexpr GLint kLocUiCell{41};
 inline constexpr GLint kLocUiSpread{42};
 inline constexpr GLint kLocUiWeight{43};
+// The picture mode (M4.18a).
+inline constexpr GLint kLocUiPictureMap{44};
 
 /** A uniform's name in the shader and its location here. */
 using Entry = std::pair<std::string_view, GLint>;
@@ -105,11 +107,12 @@ inline constexpr std::array<Entry, 30> kScene{{
 }};
 
 /** The interface program's uniforms that go up once a frame. */
-inline constexpr std::array<Entry, 4> kUiFrame{{
+inline constexpr std::array<Entry, 5> kUiFrame{{
     {"uProjectionMatrix", kLocUiProjection},
     {"uPixel", kLocUiPixel},
     {"uFontMap", kLocUiFontMap},
     {"uSpread", kLocUiSpread},
+    {"uPictureMap", kLocUiPictureMap},
 }};
 
 /** The interface program's uniforms that tell one quad from another. */

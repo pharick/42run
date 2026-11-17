@@ -449,8 +449,8 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
             REQUIRE(held != g.textureBinds.rend());
             CHECK(held->second != bind->second);
         }
-        // The palette, the mask, the font atlas, and the target's color and depth.
-        CHECK(g.liveTextures.size() == 5);
+        // The palette, the mask, the two atlases, and the target's color and depth.
+        CHECK(g.liveTextures.size() == 6);
     }
     SECTION("the post shader reads the scene's depth texture on a fourth unit (M4.6c)") {
         const auto unitOf = [](GLint location) {
@@ -554,7 +554,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
     REQUIRE(g.liveFramebuffers.size() == 1);
     const GLuint first = *g.liveFramebuffers.begin();
     const std::set<GLuint> firstTextures = g.liveTextures;
-    REQUIRE(firstTextures.size() == 5); // three of the renderer's own, two of the target's
+    REQUIRE(firstTextures.size() == 6); // four of the passes' own, two of the target's
 
     SECTION("frames of one size share one target") {
         for (int i = 0; i < 5; ++i) {
@@ -568,7 +568,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
         (void)frame(3200, 1800);
         REQUIRE(g.liveFramebuffers.size() == 1);
         CHECK(*g.liveFramebuffers.begin() != first);
-        CHECK(g.liveTextures.size() == 5); // two new ones for the two released
+        CHECK(g.liveTextures.size() == 6); // two new ones for the two released
         CHECK(g.liveTextures != firstTextures);
         // And the scene of that frame went into the new one.
         CHECK(g.draws.back().framebuffer == *g.liveFramebuffers.begin());
@@ -851,11 +851,11 @@ TEST_CASE("Each pass owns its shader and its textures, and the renderer names th
     STATIC_CHECK(Renderer::kMaxBrightnessZones == engine::ObjectPass::kMaxBrightnessZones);
     STATIC_CHECK(Renderer::kMaxPointLights == engine::ObjectPass::kMaxPointLights);
     STATIC_CHECK(Renderer::kBrightnessBlend == engine::ObjectPass::kBrightnessBlend);
-    // Five samplers in a frame, five units: no pass reads what another left bound.
-    const std::set<int> units{engine::kPaletteTextureUnit, engine::kEmissiveLightMaskTextureUnit,
+    // Six samplers in a frame, six units: no pass reads what another left bound.
+    const std::set<int> units{engine::kPaletteTextureUnit,    engine::kEmissiveLightMaskTextureUnit,
                               engine::kSceneColorTextureUnit, engine::kSceneDepthTextureUnit,
-                              engine::kUiFontMapTextureUnit};
-    CHECK(units.size() == 5);
+                              engine::kUiFontMapTextureUnit,  engine::kUiPictureMapTextureUnit};
+    CHECK(units.size() == 6);
 
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
@@ -889,12 +889,12 @@ TEST_CASE("Each pass owns its shader and its textures, and the renderer names th
         }
         CHECK(g.livePrograms.empty());
     }
-    SECTION("the ui pass: one program and the font atlas") {
+    SECTION("the ui pass: one program, the font atlas and the picture atlas") {
         {
             const std::optional<engine::UiPass> pass = engine::UiPass::create(root);
             REQUIRE(pass.has_value());
             CHECK(g.livePrograms.size() == 1);
-            CHECK(g.liveTextures.size() == 1);
+            CHECK(g.liveTextures.size() == 2);
         }
         CHECK(g.livePrograms.empty());
         CHECK(g.liveTextures.empty());
