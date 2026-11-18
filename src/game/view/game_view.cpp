@@ -237,6 +237,15 @@ void GameView::drawInterface(const Game& game, engine::Renderer& renderer) const
     case GameState::Running:
         break;
     }
+
+    // Mint's corner, last: what the narrator has up. Full size in the screen's accent on a
+    // screen; smaller in a run, where it shares the top of the picture with the hud.
+    if (const StoryLine* line = game.speech(); line != nullptr) {
+        const bool running = state == GameState::Running;
+        screens::drawSpeech(renderer, font_, line->face, line->text,
+                            state == GameState::GameOver ? screens::kCoral : screens::kTeal,
+                            running ? screens::kRunSpeechScale : 1.0F);
+    }
 }
 
 void GameView::submitWireframes(const Game& game, engine::Renderer& renderer) const {

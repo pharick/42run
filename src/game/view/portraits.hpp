@@ -1,24 +1,12 @@
 #pragma once
 
 #include "engine/math/vec.hpp"
-
-#include <cstdint>
+#include "game/story/face.hpp"
 
 namespace game {
 
-/** Mint's faces, in the order tools/portraits.py packs them: alphabetical, row by row. */
-enum class Face : std::uint8_t {
-    Focus,
-    Grin,
-    Ouch,
-    Panic,
-    Smug,
-    Teary,
-    Wow,
-    Yikes,
-};
+// Where a Face is in the picture atlas. The faces themselves are the story's: story/face.hpp.
 
-inline constexpr int kFaceCount{8};
 inline constexpr int kFaceColumns{4};      // cells across the picture atlas
 inline constexpr int kFaceRows{2};         // cells down it
 inline constexpr int kFaceCellPixels{256}; // one cell's side, texels

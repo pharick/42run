@@ -1,0 +1,73 @@
+# 42run story: what Mint says, and when. The narrator picks one of an event's lines when the
+# event happens. The choice follows the run's seed, so a seed replays the same lines.
+# Grammar: <event> <face> <text to the end of the line>; a line starting with # is a comment.
+#   event: start      a run begins
+#          milestone  every 250 m
+#          coins      a whole row of coins taken
+#          faster     the speed ramp passes a third, two thirds and its top
+#          near       an obstacle missed by a little (M4.18d raises it)
+#          crash      the run ends without a record
+#          best       the run ends with one
+#          pause      the pause screen
+#          menu       the menu
+#   face:  focus, grin, ouch, panic, smug, teary, wow, yikes
+#   text:  ASCII 32 to 126, at most 28 characters, so the bubble stays on the panel
+# Every event needs two lines or more: the narrator never says one line twice in a row.
+
+# --- a run begins
+start focus Evaluation in five. Go!
+start panic Late. Late. So late.
+start grin Shortcut through campus!
+start focus Keep up, Norminet.
+
+# --- every 250 m
+milestone grin Still on time. Sort of.
+milestone smug Cardio counts as XP.
+milestone focus Almost there. I think.
+milestone wow This campus never ends!
+milestone grin Norminet, still with me?
+milestone smug Faster than my compiler.
+
+# --- a row of coins
+coins grin Shiny!
+coins wow Coffee money!
+coins smug Wallet: leveled up.
+coins grin Eval points? Close enough.
+
+# --- the speed steps up
+faster yikes Why is it speeding up?
+faster panic Legs: stack overflow.
+faster focus No brakes. Fine.
+faster wow New top speed!
+
+# --- a near miss
+near yikes That was close.
+near panic Segfault avoided.
+near smug Planned that.
+near yikes Too close!
+
+# --- the run ends
+crash ouch Segfault.
+crash teary KO.
+crash ouch Norm error: face in wall.
+crash teary The black hole got me.
+crash ouch Undefined behaviour.
+crash teary I can beat that.
+
+# --- the run ends with a record
+best wow New record!
+best grin Personal best!
+best smug Push that to the repo.
+best wow OK. Not a KO.
+
+# --- the pause screen
+pause focus Ready when you are.
+pause smug Taking five.
+pause grin Coffee break?
+pause focus The evaluator can wait.
+
+# --- the menu
+menu grin Evaluation at nine. Run!
+menu focus Ready?
+menu smug Just one more run.
+menu grin Norminet says hi.

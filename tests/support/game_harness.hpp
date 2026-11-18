@@ -15,6 +15,7 @@
 #include "game/game.hpp"
 #include "game/play/input.hpp"
 #include "game/rig/kitten.hpp"
+#include "game/story/story.hpp"
 #include "game/tuning.hpp"
 #include "game/view/game_view.hpp"
 #include "game/view/screens.hpp"
@@ -129,6 +130,16 @@ inline int runHudQuads(int meters, int coins) {
 /** What the run hud submits for `game` as it stands. */
 inline int runHudQuads(const game::Game& game) {
     return runHudQuads(static_cast<int>(game.distance()), game.score());
+}
+
+/**
+ * How many quads the view submits for what Mint says in `game` now (M4.18): her face, the three
+ * shapes of the bubble, then one per character of her name and of the line. 0 while she is
+ * silent.
+ */
+inline int speechQuads(const game::Game& game) {
+    const game::StoryLine* line = game.speech();
+    return line == nullptr ? 0 : 4 + inked(game::screens::kSpeaker) + inked(line->text);
 }
 
 /** Runs `game` for `frames` updates of kDt, each with the same `input`. */

@@ -9,6 +9,8 @@
 #include "game/play/player.hpp"
 #include "game/rig/kitten.hpp"
 #include "game/rig/runner.hpp"
+#include "game/story/narrator.hpp"
+#include "game/story/story.hpp"
 #include "game/tuning.hpp"
 #include "game/world/daylight.hpp"
 #include "game/world/generator.hpp"
@@ -53,10 +55,15 @@ public:
     static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
     static constexpr int kMaxMeters{999'999'999}; // whole m, the most a run or the best counts
+    static constexpr float kMilestone{250.0F};    // m between two milestones Mint speaks at
+    static constexpr int kCoinRow{3};             // pickups in a row that make her speak
+    static constexpr float kCoinRowWindow{1.0F};  // seconds, at most, between two of them
+    static constexpr int kSpeedSteps{3};          // parts of the speed ramp she remarks on
 
     /**
-     * Loads the kit, the chunks and tuning.txt from under `assetRoot`, loads the first run with
-     * `seed` and shows the menu over it. Prints the reason and returns nullopt on failure.
+     * Loads the kit, the chunks, tuning.txt and story.txt from under `assetRoot`, loads the first
+     * run with `seed` and shows the menu over it. Prints the reason and returns nullopt on
+     * failure.
      */
     [[nodiscard]] static std::optional<Game> create(const std::filesystem::path& assetRoot,
                                                     std::uint32_t seed = kDefaultSeed);
@@ -142,13 +149,19 @@ public:
     [[nodiscard]] bool quitRequested() const noexcept;
     /** Time of day of the current run, 0 midnight to 1. */
     [[nodiscard]] float timeOfDay() const noexcept;
+    /**
+     * What Mint says now, or null: a line of the menu, the pause or the end of a run for as
+     * long as that screen is up, or of something in the run for Narrator::kHold seconds. It
+     * follows the run's seed. Valid until the next update() or until the game moves.
+     */
+    [[nodiscard]] const StoryLine* speech() const noexcept;
     /** The light levels of the tuning file, before the sky scales the outside one. */
     [[nodiscard]] const LightTuning& lightTuning() const noexcept;
 
 private:
     explicit Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig kittenRig,
-                  CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
-                  GameTuning tuning);
+                  CollectibleField collectibles, ObstacleField obstacles, Narrator narrator,
+                  std::uint32_t seed, GameTuning tuning);
 
     /** The chase camera for where the player stands now: behind and above the floor there. */
     [[nodiscard]] engine::Camera chaseCamera() const noexcept;
@@ -163,6 +176,11 @@ private:
     void loadRun(std::uint32_t seed);
     /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
     void advanceRun(float deltaTime, const PlayInput& input);
+    /**
+     * Gives the narrator `deltaTime` seconds and tells it what this step brought: a milestone,
+     * a part of the speed ramp passed, a row of coins. `points` is what the step collected.
+     */
+    void narrate(float deltaTime, int points) noexcept;
 
     ChunkLibrary chunkLibrary_;
     Kit kit_;
@@ -183,6 +201,11 @@ private:
     SkyTuning skyTuning_;
     LightTuning lightTuning_;
     Inspector inspector_;
+    Narrator narrator_;
+    int milestones_{0};             // marks of kMilestone passed this run
+    int speedSteps_{0};             // parts of the speed ramp passed this run, 0 to kSpeedSteps
+    int pickupStreak_{0};           // pickups so far in the row being taken
+    float sincePickup_{0.0F};       // seconds since the last one
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started
     float speed_{difficultyTuning_.baseSpeed};

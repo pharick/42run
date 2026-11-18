@@ -16,8 +16,8 @@
  * and does not depend on the canvas' width. The run hud is a plate in the top-right corner and
  * hangs from the right edge. Lengths are interface canvas units, y up from the bottom edge.
  * Each screen has one accent: teal on the menu and the pause, coral on game over. The top-left
- * corner is Mint's: her face in a frame and a speech bubble beside it (M4.18), on the pause
- * and on game over. The menu's corner stays empty, as on its mockup.
+ * corner is Mint's: her face in a frame and a speech bubble beside it (M4.18). What she says
+ * is the narrator's choice, so the view draws that corner, not the screens.
  */
 namespace game::screens {
 
@@ -41,8 +41,6 @@ inline constexpr std::string_view kConfirmKey{"Space"};
 inline constexpr std::string_view kBackKey{"Q"};
 inline constexpr std::string_view kMeterUnit{"m"};  // after the run hud's distance
 inline constexpr std::string_view kSpeaker{"MINT"}; // over every line of the speech bubble
-inline constexpr std::string_view kPauseLine{"Ready when you are."};
-inline constexpr std::string_view kGameOverLine{"I can beat that."};
 
 /* Colours: rgba, straight alpha */
 
@@ -140,6 +138,7 @@ inline constexpr float kSpeakerCap{1.2F};      // the name, in the accent
 inline constexpr float kSpeakerBaseline{6.8F}; // above the plate's bottom
 inline constexpr float kLineCap{2.25F};        // what she says, cream
 inline constexpr float kLineBaseline{3.2F};    // above the plate's bottom
+inline constexpr float kRunSpeechScale{0.7F};  // the whole corner in a run, of its size on a screen
 
 /* The run hud: a plate in the top-right corner, after docs/ui_hud.png */
 
@@ -185,10 +184,12 @@ void drawFace(engine::Renderer& renderer, Face face, math::Vec2 origin, float si
 /**
  * Submits Mint's corner: `face` in its frame at the top left, and right of it a speech bubble
  * with kSpeaker over `line`, both outlined in `accent`. The bubble is as wide as its text and
- * its tail points at the frame. Three shapes after the face, then the text. Never allocates.
+ * its tail points at the frame. Three shapes after the face, then the text. `scale` shrinks
+ * the whole corner toward the canvas' top-left: 1 on a screen, kRunSpeechScale in a run. Never
+ * allocates.
  */
 void drawSpeech(engine::Renderer& renderer, const engine::Font& font, Face face,
-                std::string_view line, math::Vec4 accent);
+                std::string_view line, math::Vec4 accent, float scale = 1.0F);
 
 /**
  * Submits the panel, the title, the best distance when `bestMeters` is above 0, and the start
@@ -196,14 +197,13 @@ void drawSpeech(engine::Renderer& renderer, const engine::Font& font, Face face,
  */
 void drawMenu(engine::Renderer& renderer, const engine::Font& font, int bestMeters);
 /**
- * Submits the panel, PAUSED, the run's distance and coins so far, the resume and quit buttons,
- * and Mint's corner with kPauseLine. Never allocates.
+ * Submits the panel, PAUSED, the run's distance and coins so far, and the resume and quit
+ * buttons. Never allocates.
  */
 void drawPause(engine::Renderer& renderer, const engine::Font& font, int meters, int coins);
 /**
  * Submits the panel, GAME OVER, the run's distance and coins, then NEW BEST when `newBest`, else
- * "BEST <bestMeters> m", the retry and quit buttons, and Mint's corner with kGameOverLine. Never
- * allocates.
+ * "BEST <bestMeters> m", and the retry and quit buttons. Never allocates.
  */
 void drawGameOver(engine::Renderer& renderer, const engine::Font& font, int meters, int coins,
                   int bestMeters, bool newBest);

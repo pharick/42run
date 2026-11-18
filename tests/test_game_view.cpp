@@ -76,6 +76,7 @@ using harness::lightAt;
 using harness::makeGame;
 using harness::makeView;
 using harness::runHudQuads;
+using harness::speechQuads;
 using harness::started;
 using harness::translationOf;
 
@@ -227,7 +228,8 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
     // The kit chunks' placements plus the runner's fifteen parts; every mesh switch is one VAO
     // bind.
     CHECK(stats.submitted >= 2 + 15);
-    CHECK(stats.uiQuads == runHudQuads(constGame)); // the run hud and nothing else
+    // The run hud, and Mint's corner while the run's first line is up (M4.18c).
+    CHECK(stats.uiQuads == runHudQuads(constGame) + speechQuads(constGame));
     // One draw per item, and a second one for each mesh with a blended tail (M4.12): the run
     // opens in the entrance chunk, behind glass walls.
     CHECK(stats.blendedDraws > 0);
@@ -914,12 +916,15 @@ TEST_CASE("The run hud shows the distance while the run goes", "[game][assets]")
         return renderer.endFrame().uiQuads;
     };
 
-    CHECK(uiQuads() == runHudQuads(0, 0)); // "0 m" and "0" before the first update
+    // "0 m" and "0" before the first update. Beside the hud is Mint's corner, with the line
+    // the run opens with (M4.18c); speechQuads counts it, and 0 once she is silent.
+    CHECK(uiQuads() == runHudQuads(0, 0) + speechQuads(game));
     advance(game, 60 * 2); // 2 s at 8 m/s = 16 m, still inside the obstacle-free start chunks
     REQUIRE(game.state() == GameState::Running);
     CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(16.0, 0.5));
     REQUIRE(static_cast<int>(game.distance()) == 16);
-    CHECK(uiQuads() == runHudQuads(16, game.score())); // a digit more than "0 m"
+    // A digit more than "0 m".
+    CHECK(uiQuads() == runHudQuads(16, game.score()) + speechQuads(game));
     CHECK(runHudQuads(16, game.score()) == runHudQuads(0, game.score()) + 1);
 
     game.endRun();
@@ -933,7 +938,7 @@ TEST_CASE("The run hud shows the distance while the run goes", "[game][assets]")
     game.update(kDt, Input{.menu = {.confirm = true}});
     CHECK(game.distance() < 1.0F);
     CHECK(game.score() == 0);
-    CHECK(uiQuads() == runHudQuads(0, 0)); // back to "0 m" and "0"
+    CHECK(uiQuads() == runHudQuads(0, 0) + speechQuads(game)); // back to "0 m" and "0"
 }
 
 // ------------------------------------------------------------------ M4.10: daylight per slot

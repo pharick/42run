@@ -68,6 +68,7 @@ using harness::kittenDraws;
 using harness::makeGame;
 using harness::makeView;
 using harness::runHudQuads;
+using harness::speechQuads;
 using harness::translationOf;
 
 namespace {
@@ -798,7 +799,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         REQUIRE(game.score() > 0);
         renderer.beginFrame(1280, 720, game.camera());
         view.render(game, renderer);
-        CHECK(renderer.endFrame().uiQuads == runHudQuads(game));
+        CHECK(renderer.endFrame().uiQuads == runHudQuads(game) + speechQuads(game));
     }
 }
 

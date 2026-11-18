@@ -23,11 +23,12 @@ and scaffolds glue only.
   the drawing left `Game` for `GameView` (M4.20), the renderer is four pass classes under
   one frame (M4.21), and `src/engine` and `src/game` are in folders by layer (M4.22). The
   story has its first two pieces: Mint's eight faces as framed picture quads (M4.18a), and
-  on the pause and game over her face beside a speech bubble with one fixed line (M4.18b).
-  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d, M4.18c and M4.18d. Optional: M4.6f, M4.9,
+  her face beside a speech bubble (M4.18b), and a narrator that picks what she says from
+  `story.txt` by what happens in the run and by its seed (M4.18c).
+  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18d. Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
-- 46 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 49 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -36,8 +37,8 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.18c Narrator** (yours; `story.txt` Claude's first draft). Lines picked by what happens
-   in the run.
+1. **M4.18d Near miss** (yours, small). The one event of the story nothing raises yet: an
+   obstacle passed with little to spare. Its lines are already in `story.txt`.
 2. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
@@ -151,7 +152,8 @@ Dependencies point one way: **game → engine → platform → OS**.
 ├─ CMakeLists.txt CMakePresets.json Makefile CLAUDE.md PLAN.md README.md pyproject.toml
 ├─ cmake/            warnings.cmake, backend.cmake, tidy.cmake
 ├─ assets/           models/*.obj, images/*.bmp, fonts/ui.{bmp,txt}, chunks/*.chunk,
-│                    kit.txt, tuning.txt, shaders/{objects,sky,post,ui}.{vert,frag}; kit.json
+│                    kit.txt, tuning.txt, story.txt, shaders/{objects,sky,post,ui}.{vert,frag};
+│                    kit.json
 │                    and chunks.json are the tooling's sources, palette.png and the mask PNG
 │                    its images
 ├─ tools/            kitgen.py (+ kit_core.py and the pieces kit_base.py, kit_concept.py,
@@ -177,10 +179,11 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │  │              daylight
 │  │  ├─ play/       input, player, difficulty, pattern, obstacles, collectibles
 │  │  ├─ rig/        leg, runner, kitten
+│  │  ├─ story/      face, story, narrator (M4.18c)
 │  │  └─ view/       game_view, mesh_registry, screens, portraits
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 46 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 49 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
@@ -885,8 +888,8 @@ pooling, interleaved vs separate vertex buffers.
         four by two at 256 pixels: FOCUS, GRIN, OUCH, PANIC, SMUG, TEARY, WOW, YIKES.
         `UiSource::Picture` fills a quad from a cell of that atlas and keeps the
         quad's own edge, so the cut corners and the outline need no alpha channel and the
-        24-bit loader is enough. `game::Face` and `faceCell` in `game/view/portraits.hpp`
-        turn a face into its cell; `screens::drawFace` is one quad, the picture in a
+        24-bit loader is enough. `game::Face` (in `game/story/face.hpp` since M4.18c) and
+        `faceCell` in `game/view/portraits.hpp` turn a face into its cell; `screens::drawFace` is one quad, the picture in a
         cut-corner frame outlined in the accent. **Done when** each face shows in a
         cut-corner frame.
       - [x] **M4.18b Bubble.** `screens::drawSpeech` draws Mint's corner: the framed face
@@ -898,14 +901,19 @@ pooling, interleaved vs separate vertex buffers.
         the pause has FOCUS and "Ready when you are.", game over TEARY and "I can beat
         that."; the menu's corner stays empty, as on its mockup. **Done when** the pause and
         game-over screens match their mockups' top left corner.
-      - [ ] **M4.18c Narrator.** `assets/story.txt`: one line per entry with its event, its
-        face and its text. `Narrator` picks a line when something happens: the run starts,
-        every 250 m, a row of coins taken, the speed stepping up, a near miss, the crash, a
-        new best, the pause, the menu. A line stays about three seconds in a run, with a
-        cooldown and no line twice in a row; the choice follows the run's seed, so a run
-        replays the same. In a run the face is smaller than on a screen. **Done when** a
-        run shows a line at its start, at a milestone and at the crash, and two runs of one
-        seed show the same lines.
+      - [x] **M4.18c Narrator.** `assets/story.txt`: one line per entry with its event, its
+        face and its text, 40 lines over nine events. `game::Story` parses it whole or not at
+        all, and `game::Narrator` picks a line when `Game` tells it what happened: the run
+        starts, every 250 m, a row of three coins taken, the speed ramp passing a third, the
+        crash, a new best, the pause, the menu; a near miss has its lines and waits for
+        M4.18d. A run's line stays three seconds and four of silence follow; the start and a
+        milestone always speak, the smaller events only into silence. A screen's line lies
+        over the run's until the screen goes. The pick is a function of the seed, the event
+        and how often it was picked, never an event's last line again, so a seed replays its
+        lines and a pause changes none. `GameView` draws `game.speech()` with
+        `screens::drawSpeech`, full size on a screen and at 0.7 in a run. **Done when** a run
+        shows a line at its start, at a milestone and at the crash, and two runs of one seed
+        show the same lines.
       - [ ] **M4.18d Near miss.** An obstacle passed in the next lane, or cleared by a jump
         with little to spare, raises the event the narrator reads. **Done when** a scripted
         run that clears a hurdle by 5 cm raises it once and a clean lane does not.

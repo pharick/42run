@@ -69,8 +69,20 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
         return std::nullopt; // ObstacleField::create printed the reason
     }
 
-    return Game{std::move(chunkLibrary), std::move(kit), *runnerRig, *kittenRig,
-                *collectibles,           *obstacles,     seed,       tuning};
+    std::optional<Story> story = Story::load(assetRoot / "story.txt");
+    if (!story) {
+        return std::nullopt; // Story::load printed the reason
+    }
+
+    return Game{std::move(chunkLibrary),
+                std::move(kit),
+                *runnerRig,
+                *kittenRig,
+                *collectibles,
+                *obstacles,
+                Narrator(std::move(*story)),
+                seed,
+                tuning};
 }
 
 void Game::applyTuning(const GameTuning& tuning) {
@@ -105,6 +117,7 @@ void Game::update(float deltaTime, const Input& input) {
         kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
         if (input.menu.confirm) {
             state_ = GameState::Running;
+            narrator_.raise(StoryEvent::Start); // and the menu's line goes
         } else if (input.menu.back) {
             quitRequested_ = true;
         }
@@ -112,6 +125,7 @@ void Game::update(float deltaTime, const Input& input) {
     case GameState::Running: {
         if (input.play.pause) {
             state_ = GameState::Paused;
+            narrator_.raise(StoryEvent::Pause);
         } else {
             advanceRun(deltaTime, input.play);
         }
@@ -120,6 +134,7 @@ void Game::update(float deltaTime, const Input& input) {
         // Space, or Escape again: the key that paused the run also takes it back.
         if (input.menu.confirm || input.menu.resume) {
             state_ = GameState::Running;
+            narrator_.dismiss(); // the run's own line, if one was up, shows again
         } else if (input.menu.back) {
             quitRequested_ = true; // Q closes the game from every screen
         }
@@ -220,6 +235,7 @@ bool Game::ghost() const noexcept {
 void Game::startRun(std::uint32_t seed) {
     loadRun(seed);
     state_ = GameState::Running;
+    narrator_.raise(StoryEvent::Start);
 }
 
 void Game::loadRun(std::uint32_t seed) {
@@ -241,6 +257,11 @@ void Game::loadRun(std::uint32_t seed) {
     camera_ = chaseCamera();
     rebasedMeters_ = 0.0F;
     newBest_ = false;
+    narrator_.reset(seed);
+    milestones_ = 0;
+    speedSteps_ = 0;
+    pickupStreak_ = 0;
+    sincePickup_ = 0.0F;
     settleBlend(); // the player jumped back to the start line: nothing to blend from
 }
 
@@ -254,6 +275,7 @@ void Game::endRun() {
     std::cout << "game: over after " << meters << " m, seed " << generator_.seed()
               << " (Space to retry)\n";
     state_ = GameState::GameOver;
+    narrator_.raise(newBest_ ? StoryEvent::Best : StoryEvent::Crash);
 }
 
 void Game::restart() {
@@ -280,6 +302,10 @@ float Game::timeOfDay() const noexcept {
     return timeOfDay_;
 }
 
+const StoryLine* Game::speech() const noexcept {
+    return narrator_.current();
+}
+
 const LightTuning& Game::lightTuning() const noexcept {
     return lightTuning_;
 }
@@ -296,6 +322,7 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     speed_ = difficultyTuning_.speedAt(distance());
     const float advance = speed_ * deltaTime;
     const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
+    int points{0}; // what this step collected
     for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
         player_.moveForward(advance / static_cast<float>(steps));
         track_.update(player_.z(), generator_);
@@ -304,7 +331,7 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
         collectibles_.fill(track_.chunks(), obstacles_);
         player_.setGround(track_.floorAt(player_.z()));
         const Aabb playerBox = player_.box();
-        collectibles_.collect(playerBox);
+        points += collectibles_.collect(playerBox);
         const Obstacle* obstacle = obstacles_.hit(playerBox);
         if (!ghost_ && obstacle != nullptr) {
             endRun();
@@ -325,6 +352,39 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     rebaseIfFar();
 
     camera_ = chaseCamera();
+
+    if (state_ == GameState::Running) { // a crash in this step has had its own line
+        narrate(deltaTime, points);
+    }
+}
+
+void Game::narrate(float deltaTime, int points) noexcept {
+    narrator_.update(deltaTime);
+
+    // The first that speaks keeps the bubble, so the rarest goes first. Each is counted from
+    // distance(), which an origin rebase does not move, and a long step that passes two marks
+    // speaks once.
+    if (const int marks = static_cast<int>(distance() / kMilestone); marks > milestones_) {
+        milestones_ = marks;
+        narrator_.raise(StoryEvent::Milestone);
+    }
+    const int parts = static_cast<int>(difficultyTuning_.progressAt(distance()) *
+                                       static_cast<float>(kSpeedSteps));
+    if (parts > speedSteps_) {
+        speedSteps_ = parts;
+        narrator_.raise(StoryEvent::Faster);
+    }
+
+    // A row of coins: kCoinRow pickups, each within kCoinRowWindow seconds of the one before.
+    sincePickup_ += deltaTime;
+    if (points > 0) {
+        pickupStreak_ = sincePickup_ <= kCoinRowWindow ? pickupStreak_ + 1 : 1;
+        sincePickup_ = 0.0F;
+        if (pickupStreak_ >= kCoinRow) {
+            pickupStreak_ = 0;
+            narrator_.raise(StoryEvent::Coins);
+        }
+    }
 }
 
 int Game::wholeMeters() const noexcept {
@@ -365,14 +425,15 @@ void Game::rebaseIfFar() noexcept {
 }
 
 Game::Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig kittenRig,
-           CollectibleField collectibles, ObstacleField obstacles, std::uint32_t seed,
-           GameTuning tuning)
+           CollectibleField collectibles, ObstacleField obstacles, Narrator narrator,
+           std::uint32_t seed, GameTuning tuning)
     : chunkLibrary_{std::move(chunkLibrary)}, kit_{std::move(kit)}, runnerRig_{runnerRig},
       kittenRig_{kittenRig}, collectibles_{collectibles}, obstacles_{obstacles},
       chunkPool_{chunkLibrary_.withTag(kKitTag)}, generator_{chunkPool_, seed, tuning.generator},
       player_{tuning.player}, difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky},
-      lightTuning_{tuning.light} {
+      lightTuning_{tuning.light}, narrator_{std::move(narrator)} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
+    narrator_.raise(StoryEvent::Menu);
 }
 
 } // namespace game

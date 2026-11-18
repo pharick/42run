@@ -9,6 +9,8 @@ add_library(game STATIC
     rig/kitten.cpp
     rig/leg.cpp
     rig/runner.cpp
+    story/narrator.cpp
+    story/story.cpp
     tuning.cpp
     view/game_view.cpp
     view/mesh_registry.cpp

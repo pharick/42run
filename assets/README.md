@@ -17,8 +17,10 @@ a quick software raster for a sanity check. The commands, in the order to run th
 
 Beside the kit this directory holds what else the game loads: `shaders/` (four programs, see
 "Shaders and passes"), `fonts/` (the interface font), `images/` (the palette and the mask,
-and the interface's picture atlas `portraits.bmp` with Mint's eight faces, all BMP) and
-`tuning.txt` (every number that shapes a run, reloaded on save).
+and the interface's picture atlas `portraits.bmp` with Mint's eight faces, all BMP),
+`tuning.txt` (every number that shapes a run, reloaded on save) and `story.txt` (what Mint
+says: one line per entry, `<event> <face> <text>`, its grammar in the file's head; the
+narrator picks from it by the run's seed, M4.18c).
 
 ## Runner v3 (M4.15, from the concept sheet's character)
 

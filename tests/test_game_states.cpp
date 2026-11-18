@@ -49,6 +49,7 @@ using harness::makeGame;
 using harness::makeMenuGame;
 using harness::makeView;
 using harness::runHudQuads;
+using harness::speechQuads;
 
 namespace {
 
@@ -603,37 +604,34 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
         return inked(screens::kDistanceLabel) + inked(screens::metersText(buffer, meters)) +
                inked(screens::kCoinsLabel) + inked(screens::groupedNumber(buffer, coins));
     };
-    // M4.18b: the pause and the game over have Mint's corner: her face, the three shapes of
-    // the speech bubble (the plate, the tail, the patch over the tail's inner outline), her
-    // name and what she says. The menu's corner is empty.
-    const auto speech = [](std::string_view line) {
-        return 1 + 3 + inked(screens::kSpeaker) + inked(line);
-    };
+    // M4.18c: every screen has Mint's corner too, with the line the narrator picked for it:
+    // speechQuads counts it for the game as it stands.
     const auto pauseText = [&](int meters, int coins) {
         return kShapes + inked(screens::kPaused) + numbers(meters, coins) +
-               inked(screens::kResume) + inked(screens::kQuit) + keys + speech(screens::kPauseLine);
+               inked(screens::kResume) + inked(screens::kQuit) + keys + speechQuads(game);
     };
     const auto overText = [&](int meters, int coins) {
         return kShapes + inked(screens::kGameOver) + numbers(meters, coins) +
-               inked(screens::kRetry) + inked(screens::kQuit) + keys +
-               speech(screens::kGameOverLine);
+               inked(screens::kRetry) + inked(screens::kQuit) + keys + speechQuads(game);
     };
 
     SECTION("menu: the title and the buttons, no meter, the best once there is one") {
         const FrameStats first = frame();
-        CHECK(first.uiQuads == menuText); // to the quad: no run hud among them
-        CHECK(first.submitted > 9);       // the loaded run is the backdrop
+        REQUIRE(game.speech() != nullptr);                    // the menu's line
+        CHECK(first.uiQuads == menuText + speechQuads(game)); // to the quad: no run hud
+        CHECK(first.submitted > 9);                           // the loaded run is the backdrop
         CHECK(g.lastClearColor == g.lastSkyHorizon);
         CHECK(g.lastFogColor == g.lastSkyHorizon);
 
         game.setBestDistance(1234);
         const FrameStats best = frame();
-        CHECK(best.uiQuads == menuText + inked(screens::kBestLabel) + inked("1,234 m"));
+        CHECK(best.uiQuads ==
+              menuText + inked(screens::kBestLabel) + inked("1,234 m") + speechQuads(game));
     }
     SECTION("running: the run hud alone, and no screen") {
         game.update(kDt, kConfirm);
         const FrameStats stats = frame();
-        CHECK(stats.uiQuads == runHudQuads(game));
+        CHECK(stats.uiQuads == runHudQuads(game) + speechQuads(game));
         CHECK(g.lastClearColor == game::skyAt(game.timeOfDay()).colors.horizon);
     }
     SECTION("paused: the pause screen with the run's numbers, and the run hud gone") {
@@ -677,6 +675,8 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
         const FrameStats stats = frame();
+        // The hud alone: the walk hides Mint's corner with the screen, though she has a line.
+        REQUIRE(game.speech() != nullptr);
         CHECK(stats.uiQuads == runHudQuads(game));
         // The walk sees the sky as the run does.
         CHECK(g.lastSkyHorizon == game::skyAt(game.timeOfDay()).colors.horizon);

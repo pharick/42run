@@ -1658,3 +1658,30 @@ order, the tail's place, the patch, both text lines against the same text drawn 
 the width following the line, the accent, and that the shipped lines end on the solid
 part of the panel; the test that kept the top-left corner free now holds that only
 Mint's corner is above y 82.
+
+**2026-11-18 note (M4.18c, the narrator):** in three pieces, each written by Claude on
+request after the user's headers: `Story`, `Narrator`, then the wiring. The lines are
+Claude's first draft, 40 of them, each measured against the bubble with the font's own
+widths; the longest is 30.3 canvas units of the 32.5 that fit on the solid panel, and the
+parser's limit of 28 characters is a rule of thumb under that. `Face` moved from
+`view/portraits.hpp` to `story/face.hpp`, so the state includes nothing from `view/`.
+The narrator has two layers. A run's line has a hold and a silence after it; a screen's
+line lies over it with no clock, and when the screen goes the run's line is back for the
+rest of its hold. The pick is not a random sequence but a function of the seed, the event
+and how many times that event was picked, mixed by hand (the last steps of MurmurHash3)
+and not by `<random>`, whose distributions may differ between standard libraries. Two
+things went wrong on the way and the tests caught both. First, the "never twice in a row"
+rule compared a pick with the last line of any event, so a pause between two milestones
+changed which milestone line came next; it now compares with that event's own last line.
+Second, with the shipped tuning the speed steps up at 200 m and the first milestone is at
+250 m, inside the seven seconds of that line and its silence, so the milestone was
+dropped; a milestone now always speaks, like the start of a run. `Game` raises the events
+from `distance()`, so an origin rebase moves nothing, and counts a row of coins as three
+pickups each within a second of the one before. The two fixed lines of M4.18b left
+`screens.hpp` for the file, and the screens stopped drawing the corner: the view does,
+last, with the screen's accent, at 0.7 of its size in a run and not at all in the orbit
+walk. So the menu has a line too, which its mockup did not show. Seen on screen in a
+scratch build that opens in a run. Nothing raises a near miss yet: M4.18d. Tests:
+`test_story.cpp` (the grammar, each diagnostic, the shipped file), `test_narrator.cpp`
+(an inline story, no assets and no GL) and `test_game_story.cpp` (each event at its
+moment, the replay with and without a pause, the corner as the view draws it).

@@ -33,12 +33,12 @@ namespace screens = game::screens;
 
 namespace {
 
-constexpr std::array<std::string_view, 20> kEveryWord{
+constexpr std::array<std::string_view, 18> kEveryWord{
     screens::kTitleLead,  screens::kTitleTail, screens::kEdition,       screens::kPaused,
     screens::kGameOver,   screens::kBestLabel, screens::kDistanceLabel, screens::kCoinsLabel,
     screens::kBestPrefix, screens::kNewBest,   screens::kStart,         screens::kResume,
     screens::kRetry,      screens::kQuit,      screens::kConfirmKey,    screens::kBackKey,
-    screens::kMeterUnit,  screens::kSpeaker,   screens::kPauseLine,     screens::kGameOverLine,
+    screens::kMeterUnit,  screens::kSpeaker,
 };
 
 std::array<float, 4> asArray(math::Vec4 v) {
@@ -112,13 +112,6 @@ std::vector<Quad> shapesOf(const std::vector<Quad>& quads) {
     return shapes;
 }
 
-std::vector<Quad> picturesOf(const std::vector<Quad>& quads) {
-    std::vector<Quad> pictures;
-    std::ranges::copy_if(quads, std::back_inserter(pictures),
-                         [](const Quad& quad) { return quad.picture(); });
-    return pictures;
-}
-
 // `near` is a macro in the Windows headers.
 bool about(float a, float b, float tolerance = 1e-3F) {
     return a - b < tolerance && b - a < tolerance;
@@ -129,8 +122,7 @@ bool sameRect(const Quad& quad, float x, float y, float w, float h) {
            about(quad.rect[3], h);
 }
 
-// The eight shapes every screen has, in the order they are submitted. The pause and the game
-// over submit Mint's corner after them (M4.18b), which adds three more.
+// The eight shapes every screen has, in the order they are submitted.
 struct Chrome {
     Quad panel;
     Quad fade;
@@ -144,7 +136,7 @@ struct Chrome {
 
 Chrome chromeOf(const std::vector<Quad>& quads) {
     const std::vector<Quad> shapes = shapesOf(quads);
-    REQUIRE(shapes.size() >= 8);
+    REQUIRE(shapes.size() == 8);
     return {.panel = shapes[0],
             .fade = shapes[1],
             .accent = shapes[2],
@@ -431,21 +423,16 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
                     }
                 }
             }
-            SECTION("everything but the panel stays on it; only Mint's corner is above y 82") {
-                // The corner's lowest quad is the frame, at 83.2; the screen's own are under 82.
-                constexpr float kCornerFloor = 83.0F;
+            SECTION("everything but the panel stays on it, and off Mint's corner above y 82") {
+                // The corner is the view's to fill, with what the narrator has up (M4.18c):
+                // her frame's lowest edge is at 83.2, and no screen reaches that high.
                 for (std::size_t i = 2; i < quads.size(); ++i) {
                     INFO("quad " << i);
+                    CHECK(quads[i].shape() != quads[i].glyph()); // a screen draws no picture
                     CHECK(quads[i].left() >= 5.0F);
+                    CHECK(quads[i].right() <= screens::kPanelSolid + screens::kPanelFade);
                     CHECK(quads[i].bottom() >= 5.0F);
-                    if (quads[i].bottom() >= kCornerFloor) {
-                        // Her face and her bubble (M4.18): on the solid part, under the top edge.
-                        CHECK(quads[i].right() <= screens::kPanelSolid);
-                        CHECK(quads[i].top() <= Renderer::kCanvasHeight - 5.0F);
-                    } else {
-                        CHECK(quads[i].right() <= screens::kPanelSolid + screens::kPanelFade);
-                        CHECK(quads[i].top() <= 82.0F);
-                    }
+                    CHECK(quads[i].top() <= 82.0F);
                 }
             }
             SECTION("the layout hangs from the left edge: the same at 4:3, 16:9 and 21:9") {
@@ -543,14 +530,12 @@ TEST_CASE("screens::drawPause: the run so far, resume and quit", "[game][screens
     SECTION("every line of the mockup, in order") {
         const std::vector<Quad> quads =
             frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 38, 13); });
-        CHECK(spelled(quads, cells) ==
-              "PAUSEDDISTANCE38mCOINS13ResumerunSpaceQuitgameQMINTReadywhenyouare.");
+        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE38mCOINS13ResumerunSpaceQuitgameQ");
     }
     SECTION("the numbers are the ones given, grouped") {
         const std::vector<Quad> quads =
             frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 12345, 1204); });
-        CHECK(spelled(quads, cells) ==
-              "PAUSEDDISTANCE12,345mCOINS1,204ResumerunSpaceQuitgameQMINTReadywhenyouare.");
+        CHECK(spelled(quads, cells) == "PAUSEDDISTANCE12,345mCOINS1,204ResumerunSpaceQuitgameQ");
     }
     SECTION("the heading stays on the solid part of the panel") {
         CHECK(screens::kMargin + font.width(screens::kPaused, screens::kPausedCap) <
@@ -574,15 +559,6 @@ TEST_CASE("screens::drawPause: the run so far, resume and quit", "[game][screens
         CHECK(std::ranges::count_if(quads, [](const Quad& quad) {
                   return quad.glyph() && quad.fill == asArray(screens::kAmber);
               }) == 2); // "13"
-    }
-    SECTION("Mint's corner: the focused face and her line, in the pause's teal") {
-        const std::vector<Quad> quads =
-            frame(renderer, [&](Renderer& r) { screens::drawPause(r, font, 38, 13); });
-        const std::vector<Quad> pictures = picturesOf(quads);
-        REQUIRE(pictures.size() == 1);
-        CHECK(pictures.front().cell == asArray(game::faceCell(game::Face::Focus)));
-        CHECK(pictures.front().border == asArray(screens::kTeal));
-        CHECK(spelled(quads, cells).ends_with("MINTReadywhenyouare."));
     }
 }
 
@@ -676,18 +652,17 @@ TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW 
         const std::vector<Quad> quads = frame(
             renderer, [&](Renderer& r) { screens::drawGameOver(r, font, 71, 22, 1782, false); });
         CHECK(spelled(quads, cells) ==
-              "GAMEOVERDISTANCE71mCOINS22BEST1,782mRetryrunSpaceQuitgameQMINTIcanbeatthat.");
+              "GAMEOVERDISTANCE71mCOINS22BEST1,782mRetryrunSpaceQuitgameQ");
     }
     SECTION("a record: NEW BEST in the accent, in place of the best line") {
         const std::vector<Quad> quads = frame(
             renderer, [&](Renderer& r) { screens::drawGameOver(r, font, 1800, 40, 1800, true); });
         CHECK(spelled(quads, cells) ==
-              "GAMEOVERDISTANCE1,800mCOINS40NEWBESTRetryrunSpaceQuitgameQMINTIcanbeatthat.");
-        // GAME OVER, NEW BEST and Mint's name over her line: eight, seven and four coral
-        // letters.
+              "GAMEOVERDISTANCE1,800mCOINS40NEWBESTRetryrunSpaceQuitgameQ");
+        // GAME OVER and NEW BEST: eight and seven coral letters.
         CHECK(std::ranges::count_if(quads, [&](const Quad& quad) {
                   return quad.glyph() && quad.fill == coral;
-              }) == 8 + 7 + 4);
+              }) == 8 + 7);
     }
     SECTION("the heading stays on the solid part of the panel") {
         CHECK(screens::kMargin + font.width(screens::kGameOver, screens::kGameOverCap) <
@@ -764,7 +739,7 @@ TEST_CASE("screens::drawGameOver: the distance, the coins, then the best or NEW 
             CHECK(quad.left() >= 0.0F);
         }
         CHECK(spelled(quads, cells) == "GAMEOVERDISTANCE999,999,999mCOINS999,999,999BEST"
-                                       "999,999,999mRetryrunSpaceQuitgameQMINTIcanbeatthat.");
+                                       "999,999,999mRetryrunSpaceQuitgameQ");
     }
 }
 
@@ -774,12 +749,15 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
     Renderer renderer = assets::makeRenderer();
     const Font font = assets::shippedFont();
     const auto cells = cellsOf(renderer, font);
-    const auto drawn = [&](std::string_view line, math::Vec4 accent) {
+    // What she says is the story's (assets/story.txt); these two are the mockups' lines.
+    constexpr std::string_view kLine{"Ready when you are."};
+    constexpr std::string_view kOtherLine{"I can beat that."};
+    const auto drawn = [&](std::string_view line, math::Vec4 accent, float scale = 1.0F) {
         return frame(renderer, [&](Renderer& r) {
-            screens::drawSpeech(r, font, game::Face::Grin, line, accent);
+            screens::drawSpeech(r, font, game::Face::Grin, line, accent, scale);
         });
     };
-    const std::vector<Quad> quads = drawn(screens::kPauseLine, screens::kTeal);
+    const std::vector<Quad> quads = drawn(kLine, screens::kTeal);
     const std::array<float, 4> teal = asArray(screens::kTeal);
     const std::array<float, 4> fill = asArray(screens::kBubbleFill);
     // The face, the plate, the tail, the patch, then the text.
@@ -802,7 +780,7 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
         CHECK(about(plate.left(), face.right() + screens::kBubbleGap));
         CHECK(about(plate.rect[3], screens::kBubbleHeight));
         CHECK(about(0.5F * (plate.bottom() + plate.top()), 0.5F * (face.bottom() + face.top())));
-        const float text = font.width(screens::kPauseLine, screens::kLineCap);
+        const float text = font.width(kLine, screens::kLineCap);
         CHECK(about(plate.rect[2], screens::kBubblePadLeft + text + screens::kBubblePadRight));
         CHECK(plate.border == teal);
         CHECK(about(plate.borderWidth, screens::kBubbleBorder));
@@ -868,8 +846,8 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
             renderer, font, screens::kSpeaker,
             math::Vec2(left, plate.bottom() + screens::kSpeakerBaseline), screens::kSpeakerCap);
         const std::vector<Quad> line =
-            alone(renderer, font, screens::kPauseLine,
-                  math::Vec2(left, plate.bottom() + screens::kLineBaseline), screens::kLineCap);
+            alone(renderer, font, kLine, math::Vec2(left, plate.bottom() + screens::kLineBaseline),
+                  screens::kLineCap);
         CHECK(about(glyphs[0].rect[0], name.front().rect[0]));
         CHECK(about(glyphs[0].rect[1], name.front().rect[1]));
         CHECK(about(glyphs[4].rect[0], line.front().rect[0]));
@@ -890,7 +868,7 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
         CHECK(shorter.rect[2] >= none.rect[2] - 1e-3F);
     }
     SECTION("the accent is the screen's: coral on the frame, the bubble, the tail and the name") {
-        const std::vector<Quad> over = drawn(screens::kGameOverLine, screens::kCoral);
+        const std::vector<Quad> over = drawn(kOtherLine, screens::kCoral);
         const std::array<float, 4> coral = asArray(screens::kCoral);
         CHECK(over[0].border == coral);
         CHECK(over[1].border == coral);
@@ -898,11 +876,31 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
         CHECK(glyphsOf(over).front().fill == coral);
         CHECK(glyphsOf(over)[4].fill == asArray(screens::kCream)); // the line stays cream
     }
-    SECTION("the shipped lines fit: the bubble ends on the solid part of the panel") {
-        for (const std::string_view line : {screens::kPauseLine, screens::kGameOverLine}) {
-            INFO(line);
-            CHECK(drawn(line, screens::kTeal)[1].right() < screens::kPanelSolid);
+    SECTION("a scale shrinks the whole corner toward the canvas' top-left, text and all") {
+        // In a run the corner is smaller (M4.18c). Every quad keeps its place in the corner:
+        // its distance from the left edge and from the top edge, and its size, times the scale.
+        STATIC_CHECK(screens::kRunSpeechScale > 0.5F);
+        STATIC_CHECK(screens::kRunSpeechScale < 1.0F);
+        const float s = screens::kRunSpeechScale;
+        const std::vector<Quad> shrunk = drawn(kLine, screens::kTeal, s);
+        REQUIRE(shrunk.size() == quads.size());
+        const float top = Renderer::kCanvasHeight;
+        for (std::size_t i = 0; i < quads.size(); ++i) {
+            INFO("quad " << i);
+            CHECK(about(shrunk[i].left(), quads[i].left() * s, 2e-2F));
+            CHECK(about(top - shrunk[i].top(), (top - quads[i].top()) * s, 2e-2F));
+            CHECK(about(shrunk[i].rect[2], quads[i].rect[2] * s, 2e-2F));
+            CHECK(about(shrunk[i].rect[3], quads[i].rect[3] * s, 2e-2F));
+            CHECK(about(shrunk[i].borderWidth, quads[i].borderWidth * s));
+            CHECK(about(shrunk[i].cut[0], quads[i].cut[0] * s));
+            CHECK(about(shrunk[i].cut[2], quads[i].cut[2] * s));
+            CHECK(shrunk[i].cell == quads[i].cell);     // the same picture and glyphs
+            CHECK(shrunk[i].source == quads[i].source); // in the same order
         }
+        // A scale of 1 is the default.
+        const std::vector<Quad> whole = drawn(kLine, screens::kTeal, 1.0F);
+        REQUIRE(whole.size() == quads.size());
+        CHECK(whole[1].rect == quads[1].rect);
     }
 }
 

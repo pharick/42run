@@ -75,10 +75,10 @@ public:
 
     /**
      * Submits one frame of `game`: the chunks, the obstacles, the runner and the kitten, the
-     * pickups, the distance and score (not on the menu), the state's screen (not while
-     * inspecting) and the orbit walk's collider boxes. Behind a screen the post pass darkens the
-     * picture so the text reads. The runner and the kitten stand at the feet blended by `alpha`: 0
-     * where the last step started, 1 where it ended. Never allocates.
+     * pickups, the distance and score (not on the menu), the state's screen and what Mint says
+     * (neither while inspecting) and the orbit walk's collider boxes. Behind a screen the post
+     * pass darkens the picture so the text reads. The runner and the kitten stand at the feet
+     * blended by `alpha`: 0 where the last step started, 1 where it ended. Never allocates.
      */
     void render(const Game& game, engine::Renderer& renderer, float alpha = 1.0F) const;
 

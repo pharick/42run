@@ -37,7 +37,7 @@ STEPS = (
 )
 ROOTS = (ASSETS, REPO / "tests" / "fixtures" / "chunks")
 # Written by hand, relative to assets/: the generators' sources and what no tool makes.
-HAND_WRITTEN = ("README.md", "chunks.json", "tuning.txt", "fonts/OFL.txt", "shaders/")
+HAND_WRITTEN = ("README.md", "chunks.json", "tuning.txt", "story.txt", "fonts/OFL.txt", "shaders/")
 IMAGES = (".png", ".bmp")
 
 

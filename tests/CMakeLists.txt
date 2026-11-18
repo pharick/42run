@@ -61,6 +61,18 @@ run_add_test(test_bmp test_bmp.cpp ASSETS LIBS platform)
 # and that no cell bleeds into the next.
 run_add_test(test_portraits test_portraits.cpp ASSETS LIBS platform)
 
+# M4.18c: the parser of assets/story.txt (what Mint says): the grammar, each diagnostic, the
+# two-lines-an-event rule, and the shipped file with every line measured against the bubble.
+run_add_test(test_story test_story.cpp ASSETS LIBS game platform)
+
+# M4.18c: the narrator over an inline story: the hold and the silence after it, which events
+# get through, a screen's line over the run's, the replay by seed, and no allocation.
+run_add_test(test_narrator test_narrator.cpp LIBS game)
+
+# M4.18c: the narrator in the game: which step raises which event, the replay by seed with and
+# without a pause, and Mint's corner as GameView draws it on a screen and in a run.
+run_add_test(test_game_story test_game_story.cpp ASSETS LIBS game platform)
+
 # M1.8: normalMatrix and the default light; spirit_house bands on the mesh data under a mirror
 # of the shader's ramp, shader text contract.
 run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)

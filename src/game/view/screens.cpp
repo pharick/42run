@@ -256,48 +256,56 @@ void drawFace(Renderer& renderer, Face face, math::Vec2 origin, float size, math
 }
 
 void drawSpeech(Renderer& renderer, const Font& font, Face face, std::string_view line,
-                math::Vec4 accent) {
-    const math::Vec2 frame(kFaceLeft, Renderer::kCanvasHeight - kFaceTop - kFaceSize);
-    drawFace(renderer, face, frame, kFaceSize, accent);
+                math::Vec4 accent, float scale) {
+    // Every length of the corner times `scale`, measured from the canvas' top-left corner.
+    const float side = kFaceSize * scale;
+    const math::Vec2 frame(kFaceLeft * scale,
+                           Renderer::kCanvasHeight - ((kFaceTop * scale) + side));
+    drawFace(renderer, face, frame, side, accent);
 
     // The plate: as wide as the longer of its two lines, centred on the frame's height.
-    const float text = std::max(font.width(line, kLineCap), font.width(kSpeaker, kSpeakerCap));
-    const math::Vec2 plate(frame.x + kFaceSize + kBubbleGap,
-                           frame.y + (0.5F * (kFaceSize - kBubbleHeight)));
+    const float lineCap = kLineCap * scale;
+    const float speakerCap = kSpeakerCap * scale;
+    const float text = std::max(font.width(line, lineCap), font.width(kSpeaker, speakerCap));
+    const float height = kBubbleHeight * scale;
+    const float border = kBubbleBorder * scale;
+    const math::Vec2 plate(frame.x + side + (kBubbleGap * scale),
+                           frame.y + (0.5F * (side - height)));
     renderer.submitUi({
         .origin = plate,
-        .size = math::Vec2(kBubblePadLeft + text + kBubblePadRight, kBubbleHeight),
+        .size = math::Vec2(((kBubblePadLeft + kBubblePadRight) * scale) + text, height),
         .fill = kBubbleFill,
         .fillRight = kBubbleFill,
         .border = accent,
-        .borderWidth = kBubbleBorder,
-        .cut = math::Vec4(0.0F, 0.0F, kBubbleCut, 0.0F),
+        .borderWidth = border,
+        .cut = math::Vec4(0.0F, 0.0F, kBubbleCut * scale, 0.0F),
     });
 
     // The tail. A square with both left corners cut to its middle is an arrow pointing left:
     // its left half is the triangle, and its right half lies over the plate's left edge, so
     // the outline opens where the tail joins.
-    const float half = 0.5F * kBubbleTail;
-    const float tailBottom = plate.y + (0.5F * (kBubbleHeight - kBubbleTail));
+    const float tail = kBubbleTail * scale;
+    const float half = 0.5F * tail;
+    const float tailBottom = plate.y + (0.5F * (height - tail));
     renderer.submitUi({
         .origin = math::Vec2(plate.x - half, tailBottom),
-        .size = math::Vec2(kBubbleTail, kBubbleTail),
+        .size = math::Vec2(tail, tail),
         .fill = kBubbleFill,
         .fillRight = kBubbleFill,
         .border = accent,
-        .borderWidth = kBubbleBorder,
+        .borderWidth = border,
         .cut = math::Vec4(half, 0.0F, 0.0F, half),
     });
     // The arrow's right half has an outline of its own, inside the plate. This box paints it
     // over. It starts past the plate's outline, which must stay whole above and below the tail.
-    constexpr float kOver{0.15F}; // past the arrow's edges, to take their soft pixel too
-    box(renderer, math::Vec2(plate.x + kBubbleBorder, tailBottom - kOver),
-        math::Vec2(half - kBubbleBorder + kOver, kBubbleTail + (2.0F * kOver)), kBubbleFill);
+    const float over = 0.15F * scale; // past the arrow's edges, to take their soft pixel too
+    box(renderer, math::Vec2(plate.x + border, tailBottom - over),
+        math::Vec2(half - border + over, tail + (2.0F * over)), kBubbleFill);
 
-    const float left = plate.x + kBubblePadLeft;
-    font.draw(renderer, kSpeaker, math::Vec2(left, plate.y + kSpeakerBaseline), kSpeakerCap,
-              accent);
-    font.draw(renderer, line, math::Vec2(left, plate.y + kLineBaseline), kLineCap, kCream);
+    const float left = plate.x + (kBubblePadLeft * scale);
+    font.draw(renderer, kSpeaker, math::Vec2(left, plate.y + (kSpeakerBaseline * scale)),
+              speakerCap, accent);
+    font.draw(renderer, line, math::Vec2(left, plate.y + (kLineBaseline * scale)), lineCap, kCream);
 }
 
 void drawMenu(Renderer& renderer, const Font& font, int bestMeters) {
@@ -336,7 +344,6 @@ void drawPause(Renderer& renderer, const Font& font, int meters, int coins) {
                  kValueCap, kAmber);
 
     buttons(renderer, font, kResume, kQuit, kTeal);
-    drawSpeech(renderer, font, Face::Focus, kPauseLine, kTeal);
 }
 
 void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, int bestMeters,
@@ -367,7 +374,6 @@ void drawGameOver(Renderer& renderer, const Font& font, int meters, int coins, i
     }
 
     buttons(renderer, font, kRetry, kQuit, kCoral);
-    drawSpeech(renderer, font, Face::Teary, kGameOverLine, kCoral);
 }
 
 void drawRunHud(Renderer& renderer, const Font& font, int meters, int coins) {
