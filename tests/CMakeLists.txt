@@ -73,6 +73,10 @@ run_add_test(test_narrator test_narrator.cpp LIBS game)
 # without a pause, and Mint's corner as GameView draws it on a screen and in a run.
 run_add_test(test_game_story test_game_story.cpp ASSETS LIBS game platform)
 
+# M4.23: the coins in a real run: a scripted jump takes the whole arc over a hurdle, a scripted
+# lane change takes every coin of a diagonal, at the base speed and at the top speed.
+run_add_test(test_game_coins test_game_coins.cpp ASSETS LIBS game platform)
+
 # M1.8: normalMatrix and the default light; spirit_house bands on the mesh data under a mirror
 # of the shader's ramp, shader text contract.
 run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)

@@ -12,8 +12,8 @@ and scaffolds glue only.
 
 - **M0 to M2** are done and tagged `v0.2-mandatory`: three native backends, the GL loader, the
   math, shaders, meshes, textures, and a complete runner on colored cubes.
-- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 94 meshes, 12
-  chunk prefabs, a jointed runner with a kitten, collectibles, obstacles in three classes
+- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 91 meshes, 12
+  chunk prefabs, a jointed runner with a kitten, coins, obstacles in three classes
   spawned in patterns from `assets/tuning.txt`, lamps and screens as point lights, on scenery
   and on obstacles alike. Open: M3.8.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, daylight per room, the
@@ -24,12 +24,13 @@ and scaffolds glue only.
   one frame (M4.21), and `src/engine` and `src/game` are in folders by layer (M4.22). The
   story has its first two pieces: Mint's eight faces as framed picture quads (M4.18a), and
   her face beside a speech bubble (M4.18b), and a narrator that picks what she says from
-  `story.txt` by what happens in the run and by its seed (M4.18c).
-  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d, M4.18d, M4.23, M4.24 and M4.25.
+  `story.txt` by what happens in the run and by its seed (M4.18c). Coins are the one pickup,
+  in lines that rise over the obstacles a jump clears and weave between lanes (M4.23).
+  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d, M4.18d, M4.24 and M4.25.
   Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
-- 49 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 50 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -38,40 +39,38 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.23 Coins in lines and arcs** (yours; assets and tests Claude's). Coins are the
-   only pickup, laid in long lines that rise over the obstacles a jump clears.
-2. **M4.24 Stumble** (yours; tests Claude's). A hit from above no longer ends the run: it
+1. **M4.24 Stumble** (yours; tests Claude's). A hit from above no longer ends the run: it
    slows it. Head-on is still a crash.
-3. **M4.18d Near miss** (yours, small; with M4.24). The stumble is what the narrator calls a
+2. **M4.18d Near miss** (yours, small; with M4.24). The stumble is what the narrator calls a
    near miss. Its lines are already in `story.txt`.
-4. **M4.25 Crash cooldown** (yours, small; tests Claude's). For a moment after a crash the
+3. **M4.25 Crash cooldown** (yours, small; tests Claude's). For a moment after a crash the
    keys do nothing, so the fall is seen and a jump pressed too late does not retry.
-5. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+4. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-6. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
-7. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+5. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
+6. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-8. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+7. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-9. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+8. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-10. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-11. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-12. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-13. **M5 Packaging**, then the evaluation README.
+9. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+10. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+11. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+12. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
 inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
 panel).
 
-Why this order: the coins and the stumble are first because they change how a run plays, and
-the slide and the art pass after them should meet the game as it will be. The crash cooldown
-belongs with them: it is about how a run ends. The housekeeping of M4.19, the view of M4.20,
-the passes of M4.21 and the folders of M4.22 came first and are done, because every step
-after them adds drawing: none of it should land in `Game`, and M4.17d let a whole older
-layer go before more is drawn through the interface pass. The story's bubble needs the
+Why this order: the stumble is first, as the coins of M4.23 were, because they change how a
+run plays, and the slide and the art pass after them should meet the game as it will be. The
+crash cooldown belongs with them: it is about how a run ends. The housekeeping of M4.19, the
+view of M4.20, the passes of M4.21 and the folders of M4.22 came first and are done, because
+every step after them adds drawing: none of it should land in `Game`, and M4.17d let a whole
+older layer go before more is drawn through the interface pass. The story's bubble needs the
 interface's quads and text. Then the slide finishes the obstacle taxonomy. The post keys
 come before the art pass because that pass is where the look and the pattern set get tuned
 by play. Instancing comes before shadows, which double the draw calls it removes. The fade
@@ -193,7 +192,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │  └─ view/       game_view, mesh_registry, screens, portraits
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 49 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 50 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
@@ -1037,24 +1036,24 @@ pooling, interleaved vs separate vertex buffers.
       **Done when** git shows the files as renames, no old include path is left, and the
       build, the 45 suites, the lint and the whole-tree tidy pass.
 
-- [ ] **M4.23 Coins in lines and arcs** (yours; assets and tests Claude's). Today a slot
-      gets up to three bunches of three pickups in free lanes, of four kinds. Three changes.
-      **Coins only:** `thai_tea`, `thai_flower` and `royal_emblem` go, with `CollectibleKind`
-      and its tables of values and weights; the score is the coins taken, one each; the kit
-      loses three meshes (Claude's: `kit_concept.py`, the kit files, the mesh counts in the
-      tests). **Lines:** a line is coins about a metre apart along one lane for many metres,
-      not three; it ends before a cell a jump cannot clear, and the next one may start in
-      another lane. **Arcs:** where a line meets a `Hop` or a `Hurdle` it does not stop. The
-      coins rise over the obstacle along the jump itself: the parabola of `jumpHeight` and
-      `jumpDuration` at the speed of that stretch, centred on the obstacle, so the jump that
-      clears it takes the whole arc and a run that goes round it takes none. The coins are
-      there to make the player jump and risk it. The pool of 128 is sized again for lines.
-      The narrator's `coins` event becomes an arc taken whole, where it is three pickups in
-      a second now. To settle in the brief: the length and density of the lines (constants
-      or `coins.*` keys in `tuning.txt`), and whether a line may change lane on the diagonal.
-      **Done when** a run shows unbroken lines that rise over hops and hurdles; a scripted
-      jump timed for a hurdle takes its whole arc at the base speed and at the top speed; no
-      coin lies inside an obstacle's box or over a `Dodge` cell; and no other pickup exists.
+- [x] **M4.23 Coins in lines and arcs** (written by Claude on request, tests and assets
+      included). **Coins only:** `thai_tea`, `thai_flower` and `royal_emblem` left the kit
+      (91 meshes) with `CollectibleKind` and its tables; the score is the coins taken.
+      **Lines:** `CollectibleField` walks the track a cell at a time, in a line or in a gap,
+      and that trail lives across slots: 8 to 24 coins a metre apart, then 4 to 14 free
+      cells. **Arcs:** a coin near a `Hop` or a `Hurdle` of its lane is lifted by the jump's
+      own parabola centred on the obstacle (`liftAt`), so the jump that clears it takes the
+      arc; the coin right over the obstacle is its `apex`, which only a jump reaches, and
+      taking it is the narrator's `coins` event now. **Diagonals:** a line changes to the
+      next lane along the lane change's own ease curve (`shiftLeft`), three cells at 8 m/s
+      and five at 16, to pass a `Dodge` ahead and now and then by choice; both lanes must be
+      free for the shift and no arc may reach it. A line ends two cells before a `Dodge`
+      it cannot pass. `Game` hands the spawner a `RunShape` (speed, jump, lane ease), and a
+      slot gets its coins once the slot after it exists. The lengths are constants of
+      `CollectibleField`. **Done when** a run shows unbroken lines that rise over hops and
+      hurdles; a scripted jump timed for a hurdle takes its whole arc at the base speed and
+      at the top speed, and a scripted lane change every coin of a diagonal; no coin lies
+      inside an obstacle's box or over a `Dodge` cell; and no other pickup exists.
 - [ ] **M4.24 Stumble: a hit from above slows the run** (yours; tests Claude's). Today any
       overlap of the player's box with an obstacle's ends the run. A hit is one of two
       kinds from now on. **Head-on** is a crash, as it is. **From above**, the player
@@ -1135,7 +1134,7 @@ Mandatory elements:
 - [x] A set with a cool perspective — `Camera` + `math::perspective` (M1.2/M1.6), runner camera at `(0, 2.5, z+3)` looking down the track (M2.2)
 - [x] A set that moves forward to give an impression of movement — the player's z advances at `speed(distance)`, the `Track` ring recycles chunks ahead (M2.3, M2.9)
 - [x] A randomly generated set from a limited number of 3D elements and obstacles glued together — seeded `Generator` over `.chunk` prefabs built from kit pieces (M2.4, M2.5)
-- [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 94 meshes and twelve chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`, and from the campus photos `food_arcade`, `parking`, `gate_lobby`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
+- [x] A set inspired by the architectural elements of the campus — the 42 Bangkok kit: 91 meshes and twelve chunk prefabs (`entrance`, `straight`, `desk_area`, `open_space`, `narrow_corridor`, `thai_area`, `sky_walk`, `stairs`, `stairs_down`, and from the campus photos `food_arcade`, `parking`, `gate_lobby`), the only set the game plays on since M3.2; glass walls, the sky and daylight per room in M4.10 to M4.12. The M3.8 art pass is still open
 - [x] A character in the foreground that can move laterally and jump — `Player`: eased lane changes, derived-gravity jump (M2.2); a rigged runner in place of the box since M3.3
 - [x] Obstacles to avoid and to jump over, otherwise the game stops — AABB test of the player box against the spawned obstacles (`ObstacleField::hit`), `endRun()` on a hit, Space retries (M2.6, M2.7, M3.6, M4.7, M4.17c)
 - [x] A distance meter — `screens::drawRunHud`, a plate of interface quads in the top-right corner with the distance and the coins (M2.8, M4.17d); the screens show it too (M4.17c)

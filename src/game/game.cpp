@@ -246,22 +246,20 @@ void Game::loadRun(std::uint32_t seed) {
     obstacles_.fill(track_.chunks(), difficultyTuning_.baseSpeed,
                     difficultyTuning_.progressAt(0.0F), difficultyTuning_.densityAt(0.0F));
     collectibles_.reset(seed);
-    collectibles_.fill(track_.chunks(), obstacles_);
+    speed_ = difficultyTuning_.baseSpeed; // before the coins: they are laid along the run
+    collectibles_.fill(track_.chunks(), obstacles_, runShape());
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
     runnerRig_.reset();
     kittenRig_.reset(player_.x());
     runTime_ = 0.0F;
     timeOfDay_ = skyTuning_.startTime;
-    speed_ = difficultyTuning_.baseSpeed;
     camera_ = chaseCamera();
     rebasedMeters_ = 0.0F;
     newBest_ = false;
     narrator_.reset(seed);
     milestones_ = 0;
     speedSteps_ = 0;
-    pickupStreak_ = 0;
-    sincePickup_ = 0.0F;
     settleBlend(); // the player jumped back to the start line: nothing to blend from
 }
 
@@ -306,6 +304,16 @@ const StoryLine* Game::speech() const noexcept {
     return narrator_.current();
 }
 
+RunShape Game::runShape() const noexcept {
+    const PlayerTuning& tuning = player_.tuning();
+    return {
+        .speed = speed_,
+        .jumpHeight = tuning.jumpHeight,
+        .jumpDuration = tuning.jumpDuration,
+        .laneEase = tuning.laneEase,
+    };
+}
+
 const LightTuning& Game::lightTuning() const noexcept {
     return lightTuning_;
 }
@@ -322,16 +330,16 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     speed_ = difficultyTuning_.speedAt(distance());
     const float advance = speed_ * deltaTime;
     const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
-    int points{0}; // what this step collected
+    bool apex{false}; // this step took the top coin of an arc
     for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
         player_.moveForward(advance / static_cast<float>(steps));
         track_.update(player_.z(), generator_);
         obstacles_.fill(track_.chunks(), speed_, difficultyTuning_.progressAt(distance()),
                         difficultyTuning_.densityAt(distance()));
-        collectibles_.fill(track_.chunks(), obstacles_);
+        collectibles_.fill(track_.chunks(), obstacles_, runShape());
         player_.setGround(track_.floorAt(player_.z()));
         const Aabb playerBox = player_.box();
-        points += collectibles_.collect(playerBox);
+        apex = collectibles_.collect(playerBox).apex || apex;
         const Obstacle* obstacle = obstacles_.hit(playerBox);
         if (!ghost_ && obstacle != nullptr) {
             endRun();
@@ -354,11 +362,11 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     camera_ = chaseCamera();
 
     if (state_ == GameState::Running) { // a crash in this step has had its own line
-        narrate(deltaTime, points);
+        narrate(deltaTime, apex);
     }
 }
 
-void Game::narrate(float deltaTime, int points) noexcept {
+void Game::narrate(float deltaTime, bool apex) noexcept {
     narrator_.update(deltaTime);
 
     // The first that speaks keeps the bubble, so the rarest goes first. Each is counted from
@@ -375,15 +383,9 @@ void Game::narrate(float deltaTime, int points) noexcept {
         narrator_.raise(StoryEvent::Faster);
     }
 
-    // A row of coins: kCoinRow pickups, each within kCoinRowWindow seconds of the one before.
-    sincePickup_ += deltaTime;
-    if (points > 0) {
-        pickupStreak_ = sincePickup_ <= kCoinRowWindow ? pickupStreak_ + 1 : 1;
-        sincePickup_ = 0.0F;
-        if (pickupStreak_ >= kCoinRow) {
-            pickupStreak_ = 0;
-            narrator_.raise(StoryEvent::Coins);
-        }
+    // The top coin of an arc: only a jump over the obstacle under it reaches that high.
+    if (apex) {
+        narrator_.raise(StoryEvent::Coins);
     }
 }
 

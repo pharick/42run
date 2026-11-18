@@ -103,9 +103,14 @@ public:
     [[nodiscard]] std::span<const KitAttachment> attachments() const noexcept;
 
     /**
-     * Writes the AssetId of each of `names` into `out` (same length, same order). On the first
-     * unknown name prints "game: kit has no asset called '<name>' for the <owner>" and returns
-     * false.
+     * The AssetId of the asset called `name`. For an unknown name prints "game: kit has no asset
+     * called '<name>' for the <owner>" and returns nullopt.
+     */
+    [[nodiscard]] std::optional<AssetId> resolve(std::string_view name,
+                                                 std::string_view owner) const;
+    /**
+     * Writes the AssetId of each of `names` into `out` (same length, same order). Stops at the
+     * first unknown name, which is printed as above, and returns false.
      */
     [[nodiscard]] bool resolve(std::span<const std::string_view> names, std::span<AssetId> out,
                                std::string_view owner) const;

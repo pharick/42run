@@ -139,7 +139,7 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
 }
 
 // ------------------------------------------------------------------ errors: name:line
-TEST_CASE("Kit::resolve turns a table of names into asset ids, or says which one is missing",
+TEST_CASE("Kit::resolve turns a name or a table of names into asset ids, or says which is missing",
           "[game][kit]") {
     const TempDir tmp;
     Kit kit;
@@ -175,6 +175,21 @@ TEST_CASE("Kit::resolve turns a table of names into asset ids, or says which one
         std::array<game::AssetId, 1> ids{};
         CHECK_FALSE(empty.resolve(names, ids, "test"));
         CHECK(capture.str().find("'box'") != std::string::npos);
+    }
+    SECTION("one name: its id, the asset's position in the kit, and nothing printed") {
+        CHECK(kit.resolve("box", "test") == game::AssetId{0});
+        CHECK(kit.resolve("coin", "test") == game::AssetId{1});
+        CHECK(kit.resolve("tile", "test") == game::AssetId{2});
+        CHECK(capture.str().empty());
+    }
+    SECTION("one unknown name: nullopt, and the same line the table form prints") {
+        CHECK_FALSE(kit.resolve("ghost", "collectibles").has_value());
+        CHECK(capture.str() == "game: kit has no asset called 'ghost' for the collectibles\n");
+    }
+    SECTION("one name in an empty kit: nullopt and the line") {
+        const Kit empty;
+        CHECK_FALSE(empty.resolve("coin", "collectibles").has_value());
+        CHECK(capture.str() == "game: kit has no asset called 'coin' for the collectibles\n");
     }
 }
 
@@ -302,13 +317,13 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     CaptureStderr capture;
     REQUIRE(assets::loadKit(kit, assets::kitPath()));
     CHECK(capture.str().empty());
-    CHECK(kit.assets().size() == 94);
+    CHECK(kit.assets().size() == 91);
 
     std::set<std::string> names;
     int triangles = 0;
     for (const KitAsset& a : kit.assets()) {
         INFO(a.name);
-        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 94
+        CHECK(&kit.assets()[a.index] == &a); // index is the position, for all 91
         names.insert(a.name);
         triangles += a.triangles;
         CHECK(a.triangles > 0);
@@ -318,8 +333,8 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK(a.boundsMax.z >= a.boundsMin.z);
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
-    CHECK(names.size() == 94);
-    CHECK(triangles == 12010); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(names.size() == 91);
+    CHECK(triangles == 11614); // tools/json2kit.py's total, the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;

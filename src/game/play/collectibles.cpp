@@ -7,18 +7,85 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
 
 namespace game {
 
 /* CollectibleField */
 
+namespace {
+
+/**
+ * How high above a coin on the ground the coin at (`lane`, `z`) sits: the highest of the arcs
+ * over the jumpable obstacles of that lane. From the obstacle's own place, not its cell: the
+ * arc is centred on it.
+ */
+float liftOver(const ObstacleField& obstacles, int lane, float z, const RunShape& run) noexcept {
+    float lift = 0.0F;
+    for (const Obstacle& obstacle : obstacles.items()) {
+        if (obstacle.live && obstacle.lane == lane &&
+            isJumpable(obstacles.specOf(obstacle).cellKind)) {
+            lift = std::max(lift, CollectibleField::liftAt(z - obstacle.position.z, run));
+        }
+    }
+    return lift;
+}
+
+/** True when a coin of `lane` at `z`, or at one of the `count` metres after it, is lifted. */
+bool liftedAlong(const ObstacleField& obstacles, int lane, float z, std::size_t count,
+                 const RunShape& run) noexcept {
+    for (std::size_t i = 0; i <= count; ++i) {
+        if (liftOver(obstacles, lane, z - static_cast<float>(i), run) > 0.0F) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
+/**
+ * The slot being filled and the one after it, as one strip of cells counted from the first
+ * one's entry edge. A cell past both reads as Dodge: nothing is known there, so no line goes
+ * there.
+ */
+struct CollectibleField::Strip {
+    LaneOccupancy here;
+    LaneOccupancy after;
+
+    [[nodiscard]] CellKind at(int lane, std::size_t index) const noexcept {
+        return index < LaneOccupancy::kMeters ? here.at(lane, index)
+                                              : after.at(lane, index - LaneOccupancy::kMeters);
+    }
+    /** World z of the centre of the cell `index`. */
+    [[nodiscard]] float zOf(std::size_t index) const noexcept {
+        return here.zEnd() - static_cast<float>(index) - 0.5F;
+    }
+    /** True when a Dodge stands in `lane` at the cell `first` or one of the `count` after it. */
+    [[nodiscard]] bool dodgeWithin(int lane, std::size_t first, std::size_t count) const noexcept {
+        for (std::size_t i = 0; i <= count; ++i) {
+            if (at(lane, first + i) == CellKind::Dodge) {
+                return true;
+            }
+        }
+        return false;
+    }
+    /** True when the `count` cells of `lane` from `first` on are all Free. */
+    [[nodiscard]] bool freeAlong(int lane, std::size_t first, std::size_t count) const noexcept {
+        for (std::size_t i = 0; i < count; ++i) {
+            if (at(lane, first + i) != CellKind::Free) {
+                return false;
+            }
+        }
+        return true;
+    }
+};
+
 std::optional<CollectibleField> CollectibleField::create(const Kit& kit, std::uint32_t seed) {
-    std::array<AssetId, kCollectibleKindCount> meshes{};
-    if (!kit.resolve(kCollectibleAssets, meshes, "collectibles")) {
+    const std::optional<AssetId> coin = kit.resolve(kCoinAsset, "collectibles");
+    if (!coin) {
         return std::nullopt; // resolve printed the reason
     }
-    return {CollectibleField(meshes, seed)};
+    return {CollectibleField(*coin, seed)};
 }
 
 void CollectibleField::reset(std::uint32_t seed) noexcept {
@@ -29,41 +96,42 @@ void CollectibleField::reset(std::uint32_t seed) noexcept {
     frontier_ = 0.0F;
     popCount_ = 0;
     rng_.seed(seed);
+    lane_ = 0;
+    lineLeft_ = 0;
+    gapLeft_ = kGapMin;
+    straightLeft_ = 0;
+    shiftFrom_ = 0;
+    shiftStep_ = 0;
+    shiftLength_ = 0;
+    laid_ = 0;
 }
 
-void CollectibleField::fill(std::span<const PlacedChunk> slots,
-                            const ObstacleField& obstacles) noexcept {
-    for (const PlacedChunk& slot : slots) {
-        if (slot.zStart >= frontier_ || slot.prefab == nullptr) {
-            continue; // already filled, or nothing to fill yet
+void CollectibleField::fill(std::span<const PlacedChunk> slots, const ObstacleField& obstacles,
+                            const RunShape& run) noexcept {
+    // The ring is in no order, and a line runs from slot to slot, so the slots are taken as
+    // the player meets them: the one whose entry edge is the frontier, then the one after it.
+    const auto slotEnteredAt = [&](float edge) -> const PlacedChunk* {
+        for (const PlacedChunk& slot : slots) {
+            if (slot.prefab != nullptr && std::fabs(slot.zEnd() - edge) < 0.5F) {
+                return &slot;
+            }
         }
-        const LaneOccupancy occupancy = obstacles.occupancyOf(slot);
-        for (int segment = 0; segment < kRowsPerChunk; ++segment) {
-            // One chance draw per segment, then one lane draw and one kind draw when it fires:
-            // the same seed lays the same rows whatever the chunk.
-            if (static_cast<int>(rng_() % 100) >= kRowChance) {
-                continue;
-            }
-            const std::size_t anchor = static_cast<std::size_t>(segment) * kSegmentCells;
-            const float zNear = occupancy.zOfCell(anchor);
-            std::array<int, kLaneCount> candidates{};
-            std::size_t count = 0;
-            for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
-                bool free = true;
-                for (std::size_t i = 0; i < static_cast<std::size_t>(kRowLength); ++i) {
-                    free = free && occupancy.at(lane, anchor + i) == CellKind::Free;
-                }
-                if (free) {
-                    candidates[count++] = lane;
-                }
-            }
-            if (count == 0) {
-                continue; // every lane has an obstacle here
-            }
-            const int lane = candidates[rng_() % count];
-            spawnRow(slot, lane, zNear, rollKind());
+        return nullptr;
+    };
+
+    for (;;) {
+        const PlacedChunk* slot = slotEnteredAt(frontier_);
+        if (slot == nullptr) {
+            return;
         }
-        frontier_ = std::min(frontier_, slot.zStart);
+        const PlacedChunk* after = slotEnteredAt(slot->zStart);
+        if (after == nullptr) {
+            return; // the farthest slot waits for the one after it
+        }
+        lay(*slot,
+            Strip{.here = obstacles.occupancyOf(*slot), .after = obstacles.occupancyOf(*after)},
+            obstacles, run);
+        frontier_ = slot->zStart;
     }
 }
 
@@ -88,8 +156,8 @@ void CollectibleField::tick(float deltaTime, float playerZ) noexcept {
     }
 }
 
-int CollectibleField::collect(const Aabb& playerBox) noexcept {
-    int points = 0;
+Collected CollectibleField::collect(const Aabb& playerBox) noexcept {
+    Collected taken;
     for (Collectible& item : pool_) {
         if (!item.live) {
             continue;
@@ -102,13 +170,14 @@ int CollectibleField::collect(const Aabb& playerBox) noexcept {
                                            : *std::ranges::max_element(pops_, {}, &Pop::age);
         target = Pop{
             .position = item.position,
-            .mesh = meshes_[static_cast<std::size_t>(item.kind)],
+            .mesh = mesh_,
             .age = 0.0F,
         };
-        points += kCollectibleValues[static_cast<std::size_t>(item.kind)];
+        ++taken.coins;
+        taken.apex = taken.apex || item.apex;
     }
-    score_ += points;
-    return points;
+    score_ += taken.coins;
+    return taken;
 }
 
 void CollectibleField::rebaseOrigin(float dz) noexcept {
@@ -154,36 +223,188 @@ int CollectibleField::score() const noexcept {
     return popCount_;
 }
 
-[[nodiscard]] AssetId CollectibleField::meshOf(CollectibleKind kind) const noexcept {
-    return meshes_[static_cast<std::size_t>(kind)];
+[[nodiscard]] AssetId CollectibleField::mesh() const noexcept {
+    return mesh_;
 }
 
-void CollectibleField::spawnRow(const PlacedChunk& slot, int lane, float zNear,
-                                CollectibleKind kind) noexcept {
-    for (int i = 0; i < kRowLength; ++i) {
-        Collectible* item = takeFree();
-        if (item == nullptr) {
-            return; // pool full: the rest of the row is dropped
+float CollectibleField::liftAt(float distance, const RunShape& run) noexcept {
+    // The jump as the player flies it: up from the floor at takeoff, jumpHeight at the middle,
+    // down again at landing, over the metres the run covers in jumpDuration.
+    const float length = run.speed * run.jumpDuration;
+    if (length <= 0.0F || std::fabs(distance) >= 0.5F * length) {
+        return 0.0F;
+    }
+    const float along = distance / length; // -1/2 at takeoff, +1/2 at landing
+    return 4.0F * run.jumpHeight * (0.5F + along) * (0.5F - along);
+}
+
+float CollectibleField::shiftLeft(float distance, const RunShape& run) noexcept {
+    // Player::update eases x toward the new lane by exp(-laneEase * time); `distance` metres
+    // of the run take distance / speed seconds.
+    if (distance <= 0.0F || run.speed <= 0.0F) {
+        return 1.0F;
+    }
+    return std::exp(-run.laneEase * distance / run.speed);
+}
+
+int CollectibleField::shiftCells(const RunShape& run) noexcept {
+    if (run.laneEase <= 0.0F) {
+        return kMaxShift;
+    }
+    const float metres = kShiftSettle * run.speed / run.laneEase;
+    return std::clamp(static_cast<int>(std::ceil(metres)), 1, kMaxShift);
+}
+
+void CollectibleField::lay(const PlacedChunk& slot, const Strip& strip,
+                           const ObstacleField& obstacles, const RunShape& run) noexcept {
+    for (std::size_t cell = 0; cell < LaneOccupancy::kMeters; ++cell) {
+        if (lineLeft_ == 0 && !startLine(strip, cell)) {
+            continue; // in a gap, or no lane has room here
         }
-        const float z = zNear - (static_cast<float>(i) * kRowSpacing);
-        item->position = math::Vec3(laneX(lane), slot.floorAt(z) + kHeight, z);
-        item->kind = kind;
-        item->phase = static_cast<float>(i) * kPhaseStep;
+        const bool shifting = shiftLength_ > 0;
+        if (!shifting && !steer(strip, cell, obstacles, run)) {
+            continue; // the line ended before a Dodge
+        }
+        place(slot, strip, cell, obstacles, run, shifting);
+    }
+}
+
+bool CollectibleField::startLine(const Strip& strip, std::size_t cell) noexcept {
+    if (gapLeft_ > 0) {
+        --gapLeft_;
+        return false;
+    }
+    // A lane with room to run before anything the line would have to pass.
+    std::array<int, kLaneCount> lanes{};
+    std::size_t count = 0;
+    for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
+        if (!strip.dodgeWithin(lane, cell, static_cast<std::size_t>(kLeadOut))) {
+            lanes[count++] = lane;
+        }
+    }
+    if (count == 0) {
+        return false; // every lane is blocked here: try the next cell
+    }
+    lane_ = lanes[static_cast<std::size_t>(roll(0, static_cast<int>(count) - 1))];
+    lineLeft_ = roll(kLineMin, kLineMax);
+    straightLeft_ = roll(kStraightMin, kStraightMax);
+    shiftLength_ = 0;
+    laid_ = 0;
+    return true;
+}
+
+void CollectibleField::endLine() noexcept {
+    lineLeft_ = 0;
+    shiftLength_ = 0;
+    gapLeft_ = roll(kGapMin, kGapMax);
+}
+
+bool CollectibleField::steer(const Strip& strip, std::size_t cell, const ObstacleField& obstacles,
+                             const RunShape& run) noexcept {
+    // A Dodge closer than the lead-out ends the line here, before a coin.
+    const auto reach = static_cast<std::size_t>(kLeadOut);
+    if (strip.dodgeWithin(lane_, cell, reach)) {
+        endLine();
+        return false;
+    }
+    // One further ahead, or the line's own wish, sends it to the next lane, if it can go and
+    // has the coins left to arrive there.
+    const int cells = shiftCells(run);
+    const bool mustPass = strip.dodgeWithin(lane_, cell, reach + static_cast<std::size_t>(cells));
+    if (straightLeft_ > 0 && !mustPass) {
+        --straightLeft_;
+        return true;
+    }
+    if (lineLeft_ < cells + kAfterShift + 1) {
+        return true; // this coin, the shift, and a few in the new lane: or the line stays
+    }
+    if (const int target = shiftTarget(strip, cell, obstacles, run); target != kNoLane) {
+        shiftFrom_ = lane_;
+        lane_ = target;
+        shiftStep_ = 0;
+        shiftLength_ = cells;
+        straightLeft_ = roll(kStraightMin, kStraightMax);
+    }
+    return true;
+}
+
+void CollectibleField::place(const PlacedChunk& slot, const Strip& strip, std::size_t cell,
+                             const ObstacleField& obstacles, const RunShape& run,
+                             bool shifting) noexcept {
+    const float z = strip.zOf(cell);
+    float x = laneX(lane_);
+    float lift = 0.0F;
+    bool apex = false;
+    if (shifting) {
+        // Between two lanes, along the lane change itself, on the ground: shiftTarget saw to
+        // it that both lanes are free here and that no arc reaches this far.
+        ++shiftStep_;
+        const float left = shiftLeft(static_cast<float>(shiftStep_), run);
+        x += (laneX(shiftFrom_) - laneX(lane_)) * left;
+        if (shiftStep_ >= shiftLength_) {
+            shiftLength_ = 0; // from the next coin on the line is in its new lane
+        }
+    } else if (shiftLength_ > 0) {
+        // steer() began a shift at this cell. This coin is the last in the old lane: the key
+        // pressed here follows the rest of them.
+        x = laneX(shiftFrom_);
+    } else {
+        lift = liftOver(obstacles, lane_, z, run);
+        apex = isJumpable(strip.at(lane_, cell)); // the coin right over the obstacle
+    }
+
+    // The trail moves on whether or not the pool has room for this coin.
+    if (Collectible* item = takeFree(); item != nullptr) {
+        item->position = math::Vec3(x, slot.floorAt(z) + kHeight + lift, z);
+        item->phase = math::wrapTau(static_cast<float>(laid_) * kPhaseStep);
+        item->apex = apex;
         item->live = true;
     }
+    ++laid_;
+    if (--lineLeft_ == 0) {
+        endLine();
+    }
 }
 
-CollectibleKind CollectibleField::rollKind() noexcept {
-    constexpr int kTotal =
-        std::accumulate(kCollectibleWeights.begin(), kCollectibleWeights.end(), 0);
-    int roll = static_cast<int>(rng_() % kTotal);
-    for (std::size_t kind = 0; kind < kCollectibleKindCount; ++kind) {
-        if (roll < kCollectibleWeights[kind]) {
-            return static_cast<CollectibleKind>(kind);
-        }
-        roll -= kCollectibleWeights[kind];
+bool CollectibleField::opensTo(int target, const Strip& strip, std::size_t cell,
+                               const ObstacleField& obstacles, const RunShape& run) const noexcept {
+    if (target < kMinLane || target > kMaxLane) {
+        return false;
     }
-    return CollectibleKind::Coin; // unreachable: roll < kTotal
+    const auto cells = static_cast<std::size_t>(shiftCells(run));
+    // Both lanes free for the whole shift: a coin between them is over both.
+    if (!strip.freeAlong(lane_, cell + 1, cells) || !strip.freeAlong(target, cell + 1, cells)) {
+        return false;
+    }
+    // Room in the new lane once the line is in it.
+    if (strip.dodgeWithin(target, cell + cells + 1, static_cast<std::size_t>(kLeadOut) - 1)) {
+        return false;
+    }
+    // And no arc over any coin of the shift, the one it begins at included: an arc is flown
+    // straight.
+    const float z = strip.zOf(cell);
+    return !liftedAlong(obstacles, lane_, z, cells, run) &&
+           !liftedAlong(obstacles, target, z, cells, run);
+}
+
+int CollectibleField::shiftTarget(const Strip& strip, std::size_t cell,
+                                  const ObstacleField& obstacles, const RunShape& run) noexcept {
+    const bool left = opensTo(lane_ - 1, strip, cell, obstacles, run);
+    const bool right = opensTo(lane_ + 1, strip, cell, obstacles, run);
+    if (left && right) {
+        return roll(0, 1) == 0 ? lane_ - 1 : lane_ + 1;
+    }
+    if (left) {
+        return lane_ - 1;
+    }
+    return right ? lane_ + 1 : kNoLane;
+}
+
+int CollectibleField::roll(int least, int most) noexcept {
+    // mt19937's own numbers and a remainder, not a <random> distribution: those may differ
+    // from one standard library to the next, and a seed must lay the same lines everywhere.
+    const auto span = static_cast<std::uint32_t>(most - least + 1);
+    return least + static_cast<int>(rng_() % span);
 }
 
 Collectible* CollectibleField::takeFree() noexcept {
@@ -196,8 +417,7 @@ Collectible* CollectibleField::takeFree() noexcept {
     return nullptr;
 }
 
-CollectibleField::CollectibleField(std::array<AssetId, kCollectibleKindCount> meshes,
-                                   std::uint32_t seed) noexcept
-    : meshes_{meshes}, rng_{seed} {}
+CollectibleField::CollectibleField(AssetId mesh, std::uint32_t seed) noexcept
+    : mesh_{mesh}, rng_{seed} {}
 
 } // namespace game

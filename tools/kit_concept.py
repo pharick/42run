@@ -3,9 +3,7 @@ Assets added from the 42RUN Bangkok Edition concept board (v0.2).
 Built by kitgen.build_kit() after the base kit.
 """
 
-import math
-
-from kit_core import KIT, RX, RY, RZ, Mesh, T, box, prism, register, wedge
+from kit_core import KIT, RX, RY, Mesh, T, box, prism, register
 
 # The official 42 logo (assets/README.md credits the source SVG), as convex pieces in the SVG's
 # own coordinates: x right, y down, the logo spanning x 32..928 and y -51.1..578. The "4" and the
@@ -229,55 +227,4 @@ def build_concept_kit():
         m,
         collider="box 1x0.3x0.8",
         notes="Scenery since M3.9: at 0.3 m it reads as neither a hop nor a hurdle. Keep it off the lanes.",
-    )
-
-    # ======================================================== COLLECTIBLES (bonus ideas on the board)
-    m = Mesh()  # Thai iced tea
-    m.add(prism(8, 0.11, 0.22, "tea", cy=-0.15, rot=math.pi / 8))
-    m.add(prism(8, 0.115, 0.08, "tea_cream", cy=0.07, rot=math.pi / 8))
-    m.add(prism(8, 0.12, 0.02, "white", cy=0.15, rot=math.pi / 8))  # lid
-    m.add(box(-0.012, 0.15, -0.012, 0.012, 0.32, 0.012, "white"), RZ(-12))  # straw
-    register(
-        "thai_tea",
-        "collectibles",
-        m,
-        collider="sphere r=0.3",
-        notes="Pivot = centre; hover + spin like the coin.",
-    )
-
-    m = Mesh()  # Thai flower (stylised marigold/lotus)
-    for i in range(6):
-        petal = box(-0.07, 0, -0.03, 0.26, 0.05, 0.03, "flower", top="flower")
-        m.add(petal, RY(i * 60) @ RZ(28))
-    for i in range(6):
-        petal = box(-0.05, 0, -0.025, 0.18, 0.045, 0.025, "flower")
-        m.add(petal, T(0, 0.06, 0) @ RY(i * 60 + 30) @ RZ(50))
-    m.add(prism(6, 0.07, 0.07, "flower_core", cy=0.05))
-    m.add(box(-0.015, -0.3, -0.015, 0.015, 0, 0.015, "leaf_dark"))  # stem
-    register(
-        "thai_flower",
-        "collectibles",
-        m,
-        collider="sphere r=0.3",
-        notes="Pivot = centre of the bloom.",
-    )
-
-    m = Mesh()  # royal emblem (stylised gold spire ornament)
-    m.add(prism(8, 0.26, 0.04, "gold", cy=-0.3))
-    m.add(prism(8, 0.16, 0.08, "gold", cy=-0.26))
-    spire = Mesh()
-    spire.add(wedge(-0.12, 0, -0.12, 0.12, 0.5, 0.0, "gold"))
-    spire.add(wedge(-0.12, 0, -0.12, 0.12, 0.5, 0.0, "gold"), RY(180))
-    spire.add(wedge(-0.12, 0, -0.12, 0.12, 0.5, 0.0, "gold"), RY(90))
-    spire.add(wedge(-0.12, 0, -0.12, 0.12, 0.5, 0.0, "gold"), RY(270))
-    m.add(spire, T(0, -0.18, 0))
-    m.add(box(-0.02, 0.3, -0.02, 0.02, 0.42, 0.02, "gold"))
-    for sgn in (-1, 1):  # side flames
-        m.add(box(0, 0, -0.03, 0.18, 0.05, 0.03, "gold"), T(sgn * 0.14, -0.1, 0) @ RZ(sgn * 55))
-    register(
-        "royal_emblem",
-        "collectibles",
-        m,
-        collider="sphere r=0.35",
-        notes="Rare collectible; pivot = centre.",
     )

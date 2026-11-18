@@ -140,22 +140,19 @@ TEST_CASE("Game: Mint speaks at every milestone, across an origin rebase",
     CHECK(game.distance() > 3.0F * Game::kMilestone);
 }
 
-TEST_CASE("Game: the speed stepping up and a row of coins speak at their own moments",
+TEST_CASE("Game: the speed stepping up speaks at its own moment, and coins only for a jump",
           "[game][story][assets]") {
     STATIC_CHECK(Game::kSpeedSteps == 3);
-    STATIC_CHECK(Game::kCoinRow == 3);
     const game::GameTuning tuning = assets::shippedTuning();
 
     // Passive ghost runs over several seeds, to the end of the speed ramp. Every time a new
     // line comes up, what the step before it did is checked against the line's event.
     int faster = 0;
-    int coins = 0;
     for (std::uint32_t seed = 1; seed <= 6; ++seed) {
         Game game = ghostRun(seed);
         const StoryLine* shown = game.speech();
         while (game.distance() < tuning.difficulty.rampDistance + 20.0F) {
             const float progressBefore = tuning.difficulty.progressAt(game.distance());
-            const int scoreBefore = game.score();
             game.update(kDt, Input{});
             const StoryLine* now = game.speech();
             if (now == shown || now == nullptr) {
@@ -169,18 +166,15 @@ TEST_CASE("Game: the speed stepping up and a row of coins speak at their own mom
                 // The ramp passed a third in this step.
                 const float progress = tuning.difficulty.progressAt(game.distance());
                 CHECK(static_cast<int>(progress * 3.0F) > static_cast<int>(progressBefore * 3.0F));
-            } else if (now->event == StoryEvent::Coins) {
-                ++coins;
-                CHECK(game.score() > scoreBefore); // a pickup in this step: the row's last
-                CHECK(game.score() >= Game::kCoinRow);
             } else {
-                // Nothing else can speak in a run that does not end.
+                // Nothing else can speak in a run that does not end and never jumps. Not the
+                // coins: their line is for the top coin of an arc (M4.23), which no one on the
+                // ground reaches. A jump over a hurdle that takes it is in test_game_coins.cpp.
                 CHECK((now->event == StoryEvent::Start || now->event == StoryEvent::Milestone));
             }
         }
     }
     CHECK(faster > 0);
-    CHECK(coins > 0);
 }
 
 TEST_CASE("Game: the end of a run has its line, a record another than a crash",

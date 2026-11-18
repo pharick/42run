@@ -847,45 +847,6 @@
       "instanced": true,
       "notes": "Scenery since M3.9: at 0.3 m it reads as neither a hop nor a hurdle. Keep it off the lanes."
     },
-    "thai_tea": {
-      "file": "models/thai_tea.obj",
-      "category": "collectibles",
-      "verts": 56,
-      "tris": 96,
-      "size": [0.222, 0.466, 0.222],
-      "bounds_min": [-0.111, -0.15, -0.111],
-      "bounds_max": [0.111, 0.316, 0.111],
-      "collider": "sphere r=0.3",
-      "attach": {},
-      "instanced": true,
-      "notes": "Pivot = centre; hover + spin like the coin."
-    },
-    "thai_flower": {
-      "file": "models/thai_flower.obj",
-      "category": "collectibles",
-      "verts": 116,
-      "tris": 176,
-      "size": [0.46, 0.527, 0.428],
-      "bounds_min": [-0.23, -0.3, -0.214],
-      "bounds_max": [0.23, 0.227, 0.214],
-      "collider": "sphere r=0.3",
-      "attach": {},
-      "instanced": true,
-      "notes": "Pivot = centre of the bloom."
-    },
-    "royal_emblem": {
-      "file": "models/royal_emblem.obj",
-      "category": "collectibles",
-      "verts": 68,
-      "tris": 124,
-      "size": [0.52, 0.72, 0.52],
-      "bounds_min": [-0.26, -0.3, -0.26],
-      "bounds_max": [0.26, 0.42, 0.26],
-      "collider": "sphere r=0.35",
-      "attach": {},
-      "instanced": true,
-      "notes": "Rare collectible; pivot = centre."
-    },
     "cone_bar": {
       "file": "models/cone_bar.obj",
       "category": "obstacles",

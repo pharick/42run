@@ -1,18 +1,21 @@
-// M3.5: collectibles - the pooled pickups, the rows, the score and the pops. Pure logic: the real
-// chunk files are resolved against the loaded Kit by hand. The lane grid itself is covered in
-// test_lanes; the obstacle spawner the rows avoid (M3.6) is built from the kit alone and is covered
-// in test_obstacles. No GL.
+// M4.23: the coins. One pickup, laid in lines of a coin a metre along a lane, with gaps between
+// them. A line rises over a hop or a hurdle along the jump's own parabola, changes lane along the
+// lane change's own curve, and stays clear of what a jump cannot pass. Then the score, the pops,
+// the spin and hover, the origin rebase and the pool. Pure logic over the real kit and the
+// `straight` chunk; the obstacles under the coins come from one-row patterns. No GL.
 
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "game/play/collectibles.hpp"
+#include "game/play/input.hpp"
 #include "game/play/obstacles.hpp"
+#include "game/play/pattern.hpp"
 #include "game/play/player.hpp"
-#include "game/tuning.hpp"
 #include "game/world/aabb.hpp"
 #include "game/world/chunk.hpp"
 #include "game/world/kit.hpp"
 #include "game/world/lane_occupancy.hpp"
+#include "game/world/lanes.hpp"
 #include "game/world/track.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/capture_stderr.hpp"
@@ -27,119 +30,213 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
+#include <random>
+#include <set>
 #include <span>
 #include <string>
+#include <string_view>
+#include <tuple>
 #include <vector>
 
 using assets::LoadedChunk;
 using game::ChunkPrefab;
-using game::Kit;
-using game::LaneOccupancy;
-using game::PlacedChunk;
-
-namespace {
-
-// A slot whose entry edge is at `zEnd` (world), so chunk-local z = world z - zEnd.
-PlacedChunk slotEndingAt(const ChunkPrefab& prefab, float zEnd, float baseY = 0.0F) {
-    return PlacedChunk{.zStart = zEnd - ChunkPrefab::kLength, .baseY = baseY, .prefab = &prefab};
-}
-
-// The obstacle spawner the rows read lane occupancy from, over the real kit. The kit must outlive
-// the field: the specs point into it.
-class Spawner {
-public:
-    Spawner() {
-        CaptureStderr capture;
-        kit_ = assets::shippedKit();
-        // The shipped rhythm with the shipped pattern set: since M3.7e the patterns live in
-        // tuning.txt, so a SpawnTuning{} would spawn nothing.
-        game::SpawnTuning spawn{};
-        spawn.patterns = assets::shippedTuning().spawn.patterns;
-        field_ = game::ObstacleField::create(kit_, spawn, game::PlayerTuning{}.maxJumpTop(), 0);
-        REQUIRE(field_.has_value());
-        if (field_) {
-            field_->reset(0);
-        }
-    }
-
-    // Nothing live: every cell of every slot reads Free.
-    [[nodiscard]] const game::ObstacleField& empty() const {
-        if (!field_) {
-            std::abort();
-        }
-        return *field_;
-    }
-    // A copy filled over `slots` at full density, so that cells do get blocked.
-    [[nodiscard]] game::ObstacleField dense(std::span<const PlacedChunk> slots) const {
-        game::ObstacleField field = empty();
-        field.reset(9);
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
-        return field;
-    }
-
-private:
-    Kit kit_;
-    std::optional<game::ObstacleField> field_;
-};
-
-} // namespace
-
-// ------------------------------------------------------------------ CollectibleField
-namespace {
-
+using game::Collected;
 using game::Collectible;
 using game::CollectibleField;
-using game::CollectibleKind;
-using game::kCollectibleKindCount;
-using game::kCollectibleValues;
+using game::Kit;
+using game::LaneOccupancy;
+using game::Obstacle;
+using game::ObstacleField;
+using game::PlacedChunk;
+using game::RunShape;
 
-// A field over the real kit, built the only way there is: CollectibleField::create. The field
-// keeps asset ids only, so the kit need not outlive it.
-CollectibleField makeField(std::uint32_t seed) {
-    Kit kit;
-    CaptureStderr capture;
-    if (!assets::loadKit(kit, assets::kitPath())) {
-        std::abort();
+namespace {
+
+constexpr RunShape kRun{}; // the shipped game at its base speed: 8 m/s
+
+RunShape runAt(float speed) {
+    RunShape run;
+    run.speed = speed;
+    return run;
+}
+
+// The real kit and one real chunk, alive for the slots and the obstacle specs that point at them.
+struct World {
+    LoadedChunk straight = assets::loadedChunk(assets::chunkPath("straight"));
+
+    // `count` slots of the straight chunk down the track, the first entered at z = 0.
+    [[nodiscard]] std::vector<PlacedChunk> slots(std::size_t count) const {
+        std::vector<PlacedChunk> out;
+        out.reserve(count);
+        for (std::size_t i = 0; i < count; ++i) {
+            const float zEnd = -ChunkPrefab::kLength * static_cast<float>(i);
+            out.push_back(
+                {.zStart = zEnd - ChunkPrefab::kLength, .baseY = 0.0F, .prefab = &straight.prefab});
+        }
+        return out;
     }
-    const std::optional<CollectibleField> field = CollectibleField::create(kit, seed);
+
+    // Obstacles over `slots` from the one-row pattern `row` (`.` free, `j` hop, `J` hurdle, `D`
+    // dodge), as dense as its gap allows; an empty `row` gives a field with nothing in it.
+    [[nodiscard]] ObstacleField obstacles(std::string_view row, std::span<const PlacedChunk> slots,
+                                          float speed = 8.0F) const {
+        game::SpawnTuning spawn{};
+        spawn.openingMeters = 0.0F;
+        if (!row.empty()) {
+            game::Pattern single{.rowCount = 1, .weight = 1, .gapSeconds = 0.6F};
+            if (!game::parsePatternRow(row, single.rows[0])) {
+                std::abort();
+            }
+            spawn.patterns.items[0] = single;
+            spawn.patterns.count = 1;
+        }
+        const CaptureStderr capture;
+        std::optional<ObstacleField> field =
+            ObstacleField::create(straight.kit, spawn, game::PlayerTuning{}.maxJumpTop(), 3);
+        if (!field) {
+            std::abort();
+        }
+        field->reset(3);
+        field->fill(slots, speed, 0.0F, 1.0F);
+        return *field;
+    }
+};
+
+CollectibleField makeField(const World& world, std::uint32_t seed) {
+    const CaptureStderr capture;
+    const std::optional<CollectibleField> field =
+        CollectibleField::create(world.straight.kit, seed);
     if (!field) {
         std::abort();
     }
     return *field;
 }
 
-// Three real prefabs, kept alive for the slots that point at them, and the obstacle spawner.
-struct Library {
-    LoadedChunk straight = assets::loadedChunk(assets::chunkPath("straight"));
-    LoadedChunk corridor = assets::loadedChunk(assets::chunkPath("narrow_corridor"));
-    LoadedChunk stairs = assets::loadedChunk(assets::chunkPath("stairs"));
-    Spawner spawner;
-};
-
-// A row of three slots down the track: straight [-24,-12), narrow_corridor [-36,-24),
-// stairs [-48,-36) raised by baseY.
-std::array<PlacedChunk, 3> threeSlots(const Library& lib, float stairsBaseY = 0.0F) {
-    return {slotEndingAt(lib.straight.prefab, -12.0F), slotEndingAt(lib.corridor.prefab, -24.0F),
-            slotEndingAt(lib.stairs.prefab, -36.0F, stairsBaseY)};
-}
-
-std::vector<const Collectible*> liveItems(const CollectibleField& field) {
-    std::vector<const Collectible*> out;
+// The live coins, the nearest to the start line first.
+std::vector<Collectible> coinsOf(const CollectibleField& field) {
+    std::vector<Collectible> out;
     for (const Collectible& c : field.items()) {
         if (c.live) {
-            out.push_back(&c);
+            out.push_back(c);
         }
+    }
+    std::ranges::sort(out, std::ranges::greater{},
+                      [](const Collectible& c) { return c.position.z; });
+    return out;
+}
+
+// The lane a coin is in, or nullopt for a coin between two lanes.
+std::optional<int> laneOf(const Collectible& coin) {
+    for (int lane = game::kMinLane; lane <= game::kMaxLane; ++lane) {
+        if (std::fabs(coin.position.x - game::laneX(lane)) < 0.02F) {
+            return lane;
+        }
+    }
+    return std::nullopt;
+}
+
+// The cell of a coin, counted from the start line: metre 0 is z in (-1, 0].
+std::size_t cellOf(const Collectible& coin) {
+    return static_cast<std::size_t>(-coin.position.z);
+}
+
+// The coins cut into lines: a new one wherever two neighbours are more than a metre apart.
+std::vector<std::vector<Collectible>> linesOf(const std::vector<Collectible>& coins) {
+    std::vector<std::vector<Collectible>> out;
+    for (const Collectible& coin : coins) {
+        if (out.empty() || out.back().back().position.z - coin.position.z > 1.5F) {
+            out.emplace_back();
+        }
+        out.back().push_back(coin);
     }
     return out;
 }
 
-const PlacedChunk* slotOf(std::span<const PlacedChunk> slots, float z) {
-    for (const PlacedChunk& s : slots) {
-        if (s.contains(z)) {
-            return &s;
+// What a field holds, as plain numbers: to compare two fields coin for coin.
+std::set<std::tuple<long, long, long>> placesOf(const CollectibleField& field, float shift = 0.0F) {
+    std::set<std::tuple<long, long, long>> out;
+    for (const Collectible& c : coinsOf(field)) {
+        out.emplace(std::lround(c.position.x * 1000.0F), std::lround(c.position.y * 1000.0F),
+                    std::lround((c.position.z - shift) * 1000.0F));
+    }
+    return out;
+}
+
+// The kind of the cell (`lane`, `cell` from the start line) over a chain of slots.
+game::CellKind kindAt(const ObstacleField& obstacles, std::span<const PlacedChunk> slots, int lane,
+                      std::size_t cell) {
+    const std::size_t slot = cell / LaneOccupancy::kMeters;
+    if (slot >= slots.size()) {
+        return game::CellKind::Dodge;
+    }
+    return obstacles.occupancyOf(slots[slot]).at(lane, cell % LaneOccupancy::kMeters);
+}
+
+// How high over a coin on the ground the coin `coin` of `lane` should sit: the highest of the
+// arcs over the jumpable obstacles of its lane. Sets `over` when it is right over one of them.
+float expectedLift(const ObstacleField& obstacles, const Collectible& coin, int lane,
+                   const RunShape& run, bool& over) {
+    float lift = 0.0F;
+    over = false;
+    for (const Obstacle& o : obstacles.items()) {
+        if (o.live && o.lane == lane && game::isJumpable(obstacles.specOf(o).cellKind)) {
+            const float along = coin.position.z - o.position.z;
+            lift = std::max(lift, CollectibleField::liftAt(along, run));
+            over = over || std::fabs(along) < 0.25F;
         }
     }
-    return nullptr;
+    return lift;
+}
+
+// Checks every coin of `field` against the arcs it should follow. Adds the top coins it met
+// to `apexes` and the lifted ones to `lifted`.
+void checkArcs(const CollectibleField& field, const ObstacleField& obstacles, const RunShape& run,
+               int& apexes, int& lifted) {
+    for (const Collectible& coin : coinsOf(field)) {
+        INFO("coin at z " << coin.position.z << " x " << coin.position.x);
+        const std::optional<int> lane = laneOf(coin);
+        if (!lane) {
+            // Between two lanes: on the ground, and never an arc's top.
+            CHECK(coin.position.y == Catch::Approx(CollectibleField::kHeight).margin(1e-3));
+            CHECK_FALSE(coin.apex);
+            continue;
+        }
+        bool over = false;
+        const float lift = expectedLift(obstacles, coin, lane.value_or(0), run, over);
+        CHECK(coin.position.y == Catch::Approx(CollectibleField::kHeight + lift).margin(1e-3));
+        CHECK(coin.apex == over);
+        // The top of the arc is the jump's own height above a coin on the ground.
+        CHECK((!over || lift == Catch::Approx(run.jumpHeight).margin(1e-3)));
+        apexes += over ? 1 : 0;
+        lifted += lift > 0.0F ? 1 : 0;
+    }
+}
+
+// Checks that every coin of `field` is clear of the obstacles: outside every box, and either in
+// a lane with no Dodge for the lead-out, or between two lanes that are both free. Returns the
+// number of coins.
+std::size_t checkClear(const CollectibleField& field, const ObstacleField& obstacles,
+                       std::span<const PlacedChunk> slots) {
+    const std::vector<Collectible> coins = coinsOf(field);
+    for (const Collectible& coin : coins) {
+        INFO("coin at z " << coin.position.z << " x " << coin.position.x << " y "
+                          << coin.position.y);
+        CHECK(std::ranges::none_of(obstacles.items(), [&](const Obstacle& o) {
+            return o.live && o.box.overlapsSphere(coin.position, CollectibleField::kRadius);
+        }));
+        const std::size_t cell = cellOf(coin);
+        if (const std::optional<int> lane = laneOf(coin)) {
+            for (std::size_t i = 0; i <= static_cast<std::size_t>(CollectibleField::kLeadOut);
+                 ++i) {
+                CHECK(kindAt(obstacles, slots, *lane, cell + i) != game::CellKind::Dodge);
+            }
+        } else {
+            const int low = coin.position.x < 0.0F ? -1 : 0;
+            CHECK(kindAt(obstacles, slots, low, cell) == game::CellKind::Free);
+            CHECK(kindAt(obstacles, slots, low + 1, cell) == game::CellKind::Free);
+        }
+    }
+    return coins.size();
 }
 
 // A player box that swallows the point `at`: half a metre each way.
@@ -149,643 +246,589 @@ game::Aabb boxAround(math::Vec3 at) {
 
 } // namespace
 
-TEST_CASE("CollectibleField::reset leaves an empty field with score 0",
-          "[game][collectibles][assets]") {
-    CollectibleField field = makeField(0);
-    field.reset(7);
-    CHECK(field.score() == 0);
-    CHECK(field.liveCount() == 0);
-    CHECK(field.popCount() == 0);
-    CHECK(field.items().size() == CollectibleField::kPoolSize);
-}
+// ------------------------------------------------------------------ the two curves
+TEST_CASE("liftAt is the jump's own parabola over the obstacle", "[game][collectibles]") {
+    const float length = kRun.speed * kRun.jumpDuration; // 4.8 m at 8 m/s
 
-TEST_CASE("CollectibleField::create resolves one mesh per kind from the kit",
-          "[game][collectibles][assets]") {
-    Kit kit;
-    CaptureStderr capture;
-
-    SECTION("the real kit: meshOf is the kit position of each kind's asset") {
-        REQUIRE(assets::loadKit(kit, assets::kitPath()));
-        const std::optional<CollectibleField> field = CollectibleField::create(kit, 3);
-        CHECK(capture.str().empty());
-        REQUIRE(field.has_value());
-        if (field) {
-            for (std::size_t i = 0; i < kCollectibleKindCount; ++i) {
-                const game::KitAsset* asset = kit.find(game::kCollectibleAssets.at(i));
-                INFO(game::kCollectibleAssets.at(i));
-                REQUIRE(asset != nullptr);
-                CHECK(field->meshOf(static_cast<CollectibleKind>(i)) ==
-                      (asset != nullptr ? asset->index : 0));
+    SECTION("the jump's height over the obstacle, the floor at takeoff and landing, 0 beyond") {
+        CHECK(CollectibleField::liftAt(0.0F, kRun) == Catch::Approx(kRun.jumpHeight));
+        CHECK(CollectibleField::liftAt(0.5F * length, kRun) == 0.0F);
+        CHECK(CollectibleField::liftAt(-0.5F * length, kRun) == 0.0F);
+        CHECK(CollectibleField::liftAt(10.0F, kRun) == 0.0F);
+        CHECK(CollectibleField::liftAt(-10.0F, kRun) == 0.0F);
+        CHECK(CollectibleField::liftAt(1.0F, kRun) ==
+              Catch::Approx(CollectibleField::liftAt(-1.0F, kRun)));
+        CHECK(CollectibleField::liftAt(1.0F, kRun) < kRun.jumpHeight);
+        CHECK(CollectibleField::liftAt(1.0F, kRun) > 0.0F);
+    }
+    SECTION("twice the speed is twice the length: the same height, reached twice as far out") {
+        const RunShape fast = runAt(16.0F);
+        CHECK(CollectibleField::liftAt(0.0F, fast) == Catch::Approx(kRun.jumpHeight));
+        CHECK(CollectibleField::liftAt(3.0F, kRun) == 0.0F); // past the end at 8 m/s
+        CHECK(CollectibleField::liftAt(3.0F, fast) > 0.5F);  // still high at 16 m/s
+        CHECK(CollectibleField::liftAt(2.0F, fast) ==
+              Catch::Approx(CollectibleField::liftAt(1.0F, kRun)));
+    }
+    SECTION("it is the path a real Player flies: its feet at each step of a jump") {
+        for (const float speed : {8.0F, 16.0F}) {
+            const RunShape run = runAt(speed);
+            game::Player player;
+            constexpr float kDt = 1.0F / 120.0F;
+            player.update(kDt, game::PlayInput{.jump = true});
+            player.moveForward(speed * kDt);
+            float worst = 0.0F;
+            int steps = 1;
+            while (player.state() == game::PlayerState::Airborne && steps < 200) {
+                // The jump took off at z = 0 and comes down a jump's length further on.
+                const float fromMiddle = -player.z() - (0.5F * speed * run.jumpDuration);
+                worst = std::max(worst,
+                                 std::fabs(player.y() - CollectibleField::liftAt(fromMiddle, run)));
+                player.update(kDt, game::PlayInput{});
+                player.moveForward(speed * kDt);
+                ++steps;
             }
-            CHECK(field->liveCount() == 0);
-            CHECK(field->score() == 0);
+            INFO("speed " << speed << ", " << steps << " steps");
+            CHECK(steps > 60); // 0.6 s at 120 Hz
+            // The player's jump is stepped at 120 Hz, the arc is the smooth curve: a few
+            // centimetres apart at the most, a tenth of a coin's reach.
+            CHECK(worst < 0.1F);
         }
     }
-    SECTION("a kit without the pickups: nullopt and the reason names the first one missing") {
-        // An empty kit: `coin`, the first kind, is the one reported.
-        CHECK_FALSE(CollectibleField::create(kit, 3).has_value());
-        // Kit::resolve's line, and nothing added to it.
-        CHECK(capture.str() == "game: kit has no asset called 'coin' for the collectibles\n");
-    }
-}
-
-TEST_CASE("CollectibleField::fill lays rows only in cells the obstacles leave free, on the floor",
-          "[game][collectibles][assets]") {
-    const Library lib;
-    const std::array<PlacedChunk, 3> slots = threeSlots(lib, 2.0F);
-    // Obstacles at full density over the same slots: the rows must thread between them.
-    const game::ObstacleField obstacles = lib.spawner.dense(slots);
-    REQUIRE(obstacles.liveCount() > 0);
-    bool anyBlocked = false;
-    for (const PlacedChunk& slot : slots) {
-        anyBlocked = anyBlocked || !obstacles.occupancyOf(slot).allFree();
-    }
-    REQUIRE(anyBlocked);
-    CollectibleField field = makeField(0);
-    field.reset(1);
-    field.fill(slots, obstacles);
-
-    const std::vector<const Collectible*> live = liveItems(field);
-    REQUIRE_FALSE(live.empty());
-    for (const Collectible* c : live) {
-        INFO("item at " << c->position.x << ", " << c->position.y << ", " << c->position.z);
-        // In a lane.
-        CHECK((c->position.x == -2.0F || c->position.x == 0.0F || c->position.x == 2.0F));
-        // Inside one of the slots, at kHeight above that slot's floor (the stairs slot is raised
-        // by 2 m and has its ramp).
-        const PlacedChunk* slot = slotOf(slots, c->position.z);
-        REQUIRE(slot != nullptr);
-        CHECK_THAT(c->position.y,
-                   Catch::Matchers::WithinAbs(static_cast<double>(slot->floorAt(c->position.z) +
-                                                                  CollectibleField::kHeight),
-                                              1e-5));
-        // Never in a cell an obstacle occupies: the item sits at the centre of its cell.
-        const int lane = static_cast<int>(c->position.x / 2.0F);
-        const LaneOccupancy plan = obstacles.occupancyOf(*slot);
-        const auto metre = static_cast<std::size_t>(plan.zEnd() - c->position.z);
-        CHECK(plan.at(lane, metre) == game::CellKind::Free);
-        CHECK_THAT(c->position.z,
-                   Catch::Matchers::WithinAbs(static_cast<double>(plan.zOfCell(metre)), 1e-5));
-        // Rows are items spaced kRowSpacing apart in one lane: every item has a row mate at
-        // +-kRowSpacing in z unless it is alone because the pool ran out (it did not here).
-        bool hasMate = false;
-        for (const Collectible* d : live) {
-            if (d != c && d->position.x == c->position.x &&
-                std::fabs(std::fabs(d->position.z - c->position.z) -
-                          CollectibleField::kRowSpacing) < 1e-4F) {
-                hasMate = true;
-            }
-        }
-        CHECK(hasMate);
-    }
-
-    SECTION("row size and spacing: items come in groups of kRowLength in one lane") {
-        CHECK(live.size() % static_cast<std::size_t>(CollectibleField::kRowLength) == 0);
-    }
-    SECTION("the whole row shares one kind and ripples by kPhaseStep") {
-        for (const Collectible* c : live) {
-            for (const Collectible* d : live) {
-                // Row mates are exactly kRowSpacing apart; rows of different segments are
-                // 2 m apart at the closest, so compare neighbours only.
-                if (d->position.x == c->position.x &&
-                    std::fabs(std::fabs(d->position.z - c->position.z) -
-                              CollectibleField::kRowSpacing) < 1e-4F) {
-                    CHECK(d->kind == c->kind);
-                }
-            }
-        }
-        float maxPhase = 0.0F;
-        for (const Collectible* c : live) {
-            maxPhase = std::max(maxPhase, c->phase);
-        }
-        CHECK_THAT(maxPhase, Catch::Matchers::WithinAbs(
-                                 static_cast<double>(2.0F * CollectibleField::kPhaseStep), 1e-5));
+    SECTION("a run that stands still has no arc") {
+        CHECK(CollectibleField::liftAt(0.0F, runAt(0.0F)) == 0.0F);
     }
 }
 
-TEST_CASE("CollectibleField::fill is idempotent and only ever fills beyond the frontier",
-          "[game][collectibles][assets]") {
-    const Library lib;
-    std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field = makeField(0);
-    field.reset(3);
-    field.fill(slots, lib.spawner.empty());
-    const std::size_t once = field.liveCount();
-    REQUIRE(once > 0);
+TEST_CASE("shiftLeft is the lane change's own curve", "[game][collectibles]") {
+    SECTION("all of the way left at the start, almost none after shiftCells metres") {
+        CHECK(CollectibleField::shiftLeft(0.0F, kRun) == 1.0F);
+        CHECK(CollectibleField::shiftLeft(-1.0F, kRun) == 1.0F);
+        CHECK(CollectibleField::shiftLeft(1.0F, kRun) < 1.0F);
+        CHECK(CollectibleField::shiftLeft(2.0F, kRun) < CollectibleField::shiftLeft(1.0F, kRun));
+        const auto cells = static_cast<float>(CollectibleField::shiftCells(kRun));
+        CHECK(CollectibleField::shiftLeft(cells, kRun) < 0.06F); // within 6% of the new lane
+    }
+    SECTION("a shift takes 3 cells at 8 m/s and 5 at 16 m/s, never none and never too many") {
+        CHECK(CollectibleField::shiftCells(runAt(8.0F)) == 3);
+        CHECK(CollectibleField::shiftCells(runAt(16.0F)) == 5);
+        CHECK(CollectibleField::shiftCells(runAt(0.1F)) == 1);
+        CHECK(CollectibleField::shiftCells(runAt(500.0F)) == CollectibleField::kMaxShift);
+    }
+    SECTION("it is the path a real Player takes: its x at each step after the key") {
+        for (const float speed : {8.0F, 16.0F}) {
+            const RunShape run = runAt(speed);
+            game::Player player;
+            constexpr float kDt = 1.0F / 120.0F;
+            player.update(kDt, game::PlayInput{.right = true});
+            player.moveForward(speed * kDt);
+            float worst = 0.0F;
+            for (int step = 1; step < 120; ++step) {
+                const float left = (game::laneX(1) - player.x()) / game::kLaneWidth;
+                worst = std::max(worst,
+                                 std::fabs(left - CollectibleField::shiftLeft(-player.z(), run)));
+                player.update(kDt, game::PlayInput{});
+                player.moveForward(speed * kDt);
+            }
+            INFO("speed " << speed);
+            CHECK(worst < 0.01F); // of a lane's width: 2 cm
+        }
+    }
+}
 
-    SECTION("calling again with the same slots adds nothing") {
-        field.fill(slots, lib.spawner.empty());
-        CHECK(field.liveCount() == once);
+// ------------------------------------------------------------------ create, reset
+TEST_CASE("CollectibleField::create resolves the coin from the kit",
+          "[game][collectibles][assets]") {
+    const World world;
+
+    SECTION("the real kit: mesh() is the kit position of the coin, the one pickup") {
+        const CollectibleField field = makeField(world, 1);
+        const game::KitAsset* coin = world.straight.kit.find(game::kCoinAsset);
+        REQUIRE(coin != nullptr);
+        CHECK(field.mesh() == coin->index);
+        CHECK(game::kCoinAsset == "coin");
     }
-    SECTION("a slot that moved farther down the track is filled; one that moved back is not") {
-        slots[0] = slotEndingAt(lib.straight.prefab, -48.0F); // recycled to the front
-        field.fill(slots, lib.spawner.empty());
-        CHECK(field.liveCount() >= once); // new rows (may be zero if every segment rolled empty)
-        const std::size_t afterFront = field.liveCount();
-        slots[0] = slotEndingAt(lib.straight.prefab, 0.0F); // "behind" the frontier: ignored
-        field.fill(slots, lib.spawner.empty());
-        CHECK(field.liveCount() == afterFront);
+    SECTION("the other pickups left the kit with M4.23") {
+        CHECK(world.straight.kit.find("thai_tea") == nullptr);
+        CHECK(world.straight.kit.find("thai_flower") == nullptr);
+        CHECK(world.straight.kit.find("royal_emblem") == nullptr);
     }
-    SECTION("a slot without a prefab is skipped and does not move the frontier") {
-        std::array<PlacedChunk, 1> empty{PlacedChunk{.zStart = -200.0F, .prefab = nullptr}};
-        field.fill(empty, lib.spawner.empty());
-        CHECK(field.liveCount() == once);
-        std::array<PlacedChunk, 1> real{slotEndingAt(lib.straight.prefab, -60.0F)};
-        field.fill(
-            real,
-            lib.spawner.empty()); // -72 > -200 would be "behind" if the empty slot had counted
-        CHECK(field.liveCount() >= once);
+    SECTION("a kit without the coin: nullopt and the reason names it") {
+        const Kit empty;
+        const CaptureStderr err;
+        CHECK_FALSE(CollectibleField::create(empty, 1).has_value());
+        CHECK(err.str().find("'coin'") != std::string::npos);
     }
-    SECTION("reset forgets the frontier") {
-        field.reset(3);
+    SECTION("a fresh field, and a reset one, is empty with score 0") {
+        CollectibleField field = makeField(world, 1);
         CHECK(field.liveCount() == 0);
-        field.fill(slots, lib.spawner.empty());
-        CHECK(field.liveCount() == once); // same seed, same slots, same rows
+        CHECK(field.score() == 0);
+        const std::vector<PlacedChunk> slots = world.slots(6);
+        field.fill(slots, world.obstacles("", slots), kRun);
+        REQUIRE(field.liveCount() > 0);
+        field.reset(1);
+        CHECK(field.liveCount() == 0);
+        CHECK(field.popCount() == 0);
+        CHECK(field.score() == 0);
     }
 }
 
-TEST_CASE("CollectibleField: a seed replays the same rows, another seed differs",
+// ------------------------------------------------------------------ lines
+TEST_CASE("CollectibleField::fill lays lines: a coin a metre along a lane, then a gap",
           "[game][collectibles][assets]") {
-    const Library lib;
-    const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-
-    const auto snapshot = [&](std::uint32_t seed) {
-        CollectibleField field = makeField(0);
-        field.reset(seed);
-        field.fill(slots, lib.spawner.empty());
-        std::vector<Collectible> out;
-        for (const Collectible* c : liveItems(field)) {
-            out.push_back(*c);
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(40);
+    const ObstacleField nothing = world.obstacles("", slots);
+    CollectibleField field = makeField(world, 7);
+    // Enough room for a long strip: the test retires nothing, so it lays slot by slot and reads
+    // each slot's coins before the pool would fill.
+    std::vector<Collectible> coins;
+    for (std::size_t count = 2; count <= slots.size(); ++count) {
+        field.fill({slots.data(), count}, nothing, kRun);
+        for (const Collectible& coin : coinsOf(field)) {
+            coins.push_back(coin);
         }
-        return out;
-    };
-    const std::vector<Collectible> a = snapshot(42);
-    const std::vector<Collectible> b = snapshot(42);
-    REQUIRE(a.size() == b.size());
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        CHECK(a[i].position == b[i].position);
-        CHECK(a[i].kind == b[i].kind);
-        CHECK(a[i].phase == b[i].phase);
+        field.tick(0.0F, -1.0e6F); // the player far down the track: everything laid is retired
     }
+    std::ranges::sort(coins, std::ranges::greater{},
+                      [](const Collectible& c) { return c.position.z; });
+    REQUIRE(coins.size() > 150);
 
-    // Over several seeds the layouts are not all identical.
-    bool anyDifferent = false;
-    for (std::uint32_t seed = 1; seed < 6 && !anyDifferent; ++seed) {
-        const std::vector<Collectible> c = snapshot(seed);
-        if (c.size() != a.size()) {
-            anyDifferent = true;
-            continue;
+    SECTION("every coin is on a cell's centre, a metre above the floor, in or between the lanes") {
+        for (const Collectible& coin : coins) {
+            const float z = coin.position.z;
+            CHECK(z - std::floor(z) == Catch::Approx(0.5F).margin(1e-3));
+            CHECK(coin.position.y == Catch::Approx(CollectibleField::kHeight).margin(1e-3));
+            CHECK(coin.position.x >= game::laneX(game::kMinLane) - 1e-3F);
+            CHECK(coin.position.x <= game::laneX(game::kMaxLane) + 1e-3F);
+            CHECK_FALSE(coin.apex); // nothing to jump over on an empty track
         }
-        for (std::size_t i = 0; i < c.size(); ++i) {
-            if (c[i].position != a[i].position || c[i].kind != a[i].kind) {
-                anyDifferent = true;
+    }
+    SECTION("one coin a cell: no two share a metre") {
+        for (std::size_t i = 1; i < coins.size(); ++i) {
+            CHECK(coins[i - 1].position.z - coins[i].position.z >= 1.0F - 1e-3F);
+        }
+    }
+    SECTION("a line is kLineMin to kLineMax coins, a gap kGapMin to kGapMax cells") {
+        const std::vector<std::vector<Collectible>> lines = linesOf(coins);
+        REQUIRE(lines.size() > 8);
+        // The last line may still be running at the end of the strip.
+        for (std::size_t i = 0; i + 1 < lines.size(); ++i) {
+            INFO("line " << i);
+            CHECK(static_cast<int>(lines[i].size()) >= CollectibleField::kLineMin);
+            CHECK(static_cast<int>(lines[i].size()) <= CollectibleField::kLineMax);
+            const float gap = lines[i].back().position.z - lines[i + 1].front().position.z - 1.0F;
+            CHECK(gap >= static_cast<float>(CollectibleField::kGapMin) - 1e-3F);
+            CHECK(gap <= static_cast<float>(CollectibleField::kGapMax) + 1e-3F);
+        }
+        // Long lines, not bunches of three.
+        CHECK(std::ranges::any_of(lines, [](const auto& line) { return line.size() >= 16; }));
+    }
+    SECTION("a line runs through the edge between two slots") {
+        const std::vector<std::vector<Collectible>> lines = linesOf(coins);
+        CHECK(std::ranges::any_of(lines, [](const auto& line) {
+            return cellOf(line.front()) / LaneOccupancy::kMeters !=
+                   cellOf(line.back()) / LaneOccupancy::kMeters;
+        }));
+    }
+    SECTION("the run opens with a short gap, not with a coin on the start line") {
+        CHECK(cellOf(coins.front()) >= static_cast<std::size_t>(CollectibleField::kGapMin));
+    }
+    SECTION("the lines use all three lanes") {
+        std::set<int> lanes;
+        for (const Collectible& coin : coins) {
+            if (const std::optional<int> lane = laneOf(coin)) {
+                lanes.insert(*lane);
             }
         }
+        CHECK(lanes.size() == 3);
     }
-    CHECK(anyDifferent);
+    SECTION("neighbours in a line ripple: their phases step by kPhaseStep") {
+        const std::vector<Collectible> line = linesOf(coins).front();
+        REQUIRE(line.size() >= 3);
+        CHECK(line[0].phase == 0.0F);
+        CHECK(line[1].phase == Catch::Approx(CollectibleField::kPhaseStep));
+        CHECK(line[2].phase == Catch::Approx(2.0F * CollectibleField::kPhaseStep));
+    }
 }
 
-TEST_CASE("CollectibleField: kinds follow the weights, coins by far the most common",
+TEST_CASE("CollectibleField::fill goes slot by slot, and the farthest slot waits",
           "[game][collectibles][assets]") {
-    // Fill many fresh slots and count kinds per row (each row is kRowLength items of one kind).
-    const Library lib;
-    CollectibleField field = makeField(0);
-    field.reset(11);
-    std::array<int, kCollectibleKindCount> counts{};
-    float zEnd = -12.0F;
-    for (int i = 0; i < 400; ++i) {
-        std::array<PlacedChunk, 1> one{slotEndingAt(lib.straight.prefab, zEnd)};
-        field.fill(one, lib.spawner.empty());
-        for (const Collectible* c : liveItems(field)) {
-            ++counts[static_cast<std::size_t>(c->kind)];
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(8);
+    const ObstacleField nothing = world.obstacles("", slots);
+    CollectibleField field = makeField(world, 7);
+    field.fill(slots, nothing, kRun);
+    const auto laid = placesOf(field);
+    REQUIRE_FALSE(laid.empty());
+
+    SECTION("the last slot has no coin yet: its arcs and its look-ahead need the slot after it") {
+        for (const Collectible& coin : coinsOf(field)) {
+            CHECK(coin.position.z > slots.back().zEnd());
         }
-        field.tick(0.0F, zEnd - 100.0F); // the player is far past them: all retired
-        REQUIRE(field.liveCount() == 0);
-        zEnd -= ChunkPrefab::kLength;
     }
-    const int total = counts[0] + counts[1] + counts[2] + counts[3];
-    REQUIRE(total > 300);
-    CHECK(counts[0] > total * 2 / 3); // coin: 40 of 50
-    CHECK(counts[3] > 0);             // the emblem does appear...
-    CHECK(counts[3] < total / 10);    // ...rarely
-    CHECK(counts[0] > counts[1]);
-    CHECK(counts[1] > counts[3]);
+    SECTION("calling again with the same slots adds nothing") {
+        field.fill(slots, nothing, kRun);
+        CHECK(placesOf(field) == laid);
+    }
+    SECTION("one slot more fills the one that waited, and nothing behind it changes") {
+        const std::vector<PlacedChunk> more = world.slots(9);
+        field.fill(more, world.obstacles("", more), kRun);
+        const auto now = placesOf(field);
+        CHECK(std::ranges::includes(now, laid));
+        CHECK(now.size() > laid.size());
+    }
+    SECTION("the order of the slots in the ring does not matter") {
+        std::vector<PlacedChunk> shuffled = slots;
+        std::mt19937 rng(5);
+        std::ranges::shuffle(shuffled, rng);
+        CollectibleField other = makeField(world, 7);
+        other.fill(shuffled, nothing, kRun);
+        CHECK(placesOf(other) == laid);
+    }
+    SECTION("a slot without a prefab stops the fill there") {
+        std::vector<PlacedChunk> broken = slots;
+        broken[3].prefab = nullptr;
+        CollectibleField other = makeField(world, 7);
+        other.fill(broken, nothing, kRun);
+        for (const Collectible& coin : coinsOf(other)) {
+            CHECK(coin.position.z > broken[2].zEnd()); // slot 2 waits for slot 3
+        }
+    }
+    SECTION("a seed lays the same lines again, another seed other ones") {
+        CollectibleField again = makeField(world, 7);
+        again.fill(slots, nothing, kRun);
+        CHECK(placesOf(again) == laid);
+        CollectibleField other = makeField(world, 8);
+        other.fill(slots, nothing, kRun);
+        CHECK(placesOf(other) != laid);
+    }
+    SECTION("reset forgets the frontier and the line it was in") {
+        field.reset(7);
+        field.fill(slots, nothing, kRun);
+        CHECK(placesOf(field) == laid);
+    }
 }
 
-TEST_CASE("CollectibleField::collect takes an item once and scores its kind",
-          "[game][collectibles][assets]") {
-    const Library lib;
-    const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field = makeField(0);
-    field.reset(1);
-    field.fill(slots, lib.spawner.empty());
-    const std::vector<const Collectible*> live = liveItems(field);
-    REQUIRE_FALSE(live.empty());
-    const Collectible target = *live.front();
-    const std::size_t before = field.liveCount();
+// ------------------------------------------------------------------ diagonals
+TEST_CASE("A line changes lane along the lane change's curve", "[game][collectibles][assets]") {
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(60);
+    const ObstacleField nothing = world.obstacles("", slots);
 
-    SECTION("a box around the item collects it; the same box again collects nothing") {
-        const int points = field.collect(boxAround(target.position));
-        CHECK(points == kCollectibleValues[static_cast<std::size_t>(target.kind)]);
-        CHECK(field.score() == points);
+    for (const float speed : {8.0F, 16.0F}) {
+        const RunShape run = runAt(speed);
+        CollectibleField field = makeField(world, 11);
+        std::vector<Collectible> coins;
+        for (std::size_t count = 2; count <= slots.size(); ++count) {
+            field.fill({slots.data(), count}, nothing, run);
+            for (const Collectible& coin : coinsOf(field)) {
+                coins.push_back(coin);
+            }
+            field.tick(0.0F, -1.0e6F);
+        }
+        std::ranges::sort(coins, std::ranges::greater{},
+                          [](const Collectible& c) { return c.position.z; });
+        const int cells = CollectibleField::shiftCells(run);
+
+        int shifts = 0;
+        for (std::size_t i = 0; i + static_cast<std::size_t>(cells) + 3 < coins.size(); ++i) {
+            // A shift begins at a coin in a lane whose next coin is between two lanes.
+            const std::optional<int> from = laneOf(coins[i]);
+            if (!from || laneOf(coins[i + 1])) {
+                continue;
+            }
+            ++shifts;
+            INFO("speed " << speed << ", shift at z " << coins[i].position.z);
+            const std::size_t last = i + static_cast<std::size_t>(cells);
+            // It lands in the lane next door: the line goes on there, a metre after the shift's
+            // last coin, for kAfterShift coins at the least.
+            const std::optional<int> to = laneOf(coins[last + 1]);
+            REQUIRE(to.has_value());
+            CHECK(std::abs(to.value_or(0) - from.value_or(0)) == 1);
+            for (std::size_t after = 1;
+                 after <= static_cast<std::size_t>(CollectibleField::kAfterShift); ++after) {
+                CHECK(coins[last].position.z - coins[last + after].position.z ==
+                      Catch::Approx(static_cast<float>(after)).margin(1e-3));
+                CHECK(laneOf(coins[last + after]) == to);
+            }
+            const float xFrom = game::laneX(from.value_or(0));
+            const float xTo = game::laneX(to.value_or(0));
+            for (int step = 1; step <= cells; ++step) {
+                const Collectible& coin = coins[i + static_cast<std::size_t>(step)];
+                // A metre a coin, no gap in the shift.
+                CHECK(coins[i].position.z - coin.position.z ==
+                      Catch::Approx(static_cast<float>(step)).margin(1e-3));
+                const float left = CollectibleField::shiftLeft(static_cast<float>(step), run);
+                CHECK(coin.position.x == Catch::Approx(xTo + ((xFrom - xTo) * left)).margin(1e-4));
+                CHECK(coin.position.y == Catch::Approx(CollectibleField::kHeight).margin(1e-3));
+                CHECK_FALSE(coin.apex);
+            }
+            // The curve is the player's: a player who presses the key at the shift's first coin
+            // is never further from a coin than half its box and the coin's radius.
+            game::Player player;
+            constexpr float kDt = 1.0F / 120.0F;
+            const game::PlayInput key{.left = xTo<xFrom, .right = xTo> xFrom};
+            player.update(kDt, key);
+            player.moveForward(speed * kDt);
+            int next = 1;
+            while (next <= cells) {
+                if (-player.z() >= static_cast<float>(next)) {
+                    const Collectible& coin = coins[i + static_cast<std::size_t>(next)];
+                    const float playerX = xFrom + player.x(); // the player started in lane 0
+                    CHECK(std::fabs(playerX - coin.position.x) <
+                          (0.5F * game::Player::kSize.x) + CollectibleField::kRadius - 0.1F);
+                    ++next;
+                }
+                player.update(kDt, game::PlayInput{});
+                player.moveForward(speed * kDt);
+            }
+        }
+        INFO("speed " << speed);
+        CHECK(shifts >= 5);
+    }
+}
+
+// ------------------------------------------------------------------ arcs
+TEST_CASE("A line rises over a hop and a hurdle along the jump", "[game][collectibles][assets]") {
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(9);
+
+    for (const std::string_view row : {".J.", "j.j", "J.j", "jJj"}) {
+        for (const float speed : {8.0F, 16.0F}) {
+            const RunShape run = runAt(speed);
+            const ObstacleField obstacles = world.obstacles(row, slots, speed);
+            REQUIRE(
+                std::ranges::any_of(obstacles.items(), [](const Obstacle& o) { return o.live; }));
+            int apexes = 0;
+            int lifted = 0;
+            for (std::uint32_t seed = 1; seed <= 6; ++seed) {
+                INFO("row " << row << ", speed " << speed << ", seed " << seed);
+                CollectibleField field = makeField(world, seed);
+                field.fill(slots, obstacles, run);
+                checkArcs(field, obstacles, run, apexes, lifted);
+            }
+            INFO("row " << row << ", speed " << speed);
+            CHECK(apexes >= 2);
+            CHECK(lifted > apexes); // an arc is more than its top coin
+        }
+    }
+}
+
+TEST_CASE("No coin is in an obstacle, on a Dodge, or close before one in its lane",
+          "[game][collectibles][assets]") {
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(9);
+
+    for (const std::string_view row : {".D.", "D.D", "D..", "DJ.", "jD.", ".J.", "jJj", "D.J"}) {
+        for (const float speed : {8.0F, 16.0F}) {
+            const ObstacleField obstacles = world.obstacles(row, slots, speed);
+            std::size_t total = 0;
+            for (std::uint32_t seed = 1; seed <= 8; ++seed) {
+                INFO("row " << row << ", speed " << speed << ", seed " << seed);
+                CollectibleField field = makeField(world, seed);
+                field.fill(slots, obstacles, runAt(speed));
+                total += checkClear(field, obstacles, slots);
+            }
+            INFO("row " << row << ", speed " << speed);
+            CHECK(total > 40); // the obstacles do not starve the track of coins
+        }
+    }
+}
+
+// ------------------------------------------------------------------ collect
+TEST_CASE("CollectibleField::collect takes a coin once: one point, and whether it was an arc's top",
+          "[game][collectibles][assets]") {
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(9);
+    const ObstacleField obstacles = world.obstacles(".J.", slots);
+    // The first seed whose lines cross a hurdle in these nine slots.
+    CollectibleField field = makeField(world, 1);
+    for (std::uint32_t seed = 1; seed < 50; ++seed) {
+        field.reset(seed);
+        field.fill(slots, obstacles, kRun);
+        if (std::ranges::any_of(field.items(),
+                                [](const Collectible& c) { return c.live && c.apex; })) {
+            break;
+        }
+    }
+    const std::vector<Collectible> coins = coinsOf(field);
+    REQUIRE(coins.size() > 10);
+    const auto top = std::ranges::find_if(coins, [](const Collectible& c) { return c.apex; });
+    const auto ground = std::ranges::find_if(coins, [](const Collectible& c) {
+        return c.position.y < CollectibleField::kHeight + 0.01F;
+    });
+    REQUIRE(top != coins.end());
+    REQUIRE(ground != coins.end());
+
+    SECTION("a box around a coin takes it; the same box again takes nothing") {
+        const std::size_t before = field.liveCount();
+        const Collected taken = field.collect(boxAround(ground->position));
+        CHECK(taken.coins == 1);
+        CHECK_FALSE(taken.apex);
+        CHECK(field.score() == 1);
         CHECK(field.liveCount() == before - 1);
-        CHECK(field.popCount() == 1);
-        CHECK(field.collect(boxAround(target.position)) == 0);
-        CHECK(field.score() == points);
-        CHECK(field.popCount() == 1);
+        const Collected again = field.collect(boxAround(ground->position));
+        CHECK(again.coins == 0);
+        CHECK(field.score() == 1);
+    }
+    SECTION("the top coin of an arc says so") {
+        const Collected taken = field.collect(boxAround(top->position));
+        CHECK(taken.coins >= 1);
+        CHECK(taken.apex);
     }
     SECTION("the sphere is kRadius: a box 0.29 m away collects, 0.31 m away does not") {
-        const math::Vec3 nearPos = target.position + math::Vec3(0.0F, 0.0F, 0.5F + 0.29F);
-        const math::Vec3 farPos = target.position + math::Vec3(0.0F, 0.0F, 0.5F + 0.31F);
-        CHECK(field.collect(boxAround(farPos)) == 0);
-        CHECK(field.collect(boxAround(nearPos)) > 0);
+        const math::Vec3 at = ground->position;
+        const auto beside = [&](float gap) {
+            return game::Aabb{.min = at + math::Vec3(gap, -0.1F, -0.1F),
+                              .max = at + math::Vec3(gap + 0.2F, 0.1F, 0.1F)};
+        };
+        CHECK(field.collect(beside(0.31F)).coins == 0);
+        CHECK(field.collect(beside(0.29F)).coins == 1);
     }
-    SECTION("a box in another lane collects nothing") {
-        const math::Vec3 other = target.position + math::Vec3(2.0F, 0.0F, 0.0F);
-        const bool somethingThere = std::ranges::any_of(live, [&](const Collectible* c) {
-            return c->position.x == other.x && std::fabs(c->position.z - other.z) < 0.8F;
-        });
-        const int points = field.collect(boxAround(other));
-        CHECK((points == 0 || somethingThere));
-    }
-    SECTION("a box over a whole row takes the row in one call") {
-        game::Aabb wide = boxAround(target.position);
-        wide.min.z -= 3.0F;
-        wide.max.z += 3.0F;
-        const int points = field.collect(wide);
-        CHECK(points >= kCollectibleValues[static_cast<std::size_t>(target.kind)] *
-                            CollectibleField::kRowLength);
-        CHECK(field.popCount() >= static_cast<std::size_t>(CollectibleField::kRowLength));
-    }
-}
-
-TEST_CASE("CollectibleField::tick retires items behind the player and ages the pops",
-          "[game][collectibles][assets]") {
-    const Library lib;
-    const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field = makeField(0);
-    field.reset(1);
-    field.fill(slots, lib.spawner.empty());
-    const std::size_t all = field.liveCount();
-    REQUIRE(all > 0);
-
-    SECTION("items stay while the player is ahead of them or within the recycle margin") {
-        field.tick(1.0F / 60.0F, -10.0F); // the player has entered the first slot
-        CHECK(field.liveCount() == all);
-        float frontMostZ = -1000.0F; // the item nearest the start line
-        for (const Collectible* c : liveItems(field)) {
-            frontMostZ = std::max(frontMostZ, c->position.z);
-        }
-        // The player just short of kRecycleMargin past that item: everything is still live.
-        field.tick(1.0F / 60.0F, frontMostZ - game::Track::kRecycleMargin + 0.01F);
-        CHECK(field.liveCount() == all);
-    }
-    SECTION("once the player is kRecycleMargin past an item it is retired") {
-        float frontMostZ = -1000.0F;
-        for (const Collectible* c : liveItems(field)) {
-            frontMostZ = std::max(frontMostZ, c->position.z);
-        }
-        field.tick(0.0F, frontMostZ - game::Track::kRecycleMargin - 0.01F);
-        CHECK(field.liveCount() < all); // at least the nearest item is gone
-        field.tick(0.0F, -100.0F);
+    SECTION("a box over the whole track takes every coin, each for one point") {
+        const game::Aabb all{.min = math::Vec3(-10.0F, -10.0F, -1000.0F),
+                             .max = math::Vec3(10.0F, 10.0F, 10.0F)};
+        const Collected taken = field.collect(all);
+        CHECK(taken.coins == static_cast<int>(coins.size()));
+        CHECK(taken.apex);
+        CHECK(field.score() == static_cast<int>(coins.size()));
         CHECK(field.liveCount() == 0);
     }
-    SECTION("a pop lives kPopDuration and then frees its slot") {
-        const Collectible target = *liveItems(field).front();
-        REQUIRE(field.collect(boxAround(target.position)) > 0);
-        REQUIRE(field.popCount() == 1);
-        field.tick(CollectibleField::kPopDuration * 0.5F, -10.0F);
+}
+
+// ------------------------------------------------------------------ tick, pops, transform
+TEST_CASE("CollectibleField::tick retires coins behind the player and ages the pops",
+          "[game][collectibles][assets]") {
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(6);
+    CollectibleField field = makeField(world, 7);
+    field.fill(slots, world.obstacles("", slots), kRun);
+    const std::vector<Collectible> coins = coinsOf(field);
+    REQUIRE_FALSE(coins.empty());
+    const Collectible first = coins.front();
+
+    SECTION("a coin stays while the player is ahead of it or within the recycle margin") {
+        field.tick(0.0F, first.position.z - game::Track::kRecycleMargin + 0.1F);
+        CHECK(field.liveCount() == coins.size());
+    }
+    SECTION("once the player is kRecycleMargin past it, it is retired, with no point") {
+        field.tick(0.0F, first.position.z - game::Track::kRecycleMargin - 0.1F);
+        CHECK(field.liveCount() == coins.size() - 1);
+        CHECK(field.score() == 0);
+    }
+    SECTION("a pop is data: where the coin was, the coin's mesh, and a size that grows") {
+        REQUIRE(field.collect(boxAround(first.position)).coins == 1);
+        REQUIRE(field.pops().size() == 1);
+        const CollectibleField::Pop& pop = field.pops().front();
+        CHECK(pop.position == first.position);
+        CHECK(pop.mesh == field.mesh());
+        CHECK(pop.age == 0.0F);
+        const math::Mat4 fresh = CollectibleField::transformOf(pop);
+        CHECK(fresh.at(0, 0) == Catch::Approx(1.0F));
+        field.tick(0.5F * CollectibleField::kPopDuration, 0.0F);
+        const math::Mat4 older = CollectibleField::transformOf(field.pops().front());
+        CHECK(older.at(0, 0) > 1.0F);
+        CHECK(older.at(0, 0) < CollectibleField::kPopScale);
+    }
+    SECTION("a pop lives kPopDuration and then frees its place") {
+        REQUIRE(field.collect(boxAround(first.position)).coins == 1);
+        field.tick(CollectibleField::kPopDuration - 0.01F, 0.0F);
         CHECK(field.popCount() == 1);
-        field.tick(CollectibleField::kPopDuration * 0.5F, -10.0F);
+        field.tick(0.02F, 0.0F);
         CHECK(field.popCount() == 0);
     }
-    SECTION("a pop is data: where the item was, its mesh, and a size that grows with its age") {
-        // M4.19f: the field hands its pops out and the game submits them, as it does the items.
-        // The field itself no longer sees the renderer.
-        const Collectible target = *liveItems(field).front();
-        CHECK(field.pops().empty());
-        REQUIRE(field.collect(boxAround(target.position)) > 0);
-        REQUIRE(field.pops().size() == 1);
-        CHECK(field.pops().size() == field.popCount());
-
-        const CollectibleField::Pop born = field.pops().front();
-        CHECK(born.mesh == field.meshOf(target.kind));
-        CHECK(born.age == 0.0F);
-        CHECK(born.position.x == target.position.x); // the hover moves y alone
-        CHECK(born.position.z == target.position.z);
-        const math::Mat4 atBirth = CollectibleField::transformOf(born);
-        for (int axis = 0; axis < 3; ++axis) {
-            CHECK(atBirth.at(axis, axis) == 1.0F); // its own size at age 0
-        }
-        CHECK(atBirth.at(0, 3) == born.position.x);
-        CHECK(atBirth.at(1, 3) == born.position.y);
-        CHECK(atBirth.at(2, 3) == born.position.z);
-
-        field.tick(CollectibleField::kPopDuration * 0.5F, -10.0F);
-        REQUIRE(field.pops().size() == 1);
-        const CollectibleField::Pop half = field.pops().front();
-        CHECK(half.position == born.position); // it stays where the item was taken
-        CHECK_THAT(half.age, Catch::Matchers::WithinAbs(
-                                 static_cast<double>(CollectibleField::kPopDuration) * 0.5, 1e-6));
-        const math::Mat4 halfway = CollectibleField::transformOf(half);
-        const double expected =
-            1.0 + (0.5 * (static_cast<double>(CollectibleField::kPopScale) - 1.0));
-        for (int axis = 0; axis < 3; ++axis) {
-            CHECK_THAT(halfway.at(axis, axis), Catch::Matchers::WithinAbs(expected, 1e-5));
-        }
-        CHECK(halfway.at(2, 3) == born.position.z);
-
-        // The size is clamped at both ends of a pop's life.
-        const CollectibleField::Pop old{.position = born.position, .mesh = born.mesh, .age = 9.0F};
-        CHECK(CollectibleField::transformOf(old).at(0, 0) == CollectibleField::kPopScale);
-        const CollectibleField::Pop unborn{
-            .position = born.position, .mesh = born.mesh, .age = -1.0F};
-        CHECK(CollectibleField::transformOf(unborn).at(1, 1) == 1.0F);
+    SECTION("more than kMaxPops pickups at once keeps kMaxPops of them") {
+        const game::Aabb all{.min = math::Vec3(-10.0F, -10.0F, -1000.0F),
+                             .max = math::Vec3(10.0F, 10.0F, 10.0F)};
+        REQUIRE(field.collect(all).coins > static_cast<int>(CollectibleField::kMaxPops));
+        CHECK(field.popCount() == CollectibleField::kMaxPops);
     }
-    SECTION("the clock wraps at 2 pi seconds and the items keep their rest positions") {
-        const Collectible target = *liveItems(field).front();
-        for (int i = 0; i < 600; ++i) {
-            field.tick(1.0F / 60.0F, -10.0F); // ten seconds
-        }
-        const Collectible* same = nullptr;
-        for (const Collectible* c : liveItems(field)) {
-            if (c->position == target.position) {
-                same = c;
-            }
-        }
-        REQUIRE(same != nullptr);
-        CHECK(same->phase == target.phase);
+    SECTION("a live coin spins about y and hovers around its rest position") {
+        const Collectible& item = *std::ranges::find_if(
+            field.items(), [](const Collectible& c) { return c.live && c.phase == 0.0F; });
+        const math::Mat4 rest = field.transformOf(item);
+        CHECK(math::transformPoint(rest, math::Vec3(0.0F, 0.0F, 0.0F)) == item.position);
+        field.tick(0.25F, 0.0F);
+        const math::Mat4 later = field.transformOf(item);
+        const math::Vec3 at = math::transformPoint(later, math::Vec3(0.0F, 0.0F, 0.0F));
+        CHECK(at.x == item.position.x);
+        CHECK(at.z == item.position.z);
+        CHECK(std::fabs(at.y - item.position.y) <= CollectibleField::kHoverAmplitude + 1e-5F);
+        // A quarter second of spin about y: the x axis has turned by kSpinRate / 4 radians.
+        CHECK(later.at(0, 0) ==
+              Catch::Approx(std::cos(0.25F * CollectibleField::kSpinRate)).margin(1e-4));
+        CHECK(later.at(1, 1) == Catch::Approx(1.0F));
     }
 }
 
-TEST_CASE("CollectibleField: more than kMaxPops pickups at once keeps the newest",
+// ------------------------------------------------------------------ a long run
+TEST_CASE("CollectibleField: a long run keeps laying, never overflows, and a rebase moves nothing",
           "[game][collectibles][assets]") {
-    const Library lib;
-    const std::array<PlacedChunk, 3> slots = threeSlots(lib);
-    CollectibleField field = makeField(0);
-    field.reset(1);
-    field.fill(slots, lib.spawner.empty());
-    REQUIRE(field.liveCount() > CollectibleField::kMaxPops);
+    const World world;
+    constexpr std::size_t kWindow = 9;  // the track's ring
+    constexpr std::size_t kSlots = 200; // 2.4 km
 
-    // One enormous box: every live item is taken in one call.
-    const game::Aabb everything{.min = math::Vec3(-10.0F, -10.0F, -100.0F),
-                                .max = math::Vec3(10.0F, 10.0F, 10.0F)};
-    const int points = field.collect(everything);
-    CHECK(points > 0);
-    CHECK(field.liveCount() == 0);
-    CHECK(field.popCount() == CollectibleField::kMaxPops); // capped, never past the array
-    field.tick(CollectibleField::kPopDuration, -10.0F);
-    CHECK(field.popCount() == 0);
-    // The RNG that follows the pop array in memory still works: a refill lays rows again.
-    field.reset(1);
-    field.fill(slots, lib.spawner.empty());
-    CHECK(field.liveCount() > 0);
-}
-
-TEST_CASE("CollectibleField::transformOf spins about y and hovers around the rest position",
-          "[game][collectibles][assets]") {
-    CollectibleField field = makeField(0);
-    field.reset(1);
-    const game::KitAsset crate{.name = "crate",
-                               .file = "x",
-                               .triangles = 1,
-                               .boundsMin = math::Vec3(-0.5F, 0.0F, -0.5F),
-                               .boundsMax = math::Vec3(0.5F, 1.0F, 0.5F),
-                               .collider = game::ColliderKind::Box,
-                               .light = std::nullopt};
-    ChunkPrefab prefab{.name = "flat", .tags = {"kit"}, .placements = {}};
-    prefab.placements.push_back({.assetName = "crate",
-                                 .position = math::Vec3(20.0F, 0.0F, -6.0F), // far off the lanes
-                                 .kitAsset = &crate});
-    std::array<PlacedChunk, 1> one{slotEndingAt(prefab, -12.0F)};
-    const Spawner spawner;
-    field.fill(one, spawner.empty());
-    const std::vector<const Collectible*> live = liveItems(field);
-    REQUIRE_FALSE(live.empty());
-
-    SECTION("at clock 0 an item with phase 0 sits exactly at its rest position, unrotated") {
-        const Collectible* first = nullptr;
-        for (const Collectible* c : live) {
-            if (c->phase == 0.0F) {
-                first = c;
-            }
-        }
-        REQUIRE(first != nullptr);
-        const math::Mat4 m = field.transformOf(*first);
-        CHECK(math::transformPoint(m, math::Vec3(0.0F, 0.0F, 0.0F)) == first->position);
-        CHECK(m.at(0, 0) == 1.0F);
-        CHECK(m.at(2, 2) == 1.0F);
-    }
-    SECTION("the hover is bounded by kHoverAmplitude and the spin is a pure y rotation") {
-        const Collectible& c = *live.front();
-        float lowest = 1e9F;
-        float highest = -1e9F;
-        for (int i = 0; i < 240; ++i) {
-            field.tick(1.0F / 60.0F, -5.0F);
-            const math::Mat4 m = field.transformOf(c);
-            const math::Vec3 at = math::transformPoint(m, math::Vec3(0.0F, 0.0F, 0.0F));
-            CHECK(at.x == c.position.x);
-            CHECK(at.z == c.position.z);
-            lowest = std::min(lowest, at.y);
-            highest = std::max(highest, at.y);
-            const math::Vec3 up = math::transformDirection(m, math::Vec3(0.0F, 1.0F, 0.0F));
-            CHECK_THAT(up.y, Catch::Matchers::WithinAbs(1.0, 1e-6));
-        }
-        CHECK_THAT(highest - c.position.y,
-                   Catch::Matchers::WithinAbs(
-                       static_cast<double>(CollectibleField::kHoverAmplitude), 2e-3));
-        CHECK_THAT(c.position.y - lowest,
-                   Catch::Matchers::WithinAbs(
-                       static_cast<double>(CollectibleField::kHoverAmplitude), 2e-3));
-    }
-    SECTION("after a quarter second the spin is kSpinRate / 4 radians") {
-        const Collectible* first = nullptr;
-        for (const Collectible* c : live) {
-            if (c->phase == 0.0F) {
-                first = c;
-            }
-        }
-        REQUIRE(first != nullptr);
-        field.tick(0.25F, -5.0F);
-        const math::Mat4 m = field.transformOf(*first);
-        const math::Vec3 fwd = math::transformDirection(m, math::Vec3(0.0F, 0.0F, 1.0F));
-        const float angle = std::atan2(fwd.x, fwd.z);
-        CHECK_THAT(std::fabs(angle),
-                   Catch::Matchers::WithinAbs(
-                       static_cast<double>(CollectibleField::kSpinRate) / 4.0, 1e-4));
-    }
-}
-
-TEST_CASE("CollectibleField: a long walk never overflows the pool and keeps spawning",
-          "[game][collectibles][assets]") {
-    // Nine slots cycling like the Track does: the one behind the player moves to the front and
-    // takes the next prefab; the player advances 12 m per step. Two thousand steps = 24 km.
-    const Library lib;
-    const std::array<const ChunkPrefab*, 3> prefabs{&lib.straight.prefab, &lib.corridor.prefab,
-                                                    &lib.stairs.prefab};
-    std::array<PlacedChunk, game::Track::kChunkCount> slots{};
-    for (std::size_t i = 0; i < slots.size(); ++i) {
-        slots[i] = PlacedChunk{.zStart = -static_cast<float>(i + 1) * ChunkPrefab::kLength,
-                               .prefab = prefabs[i % 3]};
-    }
-    CollectibleField field = makeField(0);
-    field.reset(5);
-    field.fill(slots, lib.spawner.empty());
-
-    std::size_t head = 0;
-    float playerZ = 0.0F;
-    std::size_t maxLive = 0;
-    std::size_t spawnedSteps = 0;
-    const std::size_t before = g_allocations;
-    for (int step = 0; step < 2000; ++step) {
-        playerZ -= ChunkPrefab::kLength;
-        // Recycle the slot now kRecycleMargin behind the player to the front.
-        float front = 0.0F;
-        for (const PlacedChunk& s : slots) {
-            front = std::min(front, s.zStart);
-        }
-        slots[head].zStart = front - ChunkPrefab::kLength;
-        slots[head].prefab = prefabs[static_cast<std::size_t>(step) % 3];
-        head = (head + 1) % slots.size();
-        const std::size_t liveBefore = field.liveCount();
-        field.fill(slots, lib.spawner.empty());
-        if (field.liveCount() > liveBefore) {
-            ++spawnedSteps;
-        }
-        field.tick(1.5F, playerZ);
-        (void)field.collect(boxAround(math::Vec3(0.0F, 1.0F, playerZ)));
-        maxLive = std::max(maxLive, field.liveCount());
-        REQUIRE(field.liveCount() <= CollectibleField::kPoolSize);
-    }
-    CHECK(g_allocations == before);
-    CHECK(maxLive > 0);
-    CHECK(maxLive < CollectibleField::kPoolSize); // the pool has headroom at this density
-    CHECK(spawnedSteps > 1000);                   // rows keep coming for the whole walk
-    CHECK(field.score() > 0);
-}
-
-// ------------------------------------------------------------------ M4.5: origin rebase
-namespace {
-
-// Live items nearest the start line first, row mates by x: the same order in both twins.
-std::vector<const Collectible*> orderedItems(const CollectibleField& field) {
-    std::vector<const Collectible*> out = liveItems(field);
-    std::ranges::sort(out, [](const Collectible* a, const Collectible* b) {
-        return a->position.z != b->position.z ? a->position.z > b->position.z
-                                              : a->position.x < b->position.x;
-    });
-    return out;
-}
-
-// The first way `moved` is not `plain` shifted by `shift` along z, or "" when it is.
-std::string shiftedDifference(const CollectibleField& plain, const CollectibleField& moved,
-                              float shift) {
-    const std::vector<const Collectible*> a = orderedItems(plain);
-    const std::vector<const Collectible*> b = orderedItems(moved);
-    if (a.size() != b.size()) {
-        return "live " + std::to_string(a.size()) + " against " + std::to_string(b.size());
-    }
-    for (std::size_t i = 0; i < a.size(); ++i) {
-        const Collectible& p = *a[i];
-        const Collectible& m = *b[i];
-        if (m.position.z != p.position.z + shift || m.position.x != p.position.x ||
-            m.position.y != p.position.y || m.kind != p.kind || m.phase != p.phase) {
-            return "item " + std::to_string(i) + " at z " + std::to_string(p.position.z) + ": " +
-                   std::to_string(m.position.z);
-        }
-    }
-    if (plain.score() != moved.score() || plain.popCount() != moved.popCount()) {
-        return "score or pops";
-    }
-    return "";
-}
-
-} // namespace
-
-TEST_CASE("CollectibleField::rebaseOrigin: a rebased field is the unmoved one, shifted",
-          "[game][collectibles][assets][rebase]") {
-    constexpr float kShift = 40.0F * ChunkPrefab::kLength;
-    const Library lib;
-    const std::array<const ChunkPrefab*, 3> prefabs{&lib.straight.prefab, &lib.corridor.prefab,
-                                                    &lib.stairs.prefab};
-    std::array<PlacedChunk, game::Track::kChunkCount> plainSlots{};
-    for (std::size_t i = 0; i < plainSlots.size(); ++i) {
-        plainSlots[i] = PlacedChunk{.zStart = -static_cast<float>(i + 1) * ChunkPrefab::kLength,
-                                    .prefab = prefabs[i % 3]};
-    }
-    std::array<PlacedChunk, game::Track::kChunkCount> movedSlots = plainSlots;
-    CollectibleField plain = makeField(0);
-    CollectibleField moved = makeField(0);
-    plain.reset(5);
-    moved.reset(5);
-    plain.fill(plainSlots, lib.spawner.empty());
-    moved.fill(movedSlots, lib.spawner.empty());
-    REQUIRE(plain.liveCount() > 0);
-
-    SECTION("one rebase moves every item; a second fill adds nothing") {
-        const std::size_t before = g_allocations;
-        moved.rebaseOrigin(kShift);
-        CHECK(g_allocations == before);
-        for (PlacedChunk& s : movedSlots) {
-            s.zStart += kShift;
-        }
-        CHECK(shiftedDifference(plain, moved, kShift).empty());
-
-        // The frontier moved with the slots: the rows already laid are not laid again.
-        moved.fill(movedSlots, lib.spawner.empty());
-        CHECK(moved.liveCount() == plain.liveCount());
-        CHECK(shiftedDifference(plain, moved, kShift).empty());
-    }
-    SECTION("an item is collected where it now is, not where it was") {
-        const math::Vec3 at = orderedItems(plain).front()->position;
-        moved.rebaseOrigin(kShift);
-        CHECK(moved.collect(boxAround(at)) == 0);
-        const int points = moved.collect(boxAround(at + math::Vec3(0.0F, 0.0F, kShift)));
-        CHECK(points > 0);
-        CHECK(points == plain.collect(boxAround(at)));
-        CHECK(shiftedDifference(plain, moved, kShift).empty());
-    }
-    SECTION("a 2.4 km walk with a rebase every 480 m lays, retires and scores the same") {
-        std::size_t head = 0;
-        float playerZ = 0.0F;
+    // The run: a window of slots that moves down the track, the player at the near end of it.
+    // With `rebaseEvery` the origin is shifted back by that many slots each time the window has
+    // moved that far. Returns every coin laid, with the shifts taken out.
+    const auto run = [&](std::size_t rebaseEvery, std::size_t& peak, std::size_t& allocations) {
+        const std::vector<PlacedChunk> all = world.slots(kSlots + kWindow);
+        std::vector<PlacedChunk> window(kWindow);
+        ObstacleField obstacles = world.obstacles("jD.", {all.data(), 1});
+        obstacles.reset(5);
+        CollectibleField field = makeField(world, 5);
+        std::set<std::tuple<long, long, long>> laid;
         float shift = 0.0F;
-        int rebases = 0;
-        std::size_t spawned = 0;
-        for (int step = 0; step < 200; ++step) {
-            playerZ -= ChunkPrefab::kLength;
-            float front = 0.0F;
-            for (const PlacedChunk& s : plainSlots) {
-                front = std::min(front, s.zStart);
+        peak = 0;
+        allocations = 0;
+        for (std::size_t first = 0; first < kSlots; ++first) {
+            if (rebaseEvery != 0 && first != 0 && first % rebaseEvery == 0) {
+                const float dz = ChunkPrefab::kLength * static_cast<float>(rebaseEvery);
+                shift += dz;
+                obstacles.rebaseOrigin(dz);
+                field.rebaseOrigin(dz);
             }
-            plainSlots[head].zStart = front - ChunkPrefab::kLength;
-            plainSlots[head].prefab = prefabs[static_cast<std::size_t>(step) % 3];
-            movedSlots[head].zStart = plainSlots[head].zStart + shift;
-            movedSlots[head].prefab = plainSlots[head].prefab;
-            head = (head + 1) % plainSlots.size();
-
-            const std::size_t liveBefore = plain.liveCount();
-            plain.fill(plainSlots, lib.spawner.empty());
-            moved.fill(movedSlots, lib.spawner.empty());
-            spawned += plain.liveCount() - liveBefore;
-            (void)plain.collect(boxAround(math::Vec3(0.0F, 1.0F, playerZ)));
-            (void)moved.collect(boxAround(math::Vec3(0.0F, 1.0F, playerZ + shift)));
-            plain.tick(0.05F, playerZ);
-            moved.tick(0.05F, playerZ + shift);
-
-            if (-(playerZ + shift) >= kShift) { // what Game::rebaseIfFar asks
-                moved.rebaseOrigin(kShift);
-                for (PlacedChunk& s : movedSlots) {
-                    s.zStart += kShift;
-                }
-                shift += kShift;
-                ++rebases;
+            for (std::size_t i = 0; i < kWindow; ++i) {
+                window[i] = all[first + i];
+                window[i].zStart += shift;
             }
-            const std::string difference = shiftedDifference(plain, moved, shift);
-            INFO("step " << step << ", shift " << shift << ": " << difference);
-            REQUIRE(difference.empty());
+            obstacles.fill(window, 8.0F, 0.0F, 1.0F);
+            const std::size_t before = g_allocations;
+            field.fill(window, obstacles, kRun);
+            const float playerZ = window.front().zEnd();
+            field.tick(1.0F / 60.0F, playerZ);
+            (void)field.collect(boxAround(math::Vec3(0.0F, 1.0F, playerZ)));
+            allocations += g_allocations - before;
+            obstacles.tick(playerZ);
+            peak = std::max(peak, field.liveCount());
+            for (const auto& place : placesOf(field, shift)) {
+                laid.insert(place);
+            }
         }
-        CHECK(rebases == 5);
-        CHECK(spawned > 100);
-        CHECK(plain.score() > 0);
+        return laid;
+    };
+
+    std::size_t peak = 0;
+    std::size_t allocations = 0;
+    const auto plain = run(0, peak, allocations);
+
+    SECTION("coins keep coming to the end of the run") {
+        CHECK(plain.size() > 800);
+        const long lastMetre = std::get<2>(*plain.begin()) / 1000; // the most negative z
+        CHECK(lastMetre < -static_cast<long>((kSlots - 2) * 12));
+    }
+    SECTION("the pool is never full: one line at a time needs far less than kPoolSize") {
+        CHECK(peak < CollectibleField::kPoolSize);
+        CHECK(peak > 30);
+    }
+    SECTION("fill, tick and collect allocate nothing") {
+        CHECK(allocations == 0);
+    }
+    SECTION("with a rebase every 40 slots the same coins are laid in the same places") {
+        std::size_t rebasedPeak = 0;
+        std::size_t rebasedAllocations = 0;
+        const auto rebased = run(40, rebasedPeak, rebasedAllocations);
+        CHECK(rebased == plain);
+        CHECK(rebasedPeak == peak);
     }
 }

@@ -56,8 +56,6 @@ public:
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
     static constexpr int kMaxMeters{999'999'999}; // whole m, the most a run or the best counts
     static constexpr float kMilestone{250.0F};    // m between two milestones Mint speaks at
-    static constexpr int kCoinRow{3};             // pickups in a row that make her speak
-    static constexpr float kCoinRowWindow{1.0F};  // seconds, at most, between two of them
     static constexpr int kSpeedSteps{3};          // parts of the speed ramp she remarks on
 
     /**
@@ -178,9 +176,11 @@ private:
     void advanceRun(float deltaTime, const PlayInput& input);
     /**
      * Gives the narrator `deltaTime` seconds and tells it what this step brought: a milestone,
-     * a part of the speed ramp passed, a row of coins. `points` is what the step collected.
+     * a part of the speed ramp passed, the top coin of an arc (`apex`).
      */
-    void narrate(float deltaTime, int points) noexcept;
+    void narrate(float deltaTime, bool apex) noexcept;
+    /** The player's path at the speed of now: what the coins of a new slot are laid along. */
+    [[nodiscard]] RunShape runShape() const noexcept;
 
     ChunkLibrary chunkLibrary_;
     Kit kit_;
@@ -204,8 +204,6 @@ private:
     Narrator narrator_;
     int milestones_{0};             // marks of kMilestone passed this run
     int speedSteps_{0};             // parts of the speed ramp passed this run, 0 to kSpeedSteps
-    int pickupStreak_{0};           // pickups so far in the row being taken
-    float sincePickup_{0.0F};       // seconds since the last one
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started
     float speed_{difficultyTuning_.baseSpeed};

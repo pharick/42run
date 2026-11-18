@@ -303,19 +303,26 @@ std::span<const KitAttachment> Kit::attachments() const noexcept {
     return {attachments_.data(), attachments_.size()};
 }
 
+std::optional<AssetId> Kit::resolve(std::string_view name, std::string_view owner) const {
+    const KitAsset* asset = find(name);
+    if (!asset) {
+        std::cerr << "game: kit has no asset called '" << name << "' for the " << owner << "\n";
+        return std::nullopt;
+    }
+    return asset->index;
+}
+
 bool Kit::resolve(std::span<const std::string_view> names, std::span<AssetId> out,
                   std::string_view owner) const {
     if (names.size() != out.size()) {
         return false;
     }
     for (std::size_t i = 0; i < names.size(); ++i) {
-        const KitAsset* asset = find(names[i]);
-        if (!asset) {
-            std::cerr << "game: kit has no asset called '" << names[i] << "' for the " << owner
-                      << "\n";
-            return false;
+        const std::optional<AssetId> id = resolve(names[i], owner);
+        if (!id) {
+            return false; // the one-name resolve printed the reason
         }
-        out[i] = asset->index;
+        out[i] = *id;
     }
     return true;
 }

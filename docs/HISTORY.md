@@ -1699,3 +1699,31 @@ long lines that arc over the obstacles a jump clears, to draw the player into ju
 size in a run, as the plan's "in a run the face is smaller" asked. The user looked at it
 and made it one size everywhere (`2dcec06`): a message should read the same wherever it
 shows. `drawSpeech` keeps its `scale` parameter, which the view now always passes as 1.
+
+**2026-11-18 note (M4.23, coins in lines and arcs):** the user's idea of the same day,
+briefed and then written by Claude on request, with the diagonal added at the user's word
+after the first brief left it out. The principle that came out of it: coins are laid along
+the path the player takes. Over a hop or a hurdle that is the jump's parabola, and between
+two lanes the lane change's exponential ease, both at the speed of the stretch. A straight
+diagonal was measured first and does not work: the player reaches 0.55 m to the side, and
+no one length keeps a straight line within that at 8 m/s and at 16. Two tests tie each
+curve to the real `Player`, stepped at 120 Hz. The lift is a pure function of the distance
+to the obstacle, taken from the obstacle's own place and not from its cell; an arc reaches
+up to 4.8 m back from its obstacle, so a slot is filled only once the slot after it
+exists, and the ring's slots are taken in the order the player meets them, since a line
+runs through their edges. The trail is counted in cells, so an origin rebase moves
+nothing. A line keeps two coins for after a shift: the first version could end exactly on
+a diagonal's last coin and never arrive in its lane, which the tests caught. Only the top
+coin of an arc needs the jump (the player's box is 1.7 m tall), so that coin is flagged
+and is what the narrator's `coins` line is for; a run that never jumps hears nothing about
+coins. The first versions of `lay` and `shiftTarget` were over clang-tidy's complexity
+limit and became seven small steps. Seen in a scratch build that opens in a ghost run: a
+line in a lane, a line curving to the next lane, coins rising over an obstacle. One thing
+the scripted run met and this step left alone: a hurdle that stands a cell after a rising
+ramp cannot be cleared by a jump taken on the ramp, since the jump starts from the lower
+floor. The arc test runs in ghost mode and counts arcs over level ground. Tests:
+`test_collectibles.cpp` rewritten (the two curves, lines, gaps, diagonals, arcs, the
+clearances over eight patterns at two speeds, a 2.4 km run with and without rebases) and
+`test_game_coins.cpp` (the two scripted runs). With one pickup left, the field asked the
+kit for one name through two one-element arrays, so `Kit::resolve` gained a one-name form
+that returns the id; the table form loops over it and the diagnostic is written once.

@@ -47,7 +47,7 @@ void submitCollectibles(engine::Renderer& renderer, const MeshRegistry& meshes,
             continue;
         }
         const math::Mat4 transform = collectibles.transformOf(item);
-        renderer.submitMesh(meshes.mesh(collectibles.meshOf(item.kind)), transform);
+        renderer.submitMesh(meshes.mesh(collectibles.mesh()), transform);
     }
     for (const CollectibleField::Pop& pop : collectibles.pops()) {
         renderer.submitMesh(meshes.mesh(pop.mesh), CollectibleField::transformOf(pop));

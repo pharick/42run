@@ -3,7 +3,7 @@
 # Grammar: <event> <face> <text to the end of the line>; a line starting with # is a comment.
 #   event: start      a run begins
 #          milestone  every 250 m
-#          coins      a whole row of coins taken
+#          coins      the top coin of an arc taken: a jump over an obstacle
 #          faster     the speed ramp passes a third, two thirds and its top
 #          near       a hit the run survives: the stumble (nothing raises it until M4.24)
 #          crash      the run ends without a record
