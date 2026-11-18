@@ -1685,3 +1685,17 @@ scratch build that opens in a run. Nothing raises a near miss yet: M4.18d. Tests
 `test_story.cpp` (the grammar, each diagnostic, the shipped file), `test_narrator.cpp`
 (an inline story, no assets and no GL) and `test_game_story.cpp` (each event at its
 moment, the replay with and without a pause, the corner as the view draws it).
+
+**2026-11-18 note (M4.18d, what a near miss is):** the plan had the event raised by an
+obstacle passed in the next lane, or cleared by a jump with 5 cm to spare. The user
+brought a better source the same day: not every collision should be a crash, and a hit
+from above should only slow the runner (M4.24). That stumble is the near miss: the player
+feels it, where a clean pass close by happens all the time and means nothing. M4.18d is
+now the small step that ties the two together. The four `near` lines of `story.txt` read
+well for it as they are. With the same message came M4.23: coins as the only pickup, in
+long lines that arc over the obstacles a jump clears, to draw the player into jumping.
+
+**2026-11-18 note (M4.18c, one size for the messages):** the corner was drawn at 0.7 of its
+size in a run, as the plan's "in a run the face is smaller" asked. The user looked at it
+and made it one size everywhere (`2dcec06`): a message should read the same wherever it
+shows. `drawSpeech` keeps its `scale` parameter, which the view now always passes as 1.

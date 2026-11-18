@@ -138,7 +138,6 @@ inline constexpr float kSpeakerCap{1.2F};      // the name, in the accent
 inline constexpr float kSpeakerBaseline{6.8F}; // above the plate's bottom
 inline constexpr float kLineCap{2.25F};        // what she says, cream
 inline constexpr float kLineBaseline{3.2F};    // above the plate's bottom
-inline constexpr float kRunSpeechScale{0.7F};  // the whole corner in a run, of its size on a screen
 
 /* The run hud: a plate in the top-right corner, after docs/ui_hud.png */
 
@@ -185,7 +184,7 @@ void drawFace(engine::Renderer& renderer, Face face, math::Vec2 origin, float si
  * Submits Mint's corner: `face` in its frame at the top left, and right of it a speech bubble
  * with kSpeaker over `line`, both outlined in `accent`. The bubble is as wide as its text and
  * its tail points at the frame. Three shapes after the face, then the text. `scale` shrinks
- * the whole corner toward the canvas' top-left: 1 on a screen, kRunSpeechScale in a run. Never
+ * the whole corner toward the canvas' top-left; the game draws it at 1 everywhere. Never
  * allocates.
  */
 void drawSpeech(engine::Renderer& renderer, const engine::Font& font, Face face,

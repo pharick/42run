@@ -877,11 +877,9 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
         CHECK(glyphsOf(over)[4].fill == asArray(screens::kCream)); // the line stays cream
     }
     SECTION("a scale shrinks the whole corner toward the canvas' top-left, text and all") {
-        // In a run the corner is smaller (M4.18c). Every quad keeps its place in the corner:
-        // its distance from the left edge and from the top edge, and its size, times the scale.
-        STATIC_CHECK(screens::kRunSpeechScale > 0.5F);
-        STATIC_CHECK(screens::kRunSpeechScale < 1.0F);
-        const float s = screens::kRunSpeechScale;
+        // Every quad keeps its place in the corner: its distance from the left edge and from
+        // the top edge, and its size, times the scale. The game draws the corner at 1 everywhere.
+        constexpr float s = 0.7F;
         const std::vector<Quad> shrunk = drawn(kLine, screens::kTeal, s);
         REQUIRE(shrunk.size() == quads.size());
         const float top = Renderer::kCanvasHeight;

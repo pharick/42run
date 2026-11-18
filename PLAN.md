@@ -25,7 +25,8 @@ and scaffolds glue only.
   story has its first two pieces: Mint's eight faces as framed picture quads (M4.18a), and
   her face beside a speech bubble (M4.18b), and a narrator that picks what she says from
   `story.txt` by what happens in the run and by its seed (M4.18c).
-  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.18d. Optional: M4.6f, M4.9,
+  Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d, M4.18d, M4.23, M4.24 and M4.25.
+  Optional: M4.6f, M4.9,
   M4.13, M4.17e.
 - **M5** has not started.
 - 49 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
@@ -37,35 +38,44 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.18d Near miss** (yours, small). The one event of the story nothing raises yet: an
-   obstacle passed with little to spare. Its lines are already in `story.txt`.
-2. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+1. **M4.23 Coins in lines and arcs** (yours; assets and tests Claude's). Coins are the
+   only pickup, laid in long lines that rise over the obstacles a jump clears.
+2. **M4.24 Stumble** (yours; tests Claude's). A hit from above no longer ends the run: it
+   slows it. Head-on is still a crash.
+3. **M4.18d Near miss** (yours, small; with M4.24). The stumble is what the narrator calls a
+   near miss. Its lines are already in `story.txt`.
+4. **M4.25 Crash cooldown** (yours, small; tests Claude's). For a moment after a crash the
+   keys do nothing, so the fall is seen and a jump pressed too late does not retry.
+5. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-3. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
-4. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+6. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
+7. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-5. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+8. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-6. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+9. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-7. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-8. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-9. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-10. **M5 Packaging**, then the evaluation README.
+10. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+11. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+12. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
+13. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
 inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
 panel).
 
-Why this order: the housekeeping of M4.19, the view of M4.20, the passes of M4.21 and the
-folders of M4.22 came first and are done, because every step after them adds drawing: none of it should land in
-`Game`, and M4.17d let a whole older layer go before more is drawn through the interface
-pass. The story's bubble needs the interface's quads and text. Then the slide finishes the
-obstacle taxonomy. The post keys come before the art pass because that pass is where the
-look and the pattern set get tuned by play. Instancing comes before shadows, which double
-the draw calls it removes. The fade waits until the picture is otherwise final.
+Why this order: the coins and the stumble are first because they change how a run plays, and
+the slide and the art pass after them should meet the game as it will be. The crash cooldown
+belongs with them: it is about how a run ends. The housekeeping of M4.19, the view of M4.20,
+the passes of M4.21 and the folders of M4.22 came first and are done, because every step
+after them adds drawing: none of it should land in `Game`, and M4.17d let a whole older
+layer go before more is drawn through the interface pass. The story's bubble needs the
+interface's quads and text. Then the slide finishes the obstacle taxonomy. The post keys
+come before the art pass because that pass is where the look and the pattern set get tuned
+by play. Instancing comes before shadows, which double the draw calls it removes. The fade
+waits until the picture is otherwise final.
 
 ## How to use this plan with Claude Code
 
@@ -623,7 +633,7 @@ pooling, interleaved vs separate vertex buffers.
 - [ ] **M4.6d Post keys in the tuning file.** `post.vignette`, `post.saturation`,
       `post.contrast`, `post.outline`, `post.outlineStart` and `post.outlineEnd` in
       `assets/tuning.txt`, read into a `PostSettings` member of `GameTuning` whose defaults
-      are today's `Game::kPost`. They set the run's look. The two screen looks stay constants
+      are today's `GameView::kPost`. They set the run's look. The two screen looks stay constants
       in the code and take their outline from the run's. No key for the tint: a run does not
       use one. As for every key, the file must equal the struct's defaults.
       **Done when** saving the file with another vignette changes the picture of a running
@@ -631,9 +641,11 @@ pooling, interleaved vs separate vertex buffers.
 > **2026-11-13 note (M4.6d, why):** the first numbers of M4.6 were invisible and the outline
 > went 0.3, then 0.5, each try a rebuild. The file already reloads on save.
 - [ ] **M4.6e Fade between looks.** The change of look is a hard cut on the frame the state
-      changes. `Game` keeps the settings it shows and eases them toward `postOf(state)` over
-      about a quarter of a second, field by field, in `update`, which runs in every state.
-      The inspect mode still snaps to neutral: it is a tool, not a screen.
+      changes. The settings shown ease toward `GameView::postOf(state)` over about a quarter
+      of a second, field by field. The fade is run time, so it advances in `update`, which
+      runs in every state; whether the game or the view keeps the eased value is for the
+      step's brief. Since M4.21 the look is one `engine::Atmosphere`, so the fade is a blend
+      of two of them. The inspect mode still snaps to neutral: it is a tool, not a screen.
       **Done when** pause, resume, game over and retry each blend in and out, and a test
       sees settings between the two looks on the frames after a change.
 - [ ] **M4.6f Outline from normals** (optional). The depth line misses a crease between two
@@ -911,12 +923,14 @@ pooling, interleaved vs separate vertex buffers.
         over the run's until the screen goes. The pick is a function of the seed, the event
         and how often it was picked, never an event's last line again, so a seed replays its
         lines and a pause changes none. `GameView` draws `game.speech()` with
-        `screens::drawSpeech`, full size on a screen and at 0.7 in a run. **Done when** a run
+        `screens::drawSpeech`, at one size on a screen and in a run. **Done when** a run
         shows a line at its start, at a milestone and at the crash, and two runs of one seed
         show the same lines.
-      - [ ] **M4.18d Near miss.** An obstacle passed in the next lane, or cleared by a jump
-        with little to spare, raises the event the narrator reads. **Done when** a scripted
-        run that clears a hurdle by 5 cm raises it once and a clean lane does not.
+      - [ ] **M4.18d Near miss.** The narrator's `Near` event is raised by a stumble (M4.24): a
+        hit from above that the run survives. It was first planned as an obstacle passed in
+        the next lane or cleared with little to spare; a hit the player feels is the better
+        moment for a line. **Done when** a scripted jump that lands on a hurdle shows a near
+        line once, and a clean jump over the same hurdle shows none.
 > **2026-11-13 note (M4.18, the look):** the eight faces are the user's final paintings, sent
 > the same day, 1024 pixels each, opaque with a flat background that carries the mood. They
 > replace the eight sprites of the first concept. The bubble is the mockups' dark panel with
@@ -1022,6 +1036,52 @@ pooling, interleaved vs separate vertex buffers.
       game reading the screens' number cap, is gone: the game has `Game::kMaxMeters`.
       **Done when** git shows the files as renames, no old include path is left, and the
       build, the 45 suites, the lint and the whole-tree tidy pass.
+
+- [ ] **M4.23 Coins in lines and arcs** (yours; assets and tests Claude's). Today a slot
+      gets up to three bunches of three pickups in free lanes, of four kinds. Three changes.
+      **Coins only:** `thai_tea`, `thai_flower` and `royal_emblem` go, with `CollectibleKind`
+      and its tables of values and weights; the score is the coins taken, one each; the kit
+      loses three meshes (Claude's: `kit_concept.py`, the kit files, the mesh counts in the
+      tests). **Lines:** a line is coins about a metre apart along one lane for many metres,
+      not three; it ends before a cell a jump cannot clear, and the next one may start in
+      another lane. **Arcs:** where a line meets a `Hop` or a `Hurdle` it does not stop. The
+      coins rise over the obstacle along the jump itself: the parabola of `jumpHeight` and
+      `jumpDuration` at the speed of that stretch, centred on the obstacle, so the jump that
+      clears it takes the whole arc and a run that goes round it takes none. The coins are
+      there to make the player jump and risk it. The pool of 128 is sized again for lines.
+      The narrator's `coins` event becomes an arc taken whole, where it is three pickups in
+      a second now. To settle in the brief: the length and density of the lines (constants
+      or `coins.*` keys in `tuning.txt`), and whether a line may change lane on the diagonal.
+      **Done when** a run shows unbroken lines that rise over hops and hurdles; a scripted
+      jump timed for a hurdle takes its whole arc at the base speed and at the top speed; no
+      coin lies inside an obstacle's box or over a `Dodge` cell; and no other pickup exists.
+- [ ] **M4.24 Stumble: a hit from above slows the run** (yours; tests Claude's). Today any
+      overlap of the player's box with an obstacle's ends the run. A hit is one of two
+      kinds from now on. **Head-on** is a crash, as it is. **From above**, the player
+      coming down onto an obstacle, with the feet near its top at the first contact, is a
+      stumble: the run goes on, that obstacle cannot hit again, and the speed falls to a
+      part of the curve's and eases back over a second or two. A `Dodge` is taller than the
+      jump's apex, so only hops and hurdles can be stumbled on. The stumble raises the
+      narrator's `Near` (M4.18d). To settle in the brief: how deep under the top still
+      counts as from above; whether a side clip in a lane change is a stumble too; and
+      whether a second stumble before the first has worn off ends the run. Without that
+      last rule, landing on things would be a way to keep the game slow, so it is
+      recommended. A stumble pose on the rig can follow as a step of its own.
+      **Done when** a scripted jump that comes down on a hurdle stumbles (the run goes on,
+      the speed drops and is back within the recovery time) while the same hurdle met
+      head-on ends the run; a `Dodge` always ends it; and ghost mode ignores both.
+
+- [ ] **M4.25 Crash cooldown** (yours, small; tests Claude's). On game over Space retries at
+      once. A player who pressed jump a moment too late restarts by accident and never sees
+      the fall of M4.15e or the screen. For a short time after the crash the screen's keys
+      do nothing: Space does not retry and Q does not quit. The time is the fall's own: the
+      runner is down and at rest after `RunnerRig::kSlumpTime`, one second, longer when the
+      crash was in the air. It runs on the fixed step in the `GameOver` state. The close button of the window and F1 still work: one is the
+      platform's, the other a tool. To settle in the brief: whether the retry button shows
+      that it is not ready yet (dimmed, then lit), and whether the pause gets the same guard
+      against a second Escape. **Done when** Space held or pressed in the first moments of
+      a game over starts nothing, the same press after the cooldown retries, and a test
+      steps a crash with Space down on every frame and counts one run, not two.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

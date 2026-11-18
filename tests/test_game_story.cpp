@@ -1,8 +1,8 @@
 // M4.18c: the narrator in the game. Game tells it what happens (the menu, a run's start, a
 // milestone every 250 m, the speed stepping up, a row of coins, the pause, the end of a run
 // with or without a record) and speech() is the line to show; GameView draws it as Mint's
-// corner, full size on a screen and smaller in a run. The lines follow the run's seed, and a
-// pause changes none of them. On the shipped assets, story.txt among them.
+// corner, at one size on a screen and in a run. The lines follow the run's seed, and a pause
+// changes none of them. On the shipped assets, story.txt among them.
 
 #include "engine/render/renderer.hpp"
 #include "game/game.hpp"
@@ -312,7 +312,7 @@ TEST_CASE("Game: a seed replays its lines, and a pause changes none of them",
     }
 }
 
-TEST_CASE("GameView draws Mint's corner: full size on a screen, smaller in a run",
+TEST_CASE("GameView draws Mint's corner: one size on a screen and in a run, the screen's accent",
           "[game][story][assets]") {
     namespace screens = game::screens;
     uicapture::install();
@@ -371,15 +371,15 @@ TEST_CASE("GameView draws Mint's corner: full size on a screen, smaller in a run
             CHECK(quads[i].glyph());
         }
     }
-    SECTION("in a run: smaller, toward the corner, in teal") {
+    SECTION("in a run: the same size and place as on a screen, in teal") {
+        // The user's choice (2026-11-18): a message reads the same wherever it shows.
         game.update(kDt, kConfirm);
         REQUIRE(game.state() == GameState::Running);
         const std::vector<Quad> drawn = faces();
         REQUIRE(drawn.size() == 1);
-        const float s = screens::kRunSpeechScale;
-        CHECK(about(drawn[0].rect[2], screens::kFaceSize * s));
-        CHECK(about(drawn[0].left(), screens::kFaceLeft * s));
-        CHECK(about(top - drawn[0].top(), screens::kFaceTop * s));
+        CHECK(about(drawn[0].rect[2], screens::kFaceSize));
+        CHECK(about(drawn[0].left(), screens::kFaceLeft));
+        CHECK(about(top - drawn[0].top(), screens::kFaceTop));
         CHECK(drawn[0].border == asArray(screens::kTeal));
         CHECK(drawn[0].cell == asArray(game::faceCell(game.speech()->face)));
     }
