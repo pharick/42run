@@ -1727,3 +1727,26 @@ clearances over eight patterns at two speeds, a 2.4 km run with and without reba
 `test_game_coins.cpp` (the two scripted runs). With one pickup left, the field asked the
 kit for one name through two one-element arrays, so `Kit::resolve` gained a one-name form
 that returns the id; the table form loops over it and the diagnostic is written once.
+
+**2026-11-18 note (M4.23, the pop of a taken coin):** the user saw the old pop as something
+falling off the runner's back, and that is what it was: the pop stayed at the coin's world
+place for 0.15 s and grew to 1.6 times its size, while the runner covered 1.2 m at 8 m/s
+and 2.4 m at 16, so it was at its biggest just behind the body. Briefed, then written by
+Claude on request. A pop now keeps its z as a distance from the player, so it travels
+with the runner and an origin rebase does not touch it; the view places it from the
+drawn feet, not the tick's, so it does not shake against the body. It climbs
+`kPopRise`, spins at 20 radians/s from the angle the coin had, and shrinks to
+`kPopEndScale` 0.1 over `kPopDuration` 0.25 s. Never to 0: the object pass inverts the
+model matrix for the normals. It starts exactly as the coin was drawn, hover included.
+The first curves were 0.8 m, up fast and then slowing, with the size held for the first
+half; the user found that still odd, a big coin hanging at the head before it went, and
+asked for more climb while it shrinks. Now both are even over the pop's life and the
+climb is 1.5 m, so the coin leaves upwards as it goes. Seen in a scratch build frozen
+with three pops in flight: a column over the runner's head that tapers, the top coin a
+speck well above it. That ghost run also showed that an arc nobody jumps for floats on
+into the camera, which only a ghost can cause in its own lane. The same day the Windows
+job of the M4.23 commit failed on three clang-tidy findings in `test_collectibles.cpp`
+that version 21 does not report: a generator seeded with a constant (the slots are now
+reversed and rotated instead of shuffled), and two comparisons of an `int` with a cast
+size (`std::cmp_equal`, `std::cmp_greater`). Tests: two cases for the pop, one over the
+field and one over hand-made pops.

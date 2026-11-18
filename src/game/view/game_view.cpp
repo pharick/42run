@@ -39,9 +39,12 @@ void submitParts(engine::Renderer& renderer, const MeshRegistry& meshes,
     }
 }
 
-/** Submits the live pickups, then the pops of the ones just taken. */
+/**
+ * Submits the live pickups, then the pops of the ones just taken, which travel with a player
+ * drawn at `playerZ`.
+ */
 void submitCollectibles(engine::Renderer& renderer, const MeshRegistry& meshes,
-                        const CollectibleField& collectibles) {
+                        const CollectibleField& collectibles, float playerZ) {
     for (const Collectible& item : collectibles.items()) {
         if (!item.live) {
             continue;
@@ -50,7 +53,7 @@ void submitCollectibles(engine::Renderer& renderer, const MeshRegistry& meshes,
         renderer.submitMesh(meshes.mesh(collectibles.mesh()), transform);
     }
     for (const CollectibleField::Pop& pop : collectibles.pops()) {
-        renderer.submitMesh(meshes.mesh(pop.mesh), CollectibleField::transformOf(pop));
+        renderer.submitMesh(meshes.mesh(pop.mesh), CollectibleField::transformOf(pop, playerZ));
     }
 }
 
@@ -141,7 +144,7 @@ void GameView::render(const Game& game, engine::Renderer& renderer, float alpha)
     applyLights(renderer, lights, game.player().z());
 
     submitActors(game, renderer, alpha);
-    submitCollectibles(renderer, meshes_, game.collectibles());
+    submitCollectibles(renderer, meshes_, game.collectibles(), game.feet(alpha).z);
 
     drawInterface(game, renderer);
     submitWireframes(game, renderer);

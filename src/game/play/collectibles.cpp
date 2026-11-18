@@ -157,6 +157,7 @@ void CollectibleField::tick(float deltaTime, float playerZ) noexcept {
 }
 
 Collected CollectibleField::collect(const Aabb& playerBox) noexcept {
+    const float playerZ = 0.5F * (playerBox.min.z + playerBox.max.z);
     Collected taken;
     for (Collectible& item : pool_) {
         if (!item.live) {
@@ -168,9 +169,13 @@ Collected CollectibleField::collect(const Aabb& playerBox) noexcept {
         item.live = false;
         Pop& target = popCount_ < kMaxPops ? pops_[popCount_++]
                                            : *std::ranges::max_element(pops_, {}, &Pop::age);
+        // The pop starts as the coin was drawn, hover and spin included, so nothing jumps.
+        const float hover = std::sin((clock_ * kHoverRate) + item.phase) * kHoverAmplitude;
         target = Pop{
-            .position = item.position,
+            .position =
+                math::Vec3(item.position.x, item.position.y + hover, item.position.z - playerZ),
             .mesh = mesh_,
+            .angle = (clock_ * kSpinRate) + item.phase,
             .age = 0.0F,
         };
         ++taken.coins;
@@ -184,10 +189,7 @@ void CollectibleField::rebaseOrigin(float dz) noexcept {
     for (Collectible& item : pool_) {
         item.position.z += dz;
     }
-    for (Pop& pop : pops_) {
-        pop.position.z += dz;
-    }
-    frontier_ += dz;
+    frontier_ += dz; // a pop's z is a distance from the player, so it stays
 }
 
 std::span<const Collectible> CollectibleField::items() const noexcept {
@@ -205,10 +207,15 @@ std::span<const CollectibleField::Pop> CollectibleField::pops() const noexcept {
     return {pops_.data(), popCount_};
 }
 
-math::Mat4 CollectibleField::transformOf(const Pop& pop) noexcept {
+math::Mat4 CollectibleField::transformOf(const Pop& pop, float playerZ) noexcept {
     const float age = std::clamp(pop.age / kPopDuration, 0.0F, 1.0F);
-    const float scale = 1.0F + (age * (kPopScale - 1.0F));
-    return math::translate(pop.position) * math::scale(math::Vec3(scale, scale, scale));
+    // Up and smaller at one even pace, so it leaves upwards as it goes. Never 0: the normal
+    // matrix is the inverse of this one.
+    const float rise = kPopRise * age;
+    const float scale = 1.0F - ((1.0F - kPopEndScale) * age);
+    const math::Vec3 position(pop.position.x, pop.position.y + rise, playerZ + pop.position.z);
+    return math::translate(position) * math::rotateY(pop.angle + (pop.age * kPopSpinRate)) *
+           math::scale(math::Vec3(scale, scale, scale));
 }
 
 int CollectibleField::score() const noexcept {

@@ -1050,7 +1050,8 @@ pooling, interleaved vs separate vertex buffers.
       free for the shift and no arc may reach it. A line ends two cells before a `Dodge`
       it cannot pass. `Game` hands the spawner a `RunShape` (speed, jump, lane ease), and a
       slot gets its coins once the slot after it exists. The lengths are constants of
-      `CollectibleField`. **Done when** a run shows unbroken lines that rise over hops and
+      `CollectibleField`. **The pop:** a taken coin travels with the runner and, in 0.25 s,
+      climbs 1.5 m spinning and shrinks away as it climbs. **Done when** a run shows unbroken lines that rise over hops and
       hurdles; a scripted jump timed for a hurdle takes its whole arc at the base speed and
       at the top speed, and a scripted lane change every coin of a diagonal; no coin lies
       inside an obstacle's box or over a `Dodge` cell; and no other pickup exists.

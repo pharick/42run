@@ -67,14 +67,20 @@ public:
     static constexpr float kHoverAmplitude{0.05F}; // m
     static constexpr float kHoverRate{4.0F};       // radians/s
     static constexpr float kPhaseStep{0.7F};       // radians between neighbours in a line
-    static constexpr float kPopDuration{0.15F};    // seconds
-    static constexpr float kPopScale{1.6F};        // scale at the end of the pop
+    static constexpr float kPopDuration{0.25F};    // seconds
+    static constexpr float kPopRise{1.5F};         // m a taken coin climbs
+    static constexpr float kPopSpinRate{20.0F};    // radians/s about y
+    static constexpr float kPopEndScale{0.1F};     // scale at the end of the pop
 
-    /** A pickup in flight: where it was, which mesh, how old. */
+    /**
+     * A pickup in flight: where it was taken, which mesh, how old. It travels with the player,
+     * so its z is kept as a distance from the player and an origin rebase does not touch it.
+     */
     struct Pop {
-        math::Vec3 position; // world, m
+        math::Vec3 position; // x and y world, as drawn at the pickup; z is m from the player
         AssetId mesh{};
-        float age{0.0F}; // seconds since the pickup
+        float angle{0.0F}; // radians about y at the pickup
+        float age{0.0F};   // seconds since the pickup
     };
 
     /**
@@ -99,9 +105,12 @@ public:
               const RunShape& run) noexcept;
     /** Advances the clock and the pops; retires items kRecycleMargin behind `playerZ`. */
     void tick(float deltaTime, float playerZ) noexcept;
-    /** Takes every live coin whose sphere meets `playerBox`; each is one point of score. */
+    /**
+     * Takes every live coin whose sphere meets `playerBox`; each is one point of score and
+     * starts a pop, placed from the middle of the box in z.
+     */
     Collected collect(const Aabb& playerBox) noexcept;
-    /** Adds `dz` to every item, pop and the frontier, m; an origin rebase. Never allocates. */
+    /** Adds `dz` to every item and the frontier, m; an origin rebase. Never allocates. */
     void rebaseOrigin(float dz) noexcept;
 
     /** All pool entries, live or not; callers skip `live == false`. */
@@ -110,8 +119,12 @@ public:
     [[nodiscard]] math::Mat4 transformOf(const Collectible& item) const noexcept;
     /** The running pops, in the order the items were taken. */
     [[nodiscard]] std::span<const Pop> pops() const noexcept;
-    /** Model matrix of a pop: its snapshot position, scaled up to kPopScale with its age. */
-    [[nodiscard]] static math::Mat4 transformOf(const Pop& pop) noexcept;
+    /**
+     * Model matrix of a pop for a player drawn at `playerZ`: it keeps its distance from the
+     * player and, evenly over its life, climbs kPopRise and shrinks to kPopEndScale, spinning
+     * at kPopSpinRate.
+     */
+    [[nodiscard]] static math::Mat4 transformOf(const Pop& pop, float playerZ) noexcept;
 
     /** The coins taken since reset. */
     [[nodiscard]] int score() const noexcept;

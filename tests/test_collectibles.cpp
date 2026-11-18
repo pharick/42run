@@ -30,12 +30,12 @@
 #include <cstdint>
 #include <cstdlib>
 #include <optional>
-#include <random>
 #include <set>
 #include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 using assets::LoadedChunk;
@@ -244,6 +244,23 @@ game::Aabb boxAround(math::Vec3 at) {
     return {.min = at - math::Vec3(0.5F, 0.5F, 0.5F), .max = at + math::Vec3(0.5F, 0.5F, 0.5F)};
 }
 
+/** Where `model` puts the mesh's origin, world. */
+math::Vec3 centreOf(const math::Mat4& model) {
+    return math::transformPoint(model, math::Vec3(0.0F, 0.0F, 0.0F));
+}
+
+/** True when the two matrices agree in every element to 1e-5. */
+bool sameMatrix(const math::Mat4& a, const math::Mat4& b) {
+    for (int row = 0; row < 4; ++row) {
+        for (int col = 0; col < 4; ++col) {
+            if (std::fabs(a.at(row, col) - b.at(row, col)) > 1e-5F) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 // ------------------------------------------------------------------ the two curves
@@ -414,8 +431,8 @@ TEST_CASE("CollectibleField::fill lays lines: a coin a metre along a lane, then 
         // The last line may still be running at the end of the strip.
         for (std::size_t i = 0; i + 1 < lines.size(); ++i) {
             INFO("line " << i);
-            CHECK(static_cast<int>(lines[i].size()) >= CollectibleField::kLineMin);
-            CHECK(static_cast<int>(lines[i].size()) <= CollectibleField::kLineMax);
+            CHECK(std::cmp_greater_equal(lines[i].size(), CollectibleField::kLineMin));
+            CHECK(std::cmp_less_equal(lines[i].size(), CollectibleField::kLineMax));
             const float gap = lines[i].back().position.z - lines[i + 1].front().position.z - 1.0F;
             CHECK(gap >= static_cast<float>(CollectibleField::kGapMin) - 1e-3F);
             CHECK(gap <= static_cast<float>(CollectibleField::kGapMax) + 1e-3F);
@@ -431,7 +448,7 @@ TEST_CASE("CollectibleField::fill lays lines: a coin a metre along a lane, then 
         }));
     }
     SECTION("the run opens with a short gap, not with a coin on the start line") {
-        CHECK(cellOf(coins.front()) >= static_cast<std::size_t>(CollectibleField::kGapMin));
+        CHECK(std::cmp_greater_equal(cellOf(coins.front()), CollectibleField::kGapMin));
     }
     SECTION("the lines use all three lanes") {
         std::set<int> lanes;
@@ -478,9 +495,10 @@ TEST_CASE("CollectibleField::fill goes slot by slot, and the farthest slot waits
         CHECK(now.size() > laid.size());
     }
     SECTION("the order of the slots in the ring does not matter") {
+        // Back to front and turned by two: no slot keeps its place or its neighbour's order.
         std::vector<PlacedChunk> shuffled = slots;
-        std::mt19937 rng(5);
-        std::ranges::shuffle(shuffled, rng);
+        std::ranges::reverse(shuffled);
+        std::ranges::rotate(shuffled, shuffled.begin() + 2);
         CollectibleField other = makeField(world, 7);
         other.fill(shuffled, nothing, kRun);
         CHECK(placesOf(other) == laid);
@@ -689,10 +707,108 @@ TEST_CASE("CollectibleField::collect takes a coin once: one point, and whether i
         const game::Aabb all{.min = math::Vec3(-10.0F, -10.0F, -1000.0F),
                              .max = math::Vec3(10.0F, 10.0F, 10.0F)};
         const Collected taken = field.collect(all);
-        CHECK(taken.coins == static_cast<int>(coins.size()));
+        CHECK(std::cmp_equal(taken.coins, coins.size()));
         CHECK(taken.apex);
-        CHECK(field.score() == static_cast<int>(coins.size()));
+        CHECK(std::cmp_equal(field.score(), coins.size()));
         CHECK(field.liveCount() == 0);
+    }
+}
+
+// ------------------------------------------------------------------ the pop
+TEST_CASE("CollectibleField: a taken coin starts a pop that travels with the player",
+          "[game][collectibles][assets]") {
+    const World world;
+    const std::vector<PlacedChunk> slots = world.slots(6);
+    CollectibleField field = makeField(world, 7);
+    field.fill(slots, world.obstacles("", slots), kRun);
+    field.tick(0.3F, 0.0F); // a clock that is not 0: the coin hovers and has turned
+    const std::vector<Collectible> coins = coinsOf(field);
+    REQUIRE_FALSE(coins.empty());
+    const Collectible first = coins.front();
+    const math::Mat4 drawn = field.transformOf(first);
+    // The player is 0.3 m short of the coin when its box reaches it.
+    const float playerZ = first.position.z + 0.3F;
+    REQUIRE(
+        field.collect(boxAround(math::Vec3(first.position.x, first.position.y, playerZ))).coins ==
+        1);
+    REQUIRE(field.pops().size() == 1);
+
+    SECTION("it starts exactly as the coin was drawn, hover and spin included") {
+        const CollectibleField::Pop& pop = field.pops().front();
+        CHECK(pop.mesh == field.mesh());
+        CHECK(pop.age == 0.0F);
+        CHECK(pop.position.z == Catch::Approx(-0.3F).margin(1e-4));
+        CHECK(sameMatrix(CollectibleField::transformOf(pop, playerZ), drawn));
+    }
+    SECTION("it keeps its distance from the player, wherever the player is drawn") {
+        field.tick(0.1F, 0.0F);
+        const CollectibleField::Pop& pop = field.pops().front();
+        const math::Vec3 here = centreOf(CollectibleField::transformOf(pop, playerZ));
+        const math::Vec3 there = centreOf(CollectibleField::transformOf(pop, playerZ - 5.0F));
+        CHECK(here.z == Catch::Approx(first.position.z).margin(1e-4));
+        CHECK(there.z == Catch::Approx(first.position.z - 5.0F).margin(1e-4));
+        CHECK(here.x == first.position.x);
+        CHECK(there.x == here.x);
+        CHECK(there.y == here.y);
+    }
+    SECTION("an origin rebase leaves it alone: its z is a distance, not a place") {
+        const math::Vec3 before = field.pops().front().position;
+        field.rebaseOrigin(240.0F);
+        CHECK(field.pops().front().position == before);
+    }
+}
+
+TEST_CASE("CollectibleField::transformOf a pop: it climbs as it shrinks, spins, and never to 0",
+          "[game][collectibles]") {
+    const float duration = CollectibleField::kPopDuration;
+    const float playerZ = -40.0F;
+    const math::Vec3 taken(2.0F, 1.0F, -0.5F); // x and y world, z from the player
+    const auto at = [&](float age) {
+        return CollectibleField::transformOf(
+            CollectibleField::Pop{.position = taken, .mesh = {}, .angle = 0.5F, .age = age},
+            playerZ);
+    };
+    // A turn about y leaves the y axis alone, so the size is the middle of the matrix.
+    const auto sizeAt = [&](float age) { return at(age).at(1, 1); };
+    const auto riseAt = [&](float age) { return centreOf(at(age)).y - taken.y; };
+
+    SECTION("it stays in its lane and ahead of the player by what it was") {
+        for (const float age : {0.0F, 0.4F * duration, duration}) {
+            CHECK(centreOf(at(age)).x == taken.x);
+            CHECK(centreOf(at(age)).z == Catch::Approx(playerZ + taken.z));
+        }
+    }
+    SECTION("it climbs kPopRise at an even pace, and well over the runner's head") {
+        STATIC_CHECK(CollectibleField::kHeight + CollectibleField::kPopRise > 1.7F + 0.5F);
+        CHECK(riseAt(0.0F) == 0.0F);
+        CHECK(riseAt(0.5F * duration) ==
+              Catch::Approx(0.5F * CollectibleField::kPopRise).margin(1e-5));
+        CHECK(riseAt(duration) == Catch::Approx(CollectibleField::kPopRise).margin(1e-5));
+    }
+    SECTION("it is full size at the start and kPopEndScale at the end, shrinking as it climbs") {
+        const float gone = 1.0F - CollectibleField::kPopEndScale;
+        CHECK(sizeAt(0.0F) == Catch::Approx(1.0F));
+        CHECK(sizeAt(0.5F * duration) == Catch::Approx(1.0F - (0.5F * gone)).margin(1e-5));
+        // Every step up is a step smaller: the two go together.
+        float before = sizeAt(0.0F);
+        for (const float part : {0.2F, 0.4F, 0.6F, 0.8F, 1.0F}) {
+            CHECK(sizeAt(part * duration) < before);
+            CHECK(riseAt(part * duration) > riseAt((part - 0.2F) * duration));
+            before = sizeAt(part * duration);
+        }
+        CHECK(sizeAt(duration) == Catch::Approx(CollectibleField::kPopEndScale).margin(1e-5));
+    }
+    SECTION("the size never reaches 0, so the normal matrix exists, even past the end") {
+        STATIC_CHECK(CollectibleField::kPopEndScale > 0.0F);
+        CHECK(sizeAt(3.0F * duration) ==
+              Catch::Approx(CollectibleField::kPopEndScale).margin(1e-5));
+        CHECK(riseAt(3.0F * duration) == Catch::Approx(CollectibleField::kPopRise).margin(1e-5));
+    }
+    SECTION("it spins about y from the angle it had, at kPopSpinRate") {
+        const float age = 0.4F * duration;
+        const float angle = 0.5F + (age * CollectibleField::kPopSpinRate);
+        CHECK(at(age).at(0, 0) == Catch::Approx(sizeAt(age) * std::cos(angle)).margin(1e-4));
+        CHECK(at(0.0F).at(0, 0) == Catch::Approx(std::cos(0.5F)).margin(1e-5));
     }
 }
 
@@ -716,20 +832,6 @@ TEST_CASE("CollectibleField::tick retires coins behind the player and ages the p
         CHECK(field.liveCount() == coins.size() - 1);
         CHECK(field.score() == 0);
     }
-    SECTION("a pop is data: where the coin was, the coin's mesh, and a size that grows") {
-        REQUIRE(field.collect(boxAround(first.position)).coins == 1);
-        REQUIRE(field.pops().size() == 1);
-        const CollectibleField::Pop& pop = field.pops().front();
-        CHECK(pop.position == first.position);
-        CHECK(pop.mesh == field.mesh());
-        CHECK(pop.age == 0.0F);
-        const math::Mat4 fresh = CollectibleField::transformOf(pop);
-        CHECK(fresh.at(0, 0) == Catch::Approx(1.0F));
-        field.tick(0.5F * CollectibleField::kPopDuration, 0.0F);
-        const math::Mat4 older = CollectibleField::transformOf(field.pops().front());
-        CHECK(older.at(0, 0) > 1.0F);
-        CHECK(older.at(0, 0) < CollectibleField::kPopScale);
-    }
     SECTION("a pop lives kPopDuration and then frees its place") {
         REQUIRE(field.collect(boxAround(first.position)).coins == 1);
         field.tick(CollectibleField::kPopDuration - 0.01F, 0.0F);
@@ -740,7 +842,7 @@ TEST_CASE("CollectibleField::tick retires coins behind the player and ages the p
     SECTION("more than kMaxPops pickups at once keeps kMaxPops of them") {
         const game::Aabb all{.min = math::Vec3(-10.0F, -10.0F, -1000.0F),
                              .max = math::Vec3(10.0F, 10.0F, 10.0F)};
-        REQUIRE(field.collect(all).coins > static_cast<int>(CollectibleField::kMaxPops));
+        REQUIRE(std::cmp_greater(field.collect(all).coins, CollectibleField::kMaxPops));
         CHECK(field.popCount() == CollectibleField::kMaxPops);
     }
     SECTION("a live coin spins about y and hovers around its rest position") {
