@@ -7,8 +7,10 @@
 namespace engine {
 
 /**
- * An off-screen target: a framebuffer with an RGBA8 color texture and a 24-bit depth texture
- * of one size. Owns the GL objects; moves transfer them. Needs a current GL context.
+ * An off-screen target: a framebuffer with an RGBA8 color texture, an RGBA8 normal texture and
+ * a 24-bit depth texture of one size. A shader drawing into it writes the color at location 0
+ * and the surface's normal at location 1. Owns the GL objects; moves transfer them. Needs a
+ * current GL context.
  */
 class RenderTarget {
 public:
@@ -34,9 +36,12 @@ public:
     void bindColorTexture(GLuint unit) const;
     /** Binds the depth texture to texture unit `unit`, an index. */
     void bindDepthTexture(GLuint unit) const;
+    /** Binds the normal texture to texture unit `unit`, an index. */
+    void bindNormalTexture(GLuint unit) const;
 
     [[nodiscard]] GLuint colorTexture() const noexcept;
     [[nodiscard]] GLuint depthTexture() const noexcept;
+    [[nodiscard]] GLuint normalTexture() const noexcept;
     [[nodiscard]] int width() const noexcept;
     [[nodiscard]] int height() const noexcept;
 
@@ -49,6 +54,7 @@ private:
     GLuint fbo_{};
     GLuint colorTexture_{};
     GLuint depthTexture_{};
+    GLuint normalTexture_{};
     int width_{};
     int height_{};
 };

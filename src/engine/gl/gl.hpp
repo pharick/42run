@@ -31,6 +31,7 @@
     X(DetachShader, PFNGLDETACHSHADERPROC)                                                         \
     X(Disable, PFNGLDISABLEPROC)                                                                   \
     X(DrawArrays, PFNGLDRAWARRAYSPROC)                                                             \
+    X(DrawBuffers, PFNGLDRAWBUFFERSPROC)                                                           \
     X(DrawElements, PFNGLDRAWELEMENTSPROC)                                                         \
     X(Enable, PFNGLENABLEPROC)                                                                     \
     X(EnableVertexAttribArray, PFNGLENABLEVERTEXATTRIBARRAYPROC)                                   \

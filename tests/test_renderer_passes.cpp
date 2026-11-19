@@ -449,8 +449,9 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
             REQUIRE(held != g.textureBinds.rend());
             CHECK(held->second != bind->second);
         }
-        // The palette, the mask, the skyline, the two atlases, and the target's color and depth.
-        CHECK(g.liveTextures.size() == 7);
+        // The palette, the mask, the skyline, the two atlases, and the target's color, depth
+        // and normals.
+        CHECK(g.liveTextures.size() == 8);
     }
     SECTION("the post shader reads the scene's depth texture on a fourth unit (M4.6c)") {
         const auto unitOf = [](GLint location) {
@@ -554,7 +555,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
     REQUIRE(g.liveFramebuffers.size() == 1);
     const GLuint first = *g.liveFramebuffers.begin();
     const std::set<GLuint> firstTextures = g.liveTextures;
-    REQUIRE(firstTextures.size() == 7); // five of the passes' own, two of the target's
+    REQUIRE(firstTextures.size() == 8); // five of the passes' own, three of the target's
 
     SECTION("frames of one size share one target") {
         for (int i = 0; i < 5; ++i) {
@@ -568,7 +569,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
         (void)frame(3200, 1800);
         REQUIRE(g.liveFramebuffers.size() == 1);
         CHECK(*g.liveFramebuffers.begin() != first);
-        CHECK(g.liveTextures.size() == 7); // two new ones for the two released
+        CHECK(g.liveTextures.size() == 8); // three new ones for the three released
         CHECK(g.liveTextures != firstTextures);
         // And the scene of that frame went into the new one.
         CHECK(g.draws.back().framebuffer == *g.liveFramebuffers.begin());
@@ -604,6 +605,125 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
             CHECK(g.liveFramebuffers.size() == 2);
         }
         CHECK(g.liveFramebuffers == std::set<GLuint>{first});
+    }
+}
+
+// ------------------------------------------------------------------ M4.6f: crease lines
+TEST_CASE("The target keeps each pixel's normal, and the post pass reads it on its own unit",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    s.renderer.beginFrame(1600, 900, s.camera);
+    s.renderer.submitMesh(s.a, Mat4::identity());
+    (void)s.renderer.endFrame();
+    REQUIRE(g.liveFramebuffers.size() == 1);
+    const GLuint target = *g.liveFramebuffers.begin();
+
+    SECTION("the target sends a shader's two outputs to its two color textures") {
+        REQUIRE(g.drawBuffers.contains(target));
+        CHECK(g.drawBuffers.at(target) ==
+              std::vector<GLenum>{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
+        CHECK_FALSE(g.drawBuffers.contains(0)); // the window draws to its one buffer, as ever
+    }
+    SECTION("uNormal names kSceneNormalTextureUnit, a unit no other sampler of the frame has") {
+        const auto unitOf = [](GLint location) {
+            const auto sampler = std::ranges::find_if(
+                g.ints, [location](const auto& upload) { return upload.first == location; });
+            REQUIRE(sampler != g.ints.end());
+            return sampler->second;
+        };
+        const int normalUnit = unitOf(uniforms::kLocSceneNormal);
+        CHECK(normalUnit == engine::kSceneNormalTextureUnit);
+        CHECK(normalUnit != unitOf(kLocScene));
+        CHECK(normalUnit != unitOf(kLocDepth));
+        // What each sampler's unit holds when the frame ends: the target's own texture of that
+        // kind. (Its textures are also bound once when it is made, on whichever unit was active.)
+        const auto heldBy = [](int unit) {
+            const GLenum glUnit = GL_TEXTURE0 + static_cast<GLenum>(unit);
+            const auto bind =
+                std::ranges::find_if(g.textureBinds.rbegin(), g.textureBinds.rend(),
+                                     [glUnit](const auto& b) { return b.first == glUnit; });
+            REQUIRE(bind != g.textureBinds.rend());
+            return bind->second;
+        };
+        const GLuint normals = heldBy(normalUnit);
+        CHECK(g.liveTextures.contains(normals));
+        CHECK(normals != heldBy(unitOf(kLocScene)));
+        CHECK(normals != heldBy(unitOf(kLocDepth)));
+        REQUIRE(g.textureFormats.contains(normals));
+        CHECK(g.textureFormats.at(normals) == GL_RGBA8);
+    }
+    SECTION("the choice of buffers is made once, with the target: not again every frame") {
+        const auto calls = [] {
+            return std::ranges::count_if(
+                g.trace, [](const std::string& entry) { return entry.starts_with("DrawBuffers"); });
+        };
+        const auto first = calls();
+        for (int i = 0; i < 4; ++i) {
+            s.renderer.beginFrame(1600, 900, s.camera);
+            s.renderer.submitMesh(s.a, Mat4::identity());
+            (void)s.renderer.endFrame();
+        }
+        CHECK(calls() == first);
+    }
+}
+
+TEST_CASE("The shaders that draw into the target write a normal beside the color",
+          "[engine][renderer][assets]") {
+    const fs::path root = platform::fs::assetRoot();
+    const auto textOf = [&](const char* name) {
+        std::ifstream in(root / "shaders" / name);
+        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    };
+    const auto has = [](const std::string& text, std::string_view needle) {
+        return text.find(needle) != std::string::npos;
+    };
+
+    SECTION("objects.frag: two outputs by location, the normal packed, its alpha 0") {
+        const std::string frag = textOf("objects.frag");
+        REQUIRE_FALSE(frag.empty());
+        CHECK(has(frag, "layout(location = 0) out vec4 fragColor;"));
+        CHECK(has(frag, "layout(location = 1) out vec4 fragNormal;"));
+        // Alpha 0: the blended glass draws then leave the normal under them as it is.
+        CHECK(has(frag, "fragNormal = vec4(normal * 0.5 + 0.5, 0.0);"));
+    }
+    SECTION("sky.frag: the same two outputs, and no surface where there is only sky") {
+        const std::string frag = textOf("sky.frag");
+        REQUIRE_FALSE(frag.empty());
+        CHECK(has(frag, "layout(location = 0) out vec4 fragColor;"));
+        CHECK(has(frag, "layout(location = 1) out vec4 fragNormal;"));
+        CHECK(has(frag, "fragNormal = vec4(0.5, 0.5, 0.5, 0.0);")); // the zero vector, packed
+    }
+    SECTION("post.frag reads them, and the crease line follows the outline's strength") {
+        const std::string frag = textOf("post.frag");
+        REQUIRE_FALSE(frag.empty());
+        CHECK(has(frag, "uniform sampler2D uNormal;"));
+        // Strength 0 is the inspect mode and the default: no crease line either.
+        CHECK(has(frag, "* kCreaseStrength * uOutlineStrength * fade;"));
+        // The thresholds sit between an eight-sided coin's 45 degrees and a box's 90, as
+        // 1 - cos: above 0.29 and under 1.
+        CHECK(has(frag, "const float kCreaseMin = 0.45;"));
+        CHECK(has(frag, "const float kCreaseMax = 0.85;"));
+    }
+    SECTION("post.frag asks for two pixels of face on each side: a sliver draws no crease") {
+        // Where two boxes meet flush, the side face between them wins a pixel here and there
+        // along the seam. Read alone, each such pixel is a 90 degree crease, and every seam
+        // of the floor gets a line that flickers. So the neighbour's normal must go on one
+        // pixel further, and this pixel's must be the one behind it.
+        const std::string frag = textOf("post.frag");
+        CHECK(has(frag, "float creaseToward(ivec2 at, ivec2 toward, vec3 centre)"));
+        CHECK(has(frag, "normalAt(at + 2 * toward)"));
+        CHECK(has(frag, "normalAt(at - toward)"));
+        // All four directions are asked.
+        CHECK(has(frag, "creaseToward(at, ivec2(-1, 0), nc)"));
+        CHECK(has(frag, "creaseToward(at, ivec2(1, 0), nc)"));
+        CHECK(has(frag, "creaseToward(at, ivec2(0, -1), nc)"));
+        CHECK(has(frag, "creaseToward(at, ivec2(0, 1), nc)"));
+    }
+    SECTION("the two shaders that draw onto the window keep their one output") {
+        // The interface and the post pass draw to the window, which has one color buffer.
+        CHECK_FALSE(has(textOf("post.frag"), "fragNormal"));
+        CHECK_FALSE(has(textOf("ui.frag"), "fragNormal"));
     }
 }
 
@@ -1000,12 +1120,12 @@ TEST_CASE("Each pass owns its shader and its textures, and the renderer names th
     STATIC_CHECK(Renderer::kMaxBrightnessZones == engine::ObjectPass::kMaxBrightnessZones);
     STATIC_CHECK(Renderer::kMaxPointLights == engine::ObjectPass::kMaxPointLights);
     STATIC_CHECK(Renderer::kBrightnessBlend == engine::ObjectPass::kBrightnessBlend);
-    // Seven samplers in a frame, seven units: no pass reads what another left bound.
+    // Eight samplers in a frame, eight units: no pass reads what another left bound.
     const std::set<int> units{engine::kPaletteTextureUnit,    engine::kEmissiveLightMaskTextureUnit,
                               engine::kSceneColorTextureUnit, engine::kSceneDepthTextureUnit,
                               engine::kUiFontMapTextureUnit,  engine::kUiPictureMapTextureUnit,
-                              engine::kSkylineTextureUnit};
-    CHECK(units.size() == 7);
+                              engine::kSkylineTextureUnit,    engine::kSceneNormalTextureUnit};
+    CHECK(units.size() == 8);
 
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();

@@ -31,7 +31,7 @@ and scaffolds glue only.
   keys wait for it (M4.25, which took in M4.6e).
   The run's look is six keys of the tuning file (M4.6d).
   The Bangkok skyline stands on the horizon, coloured by the hour (M4.11b).
-  Open: nothing planned. Optional: M4.6f, M4.9, M4.13. Ideas for later, not planned: M4.3,
+  Open: nothing planned. Optional: M4.9, M4.13. Ideas for later, not planned: M4.3,
   M4.4.
 - **M5** has not started.
 - 55 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
@@ -45,9 +45,8 @@ In this order. Each line is the short form; the full entry sits under its milest
 
 1. **M5 Packaging**, then the evaluation README.
 
-Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
-(creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
-inspector's wireframes only).
+Optional, in no order, each only if wanted: **M4.9 Sound** and **M4.13 Multisampled window**
+(after M4.17d it smooths the inspector's wireframes only).
 
 Ideas for later, not planned (set aside on 2026-11-19; the entries keep what was worked out):
 **M4.3 Instanced rendering** (close to a thousand draw calls for about a hundred distinct
@@ -639,11 +638,18 @@ pooling, interleaved vs separate vertex buffers.
 > went 0.3, then 0.5, each try a rebuild. The file already reloads on save.
 - [x] **M4.6e Fade between looks.** Folded into M4.25 on 2026-11-19, as its part b, when
       the fade was widened to the interface and tied to the keys. Ticked with it.
-- [ ] **M4.6f Outline from normals** (optional). The depth line misses a crease between two
-      faces at one distance, such as the front edges of a box seen from above. A second
-      color attachment holds the view-space normal, `objects.frag` writes it, and `post.frag`
-      draws a line where neighbors disagree. One new GL entry point, `glDrawBuffers`, and a
-      third texture on the target. Only if the creases are missed in play.
+- [x] **M4.6f Outline from normals** (written by Claude on request, the three shaders
+      included; tests too). The depth line misses a crease between two faces at one
+      distance, such as the front edges of a box seen from above. `RenderTarget` has a second
+      color texture for each pixel's world normal, chosen with `glDrawBuffers` when the target
+      is made. `objects.frag` writes the normal there and `sky.frag` writes "no surface";
+      `post.frag` reads it on `kSceneNormalTextureUnit` and draws a line where a neighbour's
+      normal is turned away, between 45 degrees, which an eight-sided coin or limb has from
+      face to face, and 90, a box. Glass leaves the normal under it alone. Both faces must be
+      two pixels wide at the edge: where two boxes meet flush, the side face between them
+      wins a pixel here and there, and without that rule every seam of the floor got a line
+      that flickered. The crease line is 0.6 of the silhouette's, and fades and switches off
+      with it.
 - [x] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
 - [ ] **M4.9 Sound** (optional; behind `Platform::playSound`, or miniaudio declared in README).
 - [x] **M4.10 Daylight from openings**: light comes from outside through openings; everything

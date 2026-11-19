@@ -10,7 +10,9 @@ uniform float uSkylineLights = 0.0; // 0 by day, 1 at night: how much the window
 
 in vec3 vRay; // view direction, world space, not normalised
 
-out vec4 fragColor;
+// The off-screen target's two color textures: the scene, and the surface normals.
+layout(location = 0) out vec4 fragColor;
+layout(location = 1) out vec4 fragNormal;
 
 // Sine of the elevation at which the sky is all zenith color. The camera sees only about 19
 // degrees above the horizon (0.32), so reaching the zenith at 1 would leave the visible sky
@@ -63,4 +65,6 @@ void main()
     color += kSkylineWindow * (mask.b * uSkylineLights * shown);
 
     fragColor = vec4(color, 1.0);
+    // No surface here: the zero vector, packed. The post pass draws no crease against it.
+    fragNormal = vec4(0.5, 0.5, 0.5, 0.0);
 }

@@ -2,6 +2,8 @@
 
 uniform sampler2D uScene; // the finished scene: sky, opaque and glass passes, linear rgb
 uniform sampler2D uDepth; // the scene's depth buffer, 0 near to 1 far, not linear
+// Each pixel's world normal, -1..1 packed into 0..1; the zero vector where there is no surface.
+uniform sampler2D uNormal;
 
 // PostSettings in engine/render/scene.hpp. The initialisers are its defaults, so the pass
 // changes nothing until the renderer uploads other values.
@@ -29,6 +31,15 @@ const float kVignetteOuter = 0.7071;
 const float kOutlineThresholdMin = 0.02;
 const float kOutlineThresholdMax = 0.06;
 const vec3 kOutlineColor = vec3(0.0);
+// A crease: how far a neighbour's normal is turned from this pixel's, as 1 - cos of the angle.
+// No line up to the first, the full line from the second. An eight-sided coin or limb turns 45
+// degrees from face to face (0.29) and must stay clean; a box turns 90 (1.0).
+const float kCreaseMin = 0.45;
+const float kCreaseMax = 0.85;
+// The crease line against the silhouette line: lighter, since there are many more of them.
+const float kCreaseStrength = 0.6;
+// Under this length a stored normal is "no surface": the sky.
+const float kNoSurface = 0.5;
 
 float calcViewZ(int coordX, int coordY)
 {
@@ -37,6 +48,33 @@ float calcViewZ(int coordX, int coordY)
     float depth = texelFetch(uDepth, ivec2(clampedX, clampedY), 0).r;
     float ndc = 2.0 * depth - 1.0;
     return (2.0 * uNear * uFar) / (uFar + uNear - ndc * (uFar - uNear));
+}
+
+vec3 normalAt(ivec2 at)
+{
+    ivec2 last = textureSize(uNormal, 0) - 1;
+    return texelFetch(uNormal, clamp(at, ivec2(0), last), 0).rgb * 2.0 - 1.0;
+}
+
+// How far `other` is turned from `centre`, 0 the same way to 2 opposite; 0 when either is no
+// surface, where the depth line draws the edge.
+float turn(vec3 centre, vec3 other)
+{
+    float both = step(kNoSurface, length(centre)) * step(kNoSurface, length(other));
+    return both * (1.0 - dot(normalize(centre + vec3(1e-6)), normalize(other + vec3(1e-6))));
+}
+
+// The crease between this pixel's face and the one `toward` it, 0 when there is none. Both
+// faces must be at least two pixels wide there: the neighbour's normal must go on one pixel
+// further, and this pixel's must be the one behind it too. Where two boxes meet flush, the
+// side face between them wins a pixel here and there along the seam; such a one-pixel sliver
+// is turned a full 90 degrees, and without this rule every seam of the floor gets a line
+// that flickers as the camera moves.
+float creaseToward(ivec2 at, ivec2 toward, vec3 centre)
+{
+    float across = min(turn(centre, normalAt(at + toward)), turn(centre, normalAt(at + 2 * toward)));
+    float own = 1.0 - smoothstep(0.0, kCreaseMin, turn(centre, normalAt(at - toward)));
+    return across * own;
 }
 
 void main()
@@ -56,7 +94,15 @@ void main()
     float fade = 1.0 - smoothstep(uOutlineStart, uOutlineEnd, nearest);
     float outline = smoothstep(kOutlineThresholdMin, kOutlineThresholdMax, e) * uOutlineStrength * fade;
 
-    color = mix(color, kOutlineColor, outline);
+    // The crease line: where a face meets one turned away from it at the same distance, which
+    // the depth cannot see. The largest turn among the four directions.
+    ivec2 at = ivec2(pixelCoord);
+    vec3 nc = normalAt(at);
+    float turned = max(max(creaseToward(at, ivec2(-1, 0), nc), creaseToward(at, ivec2(1, 0), nc)),
+                       max(creaseToward(at, ivec2(0, -1), nc), creaseToward(at, ivec2(0, 1), nc)));
+    float crease = smoothstep(kCreaseMin, kCreaseMax, turned) * kCreaseStrength * uOutlineStrength * fade;
+
+    color = mix(color, kOutlineColor, max(outline, crease));
 
     // Saturation: toward or away from the gray of the same lightness.
     color = mix(vec3(dot(color, kLuma)), color, uSaturation);

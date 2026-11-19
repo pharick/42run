@@ -171,6 +171,7 @@ struct FakeGl {
     GLenum activeUnit{GL_TEXTURE0};
     GLuint boundTexture{0};
     std::vector<std::pair<GLenum, GLuint>> textureBinds; // (active unit, texture)
+    std::map<GLuint, std::vector<GLenum>> drawBuffers;   // framebuffer -> its DrawBuffers list
     std::map<GLuint, GLint> textureFormats;              // internal format of each TexImage2D
     std::map<GLuint, GLint> minFilters;                  // GL_TEXTURE_MIN_FILTER of each texture
     std::map<GLuint, GLint> magFilters;                  // GL_TEXTURE_MAG_FILTER of each texture
@@ -371,6 +372,11 @@ inline void APIENTRY fakeBindFramebuffer(GLenum /*target*/, GLuint framebuffer) 
 inline void APIENTRY fakeFramebufferTexture2D(GLenum /*target*/, GLenum /*attachment*/,
                                               GLenum /*textarget*/, GLuint /*texture*/,
                                               GLint /*level*/) {}
+inline void APIENTRY fakeDrawBuffers(GLsizei n, const GLenum* buffers) {
+    // Kept by the framebuffer bound at the call, as GL keeps it.
+    g.drawBuffers[g.boundFramebuffer] = std::vector<GLenum>(buffers, buffers + n);
+    g.trace.emplace_back("DrawBuffers " + std::to_string(g.boundFramebuffer));
+}
 inline GLenum APIENTRY fakeCheckFramebufferStatus(GLenum /*target*/) {
     return GL_FRAMEBUFFER_COMPLETE;
 }
@@ -519,6 +525,7 @@ inline void installFakeGl() {
     gl::DeleteFramebuffers = &fakeDeleteFramebuffers;
     gl::BindFramebuffer = &fakeBindFramebuffer;
     gl::FramebufferTexture2D = &fakeFramebufferTexture2D;
+    gl::DrawBuffers = &fakeDrawBuffers;
     gl::CheckFramebufferStatus = &fakeCheckFramebufferStatus;
     gl::ActiveTexture = &fakeActiveTexture;
     gl::BindTexture = &fakeBindTexture;

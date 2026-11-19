@@ -221,6 +221,15 @@ An outline, then saturation, contrast, tint and a vignette, set by `engine::Post
 outline (M4.6c) reads the scene's depth texture: a dark line where the distance jumps between
 neighboring pixels, fading out between `outlineStart` and `outlineEnd` metres.
 
+The crease line (M4.6f) reads a second texture of the target, each pixel's world normal:
+`objects.frag` writes it at output location 1, packed into 0..1 with alpha 0 so that blended
+glass leaves it alone, and `sky.frag` writes mid gray, the zero vector, for "no surface". A
+dark line is drawn where a neighbour's normal is turned away by more than about 55 degrees
+and fully from about 80, so a box's edges get one and an eight-sided coin's facets do not. Both
+faces must be two pixels wide at the edge: a single pixel of another face, as the seams
+between flush boxes leave, draws nothing. It is 0.6 of the depth line's strength and fades
+and switches off with it.
+
 ### `ui.vert` / `ui.frag`: the interface (M4.17)
 
 One shared unit quad placed by `uRect` in canvas units. The fragment shader works out a signed

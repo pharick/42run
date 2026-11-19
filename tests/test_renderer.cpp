@@ -351,8 +351,8 @@ TEST_CASE("endFrame draws every submitted item grouped by mesh", "[engine][rende
         // The palette on unit 0 and the emissive light mask on unit 1: each sampler uniform
         // names its unit and each unit holds a different texture.
         // The two samplers once each; the zone and light counts twice each (the solids, then 0
-        // for the overlays); and the post pass's scene and depth samplers.
-        REQUIRE(g.ints.size() == 8);
+        // for the overlays); and the post pass's scene, depth and normal samplers.
+        REQUIRE(g.ints.size() == 9);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocPalette, 0}) == 1);
         CHECK(std::ranges::count(g.ints, std::pair<GLint, int>{kLocEmissiveLightMask, 1}) == 1);
         // What a unit holds when the frame ends is its last bind: the target's two textures are

@@ -17,7 +17,10 @@ in vec2 vUv;
 in float vBrightness;
 in vec3 vWorldPos;
 
-out vec4 fragColor;
+// The off-screen target has two color textures (RenderTarget): the scene, and each pixel's
+// surface normal, which the post pass draws its crease lines from.
+layout(location = 0) out vec4 fragColor;
+layout(location = 1) out vec4 fragNormal;
 
 // The toon ramp: three flat bands by n.l
 const float kRampShadowBelow = 0.25;
@@ -94,4 +97,8 @@ void main()
     float alpha = mix(opacity, kAlphaCeiling, grazing);
 
     fragColor = vec4(mix(mix(litColor, baseColor, emissive), uFogColor, 1 - fog), alpha);
+    // The unit world normal, -1..1 packed into 0..1. Alpha 0 on purpose: the glass draws are
+    // blended by source alpha, so glass leaves the normal under it as it is, and the solid
+    // draws, with blending off, write it whatever the alpha.
+    fragNormal = vec4(normal * 0.5 + 0.5, 0.0);
 }

@@ -1,6 +1,7 @@
 // M4.6: engine::RenderTarget, the off-screen target the scene is drawn into, through a scripted
 // fake GL table: what it creates and attaches, what it does when the driver says the framebuffer
-// is not complete, and that it owns its three GL objects across moves.
+// is not complete, and that it owns its GL objects across moves. M4.6f: a second color texture
+// for the surface normals, and the draw buffers that send a shader's two outputs to the two.
 
 #include "engine/gl/gl.hpp"
 #include "engine/gpu/render_target.hpp"
@@ -50,6 +51,8 @@ struct FakeGl {
     std::vector<GLenum> bindTargets;       // the target of every BindTexture
     std::vector<TexImage> images;
     std::vector<Attachment> attachments;
+    std::map<GLuint, std::vector<GLenum>> drawBuffers; // framebuffer -> its DrawBuffers list
+    int drawBufferCalls{0};
     std::map<GLuint, std::map<GLenum, GLint>> params; // texture -> pname -> value
     GLenum status{GL_FRAMEBUFFER_COMPLETE};           // what CheckFramebufferStatus answers
     int statusChecks{0};
@@ -126,6 +129,10 @@ void APIENTRY fakeFramebufferTexture2D(GLenum /*target*/, GLenum attachment, GLe
                              .texture = texture,
                              .level = level});
 }
+void APIENTRY fakeDrawBuffers(GLsizei n, const GLenum* buffers) {
+    ++g.drawBufferCalls;
+    g.drawBuffers[g.boundFramebuffer] = std::vector<GLenum>(buffers, buffers + n);
+}
 GLenum APIENTRY fakeCheckFramebufferStatus(GLenum /*target*/) {
     ++g.statusChecks;
     g.checkedFramebuffer = g.boundFramebuffer;
@@ -147,6 +154,7 @@ void installFakeGl() {
     gl::TexImage2D = &fakeTexImage2D;
     gl::TexParameteri = &fakeTexParameteri;
     gl::FramebufferTexture2D = &fakeFramebufferTexture2D;
+    gl::DrawBuffers = &fakeDrawBuffers;
     gl::CheckFramebufferStatus = &fakeCheckFramebufferStatus;
     gl::GetError = &fakeGetError;
 }
@@ -183,7 +191,7 @@ GLint paramOf(GLuint texture, GLenum pname) {
 
 } // namespace
 
-TEST_CASE("RenderTarget::create builds a framebuffer over a color and a depth texture",
+TEST_CASE("RenderTarget::create builds a framebuffer over a color, a normal and a depth texture",
           "[engine][render_target]") {
     installFakeGl();
     {
@@ -191,11 +199,13 @@ TEST_CASE("RenderTarget::create builds a framebuffer over a color and a depth te
         CHECK(target.width() == 1280);
         CHECK(target.height() == 720);
         REQUIRE(g.liveFramebuffers.size() == 1);
-        REQUIRE(g.liveTextures.size() == 2);
+        REQUIRE(g.liveTextures.size() == 3);
         CHECK(target.colorTexture() != 0);
         CHECK(target.depthTexture() != 0);
+        CHECK(target.normalTexture() != 0);
         CHECK(target.colorTexture() != target.depthTexture());
-        CHECK(g.liveTextures == std::set<GLuint>{target.colorTexture(), target.depthTexture()});
+        CHECK(g.liveTextures == std::set<GLuint>{target.colorTexture(), target.depthTexture(),
+                                                 target.normalTexture()});
         const GLuint fbo = *g.liveFramebuffers.begin();
 
         SECTION("the color texture is RGBA8 at the target's size, with no pixels to upload") {
@@ -207,6 +217,30 @@ TEST_CASE("RenderTarget::create builds a framebuffer over a color and a depth te
             CHECK(color->width == 1280);
             CHECK(color->height == 720);
             CHECK_FALSE(color->hasPixels);
+        }
+        SECTION("the normal texture is RGBA8 at the same size: half a degree is plenty") {
+            const TexImage* normal = imageOf(target.normalTexture());
+            REQUIRE(normal != nullptr);
+            CHECK(normal->internalFormat == GL_RGBA8);
+            CHECK(normal->format == GL_RGBA);
+            CHECK(normal->type == GL_UNSIGNED_BYTE);
+            CHECK(normal->width == 1280);
+            CHECK(normal->height == 720);
+            CHECK_FALSE(normal->hasPixels);
+            // Compared texel against texel in the post pass, never blended between two: a
+            // blend of two normals at an edge would be a third direction.
+            CHECK(paramOf(target.normalTexture(), GL_TEXTURE_MIN_FILTER) == GL_NEAREST);
+            CHECK(paramOf(target.normalTexture(), GL_TEXTURE_MAG_FILTER) == GL_NEAREST);
+            CHECK(paramOf(target.normalTexture(), GL_TEXTURE_WRAP_S) == GL_CLAMP_TO_EDGE);
+            CHECK(paramOf(target.normalTexture(), GL_TEXTURE_WRAP_T) == GL_CLAMP_TO_EDGE);
+        }
+        SECTION("a shader's two outputs go to the two color textures, chosen once") {
+            // The framebuffer keeps the choice, so one call at creation, with it bound.
+            CHECK(g.drawBufferCalls == 1);
+            REQUIRE(g.drawBuffers.contains(fbo));
+            CHECK(g.drawBuffers.at(fbo) ==
+                  std::vector<GLenum>{GL_COLOR_ATTACHMENT0, GL_COLOR_ATTACHMENT1});
+            CHECK_FALSE(g.drawBuffers.contains(0)); // the window's is left alone
         }
         SECTION("the depth texture is 24-bit depth at the same size") {
             const TexImage* depth = imageOf(target.depthTexture());
@@ -236,7 +270,7 @@ TEST_CASE("RenderTarget::create builds a framebuffer over a color and a depth te
             CHECK(paramOf(target.depthTexture(), GL_TEXTURE_MAG_FILTER) == GL_NEAREST);
         }
         SECTION("each is attached to the new framebuffer at level 0, and the status is checked") {
-            REQUIRE(g.attachments.size() == 2);
+            REQUIRE(g.attachments.size() == 3);
             const auto attached = [&](GLenum point) {
                 for (const Attachment& a : g.attachments) {
                     if (a.attachment == point) {
@@ -247,14 +281,18 @@ TEST_CASE("RenderTarget::create builds a framebuffer over a color and a depth te
             };
             const Attachment color = attached(GL_COLOR_ATTACHMENT0);
             const Attachment depth = attached(GL_DEPTH_ATTACHMENT);
+            const Attachment normal = attached(GL_COLOR_ATTACHMENT1);
             CHECK(color.texture == target.colorTexture());
             CHECK(depth.texture == target.depthTexture());
+            CHECK(normal.texture == target.normalTexture());
             CHECK(color.framebuffer == fbo);
             CHECK(depth.framebuffer == fbo);
+            CHECK(normal.framebuffer == fbo);
             CHECK(color.level == 0);
             CHECK(depth.level == 0);
+            CHECK(normal.level == 0);
             CHECK(g.statusChecks == 1);
-            CHECK(g.checkedFramebuffer == fbo); // after both attachments, on this framebuffer
+            CHECK(g.checkedFramebuffer == fbo); // after the attachments, on this framebuffer
         }
         SECTION("create leaves the window as the draw target") {
             CHECK(g.boundFramebuffer == 0);
@@ -317,31 +355,35 @@ TEST_CASE("RenderTarget owns its GL objects across moves", "[engine][render_targ
     RenderTarget a = made(800, 600);
     const GLuint color = a.colorTexture();
     const GLuint depth = a.depthTexture();
+    const GLuint normal = a.normalTexture();
     const std::set<GLuint> framebuffers = g.liveFramebuffers;
 
     SECTION("move construction transfers them and empties the source") {
         const RenderTarget b(std::move(a));
         CHECK(b.colorTexture() == color);
         CHECK(b.depthTexture() == depth);
+        CHECK(b.normalTexture() == normal);
         CHECK(b.width() == 800);
         CHECK(b.height() == 600);
-        CHECK(a.colorTexture() == 0); // NOLINT(bugprone-use-after-move): the point of the test
-        CHECK(a.depthTexture() == 0); // NOLINT(bugprone-use-after-move)
-        CHECK(a.width() == 0);        // NOLINT(bugprone-use-after-move)
-        CHECK(a.height() == 0);       // NOLINT(bugprone-use-after-move)
+        CHECK(a.colorTexture() == 0);  // NOLINT(bugprone-use-after-move): the point of the test
+        CHECK(a.depthTexture() == 0);  // NOLINT(bugprone-use-after-move)
+        CHECK(a.normalTexture() == 0); // NOLINT(bugprone-use-after-move)
+        CHECK(a.width() == 0);         // NOLINT(bugprone-use-after-move)
+        CHECK(a.height() == 0);        // NOLINT(bugprone-use-after-move)
         CHECK(g.liveFramebuffers == framebuffers); // nothing created, nothing deleted
-        CHECK(g.liveTextures == std::set<GLuint>{color, depth});
+        CHECK(g.liveTextures == std::set<GLuint>{color, depth, normal});
     }
     SECTION("move assignment releases the target's own objects first") {
         RenderTarget c = made(320, 240);
         CHECK(g.liveFramebuffers.size() == 2);
-        CHECK(g.liveTextures.size() == 4);
+        CHECK(g.liveTextures.size() == 6);
         c = std::move(a);
         CHECK(c.colorTexture() == color);
         CHECK(c.depthTexture() == depth);
+        CHECK(c.normalTexture() == normal);
         CHECK(c.width() == 800);
         CHECK(g.liveFramebuffers == framebuffers); // c's old framebuffer is gone
-        CHECK(g.liveTextures == std::set<GLuint>{color, depth});
+        CHECK(g.liveTextures == std::set<GLuint>{color, depth, normal});
     }
     SECTION("a resize is a new target assigned over the old one: no object left behind") {
         // What Renderer::beginFrame does when the window changes size.
@@ -349,7 +391,7 @@ TEST_CASE("RenderTarget owns its GL objects across moves", "[engine][render_targ
         CHECK(a.width() == 1600);
         CHECK(a.height() == 900);
         CHECK(g.liveFramebuffers.size() == 1);
-        CHECK(g.liveTextures.size() == 2);
+        CHECK(g.liveTextures.size() == 3);
         CHECK(a.colorTexture() != color);
     }
     CHECK(g.staleDeletes == 0);
@@ -370,7 +412,7 @@ TEST_CASE("A moved-from RenderTarget deletes nothing", "[engine][render_target]"
 // ------------------------------------------------------------------ the textures as samplers
 // M4.19f: the post pass binds the two textures through the target, as it binds an image through
 // Texture::bind, in place of raw GL calls with the target's ids.
-TEST_CASE("RenderTarget binds its color and its depth texture to the unit it is given",
+TEST_CASE("RenderTarget binds its color, depth and normal texture to the unit it is given",
           "[engine][render_target]") {
     installFakeGl();
     const RenderTarget target = made(320, 200);
@@ -380,9 +422,11 @@ TEST_CASE("RenderTarget binds its color and its depth texture to the unit it is 
     SECTION("each texture lands on its own unit, as a 2D texture") {
         target.bindColorTexture(2);
         target.bindDepthTexture(3);
+        target.bindNormalTexture(7);
         CHECK(g.unitTextures == std::map<GLenum, GLuint>{{GL_TEXTURE2, target.colorTexture()},
-                                                         {GL_TEXTURE3, target.depthTexture()}});
-        CHECK(g.bindTargets == std::vector<GLenum>{GL_TEXTURE_2D, GL_TEXTURE_2D});
+                                                         {GL_TEXTURE3, target.depthTexture()},
+                                                         {GL_TEXTURE7, target.normalTexture()}});
+        CHECK(g.bindTargets == std::vector<GLenum>{GL_TEXTURE_2D, GL_TEXTURE_2D, GL_TEXTURE_2D});
     }
     SECTION("the unit is an index: 0 is GL_TEXTURE0") {
         target.bindDepthTexture(0);
@@ -396,10 +440,12 @@ TEST_CASE("RenderTarget binds its color and its depth texture to the unit it is 
         const GLuint framebuffer = g.boundFramebuffer;
         target.bindColorTexture(2);
         target.bindDepthTexture(3);
+        target.bindNormalTexture(7);
         CHECK(g.boundFramebuffer == framebuffer);
-        CHECK(g.liveTextures.size() == 2);
+        CHECK(g.liveTextures.size() == 3);
         CHECK(g.liveFramebuffers.size() == 1);
-        CHECK(g.images.size() == 2); // no storage is made again
+        CHECK(g.images.size() == 3);   // no storage is made again
+        CHECK(g.drawBufferCalls == 1); // nor the draw buffers chosen again
     }
     SECTION("a target that took over another's objects binds those") {
         RenderTarget first = made(64, 64);

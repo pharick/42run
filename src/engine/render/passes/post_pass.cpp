@@ -26,8 +26,10 @@ void PostPass::draw(const FrameView& view, const PostSettings& settings, const R
     shader_.use();
     target.bindColorTexture(kSceneColorTextureUnit);
     target.bindDepthTexture(kSceneDepthTextureUnit);
+    target.bindNormalTexture(kSceneNormalTextureUnit);
     shader_.setInt("uScene", kSceneColorTextureUnit);
     shader_.setInt("uDepth", kSceneDepthTextureUnit);
+    shader_.setInt("uNormal", kSceneNormalTextureUnit);
     shader_.setFloat("uVignette", settings.vignette);
     shader_.setFloat("uSaturation", settings.saturation);
     shader_.setFloat("uContrast", settings.contrast);

@@ -2012,3 +2012,36 @@ hour in `test_sky.cpp`, the view handing them on, and a renderer that fails clea
 without the mask. The fakes' uniform table grew by two names. The skyline closes the
 planned work of M4; what is left is packaging.
 
+**2026-11-19 note (M4.6f, the crease line):** an optional entry the user picked up; briefed
+with a warning that it would draw far more than the box edges the plan had in mind, then
+written by Claude on request, `objects.frag`, `sky.frag` and `post.frag` with it. The
+normal is the world one, which `objects.frag` already had: the test compares neighbours,
+so the space does not matter and no view matrix is needed. Three things keep the second
+color texture right without an extra GL call. The sky writes the zero vector, packed as
+mid gray, since an output a shader leaves out is undefined; the post pass draws no crease
+against it, and the depth line has that silhouette anyway. The normal is written with
+alpha 0, so the glass draws, blended by source alpha, leave what is under them, while the
+solid draws, with blending off, ignore the alpha. And the one clear with the horizon
+colour is harmless only because the sky then covers the whole target. `glDrawBuffers` is
+the one new entry point, called once when the target is made: the framebuffer keeps the
+choice, and the window's is untouched.
+
+The first version compared each pixel with its four neighbours. The user ran it and saw
+the lines of the floor flicker. The cause was older than the step: floor tiles are boxes
+laid flush, and along every seam the side face between two tiles wins a pixel here and
+there against the tops. Those pixels have always been there, a slightly different shade,
+which is the thin grid the floor shows. Read as normals each is a 90 degree crease, so
+every seam got black dashes that moved with the camera. The rule that cures it asks for
+two pixels of face on each side: the neighbour's normal must go on one pixel further, and
+this pixel's must also be the one behind it. A one-pixel sliver fails both ways. Seen
+before and after on the same piece of floor: black dashes along the seams, then the even
+thin lines the floor had before the step. The price is that a face narrower than two
+pixels draws no crease, which also quiets far railings; its silhouette still has the
+depth line. The thresholds, 0.45 to 0.85 as one minus the cosine, sit between an
+eight-sided prism's 45 degrees (0.29) and a box's 90 (1.0), and are constants of the
+shader for now. Seen on the real program: lines along the edges of benches, the blocks
+of trees, pillars, the arch and the rim of a coin; none between a coin's facets or on the
+runner's limbs. Tests: the target's third texture, its attachment and the draw buffers;
+the post pass binding the normals on a unit of their own; and each shader's contract,
+the sliver rule included. The fakes learned `glDrawBuffers` and one more uniform name.
+

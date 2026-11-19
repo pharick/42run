@@ -315,6 +315,7 @@ inline void APIENTRY fakeBindFramebuffer(GLenum /*target*/, GLuint framebuffer) 
 inline void APIENTRY fakeFramebufferTexture2D(GLenum /*target*/, GLenum /*attachment*/,
                                               GLenum /*textarget*/, GLuint /*texture*/,
                                               GLint /*level*/) {}
+inline void APIENTRY fakeDrawBuffers(GLsizei /*n*/, const GLenum* /*buffers*/) {}
 inline GLenum APIENTRY fakeCheckFramebufferStatus(GLenum /*target*/) {
     return GL_FRAMEBUFFER_COMPLETE;
 }
@@ -459,6 +460,7 @@ inline void install() {
     gl::EnableVertexAttribArray = &fakeEnableVertexAttribArray;
     gl::GenBuffers = &fakeGenBuffers;
     gl::FramebufferTexture2D = &fakeFramebufferTexture2D;
+    gl::DrawBuffers = &fakeDrawBuffers;
     gl::GenFramebuffers = &fakeGenFramebuffers;
     gl::GenTextures = &fakeGenTextures;
     gl::GenVertexArrays = &fakeGenVertexArrays;

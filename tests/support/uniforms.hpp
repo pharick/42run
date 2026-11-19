@@ -71,12 +71,14 @@ inline constexpr GLint kLocUiPictureMap{44};
 // sky.frag's skyline (M4.11b).
 inline constexpr GLint kLocSkyline{45};
 inline constexpr GLint kLocSkylineLights{46};
+// post.frag's crease lines (M4.6f): the target's normal texture.
+inline constexpr GLint kLocSceneNormal{47};
 
 /** A uniform's name in the shader and its location here. */
 using Entry = std::pair<std::string_view, GLint>;
 
 /** The scene's programs: objects, sky and post. */
-inline constexpr std::array<Entry, 32> kScene{{
+inline constexpr std::array<Entry, 33> kScene{{
     {"uPalette", kLocPalette},
     {"uEmissiveLightMask", kLocEmissiveLightMask},
     {"uViewProjectionMatrix", kLocViewProjection},
@@ -104,6 +106,7 @@ inline constexpr std::array<Entry, 32> kScene{{
     {"uContrast", kLocContrast},
     {"uTint", kLocTint},
     {"uDepth", kLocDepth},
+    {"uNormal", kLocSceneNormal},
     {"uNear", kLocNear},
     {"uFar", kLocFar},
     {"uOutlineStart", kLocOutlineStart},
