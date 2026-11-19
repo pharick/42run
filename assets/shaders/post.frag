@@ -30,7 +30,7 @@ const float kVignetteInner = 0.3;
 const float kVignetteOuter = 0.7071;
 const float kOutlineThresholdMin = 0.02;
 const float kOutlineThresholdMax = 0.06;
-const vec3 kOutlineColor = vec3(0.0);
+const vec3 kOutlineColor = vec3(0.0310, 0.0878, 0.0839);
 // A crease: how far a neighbour's normal is turned from this pixel's, as 1 - cos of the angle.
 // No line up to the first, the full line from the second. An eight-sided coin or limb turns 45
 // degrees from face to face (0.29) and must stay clean; a box turns 90 (1.0).

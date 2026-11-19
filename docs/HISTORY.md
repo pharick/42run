@@ -2045,3 +2045,32 @@ runner's limbs. Tests: the target's third texture, its attachment and the draw b
 the post pass binding the normals on a unit of their own; and each shader's contract,
 the sliver rule included. The fakes learned `glDrawBuffers` and one more uniform name.
 
+**2026-11-19 note (M4.13, dropped):** the user picked up the multisampled window, the last
+optional rendering entry, and dropped it on the brief. Since M4.6 the scene is drawn into
+an off-screen target and reaches the window as one full-screen triangle, and since M4.17
+the interface's quads smooth their own edges, so a multisampled window would smooth the
+inspector's wireframes and nothing in the game, at the price of a pixel-format change in
+three backends of which only one can be checked while CI is out. Two ways to smooth the
+game's own picture were named and not taken: a target of twice the size averaged in the
+post pass, which would also smooth the outline and the crease line and needs no new GL
+entry point; and a multisampled target with a resolve blit, which leaves the lines
+jagged, since they are drawn after the resolve from one depth sample a pixel. Either can
+come back as an idea; on a display of double density the edges are already fine.
+
+**2026-11-19 note (M3.8, a bench in a tree):** the user saw a bench overlapping a tree in one
+of the chunks. It was `open_space`: the left `lounge_bench` at (-4.4, 0, -6.2) stood inside
+the `planter_bench` at (-5, 0, -6) and the tree planted in it. Its twin on the right is at
+z = -2.2, clear of the right planter, so the left one moved to z = -9.8, the right one's
+place mirrored through the middle of the chunk; nothing else is there. A scan of every
+chunk for two props whose boxes overlap found eighteen more pairs, all meant or only
+boxes: trees in their planters, cars under carports, scooters in a slanted row, and trees
+turned on the spot, whose boxes grow. So no check went into the chunk tool: it could not
+tell this case from those.
+
+**2026-11-19 note (M4.6d and M4.6f, the user's tuning):** with the crease lines in, the user
+tuned the look in the running game and kept two changes: `post.outline` 1.0 where it was
+0.5, and the line's colour in `post.frag` a very dark teal, (0.031, 0.088, 0.084), where it
+was black. The tuning file must equal the struct's defaults, which a test holds, so
+`GameTuning::post.outline` went to 1.0 with it; Claude made that one-number change at
+commit time, when the test failed on the file alone.
+

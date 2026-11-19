@@ -31,7 +31,7 @@ and scaffolds glue only.
   keys wait for it (M4.25, which took in M4.6e).
   The run's look is six keys of the tuning file (M4.6d).
   The Bangkok skyline stands on the horizon, coloured by the hour (M4.11b).
-  Open: nothing planned. Optional: M4.9, M4.13. Ideas for later, not planned: M4.3,
+  Open: nothing planned. Optional: M4.9. Ideas for later, not planned: M4.3,
   M4.4.
 - **M5** has not started.
 - 55 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
@@ -45,8 +45,7 @@ In this order. Each line is the short form; the full entry sits under its milest
 
 1. **M5 Packaging**, then the evaluation README.
 
-Optional, in no order, each only if wanted: **M4.9 Sound** and **M4.13 Multisampled window**
-(after M4.17d it smooths the inspector's wireframes only).
+Optional, only if wanted: **M4.9 Sound**.
 
 Ideas for later, not planned (set aside on 2026-11-19; the entries keep what was worked out):
 **M4.3 Instanced rendering** (close to a thousand draw calls for about a hundred distinct
@@ -724,16 +723,9 @@ pooling, interleaved vs separate vertex buffers.
     comes for free.
       Done when: the sky is visible through `open_space`'s walls and a pane seen edge-on is
       not invisible.
-- [ ] **M4.13 Multisampled window** (optional). No backend asks for multisampling, so what is
-      drawn onto the window as triangles and lines is stair-stepped. Since M4.17d that is the
-      inspector's wireframes alone: the interface quads smooth their own edges, and the run
-      hud is made of them. This step is worth it only if the wireframes bother. Ask for 4 samples in each pixel format: Cocoa
-      (`NSOpenGLPFASampleBuffers`, `NSOpenGLPFASamples`), WGL (`WGL_SAMPLE_BUFFERS_ARB`,
-      `WGL_SAMPLES_ARB`), GLX (`GLX_SAMPLE_BUFFERS`, `GLX_SAMPLES`), and fall back to none
-      when the format is refused. The scene lives in the off-screen target and stays as it is. A multisampled
-      target is a separate decision: it needs a resolve blit, and the outline reads depth.
-      **Done when** the wireframe diagonals are smooth on all three OSes and a machine without
-      multisampling still opens a window.
+- **M4.13 Multisampled window**: dropped on 2026-11-19. The scene reaches the window as one
+  full-screen triangle and the interface smooths its own edges, so it would have smoothed the
+  inspector's wireframes alone.
 - **M4.14 HUD image**: dropped on 2026-11-13. A textured quad in the HUD pass, for a painted
   title or icons; the picture mode of M4.18a does it on an interface quad instead.
 - [x] **M4.15 Runner v3 rig** (code yours; assets, tests and renders Claude's). The concept

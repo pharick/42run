@@ -31,7 +31,7 @@ struct GameTuning {
         .vignette = 0.6F,
         .saturation = 1.35F,
         .contrast = 1.15F,
-        .outline = 0.5F,
+        .outline = 1.0F,
     };
 };
 

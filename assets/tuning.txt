@@ -48,7 +48,7 @@ post.saturation 1.35
 # 1 unchanged, pivots on mid gray, up to 2
 post.contrast 1.15
 # the depth outline: 0 no line, 1 full line
-post.outline 0.5
+post.outline 1.0
 # m from the eye: the full line up to the start, none from the end on; the end above the start
 post.outlineStart 20
 post.outlineEnd 45
