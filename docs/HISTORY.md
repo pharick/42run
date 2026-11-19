@@ -1956,3 +1956,11 @@ freezes a run in the middle of anything, so she can be in the air, the close cam
 inside what she has just passed, and the camera would have to travel back while the run
 already goes on. The pause stays as it is.
 
+**2026-11-19 note (M4.3 and M4.4, set aside; M4.18 ticked):** the user took instanced
+rendering and the shadow map out of the queue: "will not do, put in ideas for future".
+Nothing was built for either. Their entries stay under M4, unticked and marked as ideas,
+with what was worked out for them: the draw-call count of 2026-11-12 for the one, glass
+kept out of the shadow pass for the other. What is open is the skyline of M4.11b and the
+packaging of M5. The same day the parent box of M4.18 was ticked: its four parts had been
+done since M4.24, and the box had been left open by oversight.
+

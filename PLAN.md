@@ -8,7 +8,7 @@ the platform layer is hand-written per OS (Cocoa on macOS, Win32 on Windows, X11
 — no GLFW, no SDL. Educational project: you write the code; Claude Code explains, reviews
 and scaffolds glue only.
 
-## Where it stands (2026-11-16)
+## Where it stands (2026-11-19)
 
 - **M0 to M2** are done and tagged `v0.2-mandatory`: three native backends, the GL loader, the
   math, shaders, meshes, textures, and a complete runner on colored cubes.
@@ -22,15 +22,15 @@ and scaffolds glue only.
   distance-field font, with the run hud in the same font. The housekeeping of M4.19 is done,
   the drawing left `Game` for `GameView` (M4.20), the renderer is four pass classes under
   one frame (M4.21), and `src/engine` and `src/game` are in folders by layer (M4.22). The
-  story has its first two pieces: Mint's eight faces as framed picture quads (M4.18a), and
-  her face beside a speech bubble (M4.18b), and a narrator that picks what she says from
-  `story.txt` by what happens in the run and by its seed (M4.18c). Coins are the one pickup,
+  story is in: Mint's eight faces as framed picture quads (M4.18a), her face beside a
+  speech bubble (M4.18b), and a narrator that picks what she says from `story.txt` by what
+  happens in the run and by its seed (M4.18c). Coins are the one pickup,
   in lines that rise over the obstacles a jump clears and weave between lanes (M4.23).
   A hit from above is a stumble that slows the run, and Mint calls it a near miss (M4.24,
   M4.18d). A change of screen blends the look and slides the interface, and the screen's
   keys wait for it (M4.25, which took in M4.6e).
   The run's look is six keys of the tuning file (M4.6d).
-  Open: M4.3, M4.4 and M4.11b. Optional: M4.6f, M4.9, M4.13.
+  Open: M4.11b. Optional: M4.6f, M4.9, M4.13. Ideas for later, not planned: M4.3, M4.4.
 - **M5** has not started.
 - 54 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -41,15 +41,17 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
-   distinct meshes; measure again at the step.
-2. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-3. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-4. **M5 Packaging**, then the evaluation README.
+1. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+2. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
 inspector's wireframes only).
+
+Ideas for later, not planned (set aside on 2026-11-19; the entries keep what was worked out):
+**M4.3 Instanced rendering** (close to a thousand draw calls for about a hundred distinct
+meshes) and **M4.4 Shadow map** (glass stays out of it, so sun reaches through windows). If
+both are ever done, instancing goes first: shadows double the draw calls it removes.
 
 Why this order: the coins of M4.23, the stumble of M4.24 and the screen transitions of
 M4.25 came first because they change how a run plays and ends, and the art pass after them
@@ -60,8 +62,8 @@ older layer go before more is drawn through the interface pass. The story's bubb
 interface's quads and text. The slide that was to finish the obstacle taxonomy was dropped
 on 2026-11-19: the game has three obstacle classes. The post keys of M4.6d came before the
 art pass because that pass is where the look and the pattern set get tuned by play.
-Instancing comes before shadows, which double the draw calls it removes. The fade between
-looks was to wait until the picture is otherwise final; it moved up into M4.25 when the
+Instancing and the shadow map were next and were set aside on 2026-11-19 as ideas for later.
+The fade between looks was to wait until the picture is otherwise final; it moved up into M4.25 when the
 screens' keys were tied to it.
 
 ## How to use this plan with Claude Code
@@ -587,14 +589,16 @@ pooling, interleaved vs separate vertex buffers.
       spawn.
 - [x] **M4.2 Fixed timestep** (120 Hz accumulator, interpolated render).
       Done when: lane changes identical at 30 and 144 fps.
-- [ ] **M4.3 Instanced rendering** (per-instance `mat4`, divisor 1, `glDrawElementsInstanced`).
+- **M4.3 Instanced rendering**, an idea for later, not planned since 2026-11-19 (per-instance
+      `mat4`, divisor 1, `glDrawElementsInstanced`).
       The menu frame on 2026-11-12: 863 meshes submitted, 948 draw calls, 52 of them blended,
       96 VAO binds. That was before the 33 rig parts and the interface quads, each a draw of
       its own: measure again when the step starts. A mesh with a blended tail needs two
       instanced draws, one per index range.
       Done when: the scene's draw calls fall to about one per distinct mesh, near the count
       of VAO binds, and the Debug frame time drops measurably.
-- [ ] **M4.4 Shadow map** (ortho sun fitted to next 30 m, PCF 3×3, slope-scaled bias).
+- **M4.4 Shadow map**, an idea for later, not planned since 2026-11-19 (ortho sun fitted to
+      next 30 m, PCF 3×3, slope-scaled bias).
       Glass stays out of the shadow pass: draw `opaqueIndexCount()` only, and the sun reaches
       through windows and the skybridge roof for free.
       Done when: runner shadow follows the jump, no acne.
@@ -879,7 +883,7 @@ pooling, interleaved vs separate vertex buffers.
       dark one of a screen. When the first run starts, the camera travels to the chase view
       and the two turn back on the transition's clock of M4.25, with no cut. A retry and a
       pause never show the shot. The placement is tuned for a 16:9 window.
-- [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
+- [x] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
       draft of the lines, tests and docs Claude's). The runner is Mint, a 42 Bangkok student
       late for her evaluation. Her face and a speech bubble sit in the top left corner and
       comment on the run. No ending: the run never reaches the evaluation. The kitten is
