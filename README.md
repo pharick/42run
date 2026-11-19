@@ -10,9 +10,10 @@ a jointed runner with a kitten beside her, coins, obstacle patterns read from a 
 and screens that light the rooms. M4 so far: distance fog, a fixed 120 Hz step, origin rebasing,
 daylight per room, a gradient sky with a day cycle, transparent glass, a post-process pass with
 an outline and a color grade, a fall when a run ends, and the menu, pause and game-over screens
-as panels in a distance-field font, with a best distance. Still open: a round of housekeeping,
-the story (portraits and speech bubbles), the slide, the M3.8 art pass, instancing and a shadow
-map. The last tag is `v0.2-mandatory`: every mandatory element of the subject, on colored cubes.
+as panels in a distance-field font, with a best distance. Mint, the narrator, speaks from a
+portrait and a speech bubble; coins lie in lines that rise over the obstacles; a jump that
+comes down on an obstacle is a stumble, not a crash; and a change of screen slides in. Still
+open: the M3.8 art pass, instancing and a shadow map. The last tag is `v0.2-mandatory`: every mandatory element of the subject, on colored cubes.
 The milestones and their "done when" checks are in [PLAN.md](PLAN.md), with the subject
 checklist and the feature behind each line as its appendix; how each finished step was really
 built is in [docs/HISTORY.md](docs/HISTORY.md).

@@ -29,7 +29,7 @@ and scaffolds glue only.
   A hit from above is a stumble that slows the run, and Mint calls it a near miss (M4.24,
   M4.18d). A change of screen blends the look and slides the interface, and the screen's
   keys wait for it (M4.25, which took in M4.6e).
-  Open: M4.3, M4.4, M4.6d, M4.8, M4.11b and M4.15d. Optional: M4.6f, M4.9, M4.13, M4.17e.
+  Open: M4.3, M4.4, M4.6d and M4.11b. Optional: M4.6f, M4.9, M4.13, M4.17e.
 - **M5** has not started.
 - 53 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -40,19 +40,15 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
-   enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
-   set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-2. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
-3. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+1. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-4. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
-   list is under the entry. It comes after the slide so the walk sees every obstacle class.
-5. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+2. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+   list is under the entry.
+3. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-6. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-7. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-8. **M5 Packaging**, then the evaluation README.
+4. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+5. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+6. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
@@ -60,13 +56,13 @@ inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player
 panel).
 
 Why this order: the coins of M4.23, the stumble of M4.24 and the screen transitions of
-M4.25 came first because they change how a run plays and ends, and the slide and the art
-pass after them should meet the game as it will be. The housekeeping of M4.19, the
+M4.25 came first because they change how a run plays and ends, and the art pass after them
+should meet the game as it will be. The housekeeping of M4.19, the
 view of M4.20, the passes of M4.21 and the folders of M4.22 came first and are done, because
 every step after them adds drawing: none of it should land in `Game`, and M4.17d let a whole
 older layer go before more is drawn through the interface pass. The story's bubble needs the
-interface's quads and text. Then the slide finishes the obstacle taxonomy. The post keys
-come before the art pass because that pass is where the look and the pattern set get tuned
+interface's quads and text. The slide that was to finish the obstacle taxonomy was dropped
+on 2026-11-19: the game has three obstacle classes. The post keys come before the art pass because that pass is where the look and the pattern set get tuned
 by play. Instancing comes before shadows, which double the draw calls it removes. The fade
 between looks was to wait until the picture is otherwise final; it moved up into M4.25 when
 the screens' keys were tied to it.
@@ -517,9 +513,10 @@ chunk prefabs are the track. No new engine features.
       class, on the ground and from the air; the kitten on a ramp and on the stairs.
       Done when: every chunk has been walked in the inspect mode by day and by night, and what
       was found is fixed in the data or filed as a step.
-- [x] **M3.9 Obstacle taxonomy**: every obstacle reads at a glance as one of four classes with a
+- [x] **M3.9 Obstacle taxonomy**: every obstacle reads at a glance as one of three classes with a
       fixed top: **hop** 0.5 m (at most 1.0 m deep), **hurdle** 1.0 m (at most 0.6 m deep),
-      **dodge** at least 1.8 m, **slide** underside 1.1 m (M4.8). No obstacle top in the dead band
+      **dodge** at least 1.8 m. A fourth, **slide** with its underside at 1.1 m, was planned as
+      M4.8 and dropped on 2026-11-19. No obstacle top in the dead band
       (1.05, 1.8): it would look jumpable and not be. The jump (apex 1.25 m, 0.6 s) is above a
       hop for 0.46 s and above a hurdle for 0.27 s, so at 8 m/s the timing window is about 0.37 s
       over a hop and 0.14 s over a hurdle (`window = T * sqrt(1 - top / apex) - (depth + 0.4) / v`).
@@ -568,9 +565,8 @@ chunk prefabs are the track. No new engine features.
       Done when: test_lanes, test_pattern, test_obstacles and test_game cover hop vs hurdle
       (classes from the real kit: hops box/cone_bar/poufs, hurdles barrier/barricade/crate/
       turnstile), and a run at difficulty 0 spawns hops before hurdles.
-      Then **M4.8 Slide** extends the same enum with `Slide` and the glyph `S`: a `duct` (and the
-      half-open `shutter`) with its underside at 1.1 m, which `json2kit.py --check` will hold to a
-      slide band the same way.
+      A fourth class, `Slide` with the glyph `S`, was to extend the same enum in M4.8; that
+      step was dropped on 2026-11-19, so the enum is complete as it is.
 - [x] **M3.13 Lights from live obstacles** (yours; Claude writes the tests): `kit.txt` gives the
       `kiosk` a `light` line, and nothing reads it. `Game::render` gathers point lights only
       from chunk placements, and a chunk may not place an obstacle, so a spawned kiosk glows
@@ -642,10 +638,6 @@ pooling, interleaved vs separate vertex buffers.
       draws a line where neighbors disagree. One new GL entry point, `glDrawBuffers`, and a
       third texture on the target. Only if the creases are missed in play.
 - [x] **M4.7 Menu / pause / game-over** (mesh-text screens, best distance saved next to the exe).
-- [ ] **M4.8 Slide** (Down → 0.8 m AABB for 0.5 s). After M3.12: `CellKind` gains `Slide` and
-      the patterns the glyph `S`. Assets, Claude's: a `duct` with its underside at 1.1 m, the
-      half-open `shutter`, and a slide band in `json2kit.py --check` beside hop, hurdle and dodge.
-      Done when: a row of `S` cells is passable only by sliding, and a jump into it ends the run.
 - [ ] **M4.9 Sound** (optional; behind `Platform::playSound`, or miniaudio declared in README).
 - [x] **M4.10 Daylight from openings**: light comes from outside through openings; everything
       else is a lamp. Three rules: (1) one outside light level for the world; (2) a place's
@@ -750,7 +742,8 @@ pooling, interleaved vs separate vertex buffers.
         on a spring, so it lags and settles. One critically damped spring helper serves both
         (Claude tests it for frame-rate independence). **Done when** the landing and the lane
         change visibly settle instead of snapping, at 30, 60 and 144 fps alike.
-      - **M4.15d Slide pose**: open, listed after this entry.
+      - **M4.15d Slide pose**: dropped with M4.8 on 2026-11-19. The `slide` reference pose
+        stays in `RUNNER_POSES` and on the render sheet; the rig does not use it.
       - [x] **M4.15e Fall** (added 2026-11-13). A crash plays a fall instead of freezing the
         run pose. The runner is knocked back, never forward: the obstacle is ahead, the track
         behind is empty, and the chase camera looks from behind. Four keys as targets, like
@@ -771,9 +764,6 @@ pooling, interleaved vs separate vertex buffers.
         within 1 cm, and a retry stands up at once.
         Left for later: a crash that lands on top of an obstacle, and a trip forward over a
         hop.
-- [ ] **M4.15d Slide pose** (yours; after M4.8). The `slide` reference pose of
-      `RUNNER_POSES`, hips at 0.32 m, blended in and out over 0.1 s with the jump's smoothstep.
-      **Done when** the runner's silhouette fits under the 0.8 m slide box for the whole slide.
 - [x] **M4.16 Kitten v2 rig** (code yours; assets, tests and renders Claude's). The concept
       sheet's companion (black kitten, big ears, amber eyes, teal collar with a silver tag,
       cream socks, a question-mark tail) as eighteen rigid parts on twelve meshes, in the kit

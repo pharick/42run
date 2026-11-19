@@ -636,13 +636,13 @@
       "category": "collectibles",
       "verts": 32,
       "tris": 52,
-      "size": [0.554, 0.554, 0.1],
-      "bounds_min": [-0.277, -0.307, -0.04],
-      "bounds_max": [0.277, 0.247, 0.06],
+      "size": [0.444, 0.444, 0.08],
+      "bounds_min": [-0.222, -0.246, -0.032],
+      "bounds_max": [0.222, 0.198, 0.048],
       "collider": "sphere r=0.3",
       "attach": {},
       "instanced": true,
-      "notes": "Pivot = centre (hover at y\u22481.0 and spin about Y)."
+      "notes": "Pivot = centre (hover at y\u22481.0 and spin about Y). 0.44 m across; the pickup sphere is wider."
     },
     "wall_glass": {
       "file": "models/wall_glass.obj",

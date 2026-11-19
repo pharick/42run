@@ -27,7 +27,7 @@ asset ceiling_tile models/ceiling_tile.obj 12 -1 0 -1 1 0.1 1 none
 asset chair models/chair.obj 80 -0.28 0 -0.242 0.28 0.95 0.242 box
 asset chair_stack models/chair_stack.obj 240 -0.338 0 -0.338 0.338 1.8 0.338 box
 obstacle chair_stack indoor
-asset coin models/coin.obj 52 -0.277 -0.307 -0.04 0.277 0.247 0.06 sphere 0.3
+asset coin models/coin.obj 52 -0.222 -0.246 -0.032 0.222 0.198 0.048 sphere 0.3
 asset column_white models/column_white.obj 88 -0.22 0 -0.22 0.22 3 0.22 box
 asset cone_bar models/cone_bar.obj 288 -0.83 0 -0.18 0.83 0.5 0.18 box
 obstacle cone_bar outdoor

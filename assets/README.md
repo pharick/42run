@@ -290,7 +290,7 @@ Barlow Condensed is under the SIL Open Font License 1.1: `fonts/OFL.txt`.
 
 ## What is NOT here yet
 
-* Animated screens, ducts (the slide's obstacle, M4.8), Thai pattern trims (a `lai thai` strip
+* Animated screens, Thai pattern trims (a `lai thai` strip
   texture would be the one real texture worth painting).
 * A skyline behind the windows (M4.11b).
 * Curved scenery, on purpose: the style reads better all-boxy. Only the rigs' joints are domes.

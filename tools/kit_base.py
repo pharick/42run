@@ -311,14 +311,22 @@ def build_base_kit():
     )
 
     # ---------------- COLLECTIBLE ----------------
+    # 0.44 m across: the first coin was 0.55 m, as wide as the runner's head, and a line of
+    # them hid the track. The pickup sphere keeps its 0.3 m, so a coin is as easy to take.
+    k = 0.8
     m = Mesh()
-    m.add(prism(8, 0.3, 0.06, "coin", rot=math.pi / 8).transformed(T(0, -0.03, 0) @ RX(90)))
-    m.add(box(-0.12, -0.12, -0.04, -0.04, 0.12, 0.04, "gold"))  # tiny "42" notch to catch light
-    m.add(box(0.04, -0.12, -0.04, 0.12, 0.12, 0.04, "gold"))
+    m.add(
+        prism(8, 0.3 * k, 0.06 * k, "coin", rot=math.pi / 8).transformed(
+            T(0, -0.03 * k, 0) @ RX(90)
+        )
+    )
+    # tiny "42" notch to catch light
+    m.add(box(-0.12 * k, -0.12 * k, -0.04 * k, -0.04 * k, 0.12 * k, 0.04 * k, "gold"))
+    m.add(box(0.04 * k, -0.12 * k, -0.04 * k, 0.12 * k, 0.12 * k, 0.04 * k, "gold"))
     register(
         "coin",
         "collectibles",
         m,
         collider="sphere r=0.3",
-        notes="Pivot = centre (hover at y≈1.0 and spin about Y).",
+        notes="Pivot = centre (hover at y≈1.0 and spin about Y). 0.44 m across; the pickup sphere is wider.",
     )

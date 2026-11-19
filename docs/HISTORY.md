@@ -1845,3 +1845,20 @@ player who sees it does and never waits in a run, and a handful that render righ
 a change call `harness::arrive`. New: `test_game_transitions.cpp`, and cases for
 `setUiOffset` and `mix` in the renderer's suites.
 
+**2026-11-19 note (M4.8 and M4.15d, dropped):** the user took the slide out of the plan the
+day the stumble and the screen transitions went in: "lets dont do slide". With it goes its
+pose on the rig, M4.15d, which had no other use. Nothing was built for either: `CellKind`
+never had a `Slide`, the patterns never had an `S`, and no `duct` or `shutter` was
+modelled. What stays is the `slide` entry of `RUNNER_POSES` in `tools/blender_render.py`
+and its column on the runner's render sheet, a reference pose the rig does not use. The
+game has three obstacle classes, hop, hurdle and dodge, and M3.9 and M3.12 say so now.
+The art pass of M3.8 no longer waits for a fourth.
+
+**2026-11-19 note (M4.23, a smaller coin):** the user asked for coins a little smaller. The
+coin was 0.55 m across, as wide as the runner's head, and since M4.23 they come in long
+lines. `tools/kit_base.py` builds it at 0.8 of that, 0.44 m, with its thickness and its
+notch scaled alike; 52 triangles as before. The pickup sphere, `CollectibleField::kRadius`,
+keeps its 0.3 m on purpose: every clearance and every scripted run of M4.23 is measured
+with it, and a coin that is easier to take than it looks is the kind way round. The coin
+mark on the run hud is its own shape and did not change.
+
