@@ -439,7 +439,7 @@ TEST_CASE("Font::draw queues one glyph quad per inked character along the baseli
         CHECK(out[0].cell == kCellA);
         CHECK(out[0].source == static_cast<int>(engine::UiSource::Glyph));
     }
-    SECTION("the colour fills the whole letter: no gradient, no outline") {
+    SECTION("the color fills the whole letter: no gradient, no outline") {
         const std::vector<Drawn> out = drawn(renderer, font, "A", anchor, kCap);
         REQUIRE(out.size() == 1);
         const std::array<float, 4> cream{kCream.x, kCream.y, kCream.z, kCream.w};
@@ -523,7 +523,7 @@ TEST_CASE("Font::draw aligns a line against its anchor by the width it measures"
     SECTION("right: the pen ends on the anchor") {
         CHECK_THAT(start(Font::Align::Right), Catch::Matchers::WithinAbs(80.0 - 16.25, 1e-4));
     }
-    SECTION("centre: half the width to each side") {
+    SECTION("center: half the width to each side") {
         CHECK_THAT(start(Font::Align::Center), Catch::Matchers::WithinAbs(80.0 - 8.125, 1e-4));
     }
     SECTION("a measured width is the drawn one: the last pen stops a width from the first") {

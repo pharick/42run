@@ -69,7 +69,7 @@ public:
     /** Adds `dz` to z, m; an origin rebase. Everything else is kept. */
     void rebaseOrigin(float dz) noexcept;
 
-    /** The collision box: kSize centred on x and z, standing on y, shrunk by kSkin. */
+    /** The collision box: kSize centered on x and z, standing on y, shrunk by kSkin. */
     [[nodiscard]] Aabb box() const noexcept;
     [[nodiscard]] int lane() const noexcept;
     [[nodiscard]] float x() const noexcept;

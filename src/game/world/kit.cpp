@@ -5,26 +5,11 @@
 
 #include <algorithm>
 #include <iostream>
-#include <system_error>
 #include <utility>
 
 namespace game {
 
-namespace {
-
-/** Prints "<name>:<line>: <message>" for a bad line and returns nullopt. */
-std::optional<Kit> fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << engine::parseError(name, line, message) << "\n";
-    return std::nullopt;
-}
-
-/** Prints "<name>: <message>" for something wrong with the file as a whole and returns nullopt. */
-std::optional<Kit> fail(std::string_view name, std::string_view message) {
-    std::cerr << engine::parseError(name, message) << "\n";
-    return std::nullopt;
-}
-
-} // namespace
+using engine::fail;
 
 std::string Kit::parseAsset(std::string_view line) {
     // asset <name> <file> <tris> <min x y z> <max x y z> <none|box|sphere [radius]>
@@ -263,11 +248,9 @@ std::optional<Kit> Kit::parse(std::string_view data, std::string_view name) {
 }
 
 std::optional<Kit> Kit::load(const std::filesystem::path& path) {
-    std::error_code ec;
-    const std::optional<std::string> data = engine::readTextFile(path, ec);
+    const std::optional<std::string> data = engine::loadTextFile(path);
     if (!data) {
-        std::cerr << engine::readFileError(path, ec) << "\n";
-        return std::nullopt;
+        return std::nullopt; // loadTextFile printed the reason
     }
     return parse(*data, path.string());
 }
@@ -301,6 +284,14 @@ std::optional<math::Vec3> Kit::attach(std::string_view asset,
 
 std::span<const KitAttachment> Kit::attachments() const noexcept {
     return {attachments_.data(), attachments_.size()};
+}
+
+std::optional<math::Vec3> Kit::socket(std::string_view asset, std::string_view point) const {
+    const std::optional<math::Vec3> offset = attach(asset, point);
+    if (!offset) {
+        std::cerr << "game: " << asset << " has no '" << point << "' attach line\n";
+    }
+    return offset;
 }
 
 std::optional<AssetId> Kit::resolve(std::string_view name, std::string_view owner) const {

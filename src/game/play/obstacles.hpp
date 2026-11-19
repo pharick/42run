@@ -28,11 +28,11 @@ struct ObstacleSpec {
 
 /** A placed obstacle; `live` false marks a free pool entry. */
 struct Obstacle {
-    math::Vec3 position;  // world, on the floor at its cell centre, m
+    math::Vec3 position;  // world, on the floor at its cell center, m
     Aabb box;             // world, cached at spawn; what hit() tests
     std::uint8_t spec{0}; // index into the field's spec table
     int lane{0};          // -1, 0, +1
-    std::size_t metre{0}; // cell index from its slot's entry edge
+    std::size_t cell{0};  // cell index from its slot's entry edge
     float slotZEnd{0.0F}; // the slot it belongs to, world m; for occupancyOf
     bool live{false};
     bool spent{false};  // stumbled on: hit() passes it by
@@ -50,27 +50,27 @@ struct SpawnTuning {
  * Obstacles as pooled objects on the lane grid. fill() stamps patterns into freshly placed slots
  * so that every pattern keeps a passable lane (the parser's rule) and consecutive stamps sit at
  * least the gap the earlier one asked for apart, scaled by speed. tick() retires what the
- * player has passed, hit() tests the player box, spend() takes one out of that test,
- * occupancyOf() is the grid the coin spawner reads. The spawnable kinds come from the kit's
- * `obstacle` lines; nothing here names an asset.
+ * player has passed and tips what was stumbled on, hit() tests the player box, spend() takes one
+ * out of that test, occupancyOf() is the grid the coin spawner reads. The spawnable kinds come from
+ * the kit's `obstacle` lines; nothing here names an asset.
  */
 class ObstacleField {
 public:
     static constexpr std::size_t kMaxSpecs{16};
     static constexpr std::size_t kPoolSize{64};
-    static constexpr std::size_t kRampMargin{
-        1};                                   // cells kept clear before a ramp, and at least after
+    /** Cells kept clear before a ramp, and at least that many after it. */
+    static constexpr std::size_t kRampMargin{1};
     static constexpr float kHopMaxTop{0.75F}; // m; a jumpable top at or under it is a hop
     static constexpr float kTipTime{0.3F};    // seconds a spent obstacle takes to fall flat
-    static constexpr std::uint32_t kSeedSalt{
-        0x9E3779B9U}; // xor with the run seed; not the coin stream
+    /** Xor with the run seed, so this stream is not the coins'. */
+    static constexpr std::uint32_t kSeedSalt{0x9E3779B9U};
 
     /**
      * Builds the spec table from kit.obstacles(): resolves each asset and classifies it by its
      * box top, Dodge above `maxJumpTop`, else Hop up to kHopMaxTop, else Hurdle; `seed` starts
-     * the RNG. Prints the reason and returns nullopt when an asset is missing, when there are
-     * more than kMaxSpecs, or when the kit has no jumpable kind (Hop or Hurdle) or no Dodge kind.
-     * A kit may lack hops or lack hurdles: a pattern cell of a class with no kind is dropped.
+     * the RNG. Prints the reason and returns nullopt when there are more than kMaxSpecs, or when
+     * the kit has no jumpable kind (Hop or Hurdle) or no Dodge kind. A kit may lack hops or lack
+     * hurdles: a pattern cell of a class with no kind is dropped.
      */
     [[nodiscard]] static std::optional<ObstacleField> create(const Kit& kit, SpawnTuning tuning,
                                                              float maxJumpTop, std::uint32_t seed);
@@ -80,7 +80,7 @@ public:
      * reset.
      */
     void setTuning(const SpawnTuning& tuning) noexcept;
-    /** Re-classifies every spec Jump or Dodge against `maxJumpTop`, m. */
+    /** Re-classifies every spec Hop, Hurdle or Dodge against `maxJumpTop`, m. */
     void setMaxJumpTop(float maxJumpTop) noexcept;
 
     /** Empties the pool, frontier 0, reseeds from `seed` ^ kSeedSalt. */
@@ -98,8 +98,11 @@ public:
      */
     void fill(std::span<const PlacedChunk> slots, const RunShape& run, float progress,
               float density) noexcept;
-    /** Retires obstacles Track::kRecycleMargin behind `playerZ`. */
-    void tick(float playerZ) noexcept;
+    /**
+     * One step of `deltaTime` seconds: retires obstacles Track::kRecycleMargin behind
+     * `playerZ` and advances the fall of every spent one. Never allocates.
+     */
+    void tick(float deltaTime, float playerZ) noexcept;
     /**
      * Adds `dz` to every stored world z, m: positions, boxes, slot ends, the frontier and the
      * gap mark. An origin rebase; call with the same `dz` as Track::rebaseOrigin. Never allocates.
@@ -112,11 +115,9 @@ public:
     [[nodiscard]] const Obstacle* hit(const Aabb& playerBox) const noexcept;
     /**
      * Marks `obstacle`, one of items(), as stumbled on: hit() no longer reports it, and
-     * settle() tips it over. It stays live, drawn and in the grid until it is retired.
+     * tick() tips it over. It stays live, drawn and in the grid until it is retired.
      */
     void spend(const Obstacle& obstacle) noexcept;
-    /** Advances the fall of every spent obstacle by `deltaTime` seconds. Never allocates. */
-    void settle(float deltaTime) noexcept;
     /** The slot's grid as the live obstacles fill it, built with mark(); no geometry involved. */
     [[nodiscard]] LaneOccupancy occupancyOf(const PlacedChunk& slot) const noexcept;
 
@@ -145,10 +146,10 @@ public:
     /** Outdoor for a prefab tagged `outdoor`, else Indoor. */
     [[nodiscard]] static ObstacleContext contextOf(const ChunkPrefab& prefab) noexcept;
     /**
-     * True when every j, J or D cell of `pattern` stamped at cell `metre` lands on a Free cell of
+     * True when every j, J or D cell of `pattern` stamped at `cell` lands on a Free cell of
      * `plan` and its last row is still inside the slot. Never prints.
      */
-    [[nodiscard]] static bool fits(const Pattern& pattern, std::size_t metre,
+    [[nodiscard]] static bool fits(const Pattern& pattern, std::size_t cell,
                                    const LaneOccupancy& plan) noexcept;
 
 private:
@@ -166,20 +167,20 @@ private:
     static void markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab,
                          std::size_t runUp) noexcept;
     /**
-     * Places every j, J and D cell of `pattern` from cell `metre` on, a spec per cell for
+     * Places every j, J and D cell of `pattern` from `cell` on, a spec per cell for
      * `context`; a cell with no spec of its class is dropped. False when the pool ran out.
      */
-    [[nodiscard]] bool stamp(const Pattern& pattern, std::size_t metre, const PlacedChunk& slot,
+    [[nodiscard]] bool stamp(const Pattern& pattern, std::size_t cell, const PlacedChunk& slot,
                              ObstacleContext context, LaneOccupancy& plan) noexcept;
     /** Dodge above `maxJumpTop`, else Hop up to kHopMaxTop, else Hurdle; box top in m. */
     [[nodiscard]] static CellKind kindFor(const KitAsset& asset, float maxJumpTop) noexcept;
     /**
-     * Places one obstacle of `spec` in `lane` at cell `metre` of `slot`: the grid-to-world step
-     * (x from the lane, z from the cell centre, y from the floor, the box from the asset bounds)
+     * Places one obstacle of `spec` in `lane` at `cell` of `slot`: the grid-to-world step
+     * (x from the lane, z from the cell center, y from the floor, the box from the asset bounds)
      * and the mark in `plan`. False when the pool is full.
      */
-    [[nodiscard]] bool place(std::uint8_t spec, int lane, std::size_t metre,
-                             const PlacedChunk& slot, LaneOccupancy& plan) noexcept;
+    [[nodiscard]] bool place(std::uint8_t spec, int lane, std::size_t cell, const PlacedChunk& slot,
+                             LaneOccupancy& plan) noexcept;
     /**
      * A spec index of class `wanted` allowed in `context` (its own context Any or equal), drawn
      * uniformly; nullopt when none qualifies.
@@ -201,7 +202,7 @@ private:
     std::array<Obstacle, kPoolSize> pool_{};
     std::mt19937 rng_;
     float frontier_{0.0F}; // zStart of the farthest slot filled, m
-    float clearBeforeZ_;   // world m; no cell centre spawns at a z at or above this
+    float clearBeforeZ_;   // world m; no cell center spawns at a z at or above this
 };
 
 } // namespace game

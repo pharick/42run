@@ -22,7 +22,7 @@ namespace engine {
 class UiPass {
 public:
     static constexpr float kCanvasHeight{100.0F}; // canvas units; the width is this * aspect
-    static constexpr float kAtlasSpread{8.0F};    // the spread of the font atlas in atlas texels
+    static constexpr float kUiAtlasSpread{8.0F};  // the spread of the font atlas in atlas texels
 
     /**
      * Loads the ui shader, the font atlas (fonts/ui.bmp) and the picture atlas
@@ -44,7 +44,7 @@ public:
     void draw(const FrameView& view, FrameStats& stats);
 
 private:
-    static constexpr int kListCapacity{2048}; // quads reserved; frames never allocate
+    static constexpr std::size_t kListCapacity{2048}; // quads reserved; more allocates
 
     explicit UiPass(ShaderProgram shader, Texture fontMap, Texture pictureMap);
 

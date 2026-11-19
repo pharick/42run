@@ -252,7 +252,7 @@ blending as a rectangle.
 ```glsl
 // vertex: no matrix on the position; the view ray through this corner is the corner
 // unprojected on the far plane minus the same corner on the near plane
-vRay = unproject(aPos.xy, 1.0) - unproject(aPos.xy, -1.0); // uInverseViewProjection, then / w
+vRay = unproject(aPos.xy, 1.0) - unproject(aPos.xy, -1.0); // uInverseViewProjectionMatrix, then / w
 // fragment: the sine of the ray's elevation picks the color
 float h    = normalize(vRay).y;
 float up   = smoothstep(0.0, 0.5, h);   // all zenith 30 degrees up: the camera sees about 19

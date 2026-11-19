@@ -1,6 +1,7 @@
 // game/rig/leg.hpp: solveLeg, the two-bone inverse kinematics the runner's legs and the kitten's
-// four share. Pure maths: no rig, no kit. The angles are checked by running them forward again, hip
-// to knee to ankle, and seeing where the ankle lands.
+// four share, and strideAt, the path of a foot through one stride that both gaits follow. Pure
+// maths: no rig, no kit. The angles are checked by running them forward again, hip to knee to
+// ankle, and seeing where the ankle lands.
 
 #include "engine/math/constants.hpp"
 #include "game/rig/leg.hpp"
@@ -12,6 +13,8 @@
 #include <utility>
 
 using game::LegAngles;
+using game::strideAt;
+using game::StridePoint;
 using rig::deg;
 using rig::within;
 
@@ -98,5 +101,58 @@ TEST_CASE("solveLeg puts the ankle where it is asked to", "[game][leg]") {
         const float down = (0.5F * std::cos(leg.thigh)) + (0.2F * std::cos(leg.thigh + leg.knee));
         CHECK_THAT(forward, within(0.2, 1e-4));
         CHECK_THAT(down, within(0.5, 1e-4));
+    }
+}
+
+// ------------------------------------------------------------------ the stride
+TEST_CASE("strideAt: a foot planted, then swung, back to where it landed", "[game][leg]") {
+    // The runner's stride and the kitten's, as their rigs have them.
+    const auto [stride, contact] = GENERATE(table<float, float>({{3.2F, 0.5F}, {1.4F, 0.14F}}));
+    INFO("stride " << stride << " m, contact " << contact << " m");
+    const float planted = contact / stride; // the share of the cycle on the ground
+    const float half = 0.5F * contact;
+
+    SECTION("it lands half the contact ahead of the hip, on the ground") {
+        const StridePoint landing = strideAt(0.0F, stride, contact);
+        CHECK_THAT(landing.forward, within(half));
+        CHECK(landing.arc == 0.0F);
+    }
+    SECTION("planted, it goes back by exactly the ground covered and never lifts") {
+        for (int i = 0; i <= 10; ++i) {
+            const float u = planted * 0.099F * static_cast<float>(i);
+            const StridePoint foot = strideAt(u, stride, contact);
+            CHECK_THAT(foot.forward, within(half - (stride * u)));
+            CHECK(foot.arc == 0.0F);
+        }
+    }
+    SECTION("the swing begins where the contact ended and ends where the next one begins") {
+        const float eps = 1.0e-4F;
+        CHECK_THAT(strideAt(planted - eps, stride, contact).forward, within(-half, 1e-3));
+        CHECK_THAT(strideAt(planted + eps, stride, contact).forward, within(-half, 1e-3));
+        CHECK_THAT(strideAt(1.0F - eps, stride, contact).forward, within(half, 1e-3));
+    }
+    SECTION("the arc is 0 at both ends of the swing and 1 in its middle") {
+        CHECK_THAT(strideAt(planted, stride, contact).arc, within(0.0F));
+        CHECK_THAT(strideAt(0.5F * (planted + 1.0F), stride, contact).arc, within(1.0F));
+        CHECK_THAT(strideAt(0.99999F, stride, contact).arc, within(0.0F, 1e-3));
+        for (int i = 1; i < 10; ++i) {
+            const float u = planted + ((1.0F - planted) * 0.1F * static_cast<float>(i));
+            CHECK(strideAt(u, stride, contact).arc > 0.0F);
+        }
+    }
+    SECTION("it leaves the ground and meets it again at the ground's own speed") {
+        // Planted, the foot moves back at `stride` m per cycle. The swing must start and end
+        // at that speed, or the foot would slip as it lifts and as it lands.
+        const float du = 1.0e-3F;
+        const auto speedAt = [&](float u) {
+            return (strideAt(u + du, stride, contact).forward -
+                    strideAt(u, stride, contact).forward) /
+                   du;
+        };
+        CHECK_THAT(speedAt(planted), within(-stride, 0.05 * static_cast<double>(stride)));
+        CHECK_THAT(speedAt(1.0F - (2.0F * du)),
+                   within(-stride, 0.05 * static_cast<double>(stride)));
+        // And in between it goes forward: the foot overtakes the hip.
+        CHECK(speedAt(0.5F * (planted + 1.0F)) > 0.0F);
     }
 }

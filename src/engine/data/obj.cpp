@@ -4,25 +4,28 @@
 #include "engine/io/parsing.hpp"
 
 #include <array>
-#include <iostream>
 #include <limits>
 #include <map>
 #include <optional>
 #include <string>
-#include <system_error>
 
 namespace engine {
 
 namespace {
 
+/** What the lines read so far have given: the three attribute lists and the vertices built. */
 struct ObjLists {
     std::vector<math::Vec3> positions;
     std::vector<math::Vec3> normals;
     std::vector<math::Vec2> uvs;
-    std::map<std::array<int, 3>, std::uint32_t> corners;
+    std::map<std::array<int, 3>, std::uint32_t> corners; // a corner's triple to its vertex index
     std::optional<std::size_t> blendedStart; // indices before `usemtl glass`; empty: not seen
 };
 
+/**
+ * Reads one face corner "p/t/n" into `out` as position, uv and normal index, in that order and
+ * 1-based as the file has them. False when a part is missing or names no entry of `lists`.
+ */
 bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 3>& out) {
     const std::size_t firstSlash = token.find('/');
     if (firstSlash == std::string_view::npos) {
@@ -47,6 +50,11 @@ bool parseCorner(std::string_view token, const ObjLists& lists, std::array<int, 
            static_cast<std::size_t>(out[2]) <= lists.normals.size();
 }
 
+/**
+ * Reads the three corners of an `f` line and appends the triangle to `mesh`: a corner seen
+ * before reuses its vertex, a new one adds a vertex and widens the bounds. False for a bad
+ * corner or a face that is not a triangle.
+ */
 bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
     std::array<std::uint32_t, 3> cornerIndices{};
     for (std::size_t i = 0; i < 3; ++i) {
@@ -84,7 +92,7 @@ bool parseFace(std::string_view& rest, ObjLists& lists, MeshData& mesh) {
 
 /**
  * Applies a `usemtl` line: kBlendedMaterial opens the blended range at the indices read so far,
- * and no other material may follow it. Returns null on success, else the reason for fail().
+ * and no other material may follow it. Returns why the line is bad, or an empty string.
  */
 std::string parseMaterial(std::string_view& rest, ObjLists& lists, const MeshData& mesh) {
     const std::string_view material = nextToken(rest);
@@ -102,20 +110,8 @@ std::string parseMaterial(std::string_view& rest, ObjLists& lists, const MeshDat
     return {};
 }
 
-/** Prints "<name>:<line>: <message>" for a bad line and returns nullopt. */
-std::optional<MeshData> fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << parseError(name, line, message) << "\n";
-    return std::nullopt;
-}
-
-/** Prints "<name>: <message>" for something wrong with the file as a whole and returns nullopt. */
-std::optional<MeshData> fail(std::string_view name, std::string_view message) {
-    std::cerr << parseError(name, message) << "\n";
-    return std::nullopt;
-}
-
 /**
- * Applies one line to the lists and the mesh. Returns null on success, else the reason for fail().
+ * Applies one line to the lists and the mesh. Returns why the line is bad, or an empty string.
  */
 std::string parseLine(std::string_view line, ObjLists& lists, MeshData& mesh) {
     const std::string_view token = nextToken(line);
@@ -181,11 +177,9 @@ std::optional<MeshData> parseObj(std::string_view data, std::string_view name) {
 }
 
 std::optional<MeshData> loadObj(const std::filesystem::path& path) {
-    std::error_code ec;
-    const std::optional<std::string> data = readTextFile(path, ec);
+    const std::optional<std::string> data = loadTextFile(path);
     if (!data) {
-        std::cerr << readFileError(path, ec) << "\n";
-        return std::nullopt;
+        return std::nullopt; // loadTextFile printed the reason
     }
     return parseObj(*data, path.string());
 }

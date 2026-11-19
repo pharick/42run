@@ -19,7 +19,7 @@ inline constexpr std::string_view kBlendedMaterial{"glass"};
  * prints "<name>:<line>: <reason>" and returns nullopt.
  */
 [[nodiscard]] std::optional<MeshData> parseObj(std::string_view data, std::string_view name);
-/** readFile + parseObj; prints the reason and returns nullopt on error. */
+/** loadTextFile + parseObj; prints the reason and returns nullopt on error. */
 [[nodiscard]] std::optional<MeshData> loadObj(const std::filesystem::path& path);
 
 } // namespace engine

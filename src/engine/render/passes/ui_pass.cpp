@@ -50,7 +50,7 @@ void UiPass::draw(const FrameView& view, FrameStats& stats) {
     shader_.setMat4("uProjectionMatrix", math::orthographic(0.0F, kCanvasHeight * view.aspect, 0.0F,
                                                             kCanvasHeight, -1.0F, 1.0F));
     shader_.setFloat("uPixel", kCanvasHeight / static_cast<float>(view.framebufferHeight));
-    shader_.setFloat("uSpread", kAtlasSpread);
+    shader_.setFloat("uSpread", kUiAtlasSpread);
 
     fontMap_.bind(kUiFontMapTextureUnit);
     shader_.setInt("uFontMap", kUiFontMapTextureUnit);

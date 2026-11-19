@@ -80,9 +80,13 @@ using GetProcFn = std::function<void*(const char*)>;
  */
 [[nodiscard]] std::vector<const char*> load(const GetProcFn& getProc);
 
+/** The most errors one checkError reads and prints. */
+inline constexpr int kMaxErrorsPerCheck{16};
+
 /**
- * Drains glGetError(), printing "file:line: expr: GL_INVALID_ENUM" per error to stderr. Returns
- * the number of errors found. Used by GL_CHECK; callable directly too.
+ * Drains glGetError(), at most kMaxErrorsPerCheck of them, printing "file:line: expr:
+ * GL_INVALID_ENUM" per error to stderr. Returns the number of errors found. Used by GL_CHECK;
+ * callable directly too.
  */
 int checkError(const char* expr, const char* file, int line) noexcept;
 

@@ -55,7 +55,7 @@ TEST_CASE("Inspector starts inactive with the wireframes on", "[game][inspector]
     STATIC_CHECK(Inspector::kZoomPerNotch < 1.0F);
 }
 
-TEST_CASE("Inspector::toggle enters on the slot that contains the player and aims at its centre",
+TEST_CASE("Inspector::toggle enters on the slot that contains the player and aims at its center",
           "[game][inspector]") {
     Inspector inspector;
     const std::vector<PlacedChunk> slots = ring(0.5F);

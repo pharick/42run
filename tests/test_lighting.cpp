@@ -206,7 +206,9 @@ TEST_CASE("the objects shaders agree with the renderer", "[engine][lighting][ass
     SECTION("brightness zones: the vertex shader declares what Renderer uploads (M3.7b)") {
         STATIC_CHECK(engine::Renderer::kMaxBrightnessZones == 16);
         STATIC_CHECK(engine::Renderer::kBrightnessBlend == 4.0F);
-        CHECK(vert.find("uniform vec3 uBrightnessZones[16];") != std::string::npos);
+        CHECK(vert.find("const int kMaxBrightnessZones = 16;") != std::string::npos);
+        CHECK(vert.find("uniform vec3 uBrightnessZones[kMaxBrightnessZones];") !=
+              std::string::npos);
         CHECK(vert.find("uniform int uBrightnessZoneCount;") != std::string::npos);
         CHECK(vert.find("const float kBrightnessBlend = 4.0;") != std::string::npos);
         CHECK(vert.find("out float vBrightness;") != std::string::npos);
@@ -217,15 +219,17 @@ TEST_CASE("the objects shaders agree with the renderer", "[engine][lighting][ass
         STATIC_CHECK(engine::Renderer::kMaxPointLights == 64);
         CHECK(vert.find("out vec3 vWorldPos;") != std::string::npos);
         CHECK(frag.find("in vec3 vWorldPos;") != std::string::npos);
-        CHECK(frag.find("uniform vec4 uPointLightPositions[64];") != std::string::npos);
-        CHECK(frag.find("uniform vec3 uPointLightColors[64];") != std::string::npos);
+        CHECK(frag.find("const int kMaxPointLights = 64;") != std::string::npos);
+        CHECK(frag.find("uniform vec4 uPointLightPositions[kMaxPointLights];") !=
+              std::string::npos);
+        CHECK(frag.find("uniform vec3 uPointLightColors[kMaxPointLights];") != std::string::npos);
         CHECK(frag.find("uniform int uPointLightCount;") != std::string::npos);
     }
     SECTION("brightness scales the sun only, lamps add to it, emissive swatches ignore both") {
         CHECK(frag.find("in float vBrightness;") != std::string::npos);
         CHECK(frag.find("lighting(normal) * vBrightness + pointLighting(vWorldPos, normal)") !=
               std::string::npos);
-        CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
+        CHECK(frag.find("vec3 surface = mix(litColor, baseColor, emissive);") != std::string::npos);
     }
     SECTION("fog: the fragment shader declares what Renderer uploads and blends last (M4.1)") {
         CHECK(frag.find("uniform vec3 uCameraPosition;") != std::string::npos);
@@ -237,7 +241,7 @@ TEST_CASE("the objects shaders agree with the renderer", "[engine][lighting][ass
         // and screens fade with distance too.
         CHECK(frag.find("length(vWorldPos - uCameraPosition)") != std::string::npos);
         CHECK(frag.find("max(uFogEnd - uFogStart,") != std::string::npos);
-        CHECK(frag.find("mix(mix(litColor, baseColor, emissive), uFogColor,") != std::string::npos);
+        CHECK(frag.find("mix(surface, uFogColor, 1.0 - visible)") != std::string::npos);
     }
     SECTION("the ramp constants in objects.frag are the ones this file's mirror uses") {
         // A weak but cheap drift check: if a threshold or plateau changes in the shader, its
@@ -258,16 +262,18 @@ TEST_CASE("the objects shaders agree with the renderer", "[engine][lighting][ass
     SECTION("an emissive swatch skips the ramp: the mask at vUv mixes toward the base color") {
         // One read of the mask gives both channels (M4.12): red here, green for the glass.
         CHECK(frag.find("texture(uEmissiveLightMask, vUv).rg") != std::string::npos);
-        CHECK(frag.find("float emissive = emissiveMask.r;") != std::string::npos);
-        CHECK(frag.find("mix(litColor, baseColor, emissive)") != std::string::npos);
+        CHECK(frag.find("float emissive = mask.r;") != std::string::npos);
+        CHECK(frag.find("vec3 surface = mix(litColor, baseColor, emissive);") != std::string::npos);
     }
     SECTION("glass (M4.12): alpha is the mask's green channel, raised where the view grazes") {
         // Opacity from the same mask and uv as the emissive bit: no new texture, no new uniform.
-        CHECK(frag.find("float opacity = emissiveMask.g;") != std::string::npos);
+        CHECK(frag.find("float opacity = mask.g;") != std::string::npos);
         // The grazing term needs the direction from the fragment to the eye.
         CHECK(frag.find("normalize(uCameraPosition - vWorldPos)") != std::string::npos);
         // Fog mixes the color only; alpha leaves the shader as computed, not as a constant 1.
-        CHECK(frag.find("uFogColor, 1 - fog), alpha);") != std::string::npos);
+        CHECK(frag.find("vec3 color = mix(surface, uFogColor, 1.0 - visible);") !=
+              std::string::npos);
+        CHECK(frag.find("fragColor = vec4(color, alpha);") != std::string::npos);
         CHECK(frag.find("), 1.0);") == std::string::npos);
     }
 }

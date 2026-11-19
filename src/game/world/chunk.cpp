@@ -15,17 +15,7 @@ namespace game {
 
 namespace {
 
-/** Prints "<name>:<line>: <message>" for a bad line and returns nullopt. */
-std::optional<ChunkPrefab> fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << engine::parseError(name, line, message) << "\n";
-    return std::nullopt;
-}
-
-/** Prints "<name>: <message>" for something wrong with the file as a whole and returns nullopt. */
-std::optional<ChunkPrefab> fail(std::string_view name, std::string_view message) {
-    std::cerr << engine::parseError(name, message) << "\n";
-    return std::nullopt;
-}
+using engine::fail;
 
 /** Parses the rest of a 'ramp' line into chunk; returns the error message, empty on success. */
 std::string parseRamp(std::string_view line, ChunkPrefab& chunk) {
@@ -35,6 +25,7 @@ std::string parseRamp(std::string_view line, ChunkPrefab& chunk) {
         !engine::parseNumber(engine::nextToken(line), rampLength) || !engine::atLineEnd(line)) {
         return "'ramp' needs two numbers";
     }
+    static_assert(ChunkPrefab::kLength == 12.0F, "the range in two messages here says 12");
     if (rampZ < -ChunkPrefab::kLength || rampZ > 0.0F) {
         return "ramp z outside [-12, 0]";
     }
@@ -177,13 +168,13 @@ void ChunkLibrary::add(ChunkPrefab chunk) {
 }
 
 int ChunkLibrary::resolveAssets(const Kit& kit) {
-    int unresolved{0};
+    int errors{0};
     for (auto& chunk : chunks_) {
         for (auto& placement : chunk.placements) {
             placement.kitAsset = kit.find(placement.assetName);
             if (placement.kitAsset == nullptr) {
                 std::cerr << chunk.name << ": unknown asset '" << placement.assetName << "'\n";
-                ++unresolved;
+                ++errors;
                 continue;
             }
         }
@@ -192,12 +183,12 @@ int ChunkLibrary::resolveAssets(const Kit& kit) {
             const auto occupancy = LaneOccupancy::of(chunk);
             if (!occupancy.allFree()) {
                 std::cerr << chunk.name << ": kit chunk must have no obstacles\n";
-                ++unresolved;
+                ++errors;
             }
         }
     }
 
-    return unresolved;
+    return errors;
 }
 
 std::span<const ChunkPrefab> ChunkLibrary::chunks() const noexcept {
@@ -248,11 +239,9 @@ std::optional<ChunkPrefab> parseChunk(std::string_view data, std::string_view na
 }
 
 std::optional<ChunkPrefab> loadChunk(const std::filesystem::path& path) {
-    std::error_code ec;
-    const std::optional<std::string> result = engine::readTextFile(path, ec);
+    const std::optional<std::string> result = engine::loadTextFile(path);
     if (!result) {
-        std::cerr << engine::readFileError(path, ec) << "\n";
-        return std::nullopt;
+        return std::nullopt; // loadTextFile printed the reason
     }
     std::optional<ChunkPrefab> chunk = parseChunk(*result, path.string());
 

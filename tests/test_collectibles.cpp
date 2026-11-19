@@ -166,11 +166,11 @@ std::set<std::tuple<long, long, long>> placesOf(const CollectibleField& field, f
 // The kind of the cell (`lane`, `cell` from the start line) over a chain of slots.
 game::CellKind kindAt(const ObstacleField& obstacles, std::span<const PlacedChunk> slots, int lane,
                       std::size_t cell) {
-    const std::size_t slot = cell / LaneOccupancy::kMeters;
+    const std::size_t slot = cell / LaneOccupancy::kCells;
     if (slot >= slots.size()) {
         return game::CellKind::Dodge;
     }
-    return obstacles.occupancyOf(slots[slot]).at(lane, cell % LaneOccupancy::kMeters);
+    return obstacles.occupancyOf(slots[slot]).at(lane, cell % LaneOccupancy::kCells);
 }
 
 // How high over a coin on the ground the coin `coin` of `lane` should sit: the highest of the
@@ -223,7 +223,7 @@ std::size_t checkClear(const CollectibleField& field, const ObstacleField& obsta
         INFO("coin at z " << coin.position.z << " x " << coin.position.x << " y "
                           << coin.position.y);
         CHECK(std::ranges::none_of(obstacles.items(), [&](const Obstacle& o) {
-            return o.live && o.box.overlapsSphere(coin.position, CollectibleField::kRadius);
+            return o.live && o.box.overlapsSphere(coin.position, field.radius());
         }));
         const std::size_t cell = cellOf(coin);
         if (const std::optional<int> lane = laneOf(coin)) {
@@ -317,14 +317,15 @@ TEST_CASE("liftAt is the jump's own parabola over the obstacle", "[game][collect
     }
 }
 
-TEST_CASE("shiftLeft is the lane change's own curve", "[game][collectibles]") {
+TEST_CASE("shiftRemaining is the lane change's own curve", "[game][collectibles]") {
     SECTION("all of the way left at the start, almost none after shiftCells metres") {
-        CHECK(CollectibleField::shiftLeft(0.0F, kRun) == 1.0F);
-        CHECK(CollectibleField::shiftLeft(-1.0F, kRun) == 1.0F);
-        CHECK(CollectibleField::shiftLeft(1.0F, kRun) < 1.0F);
-        CHECK(CollectibleField::shiftLeft(2.0F, kRun) < CollectibleField::shiftLeft(1.0F, kRun));
+        CHECK(CollectibleField::shiftRemaining(0.0F, kRun) == 1.0F);
+        CHECK(CollectibleField::shiftRemaining(-1.0F, kRun) == 1.0F);
+        CHECK(CollectibleField::shiftRemaining(1.0F, kRun) < 1.0F);
+        CHECK(CollectibleField::shiftRemaining(2.0F, kRun) <
+              CollectibleField::shiftRemaining(1.0F, kRun));
         const auto cells = static_cast<float>(CollectibleField::shiftCells(kRun));
-        CHECK(CollectibleField::shiftLeft(cells, kRun) < 0.06F); // within 6% of the new lane
+        CHECK(CollectibleField::shiftRemaining(cells, kRun) < 0.06F); // within 6% of the new lane
     }
     SECTION("a shift takes 3 cells at 8 m/s and 5 at 16 m/s, never none and never too many") {
         CHECK(CollectibleField::shiftCells(runAt(8.0F)) == 3);
@@ -342,8 +343,8 @@ TEST_CASE("shiftLeft is the lane change's own curve", "[game][collectibles]") {
             float worst = 0.0F;
             for (int step = 1; step < 120; ++step) {
                 const float left = (game::laneX(1) - player.x()) / game::kLaneWidth;
-                worst = std::max(worst,
-                                 std::fabs(left - CollectibleField::shiftLeft(-player.z(), run)));
+                worst = std::max(
+                    worst, std::fabs(left - CollectibleField::shiftRemaining(-player.z(), run)));
                 player.update(kDt, game::PlayInput{});
                 player.moveForward(speed * kDt);
             }
@@ -365,10 +366,37 @@ TEST_CASE("CollectibleField::create resolves the coin from the kit",
         CHECK(field.mesh() == coin->index);
         CHECK(game::kCoinAsset == "coin");
     }
-    SECTION("the other pickups left the kit with M4.23") {
-        CHECK(world.straight.kit.find("thai_tea") == nullptr);
-        CHECK(world.straight.kit.find("thai_flower") == nullptr);
-        CHECK(world.straight.kit.find("royal_emblem") == nullptr);
+    SECTION("the pickup radius is the coin's sphere in the kit, not a number of the field's") {
+        const CollectibleField field = makeField(world, 1);
+        const game::KitAsset* coin = world.straight.kit.find(game::kCoinAsset);
+        REQUIRE(coin != nullptr);
+        REQUIRE(coin->collider == game::ColliderKind::Sphere);
+        CHECK(field.radius() == coin->radius);
+
+        // `if`, not REQUIRE alone: clang-tidy does not take REQUIRE for a guard of an optional.
+        const std::optional<Kit> wide =
+            Kit::parse("asset coin models/coin.obj 52 0 0 0 1 1 1 sphere 0.75\n", "kit.txt");
+        REQUIRE(wide.has_value());
+        if (wide) {
+            const std::optional<CollectibleField> other = CollectibleField::create(*wide, 1);
+            REQUIRE(other.has_value());
+            if (other) {
+                CHECK(other->radius() == 0.75F);
+            }
+        }
+    }
+    SECTION("a coin without a sphere collider: nullopt and the reason names it") {
+        for (const std::string_view collider : {"none", "box"}) {
+            const std::optional<Kit> kit = Kit::parse("asset coin models/coin.obj 52 0 0 0 1 1 1 " +
+                                                          std::string(collider) + "\n",
+                                                      "kit.txt");
+            REQUIRE(kit.has_value());
+            if (kit) {
+                const CaptureStderr err;
+                CHECK_FALSE(CollectibleField::create(*kit, 1).has_value());
+                CHECK(err.str() == "game: kit asset 'coin' has no sphere collider\n");
+            }
+        }
     }
     SECTION("a kit without the coin: nullopt and the reason names it") {
         const Kit empty;
@@ -411,7 +439,7 @@ TEST_CASE("CollectibleField::fill lays lines: a coin a metre along a lane, then 
                       [](const Collectible& c) { return c.position.z; });
     REQUIRE(coins.size() > 150);
 
-    SECTION("every coin is on a cell's centre, a metre above the floor, in or between the lanes") {
+    SECTION("every coin is on a cell's center, a metre above the floor, in or between the lanes") {
         for (const Collectible& coin : coins) {
             const float z = coin.position.z;
             CHECK(z - std::floor(z) == Catch::Approx(0.5F).margin(1e-3));
@@ -444,8 +472,8 @@ TEST_CASE("CollectibleField::fill lays lines: a coin a metre along a lane, then 
     SECTION("a line runs through the edge between two slots") {
         const std::vector<std::vector<Collectible>> lines = linesOf(coins);
         CHECK(std::ranges::any_of(lines, [](const auto& line) {
-            return cellOf(line.front()) / LaneOccupancy::kMeters !=
-                   cellOf(line.back()) / LaneOccupancy::kMeters;
+            return cellOf(line.front()) / LaneOccupancy::kCells !=
+                   cellOf(line.back()) / LaneOccupancy::kCells;
         }));
     }
     SECTION("the run opens with a short gap, not with a coin on the start line") {
@@ -577,7 +605,7 @@ TEST_CASE("A line changes lane along the lane change's curve", "[game][collectib
                 // A metre a coin, no gap in the shift.
                 CHECK(coins[i].position.z - coin.position.z ==
                       Catch::Approx(static_cast<float>(step)).margin(1e-3));
-                const float left = CollectibleField::shiftLeft(static_cast<float>(step), run);
+                const float left = CollectibleField::shiftRemaining(static_cast<float>(step), run);
                 CHECK(coin.position.x == Catch::Approx(xTo + ((xFrom - xTo) * left)).margin(1e-4));
                 CHECK(coin.position.y == Catch::Approx(CollectibleField::kHeight).margin(1e-3));
                 CHECK_FALSE(coin.apex);
@@ -595,7 +623,7 @@ TEST_CASE("A line changes lane along the lane change's curve", "[game][collectib
                     const Collectible& coin = coins[i + static_cast<std::size_t>(next)];
                     const float playerX = xFrom + player.x(); // the player started in lane 0
                     CHECK(std::fabs(playerX - coin.position.x) <
-                          (0.5F * game::Player::kSize.x) + CollectibleField::kRadius - 0.1F);
+                          (0.5F * game::Player::kSize.x) + field.radius() - 0.1F);
                     ++next;
                 }
                 player.update(kDt, game::PlayInput{});
@@ -695,7 +723,8 @@ TEST_CASE("CollectibleField::collect takes a coin once: one point, and whether i
         CHECK(taken.coins >= 1);
         CHECK(taken.apex);
     }
-    SECTION("the sphere is kRadius: a box 0.29 m away collects, 0.31 m away does not") {
+    SECTION("the sphere is the kit's, 0.3 m: a box 0.29 m away collects, 0.31 m away does not") {
+        REQUIRE(field.radius() == 0.3F);
         const math::Vec3 at = ground->position;
         const auto beside = [&](float gap) {
             return game::Aabb{.min = at + math::Vec3(gap, -0.1F, -0.1F),
@@ -902,7 +931,7 @@ TEST_CASE("CollectibleField: a long run keeps laying, never overflows, and a reb
             field.tick(1.0F / 60.0F, playerZ);
             (void)field.collect(boxAround(math::Vec3(0.0F, 1.0F, playerZ)));
             allocations += g_allocations - before;
-            obstacles.tick(playerZ);
+            obstacles.tick(0.0F, playerZ);
             peak = std::max(peak, field.liveCount());
             for (const auto& place : placesOf(field, shift)) {
                 laid.insert(place);

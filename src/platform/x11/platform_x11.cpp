@@ -1,4 +1,4 @@
-#include "platform/fs/fs.hpp"
+#include "platform/input_tracker.hpp"
 #include "platform/platform.hpp"
 
 #include <GL/glx.h>
@@ -60,7 +60,6 @@ public:
     [[nodiscard]] Dimension framebufferSize() const override;
     [[nodiscard]] bool shouldClose() const override;
     [[nodiscard]] double now() const override;
-    [[nodiscard]] std::string assetRoot() const override;
 
     ~PlatformX11() override;
 
@@ -71,9 +70,10 @@ private:
     Atom wmDeleteWindow_{0};
     GLXContext context_{nullptr};
     PFNGLXSWAPINTERVALEXTPROC glXSwapIntervalEXT_{nullptr};
-    InputState inputState_{};
+    InputTracker input_{};
     bool shouldClose_{false};
 
+    /** X has no repeat flag on a key event: a down for a key already held is the repeat. */
     void onKey(KeySym ks, bool down) noexcept;
     void onMouseMove(float x, float y) noexcept;
     void onMouseButton(unsigned int button, bool down) noexcept;
@@ -176,9 +176,8 @@ bool PlatformX11::init(const WindowDesc& desc) {
     XSetErrorHandler(oldHandler);
 
     if (!context_ || g_xError) {
-        std::cerr << "x11: failed to create a GLX 4.1 core context "
-                  << (g_xError ? "(X error from the driver)" : "(null context)")
-                  << ", try LIBGL_ALWAYS_SOFTWARE=1\n";
+        std::cerr << "x11: failed to create a GLX 4.1 core context, try LIBGL_ALWAYS_SOFTWARE=1 "
+                  << (g_xError ? "(X error from the driver)" : "(null context)") << "\n";
         return false;
     }
 
@@ -200,11 +199,8 @@ bool PlatformX11::init(const WindowDesc& desc) {
 }
 
 // NOLINTBEGIN(cppcoreguidelines-pro-type-union-access): XEvent is a tagged union by API design
-void PlatformX11::pollEvents(InputState& inputState) {
-    inputState_.pressed.fill(false);
-    inputState_.mouse.dx = 0.0F;
-    inputState_.mouse.dy = 0.0F;
-    inputState_.mouse.scroll = 0.0F;
+void PlatformX11::pollEvents(InputState& input) {
+    input_.beginPoll();
 
     while (XPending(display_) > 0) {
         XEvent e{};
@@ -234,7 +230,7 @@ void PlatformX11::pollEvents(InputState& inputState) {
             break;
         }
     }
-    inputState = inputState_;
+    input = input_.state();
 }
 // NOLINTEND(cppcoreguidelines-pro-type-union-access)
 
@@ -265,37 +261,28 @@ double PlatformX11::now() const {
     return static_cast<double>(ts.tv_sec) + (static_cast<double>(ts.tv_nsec) * 1e-9);
 }
 
-std::string PlatformX11::assetRoot() const {
-    return platform::fs::assetRoot();
-}
-
 void PlatformX11::onKey(KeySym ks, bool down) noexcept {
-    auto key = keyFromKeysym(ks);
+    const std::optional<Key> key = keyFromKeysym(ks);
     if (!key) {
         return;
     }
-    const auto i = keyIndex(*key);
-    const bool repeat = down && inputState_.down[i];
-    inputState_.down[i] = down;
-    if (down && !repeat) {
-        inputState_.pressed[i] = true;
+    const bool repeat = down && input_.down(*key);
+    if (!repeat) { // a held key is one press
+        input_.key(*key, down);
     }
 }
 
 void PlatformX11::onMouseMove(float x, float y) noexcept {
-    inputState_.mouse.dx += x - inputState_.mouse.x;
-    inputState_.mouse.dy += y - inputState_.mouse.y;
-    inputState_.mouse.x = x;
-    inputState_.mouse.y = y;
+    input_.mouseMove(x, y);
 }
 
 void PlatformX11::onMouseButton(unsigned int button, bool down) noexcept {
     switch (button) {
     case Button1:
-        inputState_.mouse.leftButtonDown = down;
+        input_.mouseButton(/*left=*/true, down);
         break;
     case Button3:
-        inputState_.mouse.rightButtonDown = down;
+        input_.mouseButton(/*left=*/false, down);
         break;
     case Button4: // wheel away from the user
         if (down) {
@@ -313,7 +300,7 @@ void PlatformX11::onMouseButton(unsigned int button, bool down) noexcept {
 }
 
 void PlatformX11::onMouseScroll(float notches) noexcept {
-    inputState_.mouse.scroll += notches;
+    input_.scroll(notches);
 }
 
 PlatformX11::~PlatformX11() {

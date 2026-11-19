@@ -18,12 +18,12 @@ struct Options {
     bool ghostMode{false};
 };
 
-inline constexpr std::string_view kUsage =
+inline constexpr std::string_view kUsage{
     "usage: 42run [--frames N] [--seed N] [--tuning FILE] [--ghost] [--help]\n"
     "  --frames N     render N frames, then exit (smoke tests)\n"
     "  --seed N       chunk generator seed (printed at start; reuse to replay)\n"
     "  --tuning FILE  tuning file instead of assets/tuning.txt (either reloads on save)\n"
-    "  --ghost        run through obstacles (collisions off; F1 inspect still outlines them)\n";
+    "  --ghost        run through obstacles (collisions off; F1 inspect still outlines them)\n"};
 
 /** Either the options or the diagnostic, never both; the caller prints `error` then kUsage. */
 struct OptionsParseResult {

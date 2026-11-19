@@ -59,7 +59,6 @@ void ObjectPass::setPointLights(std::span<const PointLight> lights) noexcept {
 }
 
 void ObjectPass::draw(const FrameView& view, const Atmosphere& atmosphere, FrameStats& stats) {
-    // prepare shader
     shader_.use();
     shader_.setInt("uPalette", kPaletteTextureUnit);
     shader_.setInt("uEmissiveLightMask", kEmissiveLightMaskTextureUnit);

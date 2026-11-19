@@ -1,7 +1,7 @@
 #version 410 core
 
 uniform vec3 uSkyZenith;  // linear rgb, straight up
-uniform vec3 uSkyHorizon; // linear rgb, at eye level; the mesh pass fogs toward it
+uniform vec3 uSkyHorizon; // linear rgb, at eye level; the object pass fogs toward it
 uniform vec3 uSkyGround;  // linear rgb, below the horizon
 // The skyline's three masks (tools/skyline.py): r everything built, g the near row alone,
 // b lit windows. Data, not color.

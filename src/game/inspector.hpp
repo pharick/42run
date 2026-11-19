@@ -23,7 +23,7 @@ public:
 
     /** Enters on the slot that contains `playerZ`, or leaves; `chunks` is the ring. */
     void toggle(std::span<const PlacedChunk> chunks, float playerZ) noexcept;
-    /** Leaves inspect mode. Called by the game on restart. */
+    /** Leaves inspect mode; a no-op when it is off. */
     void leave() noexcept;
     /** Applies one frame of orbit input: the slot step wraps around the ring. Never allocates. */
     void update(const InspectInput& input, std::span<const PlacedChunk> chunks) noexcept;

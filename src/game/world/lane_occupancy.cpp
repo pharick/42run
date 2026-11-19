@@ -11,10 +11,12 @@ namespace game {
 
 namespace {
 
+constexpr float kSlabHeight{0.05F}; // m above the floor; a box no higher is no obstacle
+
 /**
- * The world-space box of a placed asset: kit bounds scaled about the model origin, turned about
- * y (exact for multiples of 90 degrees, conservative otherwise) and moved to `chunkZEnd` + the
- * chunk-local position. `placement.kitAsset` must be resolved.
+ * The chunk-local box of a placed asset: kit bounds scaled about the model origin, turned about
+ * y (exact for multiples of 90 degrees, conservative otherwise) and moved to the placement's
+ * position. `placement.kitAsset` must be resolved.
  */
 Aabb placementAabb(const Placement& placement) noexcept {
     const KitAsset& asset = *placement.kitAsset;
@@ -43,10 +45,9 @@ Aabb placementAabb(const Placement& placement) noexcept {
         }
     }
 
-    // 3. Translate into the world: the chunk's entry edge plus the chunk-local position.
-    const math::Vec3 world(placement.position.x, placement.position.y, placement.position.z);
-    return Aabb{.min = world + math::Vec3(minX, lo.y, minZ),
-                .max = world + math::Vec3(maxX, hi.y, maxZ)};
+    // 3. Move to the placement's position, which is chunk-local.
+    return Aabb{.min = placement.position + math::Vec3(minX, lo.y, minZ),
+                .max = placement.position + math::Vec3(maxX, hi.y, maxZ)};
 }
 
 } // namespace
@@ -61,7 +62,7 @@ LaneOccupancy LaneOccupancy::of(const ChunkPrefab& prefab) noexcept {
         }
         const Aabb box = placementAabb(placement);
         const float floor = prefab.floorAt(0.5F * (box.min.z + box.max.z));
-        if (box.max.y <= floor + 0.05F) {
+        if (box.max.y <= floor + kSlabHeight) {
             continue; // level with the floor: a slab, not an obstacle
         }
         const float dNear = std::clamp(-box.max.z, 0.0F, ChunkPrefab::kLength);
@@ -71,11 +72,11 @@ LaneOccupancy LaneOccupancy::of(const ChunkPrefab& prefab) noexcept {
         }
         const auto from = static_cast<std::size_t>(std::floor(dNear));
         const auto to = static_cast<std::size_t>(std::ceil(dFar));
-        for (std::size_t metre = from; metre < to; ++metre) {
+        for (std::size_t cell = from; cell < to; ++cell) {
             for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
                 if (box.min.x < laneX(lane) + kBandHalfWidth &&
                     box.max.x > laneX(lane) - kBandHalfWidth) {
-                    occupancy.mark(lane, metre, CellKind::Dodge);
+                    occupancy.mark(lane, cell, CellKind::Dodge);
                 }
             }
         }
@@ -83,19 +84,19 @@ LaneOccupancy LaneOccupancy::of(const ChunkPrefab& prefab) noexcept {
     return occupancy;
 }
 
-void LaneOccupancy::mark(int lane, std::size_t metre, CellKind kind) noexcept {
-    if (!isLane(lane) || metre >= kMeters) {
+void LaneOccupancy::mark(int lane, std::size_t cell, CellKind kind) noexcept {
+    if (!isLane(lane) || cell >= kCells) {
         return;
     }
-    CellKind& cell = cells_[laneIndex(lane)][metre];
-    cell = std::max(cell, kind);
+    CellKind& held = cells_[laneIndex(lane)][cell];
+    held = std::max(held, kind);
 }
 
-CellKind LaneOccupancy::at(int lane, std::size_t metre) const noexcept {
-    if (!isLane(lane) || metre >= kMeters) {
+CellKind LaneOccupancy::at(int lane, std::size_t cell) const noexcept {
+    if (!isLane(lane) || cell >= kCells) {
         return CellKind::Dodge; // out-of-range reads as Dodge
     }
-    return cells_[laneIndex(lane)][metre];
+    return cells_[laneIndex(lane)][cell];
 }
 
 bool LaneOccupancy::allFree() const noexcept {
@@ -109,8 +110,8 @@ bool LaneOccupancy::allFree() const noexcept {
     return true;
 }
 
-float LaneOccupancy::zOfCell(std::size_t metre) const noexcept {
-    return zEnd_ - static_cast<float>(metre) - 0.5F;
+float LaneOccupancy::zOfCell(std::size_t cell) const noexcept {
+    return zEnd_ - static_cast<float>(cell) - 0.5F;
 }
 
 float LaneOccupancy::zEnd() const noexcept {

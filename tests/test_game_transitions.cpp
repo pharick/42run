@@ -454,7 +454,7 @@ TEST_CASE("GameView: the look is the two states' blended by the transition",
     };
 
     SECTION("the three looks differ, or there would be nothing to see") {
-        STATIC_CHECK(kRunPost.vignette != GameView::kScreenPost.vignette);
+        STATIC_CHECK(kRunPost.vignette != GameView::kPausePost.vignette);
         STATIC_CHECK(kRunPost.vignette != GameView::kGameOverPost.vignette);
     }
     SECTION("pause and resume") {

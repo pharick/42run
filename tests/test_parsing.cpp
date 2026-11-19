@@ -2,10 +2,12 @@
 // share. The parsers' own tests cover them indirectly; this pins each contract on its own.
 #include "engine/io/parsing.hpp"
 #include "engine/math/vec.hpp"
+#include "support/capture_stderr.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -149,4 +151,19 @@ TEST_CASE("parseError spells the compiler-style diagnostic", "[engine][parsing]"
           "cube_wall.chunk:12: unknown token 'foo'");
     CHECK(engine::parseError("main", "missing argument for --frames") ==
           "main: missing argument for --frames");
+}
+
+TEST_CASE("fail prints the diagnostic and is nullopt for any optional", "[engine][parsing]") {
+    SECTION("with a line number") {
+        const CaptureStderr err;
+        const std::optional<int> number = engine::fail("kit.txt", 12, "unknown token 'foo'");
+        CHECK_FALSE(number.has_value());
+        CHECK(err.str() == "kit.txt:12: unknown token 'foo'\n");
+    }
+    SECTION("for the file as a whole") {
+        const CaptureStderr err;
+        const std::optional<std::string> text = engine::fail("kit.txt", "no assets");
+        CHECK_FALSE(text.has_value());
+        CHECK(err.str() == "kit.txt: no assets\n");
+    }
 }

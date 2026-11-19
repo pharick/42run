@@ -6,8 +6,6 @@
 
 namespace game {
 
-/* Generator */
-
 Generator::Generator(std::span<const ChunkPrefab* const> pool, std::uint32_t seed,
                      GeneratorTuning tuning)
     : pool_(pool.begin(), pool.end()), tuning_{tuning}, rng_{seed}, seed_{seed} {

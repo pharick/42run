@@ -34,7 +34,7 @@ public:
     void draw(const FrameView& view, const Sky& sky, const Mesh& fullScreenTriangle);
 
 private:
-    SkyPass(ShaderProgram shader, Texture skyline);
+    explicit SkyPass(ShaderProgram shader, Texture skyline);
 
     ShaderProgram shader_;
     Texture skyline_; // the three masks of the skyline

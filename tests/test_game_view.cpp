@@ -811,7 +811,7 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
         CHECK(game.track().floorAt(game.player().position().z) == 0.0F);
         expectCamera(game.player().position().z);
     }
-    SECTION("stays centred while the player is in the right lane") {
+    SECTION("stays centered while the player is in the right lane") {
         game.update(kDt, Input{.play = {.right = true}});
         advance(game, 120);
         REQUIRE(game.player().lane() == 1);
@@ -1486,7 +1486,7 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         for (const GameState state : {GameState::Paused, GameState::GameOver}) {
             CAPTURE(static_cast<int>(state));
             const engine::PostSettings& own =
-                state == GameState::GameOver ? GameView::kGameOverPost : GameView::kScreenPost;
+                state == GameState::GameOver ? GameView::kGameOverPost : GameView::kPausePost;
             const engine::PostSettings screen = GameView::postOf(state, run);
             CHECK(screen.vignette == own.vignette); // its own picture
             CHECK(screen.saturation == own.saturation);
@@ -1532,25 +1532,25 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         press(game, kEscape);
         arrive(game);
         frame();
-        CHECK(g.lastVignette == GameView::kScreenPost.vignette);
-        CHECK(g.lastSaturation == GameView::kScreenPost.saturation);
-        CHECK(g.lastTint == GameView::kScreenPost.tint);
+        CHECK(g.lastVignette == GameView::kPausePost.vignette);
+        CHECK(g.lastSaturation == GameView::kPausePost.saturation);
+        CHECK(g.lastTint == GameView::kPausePost.tint);
         CHECK(g.lastOutline == 1.0F);
         CHECK(g.lastOutlineStart == 5.0F);
         CHECK(g.lastOutlineEnd == 12.0F);
     }
     SECTION("a screen's picture steps back from the run's, and game over leans red") {
         // M4.17c: the panel carries the text, so the picture beside it only has to be calmer
-        // than the run's: darker, no more vivid, and still in colour. Before the panel it had
+        // than the run's: darker, no more vivid, and still in color. Before the panel it had
         // to be dark and gray enough for white text to read on it.
-        constexpr math::Vec3 screen = GameView::kScreenPost.tint;
+        constexpr math::Vec3 screen = GameView::kPausePost.tint;
         STATIC_CHECK(screen.x == screen.y); // gray: no color cast behind the menu and the pause
         STATIC_CHECK(screen.y == screen.z);
         STATIC_CHECK(screen.x >= 0.5F);  // the scene is still there to look at
         STATIC_CHECK(screen.x <= 0.85F); // and plainly darker than the run's 1
-        STATIC_CHECK(GameView::kScreenPost.saturation < kRunPost.saturation);
-        STATIC_CHECK(GameView::kScreenPost.saturation >= 0.5F); // in colour
-        STATIC_CHECK(GameView::kScreenPost.vignette >= kRunPost.vignette);
+        STATIC_CHECK(GameView::kPausePost.saturation < kRunPost.saturation);
+        STATIC_CHECK(GameView::kPausePost.saturation >= 0.5F); // in color
+        STATIC_CHECK(GameView::kPausePost.vignette >= kRunPost.vignette);
 
         constexpr math::Vec3 over = GameView::kGameOverPost.tint;
         STATIC_CHECK(over.x > over.y); // a lean to red, not a red screen
@@ -1558,9 +1558,9 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         STATIC_CHECK(over.x < 1.5F * over.y);
         STATIC_CHECK(over.x <= screen.x); // no channel brighter than behind the pause
         STATIC_CHECK(over.y > 0.0F);
-        STATIC_CHECK(GameView::kGameOverPost.saturation < GameView::kScreenPost.saturation);
+        STATIC_CHECK(GameView::kGameOverPost.saturation < GameView::kPausePost.saturation);
         STATIC_CHECK(GameView::kGameOverPost.saturation >
-                     0.0F); // the fallen runner keeps its colour
+                     0.0F); // the fallen runner keeps its color
     }
     SECTION("the inspect mode shows the true palette: no vignette, no grade") {
         const auto frame = [&] {
@@ -1637,7 +1637,7 @@ TEST_CASE("Game blends the feet and the chase camera between the last two steps"
             CHECK_THAT(cam.target.z,
                        Catch::Matchers::WithinAbs(
                            static_cast<double>(stepStart.target.z + (dz * alpha)), 1e-4));
-            CHECK(cam.position.x == 0.0F); // the camera stays on the centre line
+            CHECK(cam.position.x == 0.0F); // the camera stays on the center line
             CHECK(cam.zFar == Game::kFarPlane);
             CHECK(cam.up == stepStart.up);
         }

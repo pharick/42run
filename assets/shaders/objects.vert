@@ -4,18 +4,21 @@ layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
 
+const int kMaxBrightnessZones = 16; // ObjectPass::kMaxBrightnessZones
+
 uniform mat4 uModelMatrix;
 uniform mat4 uViewProjectionMatrix;
 uniform mat4 uNormalMatrix;
-uniform vec3 uBrightnessZones[16]; // (zStart, zEnd, value) per zone, world z in m
-uniform int uBrightnessZoneCount;  // zones in use; 0 means brightness 1 everywhere
+// (zStart, zEnd, value) per zone, world z in m
+uniform vec3 uBrightnessZones[kMaxBrightnessZones];
+uniform int uBrightnessZoneCount; // zones in use; 0 means brightness 1 everywhere
 
 out vec3 vNormal;
 out vec2 vUv;
 out float vBrightness;
 out vec3 vWorldPos;
 
-const float kBrightnessBlend = 4.0; // m, total width of a zone edge (Renderer::kBrightnessBlend)
+const float kBrightnessBlend = 4.0; // m, total width of a zone edge (ObjectPass::kBrightnessBlend)
 
 // 1 on the -z side of `edge`, 0 on the +z side, smooth across the kBrightnessBlend band.
 float past(float edge, float x)

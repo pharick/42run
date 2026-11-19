@@ -137,9 +137,9 @@ int run(int argc, char** argv) {
         return 1;
     }
 
-    std::cout << "42run: OpenGL " << gl::GetString(GL_VERSION) << "\n";
+    std::cout << "main: OpenGL " << gl::GetString(GL_VERSION) << "\n";
 
-    std::filesystem::path assetRoot = platform->assetRoot();
+    std::filesystem::path assetRoot = platform::fs::assetRoot();
 
 #ifdef RUN_DEV_ASSET_DIR
     std::error_code ec;

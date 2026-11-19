@@ -113,7 +113,7 @@ TEST_CASE("Lane input steps one lane per press and clamps at the edges", "[game]
     }
 }
 
-TEST_CASE("x eases to the lane centre without overshoot", "[game][player]") {
+TEST_CASE("x eases to the lane center without overshoot", "[game][player]") {
     Player player;
     player.update(k60Hz, PlayInput{.right = true});
     float previous = player.x();
@@ -575,7 +575,7 @@ TEST_CASE("Player::box is kSize around the player, shrunk by the skin", "[game][
     STATIC_CHECK(Player::kSkin > 0.0F);
     STATIC_CHECK(Player::kSkin < 0.1F);
 
-    // kSize centred on (x, z), standing on y, kSkin shaved off every side.
+    // kSize centered on (x, z), standing on y, kSkin shaved off every side.
     const auto expectBoxAt = [](const Player& player) {
         const game::Aabb box = player.box();
         const float halfWidth = (Player::kSize.x * 0.5F) - Player::kSkin;

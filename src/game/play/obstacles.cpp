@@ -21,11 +21,7 @@ std::optional<ObstacleField> ObstacleField::create(const Kit& kit, SpawnTuning t
             std::cerr << "game: more than " << specs.size() << " obstacle specs in kit\n";
             return std::nullopt;
         }
-        const KitAsset* asset = kit.find(ko.asset);
-        if (asset == nullptr) {
-            std::cerr << "game: obstacle spec references missing asset `" << ko.asset << "`\n";
-            return std::nullopt;
-        }
+        const KitAsset* asset = kit.find(ko.asset); // never null: Kit::parse checked the name
         const CellKind kind = kindFor(*asset, maxJumpTop);
         if (isJumpable(kind)) {
             ++jumpableCount;
@@ -66,7 +62,7 @@ ObstacleField::ObstacleField(std::array<ObstacleSpec, kMaxSpecs> specs, std::siz
       clearBeforeZ_{-tuning.openingMeters} {}
 
 void ObstacleField::reset(std::uint32_t seed) noexcept {
-    pool_.fill(Obstacle{});
+    std::ranges::fill(pool_, Obstacle{});
     frontier_ = 0.0F;
     clearBeforeZ_ = -tuning_.openingMeters;
     rng_.seed(seed ^ kSeedSalt);
@@ -94,10 +90,15 @@ void ObstacleField::fill(std::span<const PlacedChunk> slots, const RunShape& run
     }
 }
 
-void ObstacleField::tick(float playerZ) noexcept {
+void ObstacleField::tick(float deltaTime, float playerZ) noexcept {
     for (Obstacle& o : pool_) {
-        if (o.live && o.box.min.z > playerZ + Track::kRecycleMargin) {
+        if (!o.live) {
+            continue;
+        }
+        if (o.box.min.z > playerZ + Track::kRecycleMargin) {
             o.live = false;
+        } else if (o.spent) {
+            o.fallen = std::min(1.0F, o.fallen + (deltaTime / kTipTime));
         }
     }
 }
@@ -130,19 +131,11 @@ void ObstacleField::spend(const Obstacle& obstacle) noexcept {
     }
 }
 
-void ObstacleField::settle(float deltaTime) noexcept {
-    for (Obstacle& o : pool_) {
-        if (o.live && o.spent) {
-            o.fallen = std::min(1.0F, o.fallen + (deltaTime / kTipTime));
-        }
-    }
-}
-
 LaneOccupancy ObstacleField::occupancyOf(const PlacedChunk& slot) const noexcept {
     LaneOccupancy grid(slot.zEnd());
     for (const Obstacle& o : pool_) {
         if (o.live && o.slotZEnd == slot.zEnd()) {
-            grid.mark(o.lane, o.metre, specOf(o).cellKind);
+            grid.mark(o.lane, o.cell, specOf(o).cellKind);
         }
     }
     return grid;
@@ -186,15 +179,15 @@ ObstacleContext ObstacleField::contextOf(const ChunkPrefab& prefab) noexcept {
     return prefab.hasTag(kOutdoorTag) ? ObstacleContext::Outdoor : ObstacleContext::Indoor;
 }
 
-bool ObstacleField::fits(const Pattern& pattern, std::size_t metre,
+bool ObstacleField::fits(const Pattern& pattern, std::size_t cell,
                          const LaneOccupancy& plan) noexcept {
-    if (pattern.rowCount == 0 || metre + pattern.rowCount > LaneOccupancy::kMeters) {
+    if (pattern.rowCount == 0 || cell + pattern.rowCount > LaneOccupancy::kCells) {
         return false; // nothing to stamp, or the last row would cross into the next slot
     }
     for (std::size_t r = 0; r < pattern.rowCount; ++r) {
         for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
             if (pattern.rows[r][laneIndex(lane)] != CellKind::Free &&
-                plan.at(lane, metre + r) != CellKind::Free) {
+                plan.at(lane, cell + r) != CellKind::Free) {
                 return false; // a ramp, its margin, or an earlier piece
             }
         }
@@ -209,15 +202,17 @@ void ObstacleField::fillSlot(const PlacedChunk& slot, const RunShape& run, float
         markRamp(plan, *slot.prefab, runUpCells(run));
     }
     const ObstacleContext context = contextOf(*slot.prefab);
-    const auto chance = static_cast<std::uint32_t>(std::clamp(density, 0.0F, 1.0F) * 100.0F);
+    constexpr std::uint32_t kPercent{100}; // the chance is drawn in whole percent
+    const auto chance =
+        static_cast<std::uint32_t>(std::clamp(density, 0.0F, 1.0F) * static_cast<float>(kPercent));
 
-    for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {
-        if (plan.zOfCell(m) >= clearBeforeZ_) {
+    for (std::size_t cell = 0; cell < LaneOccupancy::kCells; ++cell) {
+        if (plan.zOfCell(cell) >= clearBeforeZ_) {
             continue; // inside the opening, or inside the gap the previous stamp asked for
         }
         // One draw sequence per candidate, in a fixed order: chance, pattern, then a spec per
         // piece. The same seed lays the same field whatever the chunks.
-        if (rng_() % 100 >= chance) {
+        if (rng_() % kPercent >= chance) {
             continue;
         }
         const std::optional<std::size_t> patternIndex = rollPattern(progress);
@@ -225,18 +220,18 @@ void ObstacleField::fillSlot(const PlacedChunk& slot, const RunShape& run, float
             continue; // every pattern unlocked here has weight 0
         }
         const Pattern& pattern = tuning_.patterns.items[*patternIndex];
-        if (!fits(pattern, m, plan)) {
+        if (!fits(pattern, cell, plan)) {
             continue;
         }
-        if (!stamp(pattern, m, slot, context, plan)) {
+        if (!stamp(pattern, cell, slot, context, plan)) {
             return; // pool full
         }
-        const std::size_t last = m + pattern.rowCount - 1;
+        const std::size_t last = cell + pattern.rowCount - 1;
         clearBeforeZ_ = plan.zOfCell(last) - static_cast<float>(gapCellsAfter(pattern, run.speed));
     }
 }
 
-bool ObstacleField::stamp(const Pattern& pattern, std::size_t metre, const PlacedChunk& slot,
+bool ObstacleField::stamp(const Pattern& pattern, std::size_t cell, const PlacedChunk& slot,
                           ObstacleContext context, LaneOccupancy& plan) noexcept {
     for (std::size_t r = 0; r < pattern.rowCount; ++r) {
         for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
@@ -248,7 +243,7 @@ bool ObstacleField::stamp(const Pattern& pattern, std::size_t metre, const Place
             if (!spec) {
                 continue; // no kind of that class for this context: the piece is dropped
             }
-            if (!place(*spec, lane, metre + r, slot, plan)) {
+            if (!place(*spec, lane, cell + r, slot, plan)) {
                 return false;
             }
         }
@@ -272,7 +267,7 @@ void ObstacleField::markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab,
     const float last = std::ceil(-prefab.rampZ + prefab.rampLength) + static_cast<float>(after);
     const auto from = static_cast<std::size_t>(std::max(first, 0.0F));
     const auto to = static_cast<std::size_t>(
-        std::min(last, static_cast<float>(LaneOccupancy::kMeters))); // exclusive
+        std::min(last, static_cast<float>(LaneOccupancy::kCells))); // exclusive
     for (std::size_t m = from; m < to; ++m) {
         for (int lane = kMinLane; lane <= kMaxLane; ++lane) {
             plan.mark(lane, m, CellKind::Dodge);
@@ -287,27 +282,27 @@ CellKind ObstacleField::kindFor(const KitAsset& asset, float maxJumpTop) noexcep
     return asset.boundsMax.y <= kHopMaxTop ? CellKind::Hop : CellKind::Hurdle;
 }
 
-bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t metre, const PlacedChunk& slot,
+bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t cell, const PlacedChunk& slot,
                           LaneOccupancy& plan) noexcept {
     Obstacle* o = takeFree();
     if (o == nullptr) {
         return false;
     }
     const ObstacleSpec& s = specs_[spec];
-    const float z = plan.zOfCell(metre);
+    const float z = plan.zOfCell(cell);
     const math::Vec3 position(laneX(lane), slot.floorAt(z), z);
     *o = Obstacle{
         .position = position,
         .box = Aabb{.min = position + s.asset->boundsMin, .max = position + s.asset->boundsMax},
         .spec = spec,
         .lane = lane,
-        .metre = metre,
+        .cell = cell,
         .slotZEnd = slot.zEnd(),
         .live = true,
         .spent = false,
         .fallen = 0.0F,
     };
-    plan.mark(lane, metre, s.cellKind);
+    plan.mark(lane, cell, s.cellKind);
     return true;
 }
 
@@ -331,7 +326,7 @@ std::optional<std::uint8_t> ObstacleField::rollSpec(CellKind wanted,
 
 std::optional<std::size_t> ObstacleField::rollPattern(float progress) noexcept {
     const PatternSet& set = tuning_.patterns;
-    const float window = std::max(tuning_.difficultyWindow, 1e-6F);
+    const float window = std::max(tuning_.difficultyWindow, math::kEpsilon);
     // The weight of pattern i at this progress: through the window, or the base weight when
     // `fallback` is on (nothing was inside the window).
     const auto effective = [&](std::size_t i, bool fallback) {

@@ -65,7 +65,7 @@ TEST_CASE("FixedStep::consume returns whole steps and keeps the rest", "[engine]
 
 TEST_CASE("FixedStep::alpha stays in [0, 1) whatever the frame rate", "[engine][step]") {
     for (const float frameSeconds : {1.0F / 30.0F, 1.0F / 60.0F, 1.0F / 144.0F, 1.0F / 1000.0F,
-                                     engine::FrameTimer::kMaxDelta}) {
+                                     engine::FrameTimer::kMaxDeltaSeconds}) {
         FixedStep fixedStep;
         for (int i = 0; i < 2000; ++i) {
             (void)fixedStep.consume(frameSeconds);
@@ -103,7 +103,8 @@ TEST_CASE("FixedStep spreads the steps of a fast display over its frames", "[eng
 TEST_CASE("FixedStep under FrameTimer's clamp never runs more than six steps", "[engine][step]") {
     FixedStep fixedStep;
     for (int i = 0; i < 100; ++i) {
-        CHECK(fixedStep.consume(engine::FrameTimer::kMaxDelta) <= 7); // six, plus a carried one
+        CHECK(fixedStep.consume(engine::FrameTimer::kMaxDeltaSeconds) <=
+              7); // six, plus a carried one
     }
-    CHECK(std::abs(stepsOver(100, engine::FrameTimer::kMaxDelta) - 600) <= 1);
+    CHECK(std::abs(stepsOver(100, engine::FrameTimer::kMaxDeltaSeconds) - 600) <= 1);
 }

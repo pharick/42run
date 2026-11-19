@@ -170,7 +170,7 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         CHECK(colorAt(kLocSkyHorizon) == std::array<float, 3>{0.7F, 0.85F, 0.95F});
         CHECK(colorAt(kLocSkyGround) == std::array<float, 3>{0.45F, 0.48F, 0.5F});
     }
-    SECTION("uInverseViewProjection undoes the frame's view-projection") {
+    SECTION("uInverseViewProjectionMatrix undoes the frame's view-projection") {
         const std::vector<Mat4> inverses = uploadsAt(kLocInverseViewProjection);
         REQUIRE(inverses.size() == 1);
         const Mat4 viewProjection = s.camera.viewProjection(1600.0F / 900.0F);
@@ -179,7 +179,7 @@ TEST_CASE("endFrame opens with the sky: one triangle, its own program, depth tes
         CHECK(approxEq(viewProjection, uploadsAt(kLocViewProjection)[0].m));
 
         // What sky.vert does with it: a screen corner on the far plane minus the same corner on
-        // the near plane is the view direction through it. Through the centre that is the
+        // the near plane is the view direction through it. Through the center that is the
         // camera's own forward.
         const auto unproject = [&](float x, float y, float z) {
             const math::Vec4 world = inverses[0] * math::Vec4(x, y, z, 1.0F);
@@ -711,14 +711,14 @@ TEST_CASE("The shaders that draw into the target write a normal beside the color
         // of the floor gets a line that flickers. So the neighbour's normal must go on one
         // pixel further, and this pixel's must be the one behind it.
         const std::string frag = textOf("post.frag");
-        CHECK(has(frag, "float creaseToward(ivec2 at, ivec2 toward, vec3 centre)"));
+        CHECK(has(frag, "float creaseToward(ivec2 at, ivec2 toward, vec3 center)"));
         CHECK(has(frag, "normalAt(at + 2 * toward)"));
         CHECK(has(frag, "normalAt(at - toward)"));
         // All four directions are asked.
-        CHECK(has(frag, "creaseToward(at, ivec2(-1, 0), nc)"));
-        CHECK(has(frag, "creaseToward(at, ivec2(1, 0), nc)"));
-        CHECK(has(frag, "creaseToward(at, ivec2(0, -1), nc)"));
-        CHECK(has(frag, "creaseToward(at, ivec2(0, 1), nc)"));
+        CHECK(has(frag, "creaseToward(at, ivec2(-1, 0), center)"));
+        CHECK(has(frag, "creaseToward(at, ivec2(1, 0), center)"));
+        CHECK(has(frag, "creaseToward(at, ivec2(0, -1), center)"));
+        CHECK(has(frag, "creaseToward(at, ivec2(0, 1), center)"));
     }
     SECTION("the two shaders that draw onto the window keep their one output") {
         // The interface and the post pass draw to the window, which has one color buffer.
@@ -1116,7 +1116,7 @@ TEST_CASE("The atmosphere is one value: its defaults change nothing, a set repla
 TEST_CASE("Each pass owns its shader and its textures, and the renderer names their limits",
           "[engine][renderer][assets]") {
     STATIC_CHECK(Renderer::kCanvasHeight == engine::UiPass::kCanvasHeight);
-    STATIC_CHECK(Renderer::kUiAtlasSpread == engine::UiPass::kAtlasSpread);
+    STATIC_CHECK(Renderer::kUiAtlasSpread == engine::UiPass::kUiAtlasSpread);
     STATIC_CHECK(Renderer::kMaxBrightnessZones == engine::ObjectPass::kMaxBrightnessZones);
     STATIC_CHECK(Renderer::kMaxPointLights == engine::ObjectPass::kMaxPointLights);
     STATIC_CHECK(Renderer::kBrightnessBlend == engine::ObjectPass::kBrightnessBlend);

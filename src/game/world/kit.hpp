@@ -101,6 +101,12 @@ public:
     [[nodiscard]] std::optional<math::Vec3> attach(std::string_view asset,
                                                    std::string_view point) const noexcept;
     [[nodiscard]] std::span<const KitAttachment> attachments() const noexcept;
+    /**
+     * attach(), for a socket that must be there: a missing one prints "game: <asset> has no
+     * '<point>' attach line", which names the kit line to add, and returns nullopt.
+     */
+    [[nodiscard]] std::optional<math::Vec3> socket(std::string_view asset,
+                                                   std::string_view point) const;
 
     /**
      * The AssetId of the asset called `name`. For an unknown name prints "game: kit has no asset

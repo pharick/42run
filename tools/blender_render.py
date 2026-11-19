@@ -242,23 +242,6 @@ RUNNER_POSES = {
         elbow_r=-70,
         arm_z=35,
     ),
-    "slide": dict(
-        root_y=0.32,
-        pelvis=-50,
-        chest=28,
-        head=10,
-        thigh_l=-40,
-        knee_l=8,
-        foot_l=-15,
-        thigh_r=35,
-        knee_r=125,
-        foot_r=10,
-        arm_l=-30,
-        elbow_l=-30,
-        arm_r=50,
-        elbow_r=-20,
-        arm_z=30,
-    ),
 }
 
 
@@ -589,9 +572,7 @@ RUNNER_VIEWS = {
 }
 
 
-def runner_sheet(
-    poses=("rest", "run", "passing", "jump", "slide"), views=("front", "side", "back")
-):
+def runner_sheet(poses=("rest", "run", "passing", "jump"), views=("front", "side", "back")):
     """One Workbench tile per pose and view, joined into blender_runner_sheet.png."""
     tmp = os.path.join(RENDERS, "_tmp_runner")
     os.makedirs(tmp, exist_ok=True)
@@ -608,7 +589,7 @@ def runner_sheet(
             place("floor_tile_a", T(0, 0, 0))
             fix_materials()
             eye, ty = RUNNER_VIEWS[view]
-            camera(eye, (0, ty if pose != "slide" else 0.45, 0), 38)
+            camera(eye, (0, ty, 0), 38)
             workbench(bg=(0.2, 0.21, 0.24))
             path = os.path.join(tmp, f"{pose}_{view}.png")
             render(path)

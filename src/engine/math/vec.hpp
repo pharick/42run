@@ -1,10 +1,10 @@
 #pragma once
 
+#include "engine/math/constants.hpp"
+
 #include <cmath>
 
 namespace math {
-
-inline constexpr float kEpsilon{1e-6F}; // lengths below this count as zero
 
 /** A 2D vector. */
 struct Vec2 {
@@ -107,7 +107,7 @@ constexpr Vec3& operator*=(Vec3& a, Vec3 b) noexcept {
 }
 
 /** a + (b - a) * t. */
-[[nodiscard]] constexpr Vec3 lerp(const Vec3& a, const Vec3& b, float t) noexcept {
+[[nodiscard]] constexpr Vec3 lerp(Vec3 a, Vec3 b, float t) noexcept {
     return Vec3(a.x + ((b.x - a.x) * t), a.y + ((b.y - a.y) * t), a.z + ((b.z - a.z) * t));
 }
 

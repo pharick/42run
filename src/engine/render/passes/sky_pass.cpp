@@ -28,12 +28,10 @@ void SkyPass::reloadIfChanged() {
 }
 
 void SkyPass::draw(const FrameView& view, const Sky& sky, const Mesh& fullScreenTriangle) {
-    // set parameters
     GL_CHECK(gl::Disable(GL_DEPTH_TEST));
 
-    // prepare shader
     shader_.use();
-    shader_.setMat4("uInverseViewProjection",
+    shader_.setMat4("uInverseViewProjectionMatrix",
                     math::inverse(view.viewProjection).value_or(math::Mat4::identity()));
     shader_.setVec3("uSkyZenith", sky.zenith);
     shader_.setVec3("uSkyHorizon", sky.horizon);
@@ -42,12 +40,10 @@ void SkyPass::draw(const FrameView& view, const Sky& sky, const Mesh& fullScreen
     shader_.setInt("uSkyline", kSkylineTextureUnit);
     shader_.setFloat("uSkylineLights", sky.skylineLights);
 
-    // draw
     GL_CHECK(gl::BindVertexArray(fullScreenTriangle.vao()));
     GL_CHECK(gl::DrawArrays(GL_TRIANGLES, 0, 3));
     GL_CHECK(gl::BindVertexArray(0));
 
-    // cleanup
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
 }
 

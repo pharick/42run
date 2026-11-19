@@ -41,10 +41,11 @@ inline constexpr std::string_view kRetry{"Retry run"};
 inline constexpr std::string_view kQuit{"Quit game"};
 inline constexpr std::string_view kConfirmKey{"Space"};
 inline constexpr std::string_view kBackKey{"Q"};
-inline constexpr std::string_view kMeterUnit{"m"};  // after the run hud's distance
+inline constexpr std::string_view kMeterUnit{"m"};  // after every distance
+inline constexpr std::string_view kCoinMark{"42"};  // on the coin mark of the run hud
 inline constexpr std::string_view kSpeaker{"MINT"}; // over every line of the speech bubble
 
-/* Colours: rgba, straight alpha */
+/* Colors: rgba, straight alpha */
 
 inline constexpr math::Vec4 kPanelColor{math::Vec4(0.065F, 0.105F, 0.13F, 0.97F)};
 inline constexpr math::Vec4 kTeal{math::Vec4(0.31F, 0.88F, 0.84F, 1.0F)}; // menu and pause
@@ -131,17 +132,18 @@ inline constexpr float kFaceBorder{0.047F}; // the outline in the accent, of its
 
 /* The speech bubble: right of the face, after docs/ui_pause.png and docs/ui_game_over.png */
 
-inline constexpr float kBubbleGap{1.8F};       // from the frame's right edge to the plate
-inline constexpr float kBubbleHeight{9.4F};    // the plate; centred on the frame
-inline constexpr float kBubbleBorder{0.22F};   // the outline in the accent
-inline constexpr float kBubbleCut{1.3F};       // the plate's bottom-right corner
-inline constexpr float kBubblePadLeft{2.45F};  // from the plate's left edge to the text
-inline constexpr float kBubblePadRight{3.4F};  // from the longer line's end to the right edge
-inline constexpr float kBubbleTail{2.4F};      // the tail's height; it reaches half of it out
-inline constexpr float kSpeakerCap{1.2F};      // the name, in the accent
-inline constexpr float kSpeakerBaseline{6.8F}; // above the plate's bottom
-inline constexpr float kLineCap{2.25F};        // what she says, cream
-inline constexpr float kLineBaseline{3.2F};    // above the plate's bottom
+inline constexpr float kBubbleGap{1.8F};        // from the frame's right edge to the plate
+inline constexpr float kBubbleHeight{9.4F};     // the plate; centered on the frame
+inline constexpr float kBubbleBorder{0.22F};    // the outline in the accent
+inline constexpr float kBubbleCut{1.3F};        // the plate's bottom-right corner
+inline constexpr float kBubblePadLeft{2.45F};   // from the plate's left edge to the text
+inline constexpr float kBubblePadRight{3.4F};   // from the longer line's end to the right edge
+inline constexpr float kBubbleTail{2.4F};       // the tail's height; it reaches half of it out
+inline constexpr float kBubblePatchOver{0.15F}; // the patch past the tail's edges: their soft pixel
+inline constexpr float kSpeakerCap{1.2F};       // the name, in the accent
+inline constexpr float kSpeakerBaseline{6.8F};  // above the plate's bottom
+inline constexpr float kLineCap{2.25F};         // what she says, cream
+inline constexpr float kLineBaseline{3.2F};     // above the plate's bottom
 
 /* The run hud: a plate in the top-right corner, after docs/ui_hud.png */
 
@@ -163,7 +165,10 @@ inline constexpr float kRunRuleGap{3.0F};                         // on each sid
 inline constexpr float kRunCoinSize{3.6F};                        // the coin mark, an octagon
 inline constexpr float kRunCoinGap{2.0F};                         // between the mark and the coins
 inline constexpr float kRunCoinCap{1.2F};                         // the "42" on the mark
-inline constexpr float kRunCoinShade{0.55F}; // the mark's ring and its "42": amber times this
+inline constexpr float kRunCoinShade{0.55F};    // the mark's ring and its "42": amber times this
+inline constexpr float kCoinRingInset{0.4F};    // from the mark's edge to its ring
+inline constexpr float kCoinRingWidth{0.25F};   // the ring's line
+inline constexpr float kCoinTextWeight{0.012F}; // em, bolder: the "42" is a few pixels high
 
 inline constexpr int kMaxNumber{999'999'999};    // larger values clamp to it
 inline constexpr std::size_t kMaxNumberText{16}; // "999,999,999 m" fits
@@ -189,12 +194,10 @@ void drawFace(engine::Renderer& renderer, Face face, math::Vec2 origin, float si
 /**
  * Submits Mint's corner: `face` in its frame at the top left, and right of it a speech bubble
  * with kSpeaker over `line`, both outlined in `accent`. The bubble is as wide as its text and
- * its tail points at the frame. Three shapes after the face, then the text. `scale` shrinks
- * the whole corner toward the canvas' top-left; the game draws it at 1 everywhere. Never
- * allocates.
+ * its tail points at the frame. Three shapes after the face, then the text. Never allocates.
  */
 void drawSpeech(engine::Renderer& renderer, const engine::Font& font, Face face,
-                std::string_view line, math::Vec4 accent, float scale = 1.0F);
+                std::string_view line, math::Vec4 accent);
 
 /**
  * Submits the panel, the title, the best distance when `bestMeters` is above 0, and the start

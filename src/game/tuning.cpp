@@ -4,23 +4,18 @@
 #include "engine/io/parsing.hpp"
 
 #include <algorithm>
-#include <iostream>
 #include <limits>
 #include <string>
-#include <system_error>
 #include <vector>
 
 namespace game {
 
 namespace {
 
-constexpr float kPositive =
-    std::numeric_limits<float>::min(); // the smallest float above 0: a strictly positive minimum
+using engine::fail;
 
-std::optional<GameTuning> fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << engine::parseError(name, line, message) << "\n";
-    return std::nullopt;
-}
+/** The smallest float above 0: the minimum of a key that must be strictly positive. */
+constexpr float kPositive{std::numeric_limits<float>::min()};
 
 template <typename T>
 std::string parseValue(std::string_view& line, T& out, std::string_view key,
@@ -255,11 +250,9 @@ std::optional<GameTuning> parseTuning(std::string_view data, std::string_view na
 }
 
 std::optional<GameTuning> loadTuning(const std::filesystem::path& path) {
-    std::error_code ec;
-    const std::optional<std::string> data = engine::readTextFile(path, ec);
+    const std::optional<std::string> data = engine::loadTextFile(path);
     if (!data) {
-        std::cerr << engine::readFileError(path, ec) << "\n";
-        return std::nullopt;
+        return std::nullopt; // loadTextFile printed the reason
     }
     return parseTuning(data.value(), path.string());
 }

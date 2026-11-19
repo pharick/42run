@@ -51,7 +51,8 @@ int checkError(const char* expr, const char* file, int line) noexcept {
         return 0;
     }
     int count = 0;
-    for (GLenum err = GetError(); err != GL_NO_ERROR && count < 16; err = GetError()) {
+    for (GLenum err = GetError(); err != GL_NO_ERROR && count < kMaxErrorsPerCheck;
+         err = GetError()) {
         std::cerr << file << ':' << line << ": " << expr << ": " << errorName(err) << '\n';
         ++count;
     }

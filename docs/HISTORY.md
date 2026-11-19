@@ -2074,3 +2074,40 @@ was black. The tuning file must equal the struct's defaults, which a test holds,
 `GameTuning::post.outline` went to 1.0 with it; Claude made that one-number change at
 commit time, when the test failed on the file alone.
 
+### M4.26 Housekeeping, the last round
+
+**2026-11-19 note (M4.26):** the user asked what could still be refactored for clarity and
+consistency, shaders included, and then asked Claude to fix all of it. Three readers went
+through the engine, the game state, and the rigs, the view and the platform; Claude read
+the shaders. What was found was mostly duplication, and no dead function. The rule of the
+round was no behaviour change, and three things hold it: the suites that pin seeded
+layouts and poses to the bit pass unchanged, the shader arithmetic is the same expressions
+in the same order under new names, and a capture of the game's window shows the picture as
+it was.
+
+Four findings were left alone, on purpose. **The two slot walks:** `ObstacleField::fill`
+takes the nearest unfilled slot and `CollectibleField::fill` the slot whose edge is the
+frontier. They agree on a contiguous ring, but that was read, not proved, and the walk is
+what a seed replays; the coin walk's tolerance got a name and nothing more. **`setVec3`:**
+it uploads through `glUniform3f` while `setVec4` uses `glUniform4fv`. The fakes record
+single vectors by that call's name, so the change would cost more test churn than it buys.
+**The passes' GL state:** the sky pass restores the depth test and the post pass does not.
+That is the documented contract (the two passes after the post pass rely on it) and the
+call traces of the suites hold it; only the step comments were evened out. **Test-only
+accessors** stay as seams; the kitten's `lerp` says so in its comment now.
+
+Two things changed that a reader of the old code should know. The coin's pickup radius was
+written twice, as `CollectibleField::kRadius` and as `sphere 0.3` in the kit, and nothing
+read the kit's; the field reads it now and a coin without a sphere collider fails
+`create` with "game: kit asset 'coin' has no sphere collider". And three status lines
+changed their text: "shader: reloaded a.vert + a.frag", "main: OpenGL ..." and, on a failed
+reload, "...: not reloaded, the running program stays".
+
+**What was checked, and what was not.** macOS: the build, 56 suites (one new,
+`test_input_tracker`), `make lint`, clang-tidy 21 on all 65 changed sources. Linux:
+`platform_x11.cpp` passes a syntax and type check against the real Xlib headers with a
+stand-in for `GL/glx.h`; it was not linked or run. Windows: `platform_win32.cpp` and
+`fs_win.cpp` were changed by hand and read through, and no compiler has seen them. CI does
+not run (the Actions quota, since 2026-11-19), so the first Windows build after it returns
+is the real check of those two files.
+

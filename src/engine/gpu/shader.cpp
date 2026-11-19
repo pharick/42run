@@ -4,7 +4,6 @@
 #include "engine/io/io.hpp"
 
 #include <iostream>
-#include <system_error>
 #include <utility>
 
 namespace engine {
@@ -47,7 +46,7 @@ std::optional<ShaderProgram> ShaderProgram::load(const std::filesystem::path& ve
 }
 
 ShaderProgram::ShaderProgram(const std::filesystem::path& vert, const std::filesystem::path& frag)
-    : vertWatch_(vert), fragWatch_(frag) {}
+    : vertWatch_{vert}, fragWatch_{frag} {}
 
 ShaderProgram::ShaderProgram(ShaderProgram&& other) noexcept
     : program_{std::exchange(other.program_, 0)}, vertWatch_{std::move(other.vertWatch_)},
@@ -65,8 +64,6 @@ ShaderProgram& ShaderProgram::operator=(ShaderProgram&& other) noexcept {
         vertWatch_ = std::move(other.vertWatch_);
         fragWatch_ = std::move(other.fragWatch_);
         locations_ = std::move(other.locations_);
-
-        other.program_ = 0;
     }
     return *this;
 }
@@ -140,15 +137,16 @@ bool ShaderProgram::reloadIfChanged() {
 
     const GLuint newProgram = buildProgram(vertWatch_.path(), fragWatch_.path());
     if (newProgram == 0) {
+        // buildProgram printed the reason; this line says what happens next.
         std::cerr << vertWatch_.path().string() << " + " << fragWatch_.path().string()
-                  << ": keeping old program due to compile/link failure\n";
+                  << ": not reloaded, the running program stays\n";
         return false;
     }
 
     release();
     program_ = newProgram;
 
-    std::cout << "reloaded " << vertWatch_.path().filename().string() << " + "
+    std::cout << "shader: reloaded " << vertWatch_.path().filename().string() << " + "
               << fragWatch_.path().filename().string() << "\n";
 
     return true;
@@ -172,11 +170,9 @@ GLint ShaderProgram::location(std::string_view name) {
 }
 
 GLuint ShaderProgram::compileStage(GLenum type, const std::filesystem::path& path) {
-    std::error_code ec;
-    const std::optional<std::string> fileContent = readTextFile(path, ec);
+    const std::optional<std::string> fileContent = loadTextFile(path);
     if (!fileContent) {
-        std::cerr << readFileError(path, ec) << "\n";
-        return 0;
+        return 0; // loadTextFile printed the reason
     }
 
     const GLuint shader = gl::CreateShader(type);
@@ -194,7 +190,7 @@ GLuint ShaderProgram::compileStage(GLenum type, const std::filesystem::path& pat
     GL_CHECK(gl::GetShaderiv(shader, GL_COMPILE_STATUS, &success));
     if (success == GL_FALSE) {
         std::cerr << path.string() << ": " << shaderLog(shader) << "\n";
-        gl::DeleteShader(shader);
+        GL_CHECK(gl::DeleteShader(shader));
         return 0;
     }
 
@@ -216,6 +212,7 @@ GLuint ShaderProgram::buildProgram(const std::filesystem::path& vert,
 
     const GLuint program = gl::CreateProgram();
     if (program == 0) {
+        std::cerr << vert.string() << " + " << frag.string() << ": failed to create program\n";
         GL_CHECK(gl::DeleteShader(vertShader));
         GL_CHECK(gl::DeleteShader(fragShader));
         return 0;

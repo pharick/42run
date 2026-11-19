@@ -1,4 +1,4 @@
-#include "platform/fs/fs.hpp"
+#include "platform/input_tracker.hpp"
 #include "platform/platform.hpp"
 
 #ifndef WIN32_LEAN_AND_MEAN
@@ -25,6 +25,10 @@
 namespace platform {
 
 namespace {
+
+constexpr const wchar_t* kWindowClass{L"42runWindow"}; // the game window's and the dummy's
+/** In a WM_KEYDOWN's lParam: set when the key was already down, so the message is a repeat. */
+constexpr LPARAM kPreviousStateBit{LPARAM{1} << 30};
 
 std::optional<Key> keyFromVirtualKey(WPARAM vk) noexcept {
     switch (vk) {
@@ -64,7 +68,6 @@ public:
     [[nodiscard]] Dimension framebufferSize() const override;
     [[nodiscard]] bool shouldClose() const override;
     [[nodiscard]] double now() const override;
-    [[nodiscard]] std::string assetRoot() const override;
 
     ~PlatformWin32() override;
 
@@ -78,11 +81,16 @@ private:
     PFNWGLCREATECONTEXTATTRIBSARBPROC wglCreateContextAttribsARB_{nullptr};
     PFNWGLSWAPINTERVALEXTPROC wglSwapIntervalEXT_{nullptr};
     double qpcPeriod_{0.0};
-    InputState inputState_{};
+    InputTracker input_{};
     bool shouldClose_{false};
 
     static LRESULT CALLBACK wndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
     LRESULT handleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam);
+    /**
+     * Reads the three WGL entry points through a throwaway window and context, which is the
+     * only way to ask for them. Prints the reason and returns false when the two the context
+     * needs are missing; the swap interval may be.
+     */
     bool loadWglExtensions();
 
     void onKey(WPARAM vk, bool down, bool repeat) noexcept;
@@ -101,7 +109,7 @@ bool PlatformWin32::init(const WindowDesc& desc) {
         .lpfnWndProc = PlatformWin32::wndProc,
         .hInstance = instance_,
         .hCursor = LoadCursorW(nullptr, IDC_ARROW),
-        .lpszClassName = L"42runWindow",
+        .lpszClassName = kWindowClass,
     };
 
     windowClass_ = RegisterClassExW(&wc);
@@ -111,16 +119,15 @@ bool PlatformWin32::init(const WindowDesc& desc) {
     }
 
     if (!loadWglExtensions()) {
-        std::cerr << "win32: failed to load WGL extensions\n";
-        return false;
+        return false; // loadWglExtensions printed the reason
     }
 
     const UINT dpi = GetDpiForSystem();
     RECT rect{
         .left = 0,
         .top = 0,
-        .right = MulDiv(desc.dimension.width, static_cast<int>(dpi), 96),
-        .bottom = MulDiv(desc.dimension.height, static_cast<int>(dpi), 96),
+        .right = MulDiv(desc.dimension.width, static_cast<int>(dpi), USER_DEFAULT_SCREEN_DPI),
+        .bottom = MulDiv(desc.dimension.height, static_cast<int>(dpi), USER_DEFAULT_SCREEN_DPI),
     };
 
     AdjustWindowRectExForDpi(&rect, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
@@ -185,7 +192,7 @@ bool PlatformWin32::init(const WindowDesc& desc) {
     context_ = wglCreateContextAttribsARB_(hdc_, nullptr, ctx.data());
 
     if (context_ == nullptr) {
-        std::cerr << "win32: failed to create OpenGL context\n";
+        std::cerr << "win32: failed to create OpenGL context (error " << GetLastError() << ")\n";
         return false;
     }
 
@@ -206,18 +213,15 @@ bool PlatformWin32::init(const WindowDesc& desc) {
     return true; // main prints the GL version once the loader is up
 }
 
-void PlatformWin32::pollEvents(InputState& inputState) {
-    inputState_.pressed.fill(false);
-    inputState_.mouse.dx = 0.0F;
-    inputState_.mouse.dy = 0.0F;
-    inputState_.mouse.scroll = 0.0F;
+void PlatformWin32::pollEvents(InputState& input) {
+    input_.beginPoll();
 
     MSG msg{};
     while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE) != 0) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
     }
-    inputState = inputState_;
+    input = input_.state();
 }
 
 void PlatformWin32::swapBuffers() {
@@ -225,6 +229,8 @@ void PlatformWin32::swapBuffers() {
 }
 
 void* PlatformWin32::glGetProcAddress(const char* name) {
+    // wglGetProcAddress knows only what came after OpenGL 1.1, and drivers report "not found"
+    // with any of these values. The 1.1 entry points are exports of opengl32.dll itself.
     auto* p = reinterpret_cast<void*>(wglGetProcAddress(name));
     const auto v = reinterpret_cast<std::intptr_t>(p);
     if (v == 0 || v == 1 || v == 2 || v == 3 || v == -1) {
@@ -252,10 +258,6 @@ double PlatformWin32::now() const {
     return static_cast<double>(c.QuadPart) * qpcPeriod_;
 }
 
-std::string PlatformWin32::assetRoot() const {
-    return platform::fs::assetRoot();
-}
-
 PlatformWin32::~PlatformWin32() {
     if (context_) {
         wglMakeCurrent(nullptr, nullptr);
@@ -268,7 +270,7 @@ PlatformWin32::~PlatformWin32() {
         DestroyWindow(hwnd_);
     }
     if (windowClass_ != 0) {
-        UnregisterClassW(L"42runWindow", instance_);
+        UnregisterClassW(kWindowClass, instance_);
     }
 }
 
@@ -294,13 +296,12 @@ LRESULT PlatformWin32::handleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
     switch (msg) {
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN: {
-        bool repeat = (lParam & (1 << 30)) != 0;
-        onKey(wParam, true, repeat);
+        onKey(wParam, /*down=*/true, /*repeat=*/(lParam & kPreviousStateBit) != 0);
         return 0;
     }
     case WM_KEYUP:
     case WM_SYSKEYUP: {
-        onKey(wParam, false, false);
+        onKey(wParam, /*down=*/false, /*repeat=*/false);
         return 0;
     }
     case WM_CLOSE: {
@@ -344,7 +345,7 @@ LRESULT PlatformWin32::handleMessage(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
 }
 
 bool PlatformWin32::loadWglExtensions() {
-    HWND dummy = CreateWindowExW(0, L"42runWindow", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1, 1, nullptr,
+    HWND dummy = CreateWindowExW(0, kWindowClass, L"", WS_OVERLAPPEDWINDOW, 0, 0, 1, 1, nullptr,
                                  nullptr, instance_, nullptr);
 
     if (dummy == nullptr) {
@@ -353,6 +354,10 @@ bool PlatformWin32::loadWglExtensions() {
     }
 
     HDC dc = GetDC(dummy);
+    const auto discard = [dummy, dc] {
+        ReleaseDC(dummy, dc);
+        DestroyWindow(dummy);
+    };
 
     PIXELFORMATDESCRIPTOR pfd{
         .nSize = sizeof(PIXELFORMATDESCRIPTOR),
@@ -367,15 +372,13 @@ bool PlatformWin32::loadWglExtensions() {
     if (fmt == 0) {
         std::cerr << "win32: failed to choose dummy pixel format (error " << GetLastError()
                   << ")\n";
-        ReleaseDC(dummy, dc);
-        DestroyWindow(dummy);
+        discard();
         return false;
     }
 
     if (SetPixelFormat(dc, fmt, &pfd) == FALSE) {
         std::cerr << "win32: failed to set dummy pixel format (error " << GetLastError() << ")\n";
-        ReleaseDC(dummy, dc);
-        DestroyWindow(dummy);
+        discard();
         return false;
     }
 
@@ -383,8 +386,7 @@ bool PlatformWin32::loadWglExtensions() {
     if (rc == nullptr) {
         std::cerr << "win32: failed to create dummy OpenGL context (error " << GetLastError()
                   << ")\n";
-        ReleaseDC(dummy, dc);
-        DestroyWindow(dummy);
+        discard();
         return false;
     }
 
@@ -399,48 +401,38 @@ bool PlatformWin32::loadWglExtensions() {
 
     wglMakeCurrent(nullptr, nullptr);
     wglDeleteContext(rc);
-    ReleaseDC(dummy, dc);
-    DestroyWindow(dummy);
+    discard();
 
-    return wglChoosePixelFormatARB_ != nullptr && wglCreateContextAttribsARB_ != nullptr;
+    if (wglChoosePixelFormatARB_ == nullptr) {
+        std::cerr << "win32: the driver has no wglChoosePixelFormatARB\n";
+        return false;
+    }
+    if (wglCreateContextAttribsARB_ == nullptr) {
+        std::cerr << "win32: the driver has no wglCreateContextAttribsARB\n";
+        return false;
+    }
+    return true;
 }
 
 void PlatformWin32::onKey(WPARAM vk, bool down, bool repeat) noexcept {
     if (repeat) {
-        return;
+        return; // a held key is one press
     }
-
-    auto key = keyFromVirtualKey(vk);
-
-    if (!key) {
-        return;
-    }
-
-    auto i = keyIndex(*key);
-    inputState_.down[i] = down;
-
-    if (down) {
-        inputState_.pressed[i] = true;
+    if (const std::optional<Key> key = keyFromVirtualKey(vk)) {
+        input_.key(*key, down);
     }
 }
 
 void PlatformWin32::onMouseMove(float x, float y) noexcept {
-    inputState_.mouse.dx += x - inputState_.mouse.x;
-    inputState_.mouse.dy += y - inputState_.mouse.y;
-    inputState_.mouse.x = x;
-    inputState_.mouse.y = y;
+    input_.mouseMove(x, y);
 }
 
 void PlatformWin32::onMouseButton(bool left, bool down) noexcept {
-    if (left) {
-        inputState_.mouse.leftButtonDown = down;
-    } else {
-        inputState_.mouse.rightButtonDown = down;
-    }
+    input_.mouseButton(left, down);
 }
 
 void PlatformWin32::onMouseScroll(float notches) noexcept {
-    inputState_.mouse.scroll += notches;
+    input_.scroll(notches);
 }
 
 } // namespace

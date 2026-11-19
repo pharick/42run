@@ -7,7 +7,7 @@ float PlacedChunk::zEnd() const noexcept {
 }
 
 bool PlacedChunk::contains(float z) const noexcept {
-    return z >= zStart && z < zStart + ChunkPrefab::kLength;
+    return z >= zStart && z < zEnd();
 }
 
 float PlacedChunk::floorAt(float z) const noexcept {
@@ -23,10 +23,6 @@ Track::Track() noexcept {
 
 void Track::reset(Generator& generator) noexcept {
     refill(&generator);
-}
-
-int Track::update(float playerZ, Generator& generator) noexcept {
-    return advance(playerZ, generator);
 }
 
 void Track::rebaseOrigin(float dz) noexcept {
@@ -55,7 +51,7 @@ float Track::floorAt(float z) const noexcept {
     return 0.0F;
 }
 
-int Track::advance(float playerZ, Generator& generator) noexcept {
+int Track::update(float playerZ, Generator& generator) noexcept {
     int advanceCount = 0;
     while (playerZ < chunks_[headIndex_].zStart - kRecycleMargin) {
         chunks_[headIndex_].prefab = generator.nextChunk();

@@ -46,7 +46,7 @@ TEST_CASE("Aabb::overlaps is strict on every axis", "[game][aabb]") {
 TEST_CASE("Aabb::overlapsSphere uses the closest point of the box", "[game][aabb]") {
     const Aabb a = box(0, 0, 0, 1, 1, 1);
 
-    SECTION("a centre inside the box always overlaps") {
+    SECTION("a center inside the box always overlaps") {
         CHECK(a.overlapsSphere(math::Vec3(0.5F, 0.5F, 0.5F), 0.1F));
         CHECK(a.overlapsSphere(math::Vec3(0.5F, 0.5F, 0.5F), 5.0F)); // swallows the box
     }

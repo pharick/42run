@@ -18,9 +18,9 @@
 namespace platform::fs {
 
 std::string executablePath() {
-    constexpr std::size_t maxPathSize =
-        32768; // custom maximum path length because MAX_PATH is not sufficient for all cases
-    std::array<wchar_t, maxPathSize> buffer{};
+    // The longest path Windows knows, in wide characters: MAX_PATH (260) is too short for some.
+    constexpr std::size_t kMaxPathSize{32768};
+    std::array<wchar_t, kMaxPathSize> buffer{};
     DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
     if (length == 0 || length == buffer.size()) {
         std::cerr << "fs: failed to get executable path (error " << GetLastError() << ")\n";

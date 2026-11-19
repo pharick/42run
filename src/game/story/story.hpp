@@ -14,6 +14,7 @@
 
 namespace game {
 
+/** What Mint can speak about: one kind of line in story.txt each. */
 enum class StoryEvent : std::uint8_t {
     Start,
     Milestone,

@@ -4,11 +4,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
-#include <string>
 
 namespace platform {
 
-/** A size in pixels. */
+/** A width and a height: pixels for a framebuffer, points for a window. */
 struct Dimension {
     int width{0};
     int height{0};
@@ -48,13 +47,13 @@ constexpr std::size_t keyIndex(Key key) noexcept {
 
 /** Mouse position and motion in window points. */
 struct MouseState {
-    float x{0.0F};
-    float y{0.0F};
-    float dx{0.0F};     // motion since the previous poll
-    float dy{0.0F};     // motion since the previous poll
-    float scroll{0.0F}; // wheel steps since the previous poll
-    bool leftButtonDown{false};
-    bool rightButtonDown{false};
+    float x{0.0F};               // from the window's left edge
+    float y{0.0F};               // from its top edge, growing down
+    float dx{0.0F};              // motion since the previous poll
+    float dy{0.0F};              // motion since the previous poll
+    float scroll{0.0F};          // wheel steps since the previous poll
+    bool leftButtonDown{false};  // held during this poll
+    bool rightButtonDown{false}; // held during this poll
 };
 
 /** Input as of the last pollEvents; `pressed` flags are edges, `down` flags are levels. */
@@ -73,10 +72,10 @@ class Platform {
 public:
     Platform() = default;
 
-    Platform(Platform const&) = delete;
+    Platform(const Platform&) = delete;
     Platform(Platform&&) = delete;
 
-    Platform& operator=(Platform const&) = delete;
+    Platform& operator=(const Platform&) = delete;
     Platform& operator=(Platform&&) = delete;
 
     virtual ~Platform() = default;
@@ -104,11 +103,6 @@ public:
     [[nodiscard]] virtual bool shouldClose() const = 0;
     /** Monotonic clock in seconds; only differences are meaningful. */
     [[nodiscard]] virtual double now() const = 0;
-    /**
-     * The assets/ directory next to the executable (inside the app bundle on macOS); empty on
-     * failure.
-     */
-    [[nodiscard]] virtual std::string assetRoot() const = 0;
 };
 
 /** The backend this build was compiled with; never null. */

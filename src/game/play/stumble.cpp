@@ -1,5 +1,6 @@
 #include "game/play/stumble.hpp"
 
+#include "engine/math/transform.hpp"
 #include "game/play/player.hpp"
 #include "game/world/aabb.hpp"
 #include "game/world/lane_occupancy.hpp"
@@ -38,7 +39,7 @@ bool Stumble::active() const noexcept {
 float Stumble::speedFactor() const noexcept {
     // How much of the slow-down is on: up over kDrop, down over kRecovery, smooth at each end.
     const float part = age_ < kDrop ? age_ / kDrop : 1.0F - ((age_ - kDrop) / kRecovery);
-    const float eased = part * part * (3.0F - (2.0F * part));
+    const float eased = math::smoothstep(part);
     return 1.0F - ((1.0F - kSpeed) * eased);
 }
 

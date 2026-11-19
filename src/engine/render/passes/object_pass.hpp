@@ -42,7 +42,10 @@ public:
     void reloadIfChanged();
     /** Empties both lists; the zones and the lights stay. Never allocates. */
     void clear() noexcept;
-    /** Queues a lit mesh for draw(); `mesh` must stay alive until then. */
+    /**
+     * Queues a lit mesh for draw(); `mesh` must stay alive until then. Allocates only past
+     * kListCapacity items.
+     */
     void submit(const Mesh& mesh, const math::Mat4& modelMatrix);
     /** Queues a mesh for drawWireframes(); `mesh` must stay alive until then. */
     void submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix);
@@ -73,7 +76,7 @@ public:
     void drawWireframes(FrameStats& stats);
 
 private:
-    static constexpr int kListCapacity{2048}; // items reserved per list; frames never allocate
+    static constexpr std::size_t kListCapacity{2048}; // items reserved per list; more allocates
 
     /** The part of each mesh a list draws. */
     enum class IndexRange : std::uint8_t { All, Opaque, Blended };

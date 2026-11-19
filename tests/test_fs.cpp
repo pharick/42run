@@ -2,6 +2,7 @@
 
 #include "engine/io/io.hpp"
 #include "platform/fs/fs.hpp"
+#include "support/capture_stderr.hpp"
 #include "support/temp_dir.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -82,6 +83,34 @@ TEST_CASE("readFile / readTextFile", "[engine][io][assets]") {
         const auto result = engine::readFile(path, ec);
         REQUIRE(result.has_value());
         CHECK(result.value_or(Bytes{1}).empty()); // the fallback is non-empty on purpose
+    }
+}
+
+TEST_CASE("loadFile / loadTextFile are the readers that print", "[engine][io]") {
+    const TempDir tmp;
+
+    SECTION("a file that is there: its content, and nothing printed") {
+        const fs::path path = tmp.write("note.txt", "abc\n");
+        const CaptureStderr err;
+        CHECK(engine::loadTextFile(path) == std::string("abc\n"));
+        CHECK(engine::loadFile(path) == Bytes{'a', 'b', 'c', '\n'});
+        CHECK(err.str().empty());
+    }
+    SECTION("a missing file: nullopt, and one line that is readFileError's") {
+        const fs::path path = tmp.path() / "missing.txt";
+        std::error_code ec;
+        REQUIRE_FALSE(engine::readTextFile(path, ec).has_value());
+        const std::string line = engine::readFileError(path, ec) + "\n";
+        {
+            const CaptureStderr err;
+            CHECK_FALSE(engine::loadTextFile(path).has_value());
+            CHECK(err.str() == line);
+        }
+        {
+            const CaptureStderr err;
+            CHECK_FALSE(engine::loadFile(path).has_value());
+            CHECK(err.str() == line);
+        }
     }
 }
 

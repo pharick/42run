@@ -199,7 +199,8 @@ struct Follower {
                              bool& onTheLine) {
         turning = true;
         const float side = next.position.x - game::laneX(game.player().lane());
-        const float firstStep = game::kLaneWidth * (1.0F - CollectibleField::shiftLeft(1.0F, run));
+        const float firstStep =
+            game::kLaneWidth * (1.0F - CollectibleField::shiftRemaining(1.0F, run));
         onTheLine = std::fabs(game.player().x() - game::laneX(game.player().lane())) < 0.1F &&
                     std::fabs(std::fabs(side) - firstStep) < 0.05F &&
                     game.player().z() - next.position.z < 1.6F;

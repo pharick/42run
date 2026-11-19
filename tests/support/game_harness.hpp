@@ -158,7 +158,7 @@ inline const game::Obstacle* obstacleAhead(const game::Game& game) {
 
 /**
  * True when the floor is level from the takeoff to the landing of a jump of `length` metres
- * centred on `obstacle`, and half a metre more at each end: there a jump is the plain parabola.
+ * centered on `obstacle`, and half a metre more at each end: there a jump is the plain parabola.
  */
 inline bool flatAround(const game::Game& game, const game::Obstacle& obstacle, float length) {
     const float floor = game.track().floorAt(obstacle.position.z);

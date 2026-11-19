@@ -292,7 +292,7 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
                 CHECK(sameRect(quads[1], screens::kPanelSolid, 0.0F, screens::kPanelFade,
                                Renderer::kCanvasHeight));
                 CHECK(quads[1].fill == asArray(screens::kPanelColor));
-                // To the same colour with no alpha: a fade to black would show a dark band.
+                // To the same color with no alpha: a fade to black would show a dark band.
                 CHECK(quads[1].fillRight[0] == screens::kPanelColor.x);
                 CHECK(quads[1].fillRight[1] == screens::kPanelColor.y);
                 CHECK(quads[1].fillRight[2] == screens::kPanelColor.z);
@@ -327,7 +327,7 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
                     CHECK(plate.radius == 0.0F);
                 }
             }
-            SECTION("each button's key sits on a rounded chip, centred in its right end") {
+            SECTION("each button's key sits on a rounded chip, centered in its right end") {
                 const auto check = [](const Quad& chip, const Quad& plate) {
                     CHECK(about(chip.rect[2], screens::kChipSize.x));
                     CHECK(about(chip.rect[3], screens::kChipSize.y));
@@ -345,8 +345,8 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
                 }
                 CHECK(chrome.backChip.fill == asArray(screens::kPlainChip));
             }
-            SECTION("a button's label and its key are centred on the plate by their capitals") {
-                // Text hangs from its baseline: half a capital under the plate's middle centres
+            SECTION("a button's label and its key are centered on the plate by their capitals") {
+                // Text hangs from its baseline: half a capital under the plate's middle centers
                 // the capitals. The glyphs right after a plate are its label's, and those right
                 // after a chip its key's: each must sit where the same word drawn alone does.
                 const auto after = [&](const Quad& shape) {
@@ -395,11 +395,11 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
                     REQUIRE(first.glyph());
                     CHECK(about(first.rect[0], expected.front().rect[0]));
                     CHECK(about(first.rect[1], expected.front().rect[1]));
-                    // The key is centred: as much chip left of the word as right of it.
+                    // The key is centered: as much chip left of the word as right of it.
                     CHECK(first.left() > chip.left());
                 }
             }
-            SECTION("one accent: the other screen's colour is nowhere") {
+            SECTION("one accent: the other screen's color is nowhere") {
                 const std::array<float, 4> other = asArray(screen.other);
                 for (const Quad& quad : quads) {
                     CHECK(quad.fill != other);
@@ -465,7 +465,7 @@ TEST_CASE("Every screen is a panel, a heading, a separator and two buttons",
     }
 }
 
-TEST_CASE("screens::drawMenu: the title in two colours, the best distance, start and quit",
+TEST_CASE("screens::drawMenu: the title in two colors, the best distance, start and quit",
           "[game][screens][assets]") {
     uicapture::install();
     Renderer renderer = assets::makeRenderer();
@@ -754,9 +754,9 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
     // What she says is the story's (assets/story.txt); these two are the mockups' lines.
     constexpr std::string_view kLine{"Ready when you are."};
     constexpr std::string_view kOtherLine{"I can beat that."};
-    const auto drawn = [&](std::string_view line, math::Vec4 accent, float scale = 1.0F) {
+    const auto drawn = [&](std::string_view line, math::Vec4 accent) {
         return frame(renderer, [&](Renderer& r) {
-            screens::drawSpeech(r, font, game::Face::Grin, line, accent, scale);
+            screens::drawSpeech(r, font, game::Face::Grin, line, accent);
         });
     };
     const std::vector<Quad> quads = drawn(kLine, screens::kTeal);
@@ -777,7 +777,7 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
         CHECK(about(face.rect[2], screens::kFaceSize));
         CHECK(face.border == teal);
     }
-    SECTION("the plate: right of the frame, centred on it, as wide as the text and its padding") {
+    SECTION("the plate: right of the frame, centered on it, as wide as the text and its padding") {
         CHECK(plate.shape());
         CHECK(about(plate.left(), face.right() + screens::kBubbleGap));
         CHECK(about(plate.rect[3], screens::kBubbleHeight));
@@ -878,30 +878,6 @@ TEST_CASE("screens::drawSpeech: the face, then a bubble with a tail, her name an
         CHECK(glyphsOf(over).front().fill == coral);
         CHECK(glyphsOf(over)[4].fill == asArray(screens::kCream)); // the line stays cream
     }
-    SECTION("a scale shrinks the whole corner toward the canvas' top-left, text and all") {
-        // Every quad keeps its place in the corner: its distance from the left edge and from
-        // the top edge, and its size, times the scale. The game draws the corner at 1 everywhere.
-        constexpr float s = 0.7F;
-        const std::vector<Quad> shrunk = drawn(kLine, screens::kTeal, s);
-        REQUIRE(shrunk.size() == quads.size());
-        const float top = Renderer::kCanvasHeight;
-        for (std::size_t i = 0; i < quads.size(); ++i) {
-            INFO("quad " << i);
-            CHECK(about(shrunk[i].left(), quads[i].left() * s, 2e-2F));
-            CHECK(about(top - shrunk[i].top(), (top - quads[i].top()) * s, 2e-2F));
-            CHECK(about(shrunk[i].rect[2], quads[i].rect[2] * s, 2e-2F));
-            CHECK(about(shrunk[i].rect[3], quads[i].rect[3] * s, 2e-2F));
-            CHECK(about(shrunk[i].borderWidth, quads[i].borderWidth * s));
-            CHECK(about(shrunk[i].cut[0], quads[i].cut[0] * s));
-            CHECK(about(shrunk[i].cut[2], quads[i].cut[2] * s));
-            CHECK(shrunk[i].cell == quads[i].cell);     // the same picture and glyphs
-            CHECK(shrunk[i].source == quads[i].source); // in the same order
-        }
-        // A scale of 1 is the default.
-        const std::vector<Quad> whole = drawn(kLine, screens::kTeal, 1.0F);
-        REQUIRE(whole.size() == quads.size());
-        CHECK(whole[1].rect == quads[1].rect);
-    }
 }
 
 TEST_CASE("screens::drawRunHud: a plate with the distance, a rule, the coin mark and the coins",
@@ -993,7 +969,7 @@ TEST_CASE("screens::drawRunHud: a plate with the distance, a rule, the coin mark
             CHECK(glyphs[i].top() < rim.top());
         }
     }
-    SECTION("the rule stands between the m and the mark, centred on the plate") {
+    SECTION("the rule stands between the m and the mark, centered on the plate") {
         const std::vector<Quad> quads = hud(33, 12);
         const std::vector<Quad> shapes = shapesOf(quads);
         REQUIRE(shapes.size() == 4);

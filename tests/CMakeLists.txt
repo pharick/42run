@@ -33,6 +33,9 @@ endfunction()
 # M0.7: asset root + readFile.
 run_add_test(test_fs test_fs.cpp ASSETS LIBS platform)
 
+# The input bookkeeping shared by the backends: plain state, no window.
+run_add_test(test_input_tracker test_input_tracker.cpp LIBS platform)
+
 # M1.1: GL loader + GL_CHECK, with a faked proc lookup (no context needed).
 run_add_test(test_gl_loader test_gl_loader.cpp)
 

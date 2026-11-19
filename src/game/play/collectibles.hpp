@@ -10,6 +10,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <random>
 #include <span>
 #include <string_view>
@@ -55,7 +56,6 @@ public:
     static constexpr int kAfterShift{2};           // coins a line still lays in its new lane
     static constexpr float kShiftSettle{3.0F};     // lane-ease time constants a shift is given
     static constexpr float kHeight{1.0F};          // m above the floor, a coin on the ground
-    static constexpr float kRadius{0.3F};          // m, pickup sphere
     static constexpr float kSpinRate{3.0F};        // radians/s about y
     static constexpr float kHoverAmplitude{0.05F}; // m
     static constexpr float kHoverRate{4.0F};       // radians/s
@@ -77,7 +77,8 @@ public:
     };
 
     /**
-     * Resolves kCoinAsset in `kit`. Prints the reason and returns nullopt when it is missing.
+     * Resolves kCoinAsset in `kit` and takes its sphere collider as the pickup radius. Prints
+     * the reason and returns nullopt when the asset is missing or has no sphere.
      */
     [[nodiscard]] static std::optional<CollectibleField> create(const Kit& kit, std::uint32_t seed);
 
@@ -125,22 +126,24 @@ public:
     [[nodiscard]] std::size_t popCount() const noexcept;
     /** The coin's mesh. */
     [[nodiscard]] AssetId mesh() const noexcept;
+    /** The pickup sphere's radius, m: the coin's `sphere` in the kit. */
+    [[nodiscard]] float radius() const noexcept;
 
     /**
      * How far above a coin on the ground a coin `distance` metres along z from a jumpable
-     * obstacle's centre sits: the jump's parabola centred on the obstacle, 0 beyond its ends.
+     * obstacle's center sits: the jump's parabola centered on the obstacle, 0 beyond its ends.
      */
     [[nodiscard]] static float liftAt(float distance, const RunShape& run) noexcept;
     /**
      * Where between two lanes a coin `distance` metres after a shift began sits, 1 still in the
      * old lane and 0 in the new one: the lane change's exponential ease at the run's speed.
      */
-    [[nodiscard]] static float shiftLeft(float distance, const RunShape& run) noexcept;
+    [[nodiscard]] static float shiftRemaining(float distance, const RunShape& run) noexcept;
     /** How many cells a shift takes at `run`: kShiftSettle time constants, 1 to kMaxShift. */
     [[nodiscard]] static int shiftCells(const RunShape& run) noexcept;
 
 private:
-    CollectibleField(AssetId mesh, std::uint32_t seed) noexcept;
+    CollectibleField(AssetId mesh, float radius, std::uint32_t seed) noexcept;
 
     /** Two neighbouring slots as one strip of cells, counted from the first one's entry edge. */
     struct Strip;
@@ -186,6 +189,7 @@ private:
     static constexpr int kNoLane{99}; // no lane to shift to
 
     AssetId mesh_{};
+    float radius_{0.0F}; // m, pickup sphere
     std::array<Collectible, kPoolSize> pool_{};
     std::array<Pop, kMaxPops> pops_{};
     std::size_t popCount_{0};

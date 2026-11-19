@@ -122,6 +122,18 @@ TEST_CASE("Kit::load reads name, file, triangles, bounds and collider", "[game][
         CHECK_FALSE(kit.attach("crate", "top").has_value());  // unknown asset
         CHECK_FALSE(kit.attach("box", "Top").has_value());    // exact match only
     }
+    SECTION("socket is attach for a socket that must be there: a missing one is printed") {
+        {
+            const CaptureStderr err;
+            CHECK(kit.socket("box", "top") == kit.attach("box", "top"));
+            CHECK(kit.socket("box", "top").has_value());
+            CHECK(err.str().empty());
+        }
+        const CaptureStderr err;
+        CHECK_FALSE(kit.socket("box", "bottom").has_value());
+        CHECK_FALSE(kit.attach("box", "bottom").has_value()); // attach itself stays silent
+        CHECK(err.str() == "game: box has no 'bottom' attach line\n");
+    }
     SECTION("an obstacle line is read into obstacles()") {
         REQUIRE(kit.obstacles().size() == 1);
         CHECK(kit.obstacles()[0].asset == "box");

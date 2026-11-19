@@ -45,15 +45,15 @@ void Texture::bind(GLuint unit) const {
     GL_CHECK(gl::BindTexture(GL_TEXTURE_2D, id_));
 }
 
-GLuint Texture::id() const {
+GLuint Texture::id() const noexcept {
     return id_;
 }
 
-int Texture::width() const {
+int Texture::width() const noexcept {
     return width_;
 }
 
-int Texture::height() const {
+int Texture::height() const noexcept {
     return height_;
 }
 

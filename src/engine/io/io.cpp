@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <fstream>
 #include <ios>
+#include <iostream>
 #include <system_error>
 
 namespace engine {
@@ -29,6 +30,17 @@ std::optional<Container> readInto(const std::filesystem::path& path, std::error_
     return data;
 }
 
+/** `read(path, ec)`, with readFileError printed when it fails. */
+template <typename Read>
+auto loadWith(Read read, const std::filesystem::path& path) {
+    std::error_code ec;
+    auto data = read(path, ec);
+    if (!data) {
+        std::cerr << readFileError(path, ec) << "\n";
+    }
+    return data;
+}
+
 } // namespace
 
 std::optional<std::vector<std::uint8_t>> readFile(const std::filesystem::path& path,
@@ -38,6 +50,14 @@ std::optional<std::vector<std::uint8_t>> readFile(const std::filesystem::path& p
 
 std::optional<std::string> readTextFile(const std::filesystem::path& path, std::error_code& ec) {
     return readInto<std::string>(path, ec);
+}
+
+std::optional<std::vector<std::uint8_t>> loadFile(const std::filesystem::path& path) {
+    return loadWith(readFile, path);
+}
+
+std::optional<std::string> loadTextFile(const std::filesystem::path& path) {
+    return loadWith(readTextFile, path);
 }
 
 std::string readFileError(const std::filesystem::path& path, const std::error_code& ec) {

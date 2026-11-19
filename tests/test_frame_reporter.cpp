@@ -19,7 +19,7 @@ constexpr FrameStats kStats{.submitted = 329, .drawCalls = 331, .blendedDraws = 
 } // namespace
 
 TEST_CASE("FrameReporter stays quiet until an interval has elapsed", "[app][reporter]") {
-    STATIC_CHECK(FrameReporter::kInterval == 1.0);
+    STATIC_CHECK(FrameReporter::kIntervalSeconds == 1.0);
     FrameReporter reporter(0.0);
     for (int i = 1; i < 10; ++i) {
         INFO("tick " << i);

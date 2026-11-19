@@ -1,4 +1,3 @@
-#include "platform/fs/fs.hpp"
 #include "platform/platform.hpp"
 
 namespace platform {
@@ -18,7 +17,6 @@ public:
     [[nodiscard]] Dimension framebufferSize() const override;
     [[nodiscard]] bool shouldClose() const override;
     [[nodiscard]] double now() const override;
-    [[nodiscard]] std::string assetRoot() const override;
 };
 
 bool PlatformStub::init(const WindowDesc& /*desc*/) {
@@ -46,10 +44,6 @@ bool PlatformStub::shouldClose() const {
 
 double PlatformStub::now() const {
     return 0.0;
-}
-
-std::string PlatformStub::assetRoot() const {
-    return platform::fs::assetRoot();
 }
 
 } // namespace

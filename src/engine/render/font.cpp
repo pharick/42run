@@ -6,26 +6,12 @@
 
 #include <array>
 #include <cstddef>
-#include <iostream>
 #include <span>
-#include <system_error>
 #include <utility>
 
 namespace engine {
 
 namespace {
-
-/** Prints "<name>:<line>: <message>" for a bad line. */
-std::optional<Font> fail(std::string_view name, int line, std::string_view message) {
-    std::cerr << parseError(name, line, message) << "\n";
-    return std::nullopt;
-}
-
-/** Prints "<name>: <message>" for something wrong with the file as a whole. */
-std::optional<Font> fail(std::string_view name, std::string_view message) {
-    std::cerr << parseError(name, message) << "\n";
-    return std::nullopt;
-}
 
 /**
  * Reads the next `out.size()` tokens of `line` as finite floats and advances past them. False
@@ -168,11 +154,9 @@ std::optional<Font> Font::parse(std::string_view data, std::string_view name) {
 }
 
 std::optional<Font> Font::load(const std::filesystem::path& path) {
-    std::error_code ec;
-    const std::optional<std::string> data = readTextFile(path, ec);
+    const std::optional<std::string> data = loadTextFile(path);
     if (!data) {
-        std::cerr << readFileError(path, ec) << "\n";
-        return std::nullopt;
+        return std::nullopt; // loadTextFile printed the reason
     }
     return parse(*data, path.string());
 }

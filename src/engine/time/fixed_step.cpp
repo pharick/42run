@@ -2,7 +2,7 @@
 
 namespace engine {
 
-FixedStep::FixedStep(float stepSeconds) noexcept : stepSeconds_(stepSeconds) {}
+FixedStep::FixedStep(float stepSeconds) noexcept : stepSeconds_{stepSeconds} {}
 
 int FixedStep::consume(float deltaTime) noexcept {
     accumulator_ += deltaTime;

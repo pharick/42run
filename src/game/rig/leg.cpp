@@ -1,6 +1,7 @@
 #include "game/rig/leg.hpp"
 
 #include "engine/math/constants.hpp"
+#include "engine/math/transform.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -34,6 +35,23 @@ LegAngles solveLeg(float thighLength, float shinLength, float forward, float dow
     // the thigh is ahead of that line; a straight leg has an inner angle of pi and no bend.
     const float line = std::atan2(-forward, down);
     return {.thigh = line - atHip, .knee = math::kPi - atKnee};
+}
+
+StridePoint strideAt(float u, float strideLength, float contactLength) noexcept {
+    const float contact = contactLength / strideLength; // the share of the cycle planted
+    const float half = contactLength / 2.0F;
+    if (u < contact) {
+        // The hips pass over the foot at the ground speed, so against the hips the foot moves
+        // back by the distance covered. The slope is the stride, exactly.
+        return {.forward = half - (strideLength * u)};
+    }
+    const float t = (u - contact) / (1.0F - contact);
+    const float ease = math::smoothstep(t);
+    const float speed = -strideLength * (1.0F - contact); // m per unit t
+    return {
+        .forward = (half * ((2.0F * ease) - 1.0F)) + (speed * (t - ease)),
+        .arc = std::sin(math::kPi * t),
+    };
 }
 
 } // namespace game

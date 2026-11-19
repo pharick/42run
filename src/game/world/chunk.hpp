@@ -29,7 +29,7 @@ struct ChunkPrefab {
     static constexpr float kLength{12.0F}; // m along -z
 
     std::string name;              // file stem
-    std::vector<std::string> tags; // at least one; "feature", "kit" drive the Generator
+    std::vector<std::string> tags; // at least one; world/tags.hpp names those the game reads
     float exitY{0.0F};             // m; the next chunk's floor relative to this one's entry
     float rampZ{0.0F};             // m; chunk-local z where the floor starts changing toward exitY
     float rampLength{0.0F};        // m along -z; 0: a step at the exit
@@ -68,8 +68,9 @@ public:
 
     void add(ChunkPrefab chunk);
     /**
-     * Points every placement at its KitAsset;
-     * prints each unknown asset and returns the count.
+     * Points every placement at its KitAsset, then checks that no chunk tagged kKitTag has a
+     * box collider standing in a lane. Prints each unknown asset and each such chunk, and
+     * returns how many it printed.
      */
     int resolveAssets(const Kit& kit);
 

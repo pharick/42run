@@ -5,9 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstddef>
 #include <iostream>
-#include <string_view>
 #include <utility>
 
 namespace game {
@@ -30,8 +28,8 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     }
     ChunkLibrary& chunkLibrary = *loadedChunks;
     if (chunkLibrary.withTag(kKitTag).empty()) {
-        std::cerr << "game: no chunks with tag 'kit' found in " << (assetRoot / "chunks").string()
-                  << "\n";
+        std::cerr << "game: no chunks with tag '" << kKitTag << "' found in "
+                  << (assetRoot / "chunks").string() << "\n";
         return std::nullopt;
     }
 
@@ -43,9 +41,8 @@ std::optional<Game> Game::create(const std::filesystem::path& assetRoot, std::ui
     // and the obstacle specs point.
     Kit& kit = *loadedKit;
 
-    const int unresolvedAssets = chunkLibrary.resolveAssets(kit);
-    if (unresolvedAssets > 0) {
-        return std::nullopt;
+    if (chunkLibrary.resolveAssets(kit) > 0) {
+        return std::nullopt; // resolveAssets printed each reason
     }
 
     const std::optional<RunnerRig> runnerRig = RunnerRig::create(kit);
@@ -97,7 +94,7 @@ void Game::applyTuning(const GameTuning& tuning) {
 }
 
 void Game::update(float deltaTime, const Input& input) {
-    settleBlend();                // before anything moves: what render() blends from
+    settleBlend();                // before anything moves: what camera() and feet() blend from
     advanceTransition(deltaTime); // also under the orbit walk: the screen is there on the way back
 
     if (input.toggleInspect) {
@@ -120,9 +117,7 @@ void Game::update(float deltaTime, const Input& input) {
     // One state per step: the press that starts or resumes a run is not also its first jump.
     switch (state_) {
     case GameState::Menu: {
-        // Both face the menu's camera: she waits, the kitten sits at her feet.
-        runnerRig_.update(deltaTime, {.idle = true, .facing = 1.0F});
-        kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true, .facing = 1.0F});
+        poseForMenu(deltaTime);
         if (keys.confirm) {
             enter(GameState::Running);
             narrator_.raise(StoryEvent::Start); // and the menu's line goes
@@ -283,21 +278,20 @@ void Game::loadRun(std::uint32_t seed) {
     generator_.reset(seed);
     track_.reset(generator_);
     stumble_.reset();
-    curveSpeed_ = difficultyTuning_.baseSpeed; // before the spawners: both lay for the run
+    // Before the spawners: both lay for the run's speed and for the distance run, which is 0.
+    curveSpeed_ = difficultyTuning_.baseSpeed;
     speed_ = curveSpeed_;
-    obstacles_.reset(seed);
-    obstacles_.fill(track_.chunks(), runShape(), difficultyTuning_.progressAt(0.0F),
-                    difficultyTuning_.densityAt(0.0F));
-    collectibles_.reset(seed);
-    collectibles_.fill(track_.chunks(), obstacles_, runShape());
-    std::cout << "game: seed " << seed << "\n";
     player_.reset();
+    rebasedMeters_ = 0.0F;
+    obstacles_.reset(seed);
+    collectibles_.reset(seed);
+    fillAhead();
+    std::cout << "game: seed " << seed << "\n";
     runnerRig_.reset();
     kittenRig_.reset(player_.x());
     runTime_ = 0.0F;
     timeOfDay_ = skyTuning_.startTime;
     camera_ = stepCamera();
-    rebasedMeters_ = 0.0F;
     newBest_ = false;
     narrator_.reset(seed);
     milestones_ = 0;
@@ -379,23 +373,8 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     curveSpeed_ = difficultyTuning_.speedAt(distance());
     speed_ = curveSpeed_ * stumble_.speedFactor();
     const float advance = speed_ * deltaTime;
-    const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
-    bool apex{false}; // this step took the top coin of an arc
-    for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
-        player_.moveForward(advance / static_cast<float>(steps));
-        track_.update(player_.z(), generator_);
-        const RunShape run = runShape();
-        obstacles_.fill(track_.chunks(), run, difficultyTuning_.progressAt(distance()),
-                        difficultyTuning_.densityAt(distance()));
-        collectibles_.fill(track_.chunks(), obstacles_, run);
-        player_.setGround(track_.floorAt(player_.z()));
-        const Aabb playerBox = player_.box();
-        apex = collectibles_.collect(playerBox).apex || apex;
-        const Obstacle* obstacle = ghost_ ? nullptr : obstacles_.hit(playerBox);
-        if (obstacle != nullptr) {
-            meet(*obstacle, playerBox);
-        }
-    }
+    const bool apex = travel(advance);
+
     // What the rig reads: the ground covered, how fast the lane change moves the runner
     // sideways, and where in the jump's arc it is.
     const float takeoffSpeed = player_.tuning().takeoffSpeed();
@@ -408,8 +387,7 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
                     .state = player_.state(),
                     .facing = facing});
     kittenRig_.update(deltaTime, {.distance = advance, .playerX = player_.x(), .facing = facing});
-    obstacles_.tick(player_.z());
-    obstacles_.settle(deltaTime);
+    obstacles_.tick(deltaTime, player_.z());
     collectibles_.tick(deltaTime, player_.z());
 
     rebaseIfFar();
@@ -419,6 +397,36 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     if (state_ == GameState::Running) { // a crash in this step has had its own line
         narrate(deltaTime, apex);
     }
+}
+
+bool Game::travel(float advance) {
+    const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
+    bool apex{false};
+    for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
+        player_.moveForward(advance / static_cast<float>(steps));
+        track_.update(player_.z(), generator_);
+        fillAhead();
+        player_.setGround(track_.floorAt(player_.z()));
+        const Aabb playerBox = player_.box();
+        apex = collectibles_.collect(playerBox).apex || apex;
+        const Obstacle* obstacle = ghost_ ? nullptr : obstacles_.hit(playerBox);
+        if (obstacle != nullptr) {
+            meet(*obstacle, playerBox);
+        }
+    }
+    return apex;
+}
+
+void Game::fillAhead() noexcept {
+    const RunShape run = runShape();
+    obstacles_.fill(track_.chunks(), run, difficultyTuning_.progressAt(distance()),
+                    difficultyTuning_.densityAt(distance()));
+    collectibles_.fill(track_.chunks(), obstacles_, run);
+}
+
+void Game::poseForMenu(float deltaTime) noexcept {
+    runnerRig_.update(deltaTime, {.idle = true, .facing = 1.0F});
+    kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true, .facing = 1.0F});
 }
 
 void Game::meet(const Obstacle& obstacle, const Aabb& playerBox) {
@@ -538,8 +546,7 @@ Game::Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig ki
     narrator_.raise(StoryEvent::Menu);
     // The menu opens settled: she is turned to its camera and waiting, the kitten sits.
     constexpr float kSettle{1.0F}; // seconds, more than either pose takes to come
-    runnerRig_.update(kSettle, {.idle = true, .facing = 1.0F});
-    kittenRig_.update(kSettle, {.playerX = player_.x(), .sit = true, .facing = 1.0F});
+    poseForMenu(kSettle);
 }
 
 } // namespace game

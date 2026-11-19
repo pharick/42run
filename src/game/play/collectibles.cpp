@@ -7,17 +7,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 
 namespace game {
-
-/* CollectibleField */
 
 namespace {
 
 /**
  * How high above a coin on the ground the coin at (`lane`, `z`) sits: the highest of the arcs
  * over the jumpable obstacles of that lane. From the obstacle's own place, not its cell: the
- * arc is centred on it.
+ * arc is centered on it.
  */
 float liftOver(const ObstacleField& obstacles, int lane, float z, const RunShape& run) noexcept {
     float lift = 0.0F;
@@ -52,13 +51,13 @@ struct CollectibleField::Strip {
     LaneOccupancy here;
     LaneOccupancy after;
 
-    [[nodiscard]] CellKind at(int lane, std::size_t index) const noexcept {
-        return index < LaneOccupancy::kMeters ? here.at(lane, index)
-                                              : after.at(lane, index - LaneOccupancy::kMeters);
+    [[nodiscard]] CellKind at(int lane, std::size_t cell) const noexcept {
+        return cell < LaneOccupancy::kCells ? here.at(lane, cell)
+                                            : after.at(lane, cell - LaneOccupancy::kCells);
     }
-    /** World z of the centre of the cell `index`. */
-    [[nodiscard]] float zOf(std::size_t index) const noexcept {
-        return here.zEnd() - static_cast<float>(index) - 0.5F;
+    /** World z of the center of `cell`. */
+    [[nodiscard]] float zOf(std::size_t cell) const noexcept {
+        return here.zOfCell(cell); // the same line of cells runs on into `after`
     }
     /** True when a Dodge stands in `lane` at the cell `first` or one of the `count` after it. */
     [[nodiscard]] bool dodgeWithin(int lane, std::size_t first, std::size_t count) const noexcept {
@@ -85,7 +84,12 @@ std::optional<CollectibleField> CollectibleField::create(const Kit& kit, std::ui
     if (!coin) {
         return std::nullopt; // resolve printed the reason
     }
-    return {CollectibleField(*coin, seed)};
+    const KitAsset& asset = kit.assets()[*coin];
+    if (asset.collider != ColliderKind::Sphere) {
+        std::cerr << "game: kit asset '" << kCoinAsset << "' has no sphere collider\n";
+        return std::nullopt;
+    }
+    return {CollectibleField(*coin, asset.radius, seed)};
 }
 
 void CollectibleField::reset(std::uint32_t seed) noexcept {
@@ -110,9 +114,10 @@ void CollectibleField::fill(std::span<const PlacedChunk> slots, const ObstacleFi
                             const RunShape& run) noexcept {
     // The ring is in no order, and a line runs from slot to slot, so the slots are taken as
     // the player meets them: the one whose entry edge is the frontier, then the one after it.
+    constexpr float kEdgeTolerance{0.5F}; // m; slot edges lie whole chunks apart
     const auto slotEnteredAt = [&](float edge) -> const PlacedChunk* {
         for (const PlacedChunk& slot : slots) {
-            if (slot.prefab != nullptr && std::fabs(slot.zEnd() - edge) < 0.5F) {
+            if (slot.prefab != nullptr && std::fabs(slot.zEnd() - edge) < kEdgeTolerance) {
                 return &slot;
             }
         }
@@ -163,7 +168,7 @@ Collected CollectibleField::collect(const Aabb& playerBox) noexcept {
         if (!item.live) {
             continue;
         }
-        if (!playerBox.overlapsSphere(item.position, kRadius)) {
+        if (!playerBox.overlapsSphere(item.position, radius_)) {
             continue;
         }
         item.live = false;
@@ -222,16 +227,21 @@ int CollectibleField::score() const noexcept {
     return score_;
 }
 
-[[nodiscard]] std::size_t CollectibleField::liveCount() const noexcept {
-    return std::ranges::count_if(pool_, [](const Collectible& c) { return c.live; });
+std::size_t CollectibleField::liveCount() const noexcept {
+    return static_cast<std::size_t>(
+        std::ranges::count_if(pool_, [](const Collectible& c) { return c.live; }));
 }
 
-[[nodiscard]] std::size_t CollectibleField::popCount() const noexcept {
+std::size_t CollectibleField::popCount() const noexcept {
     return popCount_;
 }
 
-[[nodiscard]] AssetId CollectibleField::mesh() const noexcept {
+AssetId CollectibleField::mesh() const noexcept {
     return mesh_;
+}
+
+float CollectibleField::radius() const noexcept {
+    return radius_;
 }
 
 float CollectibleField::liftAt(float distance, const RunShape& run) noexcept {
@@ -245,7 +255,7 @@ float CollectibleField::liftAt(float distance, const RunShape& run) noexcept {
     return 4.0F * run.jumpHeight * (0.5F + along) * (0.5F - along);
 }
 
-float CollectibleField::shiftLeft(float distance, const RunShape& run) noexcept {
+float CollectibleField::shiftRemaining(float distance, const RunShape& run) noexcept {
     // Player::update eases x toward the new lane by exp(-laneEase * time); `distance` metres
     // of the run take distance / speed seconds.
     if (distance <= 0.0F || run.speed <= 0.0F) {
@@ -264,7 +274,7 @@ int CollectibleField::shiftCells(const RunShape& run) noexcept {
 
 void CollectibleField::lay(const PlacedChunk& slot, const Strip& strip,
                            const ObstacleField& obstacles, const RunShape& run) noexcept {
-    for (std::size_t cell = 0; cell < LaneOccupancy::kMeters; ++cell) {
+    for (std::size_t cell = 0; cell < LaneOccupancy::kCells; ++cell) {
         if (lineLeft_ == 0 && !startLine(strip, cell)) {
             continue; // in a gap, or no lane has room here
         }
@@ -346,8 +356,8 @@ void CollectibleField::place(const PlacedChunk& slot, const Strip& strip, std::s
         // Between two lanes, along the lane change itself, on the ground: shiftTarget saw to
         // it that both lanes are free here and that no arc reaches this far.
         ++shiftStep_;
-        const float left = shiftLeft(static_cast<float>(shiftStep_), run);
-        x += (laneX(shiftFrom_) - laneX(lane_)) * left;
+        const float remaining = shiftRemaining(static_cast<float>(shiftStep_), run);
+        x += (laneX(shiftFrom_) - laneX(lane_)) * remaining;
         if (shiftStep_ >= shiftLength_) {
             shiftLength_ = 0; // from the next coin on the line is in its new lane
         }
@@ -375,7 +385,7 @@ void CollectibleField::place(const PlacedChunk& slot, const Strip& strip, std::s
 
 bool CollectibleField::opensTo(int target, const Strip& strip, std::size_t cell,
                                const ObstacleField& obstacles, const RunShape& run) const noexcept {
-    if (target < kMinLane || target > kMaxLane) {
+    if (!isLane(target)) {
         return false;
     }
     const auto cells = static_cast<std::size_t>(shiftCells(run));
@@ -424,7 +434,7 @@ Collectible* CollectibleField::takeFree() noexcept {
     return nullptr;
 }
 
-CollectibleField::CollectibleField(AssetId mesh, std::uint32_t seed) noexcept
-    : mesh_{mesh}, rng_{seed} {}
+CollectibleField::CollectibleField(AssetId mesh, float radius, std::uint32_t seed) noexcept
+    : mesh_{mesh}, radius_{radius}, rng_{seed} {}
 
 } // namespace game

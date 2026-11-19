@@ -1,7 +1,6 @@
 #include "game/story/narrator.hpp"
 
 #include <algorithm>
-#include <span>
 #include <utility>
 
 namespace game {

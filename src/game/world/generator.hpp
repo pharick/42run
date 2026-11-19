@@ -16,8 +16,8 @@ struct GeneratorTuning {
 
 /**
  * Picks the next chunk from a pool with a seeded std::mt19937, so a seed replays a run. The first
- * flatStart picks are flat chunks (exitY == 0) having the start tag, and a featureTag chunk never
- * follows another. Never allocates after construction.
+ * flatStart picks are flat chunks (exitY == 0) having the start tag, and a chunk tagged kFeatureTag
+ * never follows another. Never allocates after construction.
  */
 class Generator {
 public:

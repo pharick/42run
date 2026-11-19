@@ -17,7 +17,7 @@ std::optional<MeshRegistry> MeshRegistry::load(const Kit& kit,
     for (const KitAsset& asset : kit.assets()) {
         std::optional<engine::MeshData> meshData = engine::loadObj(assetRoot / asset.file);
         if (!meshData) {
-            return std::nullopt;
+            return std::nullopt; // loadObj printed the reason
         }
         registry.triangleCount_ += meshData->triangleCount();
         registry.meshes_.emplace_back(*meshData);

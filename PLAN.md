@@ -31,10 +31,11 @@ and scaffolds glue only.
   keys wait for it (M4.25, which took in M4.6e).
   The run's look is six keys of the tuning file (M4.6d).
   The Bangkok skyline stands on the horizon, coloured by the hour (M4.11b).
+  A last round of housekeeping took the duplicated code out of every layer (M4.26).
   Open: nothing planned. Optional: M4.9. Ideas for later, not planned: M4.3,
   M4.4.
 - **M5** has not started.
-- 55 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 56 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -182,7 +183,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │  └─ view/       game_view, mesh_registry, screens, portraits
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 55 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 56 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
@@ -627,7 +628,7 @@ pooling, interleaved vs separate vertex buffers.
       and `post.outlineEnd` in `assets/tuning.txt`, read into the `PostSettings` member `post`
       of `GameTuning`, whose defaults are the run's look. `Game::postTuning()` hands it to the
       view, and `GameView::postOf(state, run)` builds each state's look from it: the run's own
-      in a run, and behind a screen the constant `kScreenPost` or `kGameOverPost` with the
+      in a run, and behind a screen the constant `kPausePost` or `kGameOverPost` with the
       run's three outline fields. `GameView::kPost` is gone. No key for the tint: a run does
       not use one. The outline's end must be above its start, the parser's one rule across
       two lines. As for every key, the file must equal the struct's defaults.
@@ -1059,7 +1060,7 @@ pooling, interleaved vs separate vertex buffers.
       own parabola centred on the obstacle (`liftAt`), so the jump that clears it takes the
       arc; the coin right over the obstacle is its `apex`, which only a jump reaches, and
       taking it is the narrator's `coins` event now. **Diagonals:** a line changes to the
-      next lane along the lane change's own ease curve (`shiftLeft`), three cells at 8 m/s
+      next lane along the lane change's own ease curve (`shiftRemaining`), three cells at 8 m/s
       and five at 16, to pass a `Dodge` ahead and now and then by choice; both lanes must be
       free for the shift and no arc may reach it. A line ends two cells before a `Dodge`
       it cannot pass. `Game` hands the spawner a `RunShape` (speed, jump, lane ease), and a
@@ -1121,6 +1122,35 @@ pooling, interleaved vs separate vertex buffers.
         under it changes in the same step. Mint's corner stays where it is. **Done when**
         each change of screen shows the panel on the way in or out on the steps between,
         and a test finds its quads between the two ends.
+- [x] **M4.26 Housekeeping, the last round** (the audit of 2026-11-19; fixed by Claude on
+      request, the shaders included). No behaviour changes: the seeded layouts, the poses
+      and the picture are what they were.
+  - [x] **a. One copy of what was written twice.** `engine::fail` and
+        `engine::loadTextFile`/`loadFile` replace ten and nine copies. The three backends
+        share `platform::InputTracker`, and `Platform::assetRoot` is gone:
+        `platform::fs::assetRoot` was all it called. Both rigs take a foot's path from
+        `strideAt` in `rig/leg.hpp` and a socket from `Kit::socket`. `RenderTarget` builds
+        its three textures with one helper.
+  - [x] **b. Siblings alike.** `ObstacleField::tick(deltaTime, playerZ)` does what `tick`
+        and `settle` did. The coin's pickup radius is the kit's `sphere`, read by
+        `CollectibleField::create`; `kRadius` is gone. The cell index is `cell` and a
+        slot has `LaneOccupancy::kCells` of them. `RunnerSidePose` beside `KittenSidePose`,
+        `KittenRig::kMenuTurn` beside the runner's. The view's frame steps are all free
+        functions over `FrameLights`.
+  - [x] **c. Long functions cut where they did two jobs.** `Game::travel`, `fillAhead` and
+        `poseForMenu`; `RunnerRig::advanceFall`, and `runner.cpp` in the order `joints()`
+        blends: run, jump, wait, fall. `Track::update` holds what `advance` held.
+  - [x] **d. Shaders.** `post.frag` reads through `viewZAt` and `normalAt` alike and draws
+        its two lines from `depthEdge` and `creaseEdge`; `objects.frag` names the fog's
+        `visible` share; `ui.frag` names its three sources; the array sizes are named
+        constants; `uInverseViewProjectionMatrix` carries the suffix the other matrices have.
+  - [x] **e. Comments and names true to the code**, and the small breaks of the
+        conventions. `GameView::kPausePost` is the pause's look, which is what it was.
+  - Left as they are, with the reason in the history: the two spawners' slot walks,
+    `setVec3` through `glUniform3f`, the passes' GL state contracts, the test-only
+    accessors.
+      Done when: the build, the 56 suites, the lint and clang-tidy 21 on every changed file
+      that builds on macOS. The Win32 backend was not compiled: CI is out since 2026-11-19.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

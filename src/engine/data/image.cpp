@@ -9,7 +9,7 @@ std::array<std::uint8_t, 3> Image::pixel(int x, int yFromBottom) const {
     const std::size_t index =
         (static_cast<std::size_t>(yFromBottom) * static_cast<std::size_t>(width)) +
         static_cast<std::size_t>(x);
-    const std::size_t rgbIndex = index * 3;
+    const std::size_t rgbIndex = index * kBytesPerPixel;
     return {rgb[rgbIndex], rgb[rgbIndex + 1], rgb[rgbIndex + 2]};
 }
 

@@ -8,7 +8,7 @@ namespace engine {
  */
 class FixedStep {
 public:
-    static constexpr float kStepSeconds{1.0F / 120.0F}; // seconds
+    static constexpr float kStepSeconds{1.0F / 120.0F};
 
     explicit FixedStep(float stepSeconds = kStepSeconds) noexcept;
 

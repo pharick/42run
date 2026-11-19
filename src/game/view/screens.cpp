@@ -15,11 +15,15 @@ namespace {
 
 using engine::Font;
 using engine::Renderer;
-using engine::UiQuad;
 
 constexpr math::Vec4 kNone{math::Vec4(0.0F, 0.0F, 0.0F, 0.0F)}; // no outline, no cut, no cell
 
-/** A plain rectangle of one colour. */
+/** `color` darkened to `factor` of itself, opaque. */
+constexpr math::Vec4 shaded(math::Vec4 color, float factor) noexcept {
+    return math::Vec4(color.x * factor, color.y * factor, color.z * factor, 1.0F);
+}
+
+/** A plain rectangle of one color. */
 void box(Renderer& renderer, math::Vec2 origin, math::Vec2 size, math::Vec4 color) {
     renderer.submitUi({
         .origin = origin,
@@ -38,7 +42,7 @@ void box(Renderer& renderer, math::Vec2 origin, math::Vec2 size, math::Vec4 colo
 void panel(Renderer& renderer) {
     box(renderer, math::Vec2(0.0F, 0.0F),
         math::Vec2(kPanelSolid + kPanelOverlap, Renderer::kCanvasHeight), kPanelColor);
-    // To the same colour with no alpha, not to black: a fade to black would show a dark band.
+    // To the same color with no alpha, not to black: a fade to black would show a dark band.
     math::Vec4 clear = kPanelColor;
     clear.w = 0.0F;
     renderer.submitUi({
@@ -106,16 +110,14 @@ void button(Renderer& renderer, const Font& font, float row, std::string_view te
         .cut = math::Vec4(0.0F, 0.0F, kButtonCut, 0.0F),
     });
 
-    // Text is placed by its baseline: half a capital under the middle centres the capitals.
+    // Text is placed by its baseline: half a capital under the middle centers the capitals.
     const float middle = row + (0.5F * kButtonSize.y);
     font.draw(renderer, text, math::Vec2(kButtonLabelX, middle - (0.5F * kButtonLabelCap)),
               kButtonLabelCap, filled ? kInk : kCream);
 
     const math::Vec2 chip = math::Vec2(kButtonX + kButtonSize.x - kChipInset - kChipSize.x,
                                        middle - (0.5F * kChipSize.y));
-    const math::Vec4 shade = filled ? math::Vec4(accent.x * kChipShade, accent.y * kChipShade,
-                                                 accent.z * kChipShade, 1.0F)
-                                    : kPlainChip;
+    const math::Vec4 shade = filled ? shaded(accent, kChipShade) : kPlainChip;
     renderer.submitUi({
         .origin = chip,
         .size = kChipSize,
@@ -150,37 +152,35 @@ float digitCell(const Font& font, float cap) noexcept {
     return maxWidth;
 }
 
+/** What `c` takes of a steady line: `cell` for a digit, its own width for anything else. */
+float steadyAdvance(const Font& font, char c, float cap, float cell) noexcept {
+    return (c >= '0' && c <= '9') ? cell : font.width(std::string_view(&c, 1), cap);
+}
+
 /** The width of `text` with every digit in a digitCell; other characters keep their own. */
 float steadyWidth(const Font& font, std::string_view text, float cap) noexcept {
     float width{0.0F};
     const float cell = digitCell(font, cap);
     for (const char c : text) {
-        if (c >= '0' && c <= '9') {
-            width += cell;
-        } else {
-            width += font.width(std::string_view(&c, 1), cap);
-        }
+        width += steadyAdvance(font, c, cap, cell);
     }
     return width;
 }
 
-/** Draws `text` ending at `right.x` on the baseline `right.y`, each digit centred in its cell. */
+/** Draws `text` ending at `right.x` on the baseline `right.y`, each digit centered in its cell. */
 void steadyNumber(Renderer& renderer, const Font& font, std::string_view text, math::Vec2 right,
                   float cap, math::Vec4 color) {
     const float cell = digitCell(font, cap);
     float x = right.x;
     for (char c : std::ranges::reverse_view(text)) {
-        const float w = (c >= '0' && c <= '9') ? cell : font.width(std::string_view(&c, 1), cap);
+        const float w = steadyAdvance(font, c, cap, cell);
         x -= w;
         font.draw(renderer, std::string_view(&c, 1), math::Vec2(x + (0.5F * w), right.y), cap,
                   color, Font::Align::Center);
     }
 }
 
-constexpr float kOctagonCut{0.2929F};    // a regular octagon's cut over its width: 1 / (2 + sqrt 2)
-constexpr float kCoinRingInset{0.4F};    // canvas units from the mark's edge to its ring
-constexpr float kCoinRingWidth{0.25F};   // canvas units
-constexpr float kCoinTextWeight{0.012F}; // em, bolder: the "42" is a few pixels high
+constexpr float kOctagonCut{0.2929F}; // a regular octagon's cut over its width: 1 / (2 + sqrt 2)
 
 /** A regular octagon in a square of side `size`; `ring` wide in `border` when above 0. */
 void octagon(Renderer& renderer, math::Vec2 origin, float size, math::Vec4 fill, math::Vec4 border,
@@ -199,8 +199,7 @@ void octagon(Renderer& renderer, math::Vec2 origin, float size, math::Vec4 fill,
 
 /** The coin mark with its bottom-left corner at `origin`: an amber octagon, a ring, "42". */
 void coinMark(Renderer& renderer, const Font& font, math::Vec2 origin) {
-    const math::Vec4 shade(kAmber.x * kRunCoinShade, kAmber.y * kRunCoinShade,
-                           kAmber.z * kRunCoinShade, 1.0F);
+    const math::Vec4 shade = shaded(kAmber, kRunCoinShade);
 
     // The rim, then a smaller octagon whose outline is the ring: the cut follows the size, so
     // the two stay parallel.
@@ -208,9 +207,9 @@ void coinMark(Renderer& renderer, const Font& font, math::Vec2 origin) {
     octagon(renderer, math::Vec2(origin.x + kCoinRingInset, origin.y + kCoinRingInset),
             kRunCoinSize - (2.0F * kCoinRingInset), kAmber, shade, kCoinRingWidth);
 
-    // Text is placed by its baseline: half a capital under the middle centres the digits.
+    // Text is placed by its baseline: half a capital under the middle centers the digits.
     const float middle = 0.5F * kRunCoinSize;
-    font.draw(renderer, "42",
+    font.draw(renderer, kCoinMark,
               math::Vec2(origin.x + middle, origin.y + middle - (0.5F * kRunCoinCap)), kRunCoinCap,
               shade, Font::Align::Center, kCoinTextWeight);
 }
@@ -237,7 +236,9 @@ std::string_view groupedNumber(std::array<char, kMaxNumberText>& buffer, int val
 std::string_view metersText(std::array<char, kMaxNumberText>& buffer, int meters) noexcept {
     std::size_t length = groupedNumber(buffer, meters).size();
     buffer[length++] = ' ';
-    buffer[length++] = 'm';
+    for (const char c : kMeterUnit) {
+        buffer[length++] = c;
+    }
     return {buffer.data(), length};
 }
 
@@ -258,62 +259,56 @@ void drawFace(Renderer& renderer, Face face, math::Vec2 origin, float size, math
 }
 
 void drawSpeech(Renderer& renderer, const Font& font, Face face, std::string_view line,
-                math::Vec4 accent, float scale) {
-    // Every length of the corner times `scale`, measured from the canvas' top-left corner.
-    const float side = kFaceSize * scale;
-    const math::Vec2 frame(kFaceLeft * scale,
-                           Renderer::kCanvasHeight - ((kFaceTop * scale) + side));
-    drawFace(renderer, face, frame, side, accent);
+                math::Vec4 accent) {
+    // The frame, measured from the canvas' top-left corner.
+    const math::Vec2 frame(kFaceLeft, Renderer::kCanvasHeight - (kFaceTop + kFaceSize));
+    drawFace(renderer, face, frame, kFaceSize, accent);
 
-    // The plate: as wide as the longer of its two lines, centred on the frame's height.
-    const float lineCap = kLineCap * scale;
-    const float speakerCap = kSpeakerCap * scale;
-    const float text = std::max(font.width(line, lineCap), font.width(kSpeaker, speakerCap));
-    const float height = kBubbleHeight * scale;
-    const float border = kBubbleBorder * scale;
-    const math::Vec2 plate(frame.x + side + (kBubbleGap * scale),
-                           frame.y + (0.5F * (side - height)));
+    // The plate: as wide as the longer of its two lines, centered on the frame's height.
+    const float text = std::max(font.width(line, kLineCap), font.width(kSpeaker, kSpeakerCap));
+    const math::Vec2 plate(frame.x + kFaceSize + kBubbleGap,
+                           frame.y + (0.5F * (kFaceSize - kBubbleHeight)));
     renderer.submitUi({
         .origin = plate,
-        .size = math::Vec2(((kBubblePadLeft + kBubblePadRight) * scale) + text, height),
+        .size = math::Vec2(kBubblePadLeft + kBubblePadRight + text, kBubbleHeight),
         .fill = kBubbleFill,
         .fillRight = kBubbleFill,
         .border = accent,
-        .borderWidth = border,
-        .cut = math::Vec4(0.0F, 0.0F, kBubbleCut * scale, 0.0F),
+        .borderWidth = kBubbleBorder,
+        .cut = math::Vec4(0.0F, 0.0F, kBubbleCut, 0.0F),
     });
 
     // The tail. A square with both left corners cut to its middle is an arrow pointing left:
     // its left half is the triangle, and its right half lies over the plate's left edge, so
     // the outline opens where the tail joins.
-    const float tail = kBubbleTail * scale;
-    const float half = 0.5F * tail;
-    const float tailBottom = plate.y + (0.5F * (height - tail));
+    const float half = 0.5F * kBubbleTail;
+    const float tailBottom = plate.y + (0.5F * (kBubbleHeight - kBubbleTail));
     renderer.submitUi({
         .origin = math::Vec2(plate.x - half, tailBottom),
-        .size = math::Vec2(tail, tail),
+        .size = math::Vec2(kBubbleTail, kBubbleTail),
         .fill = kBubbleFill,
         .fillRight = kBubbleFill,
         .border = accent,
-        .borderWidth = border,
+        .borderWidth = kBubbleBorder,
         .cut = math::Vec4(half, 0.0F, 0.0F, half),
     });
     // The arrow's right half has an outline of its own, inside the plate. This box paints it
     // over. It starts past the plate's outline, which must stay whole above and below the tail.
-    const float over = 0.15F * scale; // past the arrow's edges, to take their soft pixel too
-    box(renderer, math::Vec2(plate.x + border, tailBottom - over),
-        math::Vec2(half - border + over, tail + (2.0F * over)), kBubbleFill);
+    box(renderer, math::Vec2(plate.x + kBubbleBorder, tailBottom - kBubblePatchOver),
+        math::Vec2(half - kBubbleBorder + kBubblePatchOver,
+                   kBubbleTail + (2.0F * kBubblePatchOver)),
+        kBubbleFill);
 
-    const float left = plate.x + (kBubblePadLeft * scale);
-    font.draw(renderer, kSpeaker, math::Vec2(left, plate.y + (kSpeakerBaseline * scale)),
-              speakerCap, accent);
-    font.draw(renderer, line, math::Vec2(left, plate.y + (kLineBaseline * scale)), lineCap, kCream);
+    const float left = plate.x + kBubblePadLeft;
+    font.draw(renderer, kSpeaker, math::Vec2(left, plate.y + kSpeakerBaseline), kSpeakerCap,
+              accent);
+    font.draw(renderer, line, math::Vec2(left, plate.y + kLineBaseline), kLineCap, kCream);
 }
 
 void drawMenu(Renderer& renderer, const Font& font, int bestMeters) {
     panel(renderer);
 
-    // The title in two colours: the second half starts where the first one's pen stopped.
+    // The title in two colors: the second half starts where the first one's pen stopped.
     heading(renderer, font, kTitleLead, kTitleBaseline, kTitleCap, kCream);
     font.draw(renderer, kTitleTail,
               math::Vec2(kMargin + font.width(kTitleLead, kTitleCap), kTitleBaseline), kTitleCap,

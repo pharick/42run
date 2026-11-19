@@ -8,12 +8,13 @@
 namespace app {
 
 /**
- * Turns the frames of each kInterval into the stats line "<ms> ms/frame (<fps> fps), submitted N,
- * draws N, blended draws N, vao binds N" over the time that actually passed. The caller prints it.
+ * Turns the frames of each kIntervalSeconds into the stats line "<ms> ms/frame (<fps> fps),
+ * submitted N, draws N, blended draws N, vao binds N" over the time that actually passed. The
+ * caller prints it.
  */
 class FrameReporter {
 public:
-    static constexpr double kInterval{1.0}; // seconds
+    static constexpr double kIntervalSeconds{1.0}; // seconds
 
     explicit FrameReporter(double nowSeconds) noexcept;
 

@@ -167,7 +167,7 @@ TEST_CASE("OrbitCamera::camera always looks at the target", "[engine][camera]") 
             CHECK(cam.target == orbit.target);
             CHECK_THAT(cam.position, IsApprox(orbit.position()));
             CHECK(cam.up == v3(0.0F, 1.0F, 0.0F));
-            // In view space the target is dead centre, `distance` ahead.
+            // In view space the target is dead center, `distance` ahead.
             CHECK_THAT(math::transformPoint(cam.view(), orbit.target),
                        IsApprox(v3(0.0F, 0.0F, -6.0F)));
         }

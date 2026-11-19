@@ -31,13 +31,13 @@ struct RunnerSkeleton {
 
     /**
      * Reads the sockets of runner_pelvis, runner_chest, runner_upper_arm, runner_forearm,
-     * runner_thigh and runner_shin. Prints which one is missing and returns nullopt.
+     * runner_thigh and runner_shin. Prints one line for each that is missing and returns nullopt.
      */
     [[nodiscard]] static std::optional<RunnerSkeleton> fromKit(const Kit& kit);
 };
 
 /** One side's joint angles, radians about x unless noted; all zero hangs straight down. */
-struct SidePose {
+struct RunnerSidePose {
     float upperArm{0.0F};  // positive swings back
     float armSpread{0.0F}; // about z, positive away from the body
     float elbow{0.0F};     // negative bends
@@ -57,8 +57,8 @@ struct RunnerPose {
     float head{0.0F};     // positive nods down
     float headRoll{0.0F}; // about z, the head against the chest, toward +x
     float turn{0.0F};     // about y at the feet point: 0 runs down the track, pi faces back up it
-    SidePose left;
-    SidePose right;
+    RunnerSidePose left{};
+    RunnerSidePose right{};
 };
 
 /** Returns `a` at t = 0 and `b` at t = 1, every field blended linearly. */
@@ -88,7 +88,7 @@ struct RunnerMotion {
  */
 class RunnerRig {
 public:
-    /** A rig part; also the index into pose() and Game's part mesh table. */
+    /** A rig part, parents before children; also the index into pose() and meshes(). */
     enum class Part : std::uint8_t {
         Pelvis,
         Chest,
@@ -131,6 +131,7 @@ public:
     static constexpr float kMaxRoll{math::radians(14.0F)}; // radians, the lean into a lane change
     static constexpr float kRollSpeed{8.0F};               // m/s sideways that gives the full lean
     static constexpr float kRollRate{20.0F};               // 1/s, the spring of the chest's lean
+    static constexpr float kHeadRate{10.0F}; // 1/s, the spring of the head following that lean
 
     /**
      * How far she turns for the menu, about y: not the half turn that would face its camera
@@ -143,7 +144,6 @@ public:
     static constexpr float kIdleElbow{math::radians(-105.0F)}; // radians, the forearms up
     static constexpr float kIdleSpread{math::radians(-4.0F)};  // radians, the elbows in
     static constexpr float kIdleHead{math::radians(14.0F)};    // radians, the nod to the hands
-    static constexpr float kHeadRate{10.0F}; // 1/s, the spring of the head following it
 
     /** The fall's beats, seconds on its clock, which starts at the hit. */
     static constexpr float kImpactTime{0.07F}; // the hips stopped, the chest thrown forward
@@ -177,15 +177,6 @@ public:
     /** The part meshes, indexed by Part. */
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
     /**
-     * The joint angles of this frame: standing eased into the run cycle by runWeight(), then
-     * into the jump by jumpWeight(), with the hips' dip under both and the lean on top. After a
-     * crash: the fall at fallTime(), from the pose at the hit, with the breath on the slump.
-     * On the menu the idle pose lies over the stand by idleWeight(), with a breath of its own,
-     * and `turn` is kMenuTurn eased by the last step's RunnerMotion::facing.
-     */
-    [[nodiscard]] RunnerPose joints() const noexcept;
-
-    /**
      * One step of `deltaTime` seconds. Advances the cycle by the distance when grounded; moves
      * the run and jump weights; dips the hips as the state changes between ground and air; and
      * pulls the lean toward the sideways speed. Time drives the blends and the springs only.
@@ -198,14 +189,22 @@ public:
     void reset() noexcept;
 
     /**
+     * The joint angles of this frame: standing eased into the run cycle by runWeight(), then
+     * into the jump by jumpWeight(), with the hips' dip under both and the lean on top. After a
+     * crash: the fall at fallTime(), from the pose at the hit, with the breath on the slump.
+     * On the menu the idle pose lies over the stand by idleWeight(), with a breath of its own,
+     * and `turn` is kMenuTurn eased by the last step's RunnerMotion::facing.
+     */
+    [[nodiscard]] RunnerPose joints() const noexcept;
+    /**
      * Model matrices for the fifteen parts posed by `joints`, indexed by Part, with the feet at
-     * `feet` (world, m), facing -z turned about that point by `joints.turn`; never allocates.
+     * `feet` (world, m), facing -z turned about that point by `joints.turn`. Never allocates.
      */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(math::Vec3 feet,
                                                           const RunnerPose& joints) const noexcept;
     /** pose(feet, joints()). */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(math::Vec3 feet) const noexcept;
-    /** Returns the current phase of the walk cycle, in radians. */
+    /** Returns the phase of the run cycle, radians in [0, 2π). */
     [[nodiscard]] float phase() const noexcept;
     /** Returns the weight of the jump pose, in [0, 1]. */
     [[nodiscard]] float jumpWeight() const noexcept;
@@ -224,6 +223,13 @@ public:
 private:
     RunnerRig(const RunnerSkeleton& skeleton,
               const std::array<AssetId, kPartCount>& meshes) noexcept;
+
+    /**
+     * The crashed half of update(): keeps the pose of the first such step as what the fall
+     * starts from, then runs the fall's clock by `deltaTime` seconds and, once seated, the
+     * breath's. `airborne` holds the clock in the recoil until the feet are down.
+     */
+    void advanceFall(float deltaTime, bool airborne) noexcept;
 
     RunnerSkeleton skeleton_;
     float phase_{0.0F};       // radians in [0, 2π)

@@ -33,9 +33,9 @@ public:
     /** Binds to texture unit `unit`, an index: 0 means GL_TEXTURE0. */
     void bind(GLuint unit) const;
 
-    [[nodiscard]] GLuint id() const;
-    [[nodiscard]] int width() const;
-    [[nodiscard]] int height() const;
+    [[nodiscard]] GLuint id() const noexcept;
+    [[nodiscard]] int width() const noexcept;
+    [[nodiscard]] int height() const noexcept;
 
 private:
     /** Deletes the GL object and zeroes the handle and size; a no-op on a moved-from texture. */

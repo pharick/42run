@@ -364,7 +364,7 @@ TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
         CHECK(m.boundsMin == v3(-0.8F, 0.0F, -0.4F));
         CHECK(m.boundsMax == v3(0.8F, 0.75F, 0.4F));
 
-        // Flat, axis-aligned, unit normals; uvs only at the two swatch centres the file lists:
+        // Flat, axis-aligned, unit normals; uvs only at the two swatch centers the file lists:
         // sign_white for the top (the cluster's white desks, M3.11) and charcoal for the legs.
         for (const Vertex& v : m.vertices) {
             CHECK(std::fabs(math::length(v.normal) - 1.0F) < 1e-5F);

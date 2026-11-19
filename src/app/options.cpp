@@ -6,6 +6,28 @@
 
 namespace app {
 
+namespace {
+
+/** The failed result, its diagnostic "main: <message>". */
+OptionsParseResult fail(std::string_view message) {
+    return {.options = std::nullopt, .error = engine::parseError("main", message)};
+}
+
+OptionsParseResult missingValue(std::string_view flag) {
+    return fail("missing argument for " + std::string(flag));
+}
+
+OptionsParseResult invalidValue(std::string_view flag, std::string_view value) {
+    return fail("invalid " + std::string(flag) + " argument '" + std::string(value) + "'");
+}
+
+/** The argument after the flag at `i`, with `i` moved onto it; null when the flag is the last. */
+const char* valueAfter(std::span<const char* const> args, std::size_t& i) noexcept {
+    return i + 1 < args.size() ? args[++i] : nullptr;
+}
+
+} // namespace
+
 OptionsParseResult parseArgs(std::span<const char* const> args) {
     Options options{};
 
@@ -13,59 +35,38 @@ OptionsParseResult parseArgs(std::span<const char* const> args) {
         const std::string_view arg = args[i];
         if (arg == "--help") {
             options.help = true;
-        } else if (arg == "--frames") {
-            if (i + 1 >= args.size()) {
-                return {
-                    .options = std::nullopt,
-                    .error = "main: missing argument for --frames",
-                };
-            }
-            if (!engine::parseNumber(args[i + 1], options.maxFrames)) {
-                return {
-                    .options = std::nullopt,
-                    .error = "main: invalid --frames argument '" + std::string(args[i + 1]) + "'",
-                };
-            }
-            ++i;
-        } else if (arg == "--seed") {
-            if (i + 1 >= args.size()) {
-                return {
-                    .options = std::nullopt,
-                    .error = "main: missing argument for --seed",
-                };
-            }
-            std::uint32_t seed{};
-            if (!engine::parseNumber(args[i + 1], seed)) {
-                return {
-                    .options = std::nullopt,
-                    .error = "main: invalid --seed argument '" + std::string(args[i + 1]) + "'",
-                };
-            }
-            options.seed = seed;
-            ++i;
-        } else if (arg == "--tuning") {
-            if (i + 1 >= args.size()) {
-                return {
-                    .options = std::nullopt,
-                    .error = "main: missing argument for --tuning",
-                };
-            }
-            options.tuningFile = std::filesystem::path(args[i + 1]);
-            ++i;
         } else if (arg == "--ghost") {
             options.ghostMode = true;
+        } else if (arg == "--frames") {
+            const char* value = valueAfter(args, i);
+            if (value == nullptr) {
+                return missingValue(arg);
+            }
+            if (!engine::parseNumber(value, options.maxFrames)) {
+                return invalidValue(arg, value);
+            }
+        } else if (arg == "--seed") {
+            const char* value = valueAfter(args, i);
+            if (value == nullptr) {
+                return missingValue(arg);
+            }
+            std::uint32_t seed{};
+            if (!engine::parseNumber(value, seed)) {
+                return invalidValue(arg, value);
+            }
+            options.seed = seed;
+        } else if (arg == "--tuning") {
+            const char* value = valueAfter(args, i);
+            if (value == nullptr) {
+                return missingValue(arg);
+            }
+            options.tuningFile = std::filesystem::path(value);
         } else {
-            return {
-                .options = std::nullopt,
-                .error = "main: unrecognized argument '" + std::string(arg) + "'",
-            };
+            return fail("unrecognized argument '" + std::string(arg) + "'");
         }
     }
 
-    return {
-        .options = options,
-        .error = {},
-    };
+    return {.options = options, .error = {}};
 }
 
 } // namespace app

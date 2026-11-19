@@ -487,9 +487,9 @@ TEST_CASE("The first obstacle in the lane: jump a hop or a hurdle, sidestep a Do
         CHECK(game.obstacles().specOf(target).asset->boundsMax.y <= tuning.maxJumpTop());
         CHECK((game.obstacles().specOf(target).asset->boundsMax.y <=
                game::ObstacleField::kHopMaxTop) == !hurdle);
-        // Take off when the box's centre is half a jump ahead: mid-jump over the obstacle.
-        const float centre = 0.5F * (target.box.min.z + target.box.max.z);
-        while (game.player().z() - centre > 0.5F * game.speed() * tuning.jumpDuration) {
+        // Take off when the box's center is half a jump ahead: mid-jump over the obstacle.
+        const float center = 0.5F * (target.box.min.z + target.box.max.z);
+        while (game.player().z() - center > 0.5F * game.speed() * tuning.jumpDuration) {
             game.update(kDt, Input{});
             REQUIRE(game.state() == GameState::Running);
         }
@@ -520,7 +520,7 @@ TEST_CASE("The first obstacle in the lane: jump a hop or a hurdle, sidestep a Do
         int open = 0;
         for (const int lane : {-1, 1}) {
             bool free = true;
-            for (std::size_t m = target.metre > 3 ? target.metre - 3 : 0; m <= target.metre; ++m) {
+            for (std::size_t m = target.cell > 3 ? target.cell - 3 : 0; m <= target.cell; ++m) {
                 free = free && grid.at(lane, m) == game::CellKind::Free;
             }
             if (free) {
@@ -887,7 +887,7 @@ TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][asset
     // window along z is 0.7 m, so a sub-step of kMaxStep can never leap it, while one clamped
     // frame at the speed cap moves 0.8 m and could.
     STATIC_CHECK(Game::kMaxStep < 0.3F + game::Player::kSize.z);
-    STATIC_CHECK(game::DifficultyTuning{}.maxSpeed * engine::FrameTimer::kMaxDelta >
+    STATIC_CHECK(game::DifficultyTuning{}.maxSpeed * engine::FrameTimer::kMaxDeltaSeconds >
                  0.3F + game::Player::kSize.z);
 
     // Passive runs at the clamped dt: each must end with the player box still inside the
@@ -895,7 +895,7 @@ TEST_CASE("Sub-stepping keeps collision honest at the clamped dt", "[game][asset
     for (const std::uint32_t seed : {1U, 2U, 3U, 4U, 5U}) {
         Game game = makeGame(seed);
         INFO("seed " << seed);
-        (void)runUntilOver(game, 4000, engine::FrameTimer::kMaxDelta);
+        (void)runUntilOver(game, 4000, engine::FrameTimer::kMaxDeltaSeconds);
         REQUIRE(game.state() == GameState::GameOver);
         const Obstacle* hit = game.obstacles().hit(game.player().box());
         REQUIRE(hit != nullptr);

@@ -48,7 +48,7 @@ enum class GameState : std::uint8_t {
 class Game {
 public:
     static constexpr float kFarPlane{80.0F}; // m
-    static constexpr uint32_t kDefaultSeed{42};
+    static constexpr std::uint32_t kDefaultSeed{42};
     static constexpr float kMaxStep{0.3F};           // m per collision sub-step
     static constexpr float kCameraHeight{2.5F};      // eye y
     static constexpr float kCameraBack{4.5F};        // eye z offset behind the player
@@ -149,7 +149,7 @@ public:
     [[nodiscard]] bool stumbling() const noexcept;
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] int score() const noexcept;
-    /** The pickups, for tests and debug views. */
+    /** The coins of the run and their pops; the view draws from it. */
     [[nodiscard]] const CollectibleField& collectibles() const noexcept;
     [[nodiscard]] const ObstacleField& obstacles() const noexcept;
     [[nodiscard]] const Inspector& inspector() const noexcept;
@@ -217,6 +217,19 @@ private:
     void advanceTransition(float deltaTime) noexcept;
     /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
     void advanceRun(float deltaTime, const PlayInput& input);
+    /**
+     * Moves the player `advance` m down the track in sub-steps of at most kMaxStep, each one
+     * recycling the track, filling the new slots, taking coins and meeting obstacles; stops
+     * when the run ends. True when a sub-step took the top coin of an arc.
+     */
+    [[nodiscard]] bool travel(float advance);
+    /** Lays obstacles and coins into every slot not filled yet, for the distance run so far. */
+    void fillAhead() noexcept;
+    /**
+     * The menu's pose, `deltaTime` seconds on: both face its camera, she waits and the kitten
+     * sits at her feet.
+     */
+    void poseForMenu(float deltaTime) noexcept;
     /**
      * The first contact of the player's box `playerBox` with `obstacle`: a crash ends the run,
      * a hit from above starts a stumble, spends the obstacle and tells the narrator.

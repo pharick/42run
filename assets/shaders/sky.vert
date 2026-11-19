@@ -2,14 +2,14 @@
 
 layout(location = 0) in vec3 aPos; // clip space: Renderer's full-screen triangle
 
-uniform mat4 uInverseViewProjection; // clip space back to world space
+uniform mat4 uInverseViewProjectionMatrix; // clip space back to world space
 
 out vec3 vRay; // view direction through this vertex, world space, not normalised
 
 // World position of the clip-space point (`xy`, `z`): z -1 is the near plane, +1 the far plane.
 vec3 unproject(vec2 xy, float z)
 {
-    vec4 world = uInverseViewProjection * vec4(xy, z, 1.0);
+    vec4 world = uInverseViewProjectionMatrix * vec4(xy, z, 1.0);
     return world.xyz / world.w;
 }
 

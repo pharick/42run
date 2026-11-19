@@ -34,8 +34,9 @@ public:
 
     /** The mesh for id; precondition: id < size(). */
     [[nodiscard]] const engine::Mesh& mesh(AssetId id) const noexcept;
+    /** How many meshes: one per kit asset. */
     [[nodiscard]] std::size_t size() const noexcept;
-    /** Sum over all meshes. */
+    /** The triangles of all meshes together. */
     [[nodiscard]] std::size_t triangleCount() const noexcept;
 
 private:

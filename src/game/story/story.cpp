@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <iostream>
-#include <system_error>
 #include <utility>
 
 namespace game {
@@ -134,11 +133,9 @@ std::optional<Story> Story::parse(std::string_view data, std::string_view name) 
 }
 
 std::optional<Story> Story::load(const std::filesystem::path& path) {
-    std::error_code ec;
-    const std::optional<std::string> data = engine::readTextFile(path, ec);
+    const std::optional<std::string> data = engine::loadTextFile(path);
     if (!data) {
-        std::cerr << engine::readFileError(path, ec) << "\n";
-        return std::nullopt;
+        return std::nullopt; // loadTextFile printed the reason
     }
     return parse(*data, path.string());
 }

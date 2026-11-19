@@ -15,7 +15,7 @@ FrameReporter::FrameReporter(double nowSeconds) noexcept : lastReportTime_{nowSe
 std::optional<std::string> FrameReporter::tick(double nowSeconds, const engine::FrameStats& stats) {
     ++framesSinceReport_;
     const double secondsSinceLastReport = nowSeconds - lastReportTime_;
-    if (secondsSinceLastReport >= kInterval) {
+    if (secondsSinceLastReport >= kIntervalSeconds) {
         const double frameMs = kMillisecondsPerSecond * secondsSinceLastReport / framesSinceReport_;
         const double fps = framesSinceReport_ / secondsSinceLastReport;
         std::ostringstream line;

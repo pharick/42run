@@ -94,7 +94,7 @@ inline constexpr std::array<Entry, 33> kScene{{
     {"uFogColor", kLocFogColor},
     {"uFogStart", kLocFogStart},
     {"uFogEnd", kLocFogEnd},
-    {"uInverseViewProjection", kLocInverseViewProjection},
+    {"uInverseViewProjectionMatrix", kLocInverseViewProjection},
     {"uSkyZenith", kLocSkyZenith},
     {"uSkyHorizon", kLocSkyHorizon},
     {"uSkyGround", kLocSkyGround},

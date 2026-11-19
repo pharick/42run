@@ -62,12 +62,11 @@ void submitCollectibles(engine::Renderer& renderer, const MeshRegistry& meshes,
  * Appends the point light of `asset`, if it has one, placed by `model`; drops it when
  * `lights` is full.
  */
-void gatherLight(const KitAsset& asset, const math::Mat4& model,
-                 std::span<engine::PointLight> lights, std::size_t& count) {
-    if (!asset.light || count >= lights.size()) {
+void gatherLight(const KitAsset& asset, const math::Mat4& model, FrameLights& lights) {
+    if (!asset.light || lights.count >= lights.lights.size()) {
         return;
     }
-    lights[count++] = {
+    lights.lights[lights.count++] = {
         .position = math::transformPoint(model, asset.light->offset),
         .color = asset.light->color,
         .radius = asset.light->radius,
@@ -76,15 +75,14 @@ void gatherLight(const KitAsset& asset, const math::Mat4& model,
 
 /** Submits the live obstacles and appends the lights of the ones that carry one. */
 void submitObstacles(engine::Renderer& renderer, const MeshRegistry& meshes,
-                     const ObstacleField& obstacles, std::span<engine::PointLight> lights,
-                     std::size_t& count) {
+                     const ObstacleField& obstacles, FrameLights& lights) {
     for (const Obstacle& obstacle : obstacles.items()) {
         if (!obstacle.live) {
             continue;
         }
         const math::Mat4 transform = ObstacleField::transformOf(obstacle);
         renderer.submitMesh(meshes.mesh(obstacles.specOf(obstacle).asset->index), transform);
-        gatherLight(*obstacles.specOf(obstacle).asset, transform, lights, count);
+        gatherLight(*obstacles.specOf(obstacle).asset, transform, lights);
     }
 }
 
@@ -127,6 +125,153 @@ void applyLights(engine::Renderer& renderer, FrameLights& lights, float playerZ)
     renderer.setPointLights({lights.lights.data(), kept});
 }
 
+/**
+ * Submits every chunk placement, sets one brightness zone per slot and appends the placements'
+ * lights to `lights`. `outside` is the sky's light level, 0 to 1.
+ */
+void submitChunks(const Game& game, engine::Renderer& renderer, const MeshRegistry& meshes,
+                  float outside, FrameLights& lights) {
+    std::array<engine::BrightnessZone, Track::kChunkCount> zones{};
+    std::size_t zoneCount{0};
+
+    LightTuning lightTuning = game.lightTuning();
+    lightTuning.outside *= outside;
+
+    for (const PlacedChunk& chunk : game.track().chunks()) {
+        if (chunk.prefab == nullptr) {
+            continue;
+        }
+
+        for (const Placement& p : chunk.prefab->placements) {
+            if (p.kitAsset == nullptr) {
+                continue;
+            }
+            const engine::Mesh& mesh = meshes.mesh(p.kitAsset->index);
+            const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
+                                 chunk.zEnd() + p.position.z);
+            const math::Mat4 modelMatrix = math::translate(pos) *
+                                           math::rotateY(math::radians(p.rotY)) *
+                                           math::scale(math::Vec3(p.scale, p.scale, p.scale));
+            renderer.submitMesh(mesh, modelMatrix);
+
+            gatherLight(*p.kitAsset, modelMatrix, lights);
+        }
+
+        zones[zoneCount++] = {
+            .zStart = chunk.zStart,
+            .zEnd = chunk.zEnd(),
+            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning),
+        };
+    }
+
+    renderer.setBrightnessZones({zones.data(), zoneCount});
+}
+
+/** Submits the runner at the feet blended by `alpha`, and the kitten beside them. */
+void submitActors(const Game& game, engine::Renderer& renderer, const MeshRegistry& meshes,
+                  float alpha) {
+    const math::Vec3 feet = game.feet(alpha);
+    const RunnerRig& runner = game.runnerRig();
+    submitParts(renderer, meshes, runner.meshes(), runner.pose(feet));
+
+    // The kitten keeps its place beside the blended feet, on the floor under itself.
+    const KittenRig& kitten = game.kittenRig();
+    const float kittenZ = feet.z + kitten.offsetZ();
+    submitParts(renderer, meshes, kitten.meshes(),
+                kitten.pose(game.track().floorAt(kittenZ), kittenZ));
+}
+
+/**
+ * Submits the player box and every live obstacle box as wireframes of `wireCube`, the unit
+ * cube, while the orbit walk is active and shows them.
+ */
+void submitWireframes(const Game& game, engine::Renderer& renderer, const engine::Mesh& wireCube) {
+    if (!game.inspector().active() || !game.inspector().wireframes()) {
+        return;
+    }
+
+    // The unit cube moved to the box's least corner and stretched to its size.
+    const auto wire = [&](const Aabb& box) {
+        renderer.submitWireframe(wireCube,
+                                 math::translate(box.min) * math::scale(box.max - box.min));
+    };
+    wire(game.player().box());
+
+    for (const Obstacle& obstacle : game.obstacles().items()) {
+        if (!obstacle.live) {
+            continue;
+        }
+        wire(obstacle.box);
+    }
+}
+
+/** Draws the interface of `state` at its resting place: the run hud, or a screen's panel. */
+void drawScreen(const Game& game, engine::Renderer& renderer, const engine::Font& font,
+                GameState state) {
+    switch (state) {
+    case GameState::Menu:
+        screens::drawMenu(renderer, font, game.bestDistance());
+        break;
+    case GameState::Paused:
+        screens::drawPause(renderer, font, game.wholeMeters(), game.score());
+        break;
+    case GameState::GameOver:
+        screens::drawGameOver(renderer, font, game.wholeMeters(), game.score(), game.bestDistance(),
+                              game.newBest());
+        break;
+    case GameState::Running:
+        screens::drawRunHud(renderer, font, game.wholeMeters(), game.score());
+        break;
+    }
+}
+
+/**
+ * Draws the state's interface sliding in by game.transition() and the one it came from sliding
+ * out, then Mint's corner, which stays where it is. The orbit walk keeps the run hud and hides
+ * the screens.
+ */
+void drawInterface(const Game& game, engine::Renderer& renderer, const engine::Font& font) {
+    const GameState state = game.state();
+    const GameState previous = game.previousState();
+
+    if (game.inspector().active()) {
+        // The orbit walk looks at the scene, not at a screen: no panel and no slide. A stopped
+        // run keeps its run hud.
+        if (state != GameState::Menu) {
+            drawScreen(game, renderer, font, GameState::Running);
+        }
+        return;
+    }
+
+    // The interface the game came from slides off its edge while this state's slides in. A
+    // retry is the one cut: the game-over panel's numbers are the old run's and are gone.
+    const float arrived = math::smoothstep(game.transition());
+    const bool retry = previous == GameState::GameOver && state == GameState::Running;
+    const bool leaving = arrived < 1.0F && previous != state && !retry;
+    const auto slid = [&](GameState which, float away) {
+        const math::Vec2 slide = slideOf(which);
+        renderer.setUiOffset(math::Vec2(slide.x * away, slide.y * away));
+        drawScreen(game, renderer, font, which);
+    };
+    // The run hud first, whichever way it goes: quads draw in submit order, and a panel lies
+    // over it.
+    if (leaving && previous == GameState::Running) {
+        slid(previous, arrived);
+    }
+    slid(state, 1.0F - arrived);
+    if (leaving && previous != GameState::Running) {
+        slid(previous, arrived);
+    }
+    renderer.setUiOffset(math::Vec2(0.0F, 0.0F));
+
+    // Mint's corner, last: what the narrator has up, in the screen's accent. One size on a
+    // screen and in a run, where it shares the top of the picture with the run hud.
+    if (const StoryLine* line = game.speech(); line != nullptr) {
+        screens::drawSpeech(renderer, font, line->face, line->text,
+                            state == GameState::GameOver ? screens::kCoral : screens::kTeal);
+    }
+}
+
 } // namespace
 
 std::optional<GameView> GameView::create(const std::filesystem::path& assetRoot, const Kit& kit) {
@@ -149,15 +294,15 @@ void GameView::render(const Game& game, engine::Renderer& renderer, float alpha)
 
     // The chunks and the obstacles both add lights; the nearest are picked once both have.
     FrameLights lights;
-    submitChunks(game, renderer, sky.outside, lights.lights, lights.count);
-    submitObstacles(renderer, meshes_, game.obstacles(), lights.lights, lights.count);
+    submitChunks(game, renderer, meshes_, sky.outside, lights);
+    submitObstacles(renderer, meshes_, game.obstacles(), lights);
     applyLights(renderer, lights, game.player().z());
 
-    submitActors(game, renderer, alpha);
+    submitActors(game, renderer, meshes_, alpha);
     submitCollectibles(renderer, meshes_, game.collectibles(), game.feet(alpha).z);
 
-    drawInterface(game, renderer);
-    submitWireframes(game, renderer);
+    drawInterface(game, renderer, font_);
+    submitWireframes(game, renderer, wireCube_);
 }
 
 engine::PostSettings GameView::postOf(GameState state, const engine::PostSettings& run) noexcept {
@@ -166,141 +311,11 @@ engine::PostSettings GameView::postOf(GameState state, const engine::PostSetting
     if (state == GameState::Running || state == GameState::Menu) {
         return run;
     }
-    engine::PostSettings screen = state == GameState::GameOver ? kGameOverPost : kScreenPost;
+    engine::PostSettings screen = state == GameState::GameOver ? kGameOverPost : kPausePost;
     screen.outline = run.outline;
     screen.outlineStart = run.outlineStart;
     screen.outlineEnd = run.outlineEnd;
     return screen;
-}
-
-void GameView::submitChunks(const Game& game, engine::Renderer& renderer, float outside,
-                            std::span<engine::PointLight> lights, std::size_t& count) const {
-    std::array<engine::BrightnessZone, Track::kChunkCount> zones{};
-    std::size_t zoneCount{0};
-
-    LightTuning lightTuning = game.lightTuning();
-    lightTuning.outside *= outside;
-
-    for (const PlacedChunk& chunk : game.track().chunks()) {
-        if (chunk.prefab == nullptr) {
-            continue;
-        }
-
-        for (const Placement& p : chunk.prefab->placements) {
-            if (p.kitAsset == nullptr) {
-                continue;
-            }
-            const engine::Mesh& mesh = meshes_.mesh(p.kitAsset->index);
-            const math::Vec3 pos(p.position.x, chunk.baseY + p.position.y,
-                                 chunk.zEnd() + p.position.z);
-            const math::Mat4 modelMatrix = math::translate(pos) *
-                                           math::rotateY(math::radians(p.rotY)) *
-                                           math::scale(math::Vec3(p.scale, p.scale, p.scale));
-            renderer.submitMesh(mesh, modelMatrix);
-
-            gatherLight(*p.kitAsset, modelMatrix, lights, count);
-        }
-
-        zones[zoneCount++] = {
-            .zStart = chunk.zStart,
-            .zEnd = chunk.zEnd(),
-            .value = daylightLevel(chunk.prefab->daylightFactor, lightTuning),
-        };
-    }
-
-    renderer.setBrightnessZones({zones.data(), zoneCount});
-}
-
-void GameView::submitActors(const Game& game, engine::Renderer& renderer, float alpha) const {
-    const math::Vec3 feet = game.feet(alpha);
-    const RunnerRig& runner = game.runnerRig();
-    submitParts(renderer, meshes_, runner.meshes(), runner.pose(feet));
-
-    // The kitten keeps its place beside the blended feet, on the floor under itself.
-    const KittenRig& kitten = game.kittenRig();
-    const float kittenZ = feet.z + kitten.offsetZ();
-    submitParts(renderer, meshes_, kitten.meshes(),
-                kitten.pose(game.track().floorAt(kittenZ), kittenZ));
-}
-
-void GameView::drawScreen(const Game& game, engine::Renderer& renderer, GameState state) const {
-    switch (state) {
-    case GameState::Menu:
-        screens::drawMenu(renderer, font_, game.bestDistance());
-        break;
-    case GameState::Paused:
-        screens::drawPause(renderer, font_, game.wholeMeters(), game.score());
-        break;
-    case GameState::GameOver:
-        screens::drawGameOver(renderer, font_, game.wholeMeters(), game.score(),
-                              game.bestDistance(), game.newBest());
-        break;
-    case GameState::Running:
-        screens::drawRunHud(renderer, font_, game.wholeMeters(), game.score());
-        break;
-    }
-}
-
-void GameView::drawInterface(const Game& game, engine::Renderer& renderer) const {
-    const GameState state = game.state();
-    const GameState previous = game.previousState();
-
-    if (game.inspector().active()) {
-        // The orbit walk looks at the scene, not at a screen: no panel and no slide. A stopped
-        // run keeps its hud.
-        if (state != GameState::Menu) {
-            screens::drawRunHud(renderer, font_, game.wholeMeters(), game.score());
-        }
-        return;
-    }
-
-    // The interface the game came from slides off its edge while this state's slides in. A
-    // retry is the one cut: the game-over panel's numbers are the old run's and are gone.
-    const float arrived = math::smoothstep(game.transition());
-    const bool retry = previous == GameState::GameOver && state == GameState::Running;
-    const bool leaving = arrived < 1.0F && previous != state && !retry;
-    const auto slid = [&](GameState which, float away) {
-        const math::Vec2 slide = slideOf(which);
-        renderer.setUiOffset(math::Vec2(slide.x * away, slide.y * away));
-        drawScreen(game, renderer, which);
-    };
-    // The run hud first, whichever way it goes: quads draw in submit order, and a panel lies
-    // over it.
-    if (leaving && previous == GameState::Running) {
-        slid(previous, arrived);
-    }
-    slid(state, 1.0F - arrived);
-    if (leaving && previous != GameState::Running) {
-        slid(previous, arrived);
-    }
-    renderer.setUiOffset(math::Vec2(0.0F, 0.0F));
-
-    // Mint's corner, last: what the narrator has up, in the screen's accent. One size on a
-    // screen and in a run, where it shares the top of the picture with the hud.
-    if (const StoryLine* line = game.speech(); line != nullptr) {
-        screens::drawSpeech(renderer, font_, line->face, line->text,
-                            state == GameState::GameOver ? screens::kCoral : screens::kTeal, 1.0F);
-    }
-}
-
-void GameView::submitWireframes(const Game& game, engine::Renderer& renderer) const {
-    if (!game.inspector().active() || !game.inspector().wireframes()) {
-        return;
-    }
-
-    // The unit cube moved to the box's least corner and stretched to its size.
-    const auto wire = [&](const Aabb& box) {
-        renderer.submitWireframe(wireCube_,
-                                 math::translate(box.min) * math::scale(box.max - box.min));
-    };
-    wire(game.player().box());
-
-    for (const Obstacle& obstacle : game.obstacles().items()) {
-        if (!obstacle.live) {
-            continue;
-        }
-        wire(obstacle.box);
-    }
 }
 
 GameView::GameView(MeshRegistry meshes, engine::Font font)

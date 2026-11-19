@@ -1,6 +1,7 @@
-#include "platform/fs/fs.hpp"
+#include "platform/input_tracker.hpp"
 #include "platform/platform.hpp"
 
+#import <Carbon/Carbon.h> // the kVK_* key codes
 #import <Cocoa/Cocoa.h>
 #include <array>
 #include <ctime>
@@ -30,25 +31,28 @@ namespace platform {
 
 namespace {
 
+/** A precise scroll comes in points; this many of them count as one wheel notch. */
+constexpr CGFloat kPointsPerNotch{10.0};
+
 std::optional<Key> keyFromKeyCode(unsigned int keyCode) noexcept {
     switch (keyCode) {
-    case 0x7B:
+    case kVK_LeftArrow:
         return Key::Left;
-    case 0x7C:
+    case kVK_RightArrow:
         return Key::Right;
-    case 0x7E:
+    case kVK_UpArrow:
         return Key::Up;
-    case 0x7D:
+    case kVK_DownArrow:
         return Key::Down;
-    case 0x31:
+    case kVK_Space:
         return Key::Space;
-    case 0x35:
+    case kVK_Escape:
         return Key::Escape;
-    case 0x24:
+    case kVK_Return:
         return Key::Enter;
-    case 0x0C:
+    case kVK_ANSI_Q:
         return Key::Q;
-    case 0x7A:
+    case kVK_F1:
         return Key::F1;
     default:
         return std::nullopt;
@@ -68,9 +72,9 @@ public:
     [[nodiscard]] Dimension framebufferSize() const override;
     [[nodiscard]] bool shouldClose() const override;
     [[nodiscard]] double now() const override;
-    [[nodiscard]] std::string assetRoot() const override;
 
-    void onKey(unsigned int keyCode, bool down, bool isRepeat);
+    // The hooks RunView and RunWindowDelegate call; public because those are not C++ friends.
+    void onKey(unsigned int keyCode, bool down, bool repeat) noexcept;
     void onMouseMove(float x, float y) noexcept;
     void onMouseButton(bool left, bool down) noexcept;
     void onMouseScroll(float notches) noexcept;
@@ -83,7 +87,7 @@ private:
     RunView* view_{nil};
     RunWindowDelegate* windowDelegate_{nil};
     NSOpenGLContext* glContext_{nil};
-    InputState inputState_{};
+    InputTracker input_{};
     bool shouldClose_{false};
 };
 
@@ -156,10 +160,7 @@ bool PlatformCocoa::init(const WindowDesc& desc) {
 }
 
 void PlatformCocoa::pollEvents(InputState& input) {
-    inputState_.pressed.fill(false);
-    inputState_.mouse.dx = 0.0F;
-    inputState_.mouse.dy = 0.0F;
-    inputState_.mouse.scroll = 0.0F;
+    input_.beginPoll();
 
     @autoreleasepool {
         while (NSEvent* event = [NSApp nextEventMatchingMask:NSEventMaskAny
@@ -170,7 +171,7 @@ void PlatformCocoa::pollEvents(InputState& input) {
         }
     }
 
-    input = inputState_;
+    input = input_.state();
 }
 
 void PlatformCocoa::swapBuffers() {
@@ -199,46 +200,25 @@ double PlatformCocoa::now() const {
     return static_cast<double>(ts.tv_sec) + (static_cast<double>(ts.tv_nsec) * 1e-9);
 }
 
-std::string PlatformCocoa::assetRoot() const {
-    return platform::fs::assetRoot();
-}
-
-void PlatformCocoa::onKey(unsigned int keyCode, bool down, bool isRepeat) {
-    if (isRepeat) {
-        return;
+void PlatformCocoa::onKey(unsigned int keyCode, bool down, bool repeat) noexcept {
+    if (repeat) {
+        return; // a held key is one press
     }
-
-    auto key = keyFromKeyCode(keyCode);
-
-    if (!key) {
-        return;
-    }
-
-    auto i = keyIndex(*key);
-    inputState_.down[i] = down;
-
-    if (down) {
-        inputState_.pressed[i] = true;
+    if (const std::optional<Key> key = keyFromKeyCode(keyCode)) {
+        input_.key(*key, down);
     }
 }
 
 void PlatformCocoa::onMouseMove(float x, float y) noexcept {
-    inputState_.mouse.dx += x - inputState_.mouse.x;
-    inputState_.mouse.dy += y - inputState_.mouse.y;
-    inputState_.mouse.x = x;
-    inputState_.mouse.y = y;
+    input_.mouseMove(x, y);
 }
 
 void PlatformCocoa::onMouseButton(bool left, bool down) noexcept {
-    if (left) {
-        inputState_.mouse.leftButtonDown = down;
-    } else {
-        inputState_.mouse.rightButtonDown = down;
-    }
+    input_.mouseButton(left, down);
 }
 
 void PlatformCocoa::onMouseScroll(float notches) noexcept {
-    inputState_.mouse.scroll += notches;
+    input_.scroll(notches);
 }
 
 void PlatformCocoa::onClose() {
@@ -289,8 +269,9 @@ void PlatformCocoa::onResize() {
     [self forwardMouse:event];
 }
 - (void)scrollWheel:(NSEvent*)event {
-    const CGFloat lines =
-        event.hasPreciseScrollingDeltas ? event.scrollingDeltaY / 10.0 : event.scrollingDeltaY;
+    const CGFloat lines = event.hasPreciseScrollingDeltas
+                              ? event.scrollingDeltaY / platform::kPointsPerNotch
+                              : event.scrollingDeltaY;
     _owner->onMouseScroll(static_cast<float>(lines));
 }
 @end

@@ -43,10 +43,10 @@ struct GameTuning {
  * spawn.openingMeters, spawn.difficultyWindow, post.vignette, post.saturation, post.contrast,
  * post.outline, post.outlineStart, post.outlineEnd (the end above the start, checked once the
  * whole file is read and reported at its last line). A line `pattern <name> <weight> <difficulty>
- * <gap> <row>...` adds one spawn pattern (rows near to far, each three of `.` `J` `D` for lanes -1
- * 0 +1; unique name, weight >= 0, difficulty 0..1, gap in seconds >= 0, 1 to kMaxPatternRows rows,
- * something placed, one lane passable through every row, at most kMaxPatterns lines); the file's
- * lines are the whole set. Blank lines and `#` comments are skipped. On error prints
+ * <gap> <row>...` adds one spawn pattern (rows near to far, each three of `.` `j` `J` `D` for lanes
+ * -1 0 +1; unique name, weight >= 0, difficulty 0..1, gap in seconds >= 0, 1 to kMaxPatternRows
+ * rows, something placed, one lane passable through every row, at most kMaxPatterns lines); the
+ * file's lines are the whole set. Blank lines and `#` comments are skipped. On error prints
  * "<name>:<line>: <reason>" and returns nullopt.
  */
 [[nodiscard]] std::optional<GameTuning> parseTuning(std::string_view data, std::string_view name);

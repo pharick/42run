@@ -99,7 +99,7 @@ struct State {
     int lastDepthUnit{-1};    // the unit uDepth was pointed at
     std::set<GLuint> liveShaders;
     std::set<GLuint> livePrograms;
-    int drawCalls{0};             // DrawElements calls: the three lists
+    int drawCalls{0};             // DrawElements calls: every list
     int vaoBinds{0};              // non-zero BindVertexArray calls
     std::vector<GLuint> drawVaos; // the VAO bound at each DrawElements
     // The sky pass (M4.11): one DrawArrays per frame, before every DrawElements, depth test off.
@@ -109,7 +109,7 @@ struct State {
     int skyDrawsWithDepthTest{0};         // of those, drawn with the depth test on
     int skyDrawsAfterScene{0};            // of those, after a DrawElements of the frame
     GLuint skyProgram{0};                 // the program current at the last DrawArrays
-    math::Mat4 lastInverseViewProjection; // the last uInverseViewProjection upload
+    math::Mat4 lastInverseViewProjection; // the last uInverseViewProjectionMatrix upload
     math::Vec3 lastSkyZenith;             // the last uSkyZenith upload
     math::Vec3 lastSkyHorizon;            // the last uSkyHorizon upload
     math::Vec3 lastSkyGround;             // the last uSkyGround upload

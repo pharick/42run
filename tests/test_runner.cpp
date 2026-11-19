@@ -38,8 +38,8 @@ using game::PlayerState;
 using game::RunnerMotion;
 using game::RunnerPose;
 using game::RunnerRig;
+using game::RunnerSidePose;
 using game::RunnerSkeleton;
-using game::SidePose;
 using rig::assetLine;
 using rig::checkVec;
 using rig::deg;
@@ -80,7 +80,7 @@ constexpr float kForearm = 0.23F;  // elbow to wrist
 // Every field of a pose in declaration order: twenty-one floats. A field added to either
 // struct changes the size and stops the build here, before a test can forget it.
 constexpr std::size_t kPoseFields = 21;
-static_assert(sizeof(SidePose) == 6 * sizeof(float));
+static_assert(sizeof(RunnerSidePose) == 6 * sizeof(float));
 static_assert(sizeof(RunnerPose) == kPoseFields * sizeof(float));
 std::array<float, kPoseFields> fieldsOf(const RunnerPose& p) {
     return {p.lift,           p.shift,           p.pelvis,
@@ -130,7 +130,8 @@ constexpr RunnerPose kJumpPose{
               .knee = deg(120.0F),
               .foot = deg(30.0F)},
 };
-constexpr RunnerPose kSlidePose{
+// A deep crouch no state of the game shows: the tree must hold whatever the angles are.
+constexpr RunnerPose kCrouchPose{
     .lift = -0.48F,
     .pelvis = deg(-50.0F),
     .chest = deg(28.0F),
@@ -227,17 +228,17 @@ constexpr std::array<Bone, 14> kBones{{
 // A pose with one thing set and the rest at rest. Spelled as functions and not as partial
 // designated initializers: `left` and `right` have no initializer of their own, and clang warns
 // when a designated list leaves such a member out.
-RunnerPose leftSide(const SidePose& side) {
+RunnerPose leftSide(const RunnerSidePose& side) {
     RunnerPose pose;
     pose.left = side;
     return pose;
 }
-RunnerPose rightSide(const SidePose& side) {
+RunnerPose rightSide(const RunnerSidePose& side) {
     RunnerPose pose;
     pose.right = side;
     return pose;
 }
-RunnerPose bothSides(const SidePose& left, const SidePose& right) {
+RunnerPose bothSides(const RunnerSidePose& left, const RunnerSidePose& right) {
     RunnerPose pose;
     pose.left = left;
     pose.right = right;
@@ -523,7 +524,7 @@ TEST_CASE("Every pose keeps the joints closed and the parts rigid", "[game][runn
         {"rest", RunnerPose{}},
         {"run", kRunPose},
         {"jump", kJumpPose},
-        {"slide", kSlidePose},
+        {"crouch", kCrouchPose},
     }));
     INFO("pose: " << name);
     const Matrices m = rig.pose(feet, joints);
@@ -1115,7 +1116,7 @@ TEST_CASE("The upper body in the run: a lean, a level gaze, arms against the leg
         for (int i = 0; i < kSamples; ++i) {
             const RunnerPose joints =
                 runningAt(static_cast<float>(i) / static_cast<float>(kSamples)).joints();
-            for (const SidePose* side : {&joints.left, &joints.right}) {
+            for (const RunnerSidePose* side : {&joints.left, &joints.right}) {
                 CHECK(side->elbow < deg(-45.0F));
                 CHECK(side->elbow > deg(-110.0F));
                 CHECK_THAT(side->armSpread, within(RunnerRig::kArmSpread));
@@ -2256,7 +2257,7 @@ TEST_CASE("The runner waits on the menu: an idle pose over the stand, with a bre
     SECTION("full, the forearms are up in front and the head is down to the hands") {
         rig.update(1.0F, idle);
         const RunnerPose pose = rig.joints();
-        for (const SidePose* side : {&pose.left, &pose.right}) {
+        for (const RunnerSidePose* side : {&pose.left, &pose.right}) {
             CHECK(side->elbow == RunnerRig::kIdleElbow);
             CHECK(side->armSpread == RunnerRig::kIdleSpread);
             CHECK_THAT(side->upperArm,

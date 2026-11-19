@@ -10,7 +10,8 @@ namespace engine {
  */
 class FrameTimer {
 public:
-    static constexpr float kMaxDelta{1.0F / 20.0F}; // seconds; a longer frame is clamped to this
+    static constexpr float kMaxDeltaSeconds{1.0F /
+                                            20.0F}; // seconds; a longer frame is clamped to this
 
     /**
      * `nowSeconds` is the first clock reading; `frameLimit` is the tick count to stop at, -1: no
@@ -20,12 +21,12 @@ public:
 
     /**
      * Advances to `nowSeconds`; returns the delta since the last tick in seconds, clamped to [0,
-     * kMaxDelta].
+     * kMaxDeltaSeconds].
      */
     float tick(double nowSeconds) noexcept;
 
     /** The delta the last tick returned, seconds. */
-    [[nodiscard]] float lastDelta() const noexcept;
+    [[nodiscard]] float lastDeltaSeconds() const noexcept;
     /** Seconds from construction to the last tick, unclamped. */
     [[nodiscard]] double elapsedSeconds() const noexcept;
     [[nodiscard]] std::uint64_t frameCount() const noexcept;

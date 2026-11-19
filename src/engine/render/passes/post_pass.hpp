@@ -23,9 +23,9 @@ public:
     /** Reloads the shader when one of its files changed. */
     void reloadIfChanged();
     /**
-     * Draws the color and depth of `target` over the whole bound framebuffer, which must not be
-     * `target` itself, with `fullScreenTriangle`. Leaves the depth test off and the triangle's
-     * VAO bound.
+     * Draws the color, depth and normals of `target` over the whole bound framebuffer, which
+     * must not be `target` itself, with `fullScreenTriangle`. Leaves the depth test off and the
+     * triangle's VAO bound.
      */
     void draw(const FrameView& view, const PostSettings& settings, const RenderTarget& target,
               const Mesh& fullScreenTriangle);

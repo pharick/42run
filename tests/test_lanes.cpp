@@ -27,7 +27,7 @@ using game::LaneOccupancy;
 
 namespace {
 
-// A unit crate asset for hand-built prefabs: 1 x 1 x 1 m, pivot at the bottom centre.
+// A unit crate asset for hand-built prefabs: 1 x 1 x 1 m, pivot at the bottom center.
 const game::KitAsset& crateAsset() {
     static const game::KitAsset crate{.name = "crate",
                                       .file = "x",
@@ -62,7 +62,7 @@ game::Placement place(const game::KitAsset& asset, math::Vec3 at, float scale = 
 std::string nonFreeCells(const LaneOccupancy& occ) {
     std::string out;
     for (int lane = -1; lane <= 1; ++lane) {
-        for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {
+        for (std::size_t m = 0; m < LaneOccupancy::kCells; ++m) {
             if (occ.at(lane, m) != CellKind::Free) {
                 out += std::to_string(lane) + ":" + std::to_string(m) + " ";
             }
@@ -74,7 +74,7 @@ std::string nonFreeCells(const LaneOccupancy& occ) {
 } // namespace
 
 // ------------------------------------------------------------------ the grid itself
-TEST_CASE("Lanes: three of them, 2 m apart, centred on x = 0", "[game][lanes]") {
+TEST_CASE("Lanes: three of them, 2 m apart, centered on x = 0", "[game][lanes]") {
     // The assets are authored against these (assets/README.md): lanes at x = -2 / 0 / +2.
     STATIC_CHECK(game::kMinLane == -1);
     STATIC_CHECK(game::kMaxLane == 1);
@@ -100,8 +100,8 @@ TEST_CASE("Lanes: three of them, 2 m apart, centred on x = 0", "[game][lanes]") 
 }
 
 TEST_CASE("LaneOccupancy: geometry of the grid", "[game][lanes]") {
-    STATIC_CHECK(LaneOccupancy::kMeters == 12);
-    STATIC_CHECK(static_cast<float>(LaneOccupancy::kMeters) == ChunkPrefab::kLength);
+    STATIC_CHECK(LaneOccupancy::kCells == 12);
+    STATIC_CHECK(static_cast<float>(LaneOccupancy::kCells) == ChunkPrefab::kLength);
     // Weakest first (M3.12): mark() keeps the stronger of two kinds by this order.
     STATIC_CHECK(CellKind::Free < CellKind::Hop);
     STATIC_CHECK(CellKind::Hop < CellKind::Hurdle);
@@ -109,7 +109,7 @@ TEST_CASE("LaneOccupancy: geometry of the grid", "[game][lanes]") {
 
     const LaneOccupancy occ(-24.0F);
     CHECK(occ.zEnd() == -24.0F);
-    CHECK(occ.zOfCell(0) == -24.5F);  // the first metre's centre, just inside the entry edge
+    CHECK(occ.zOfCell(0) == -24.5F);  // the first metre's center, just inside the entry edge
     CHECK(occ.zOfCell(11) == -35.5F); // the last, just inside the far edge
     CHECK(occ.allFree());
 
@@ -153,17 +153,17 @@ TEST_CASE("LaneOccupancy::mark and at: strength order, range safety", "[game][la
     SECTION("out-of-range marks are ignored and out-of-range reads are Dodge") {
         occ.mark(2, 0, CellKind::Dodge);
         occ.mark(-2, 0, CellKind::Dodge);
-        occ.mark(0, LaneOccupancy::kMeters, CellKind::Dodge);
+        occ.mark(0, LaneOccupancy::kCells, CellKind::Dodge);
         occ.mark(0, 1000, CellKind::Dodge);
         CHECK(occ.allFree());
         CHECK(occ.at(2, 0) == CellKind::Dodge);
         CHECK(occ.at(-2, 0) == CellKind::Dodge);
-        CHECK(occ.at(0, LaneOccupancy::kMeters) == CellKind::Dodge);
+        CHECK(occ.at(0, LaneOccupancy::kCells) == CellKind::Dodge);
         CHECK(occ.at(0, 11) == CellKind::Free); // the last real cell
     }
     SECTION("mark never allocates") {
         const std::size_t before = g_allocations;
-        for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {
+        for (std::size_t m = 0; m < LaneOccupancy::kCells; ++m) {
             occ.mark(-1, m, CellKind::Hop);
             occ.mark(0, m, CellKind::Hurdle);
             occ.mark(1, m, CellKind::Dodge);
@@ -179,7 +179,7 @@ TEST_CASE("LaneOccupancy::of: a prefab without placements is all free", "[game][
     CHECK(occ.allFree());
     CHECK(occ.zEnd() == 0.0F); // chunk-local: the grid sits at the origin
     for (int lane = -1; lane <= 1; ++lane) {
-        for (std::size_t m = 0; m < LaneOccupancy::kMeters; ++m) {
+        for (std::size_t m = 0; m < LaneOccupancy::kCells; ++m) {
             CHECK(occ.at(lane, m) == CellKind::Free);
         }
     }
@@ -187,7 +187,7 @@ TEST_CASE("LaneOccupancy::of: a prefab without placements is all free", "[game][
 
 TEST_CASE("LaneOccupancy::of: a crate in a lane marks the cells it covers as Dodge",
           "[game][lanes]") {
-    // A 1 m crate centred at local z = -3.5 covers 3.0..4.0 m from the entry: exactly cell 3.
+    // A 1 m crate centered at local z = -3.5 covers 3.0..4.0 m from the entry: exactly cell 3.
     // One at z = -8 straddles 7.5..8.5: cells 7 and 8. A chunk is never allowed to do this; the
     // validator must still see it.
     ChunkPrefab prefab{.name = "crates", .tags = {"kit"}, .placements = {}};
@@ -240,10 +240,10 @@ TEST_CASE("LaneOccupancy::of: the lane bands tile the track, with no gap between
         return nonFreeCells(LaneOccupancy::of(prefab));
     };
     CHECK(cellsWithPostAt(0.0F) == "0:6 ");
-    CHECK(cellsWithPostAt(0.5F) == "0:6 ");       // off the lane centre, still one lane
+    CHECK(cellsWithPostAt(0.5F) == "0:6 ");       // off the lane center, still one lane
     CHECK(cellsWithPostAt(1.0F) == "0:6 1:6 ");   // between the lanes: where a lane change passes
     CHECK(cellsWithPostAt(-1.0F) == "-1:6 0:6 "); // and on the other side
-    CHECK(cellsWithPostAt(2.7F) == "1:6 ");       // past the outer lane centre, inside the edge
+    CHECK(cellsWithPostAt(2.7F) == "1:6 ");       // past the outer lane center, inside the edge
     CHECK(cellsWithPostAt(3.1F) == "1:6 ");       // straddling the edge at x = 3
     CHECK(cellsWithPostAt(3.3F).empty());         // beside the track: scenery
     CHECK(cellsWithPostAt(-3.3F).empty());
@@ -347,10 +347,10 @@ TEST_CASE("LaneOccupancy::of: a placement's box is turned about y, then moved to
     CHECK(nonFreeCells(LaneOccupancy::of(prefab)) == turn.expected);
 }
 
-TEST_CASE("LaneOccupancy::of: a placement's box scales about the pivot, not the centre",
+TEST_CASE("LaneOccupancy::of: a placement's box scales about the pivot, not the center",
           "[game][lanes]") {
     // The corner asset doubled at local (0, 0, -6.5): x in [0, 4], z in [-6.5, -4.5]. Scaling
-    // about its centre would reach back to z = -7 and across x = -1 instead.
+    // about its center would reach back to z = -7 and across x = -1 instead.
     ChunkPrefab prefab{.name = "scaled", .tags = {"kit"}, .placements = {}};
     prefab.placements.push_back(place(cornerAsset(), math::Vec3(0.0F, 0.0F, -6.5F), 2.0F));
     const LaneOccupancy occ = LaneOccupancy::of(prefab);

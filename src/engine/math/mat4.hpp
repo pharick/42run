@@ -52,12 +52,10 @@ struct Mat4 {
 }
 
 [[nodiscard]] constexpr Vec4 operator*(const Mat4& m, Vec4 v) noexcept {
-    return {
-        .x = (m.at(0, 0) * v.x) + (m.at(0, 1) * v.y) + (m.at(0, 2) * v.z) + (m.at(0, 3) * v.w),
-        .y = (m.at(1, 0) * v.x) + (m.at(1, 1) * v.y) + (m.at(1, 2) * v.z) + (m.at(1, 3) * v.w),
-        .z = (m.at(2, 0) * v.x) + (m.at(2, 1) * v.y) + (m.at(2, 2) * v.z) + (m.at(2, 3) * v.w),
-        .w = (m.at(3, 0) * v.x) + (m.at(3, 1) * v.y) + (m.at(3, 2) * v.z) + (m.at(3, 3) * v.w),
-    };
+    return Vec4((m.at(0, 0) * v.x) + (m.at(0, 1) * v.y) + (m.at(0, 2) * v.z) + (m.at(0, 3) * v.w),
+                (m.at(1, 0) * v.x) + (m.at(1, 1) * v.y) + (m.at(1, 2) * v.z) + (m.at(1, 3) * v.w),
+                (m.at(2, 0) * v.x) + (m.at(2, 1) * v.y) + (m.at(2, 2) * v.z) + (m.at(2, 3) * v.w),
+                (m.at(3, 0) * v.x) + (m.at(3, 1) * v.y) + (m.at(3, 2) * v.z) + (m.at(3, 3) * v.w));
 }
 
 /** Transforms the point `p` by `m` (homogeneous w = 1; the result's w is dropped). */

@@ -442,7 +442,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
             const game::LaneOccupancy occ = game::LaneOccupancy::of(prefab);
             std::string blockedCells;
             for (int lane = -1; lane <= 1; ++lane) {
-                for (std::size_t m = 0; m < game::LaneOccupancy::kMeters; ++m) {
+                for (std::size_t m = 0; m < game::LaneOccupancy::kCells; ++m) {
                     if (occ.at(lane, m) != game::CellKind::Free) {
                         blockedCells += std::to_string(lane) + ":" + std::to_string(m) + " ";
                     }

@@ -10,13 +10,13 @@ FrameTimer::FrameTimer(double nowSeconds, int frameLimit) noexcept
 
 float FrameTimer::tick(double nowSeconds) noexcept {
     const double delta = nowSeconds - lastTimeSeconds_;
-    lastDeltaSeconds_ = std::clamp(static_cast<float>(delta), 0.0F, kMaxDelta);
+    lastDeltaSeconds_ = std::clamp(static_cast<float>(delta), 0.0F, kMaxDeltaSeconds);
     lastTimeSeconds_ = nowSeconds;
     ++frameCount_;
     return lastDeltaSeconds_;
 }
 
-float FrameTimer::lastDelta() const noexcept {
+float FrameTimer::lastDeltaSeconds() const noexcept {
     return lastDeltaSeconds_;
 }
 

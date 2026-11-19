@@ -7,9 +7,9 @@ namespace game {
 inline constexpr int kMinLane{-1};
 inline constexpr int kMaxLane{1};
 inline constexpr int kLaneCount{kMaxLane - kMinLane + 1}; // 3
-inline constexpr float kLaneWidth{2.0F};                  // m between lane centres
+inline constexpr float kLaneWidth{2.0F};                  // m between lane centers
 
-/** World x of the centre of `lane`, m. */
+/** World x of the center of `lane`, m. */
 [[nodiscard]] constexpr float laneX(int lane) noexcept {
     return static_cast<float>(lane) * kLaneWidth;
 }

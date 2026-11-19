@@ -23,15 +23,15 @@ enum class CellKind : std::uint8_t {
 }
 
 /**
- * One slot of the track as a 3 x kMeters grid: a cell per lane (-1, 0, +1) and per metre from the
+ * One slot of the track as a 3 x kCells grid: a cell per lane (-1, 0, +1) and per metre from the
  * entry edge toward -z. The spawners write it through mark() and read it through at(); of() is the
  * validator that rasterises a chunk's own box colliders, and a kit chunk must come back allFree().
  */
 class LaneOccupancy {
 public:
-    static constexpr std::size_t kMeters{
-        static_cast<std::size_t>(ChunkPrefab::kLength)}; // one cell per metre
-    static_assert(static_cast<float>(kMeters) == ChunkPrefab::kLength,
+    /** Cells along a slot: one per metre. */
+    static constexpr std::size_t kCells{static_cast<std::size_t>(ChunkPrefab::kLength)};
+    static_assert(static_cast<float>(kCells) == ChunkPrefab::kLength,
                   "a lane cell is exactly one metre: ChunkPrefab::kLength must be a whole number");
 
     /** An empty grid at the origin; use the zEnd constructor for a real slot. */
@@ -47,25 +47,25 @@ public:
     [[nodiscard]] static LaneOccupancy of(const ChunkPrefab& prefab) noexcept;
 
     /**
-     * Sets the cell at (`lane`, `metre`) to `kind` unless the cell already holds something
+     * Sets the cell (`lane`, `cell`) to `kind` unless the cell already holds something
      * stronger: Dodge beats Hurdle beats Hop beats Free. Out-of-range cells are ignored.
      */
-    void mark(int lane, std::size_t metre, CellKind kind) noexcept;
-    /** The cell at (`lane`, `metre`); out-of-range reads as Dodge, so callers never step off. */
-    [[nodiscard]] CellKind at(int lane, std::size_t metre) const noexcept;
+    void mark(int lane, std::size_t cell, CellKind kind) noexcept;
+    /** The cell (`lane`, `cell`); out-of-range reads as Dodge, so callers never step off. */
+    [[nodiscard]] CellKind at(int lane, std::size_t cell) const noexcept;
     /** True when every cell is Free: the kit chunk invariant. */
     [[nodiscard]] bool allFree() const noexcept;
 
-    /** World z of the centre of cell `metre`: zEnd() - metre - 0.5. */
-    [[nodiscard]] float zOfCell(std::size_t metre) const noexcept;
+    /** World z of the center of `cell`: zEnd() - cell - 0.5, past the slot's far edge too. */
+    [[nodiscard]] float zOfCell(std::size_t cell) const noexcept;
     /** The slot's entry edge, world m. */
     [[nodiscard]] float zEnd() const noexcept;
 
 private:
     static constexpr float kBandHalfWidth{0.5F * kLaneWidth}; // m: the three bands tile the track
 
-    /** Indexed [laneIndex(lane)][metre from the entry]. */
-    std::array<std::array<CellKind, kMeters>, kLaneCount> cells_{};
+    /** Indexed [laneIndex(lane)][cell from the entry]. */
+    std::array<std::array<CellKind, kCells>, kLaneCount> cells_{};
     float zEnd_{0.0F}; // entry edge, world m
 };
 

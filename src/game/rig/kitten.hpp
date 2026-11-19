@@ -70,7 +70,10 @@ struct KittenPose {
     KittenSidePose right{};
 };
 
-/** Returns `a` at t = 0 and `b` at t = 1, every field blended linearly. */
+/**
+ * Returns `a` at t = 0 and `b` at t = 1, every field blended linearly. The sibling of the
+ * runner's lerp; the rig itself blends targets, not poses, so only tests call it.
+ */
 [[nodiscard]] KittenPose lerp(const KittenPose& a, const KittenPose& b, float t) noexcept;
 
 /** One step of what the kitten follows, as its rig reads it. */
@@ -119,6 +122,7 @@ public:
     /** On the menu it sits in close, at her feet: its place by KittenMotion::facing. */
     static constexpr float kMenuOffsetX{-0.42F}; // m; just clear of her left foot
     static constexpr float kMenuOffsetZ{0.1F};   // m; beside her feet, not behind them
+    static constexpr float kMenuTurn{math::kPi}; // radians about y: square to the menu's camera
     static constexpr float kLaneLag{0.08F};      // s, time constant toward the target x
 
     static constexpr float kRootHeight{0.22F};     // m, hip joints above the floor, legs straight
@@ -190,17 +194,17 @@ public:
     /** pose(floorY, z, joints()). */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(float floorY, float z) const noexcept;
 
-    /** The kitten's current x, m (lags the player's). */
+    /** Returns the kitten's current x, m; it lags the player's. */
     [[nodiscard]] float x() const noexcept;
     /**
-     * How far behind the player's feet the kitten is now, m toward +z: kOffsetZ in a run,
+     * Returns how far behind the player's feet the kitten is now, m toward +z: kOffsetZ in a run,
      * kMenuOffsetZ on the menu, eased between by the last step's KittenMotion::facing. The
      * caller poses it at playerZ + offsetZ().
      */
     [[nodiscard]] float offsetZ() const noexcept;
-    /** Gallop phase, radians in [0, 2π). */
+    /** Returns the gallop's phase, radians in [0, 2π). */
     [[nodiscard]] float phase() const noexcept;
-    /** Tail clock, radians in [0, 2π). */
+    /** Returns the tail's clock, radians in [0, 2π). */
     [[nodiscard]] float tailPhase() const noexcept;
     /** Returns the weight of the gallop against standing, in [0, 1]. */
     [[nodiscard]] float runWeight() const noexcept;

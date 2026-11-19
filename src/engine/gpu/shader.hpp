@@ -79,16 +79,17 @@ private:
     [[nodiscard]] static GLuint buildProgram(const std::filesystem::path& vert,
                                              const std::filesystem::path& frag);
 
-    GLuint program_{0};
-    FileWatch vertWatch_;
-    FileWatch fragWatch_;
-
+    /** A string hash that takes a string_view, so a lookup by name builds no std::string. */
     struct TransparentStringHash {
         using is_transparent = void;
         [[nodiscard]] std::size_t operator()(std::string_view s) const noexcept {
             return std::hash<std::string_view>{}(s);
         }
     };
+
+    GLuint program_{0};
+    FileWatch vertWatch_;
+    FileWatch fragWatch_;
     std::unordered_map<std::string, GLint, TransparentStringHash, std::equal_to<>> locations_;
 };
 

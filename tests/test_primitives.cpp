@@ -35,14 +35,14 @@ TEST_CASE("unitCube is the [0,1]^3 box: 8 corners, 12 triangles", "[engine][prim
 
     SECTION("every vertex is a distinct corner with an outward unit normal") {
         std::set<std::array<float, 3>> seen;
-        const math::Vec3 centre(0.5F, 0.5F, 0.5F);
+        const math::Vec3 center(0.5F, 0.5F, 0.5F);
         for (const engine::Vertex& v : cube.vertices) {
             CHECK(isCorner(v.position.x));
             CHECK(isCorner(v.position.y));
             CHECK(isCorner(v.position.z));
             seen.insert({v.position.x, v.position.y, v.position.z});
             CHECK_THAT(math::length(v.normal), Catch::Matchers::WithinAbs(1.0, 1e-6));
-            CHECK(math::dot(v.normal, v.position - centre) > 0.0F);
+            CHECK(math::dot(v.normal, v.position - center) > 0.0F);
             CHECK(v.uv == math::Vec2(0.0F, 0.0F));
         }
         CHECK(seen.size() == 8);
@@ -58,16 +58,16 @@ TEST_CASE("unitCube is the [0,1]^3 box: 8 corners, 12 triangles", "[engine][prim
     }
 
     SECTION("each triangle is counter-clockwise seen from outside") {
-        const math::Vec3 centre(0.5F, 0.5F, 0.5F);
+        const math::Vec3 center(0.5F, 0.5F, 0.5F);
         for (std::size_t t = 0; t < cube.indices.size(); t += 3) {
             INFO("triangle " << t / 3);
             const math::Vec3 a = cube.vertices[cube.indices[t]].position;
             const math::Vec3 b = cube.vertices[cube.indices[t + 1]].position;
             const math::Vec3 c = cube.vertices[cube.indices[t + 2]].position;
             const math::Vec3 faceNormal = math::cross(b - a, c - a);
-            // Non-degenerate (half a unit face) and facing away from the centre.
+            // Non-degenerate (half a unit face) and facing away from the center.
             CHECK_THAT(math::length(faceNormal), Catch::Matchers::WithinAbs(1.0, 1e-6));
-            CHECK(math::dot(faceNormal, a - centre) > 0.0F);
+            CHECK(math::dot(faceNormal, a - center) > 0.0F);
         }
     }
 
@@ -117,7 +117,7 @@ TEST_CASE("fullScreenTriangle covers clip space with one counter-clockwise trian
     CHECK(math::cross(b - a, c - a).z > 0.0F);
 
     SECTION("every corner of the screen is inside it") {
-        // Barycentric coordinates of the four screen corners and the centre: all within [0, 1].
+        // Barycentric coordinates of the four screen corners and the center: all within [0, 1].
         const float area = math::cross(b - a, c - a).z;
         for (const math::Vec3 p : {math::Vec3(-1.0F, -1.0F, 0.0F), math::Vec3(1.0F, -1.0F, 0.0F),
                                    math::Vec3(-1.0F, 1.0F, 0.0F), math::Vec3(1.0F, 1.0F, 0.0F),

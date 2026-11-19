@@ -62,11 +62,6 @@ public:
 
 private:
     /**
-     * Recycles the head slot to the front while `playerZ` is past it; with a generator each
-     * recycled slot takes the next prefab from the generator. Returns the count.
-     */
-    int advance(float playerZ, Generator& generator) noexcept;
-    /**
      * Lays the ring out from z 0 backwards; with a generator every slot also takes the next prefab.
      */
     void refill(Generator* generator) noexcept;

@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <iostream>
 
 namespace game {
 
@@ -20,8 +19,6 @@ constexpr std::array<std::string_view, KittenRig::kPartCount> kPartAssets{
     "kitten_tail_mid",  "kitten_tail_tip",
 };
 
-/** The share of the gallop one paw is planted for. */
-constexpr float kContact{KittenRig::kContactLength / KittenRig::kStrideLength};
 /** The share of the cycle where the hips are lowest: the front pair on the ground. */
 constexpr float kLowest{0.1F};
 constexpr float kHipsMean{math::radians(2.0F)};  // radians, the gallop's hips pitch at rest
@@ -53,8 +50,10 @@ struct KittenTargets {
     PawTarget hindRight{};
 };
 
-/** Standing: the legs a little bent, the front paws just behind the shoulders, the tail a question
- * mark. */
+/**
+ * Standing: the legs a little bent, the front paws just behind the shoulders, the tail a
+ * question mark.
+ */
 constexpr KittenTargets kStand{
     .lift = -0.012F,
     .gaze = math::radians(-6.0F),
@@ -123,23 +122,15 @@ KittenSidePose lerp(const KittenSidePose& a, const KittenSidePose& b, float t) n
 }
 
 /**
- * One paw in the gallop at `u`, its place in the cycle in [0, 1) with 0 as it lands. Planted, it
- * moves back against the hips at the ground speed; in the swing it follows the runner's cubic,
- * which leaves the ground and meets it again at that speed.
+ * One paw in the gallop at `u`, its place in the cycle in [0, 1) with 0 as it lands: the
+ * stride's path, lifted and toes down in the middle of the swing.
  */
 PawTarget pawAt(float u) noexcept {
-    const float half = KittenRig::kContactLength / 2.0F;
-    if (u < kContact) {
-        return {.forward = half - (KittenRig::kStrideLength * u)};
-    }
-    const float t = (u - kContact) / (1.0F - kContact);
-    const float ease = math::smoothstep(t);
-    const float speed = -KittenRig::kStrideLength * (1.0F - kContact); // m per unit t
-    const float arc = std::sin(math::kPi * t);
+    const StridePoint paw = strideAt(u, KittenRig::kStrideLength, KittenRig::kContactLength);
     return {
-        .forward = (half * ((2.0F * ease) - 1.0F)) + (speed * (t - ease)),
-        .rise = KittenRig::kPawLift * arc,
-        .pitch = KittenRig::kPawPitch * arc,
+        .forward = paw.forward,
+        .rise = KittenRig::kPawLift * paw.arc,
+        .pitch = KittenRig::kPawPitch * paw.arc,
     };
 }
 
@@ -268,14 +259,11 @@ KittenPose lerp(const KittenPose& a, const KittenPose& b, float t) noexcept {
 /* KittenSkeleton */
 
 std::optional<KittenSkeleton> KittenSkeleton::fromKit(const Kit& kit) {
+    // Every socket is read, so every missing one is printed, not the first alone.
     bool complete = true;
-    // One socket of one asset; prints the missing one, so the kit line to add is named.
     const auto socket = [&kit, &complete](std::string_view asset, std::string_view point) {
-        const std::optional<math::Vec3> offset = kit.attach(asset, point);
-        if (!offset) {
-            std::cerr << "game: " << asset << " has no '" << point << "' attach line\n";
-            complete = false;
-        }
+        const std::optional<math::Vec3> offset = kit.socket(asset, point);
+        complete = complete && offset.has_value();
         return offset.value_or(math::Vec3{});
     };
 
@@ -330,7 +318,7 @@ void KittenRig::update(float deltaTime, const KittenMotion& motion) noexcept {
     const float gap = targetX - x_;
     const float turn = std::clamp((gap / kLaneLag) / kYawSpeed, -1.0F, 1.0F);
 
-    // Advance the gallop and the tail clock
+    // The gallop goes by the ground covered, the tail's clock by the time.
     phase_ += motion.distance / kStrideLength * math::kTau;
     phase_ = math::wrapTau(phase_);
     tailPhase_ += deltaTime * kTailRate;
@@ -384,7 +372,7 @@ KittenPose KittenRig::joints() const noexcept {
     // The springs hold the turn and the tail. The head's spring is its turn in the world, and
     // the joint is that against the body's.
     pose.yaw = yaw_.value;
-    pose.turn = math::kPi * math::smoothstep(facing_); // round to the menu's camera, and back
+    pose.turn = kMenuTurn * math::smoothstep(facing_); // round to the menu's camera, and back
     pose.headYaw = headYaw_.value - yaw_.value;
     pose.tailSweep = tailSweep_.value;
     pose.tailBase = tailBase_.value;

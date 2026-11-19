@@ -7,6 +7,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <iostream>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -131,6 +133,21 @@ template <typename T>
 [[nodiscard]] inline std::string parseError(std::string_view source, int line,
                                             std::string_view message) {
     return std::string(source) + ':' + std::to_string(line) + ": " + std::string(message);
+}
+
+/**
+ * Prints parseError(source, message) on std::cerr and returns nullopt, which converts to any
+ * std::optional: `return fail(name, "empty file");`.
+ */
+inline std::nullopt_t fail(std::string_view source, std::string_view message) {
+    std::cerr << parseError(source, message) << "\n";
+    return std::nullopt;
+}
+
+/** Prints parseError(source, line, message) on std::cerr and returns nullopt. */
+inline std::nullopt_t fail(std::string_view source, int line, std::string_view message) {
+    std::cerr << parseError(source, line, message) << "\n";
+    return std::nullopt;
 }
 
 } // namespace engine

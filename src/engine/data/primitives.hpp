@@ -6,7 +6,7 @@ namespace engine {
 
 /**
  * The unit cube [0,1]^3: 8 vertices, 12 triangles, counter-clockwise seen from outside. Normals
- * point from the centre through each corner; uv (0,0). For wireframes and debug draws.
+ * point from the center through each corner; uv (0,0). For wireframes and debug draws.
  */
 [[nodiscard]] MeshData unitCube();
 

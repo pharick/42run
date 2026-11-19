@@ -15,7 +15,7 @@ constexpr double kStart = 1234.5; // an arbitrary clock reading, not zero on pur
 
 TEST_CASE("FrameTimer starts at rest", "[engine][timer]") {
     const FrameTimer timer(kStart);
-    CHECK(timer.lastDelta() == 0.0F);
+    CHECK(timer.lastDeltaSeconds() == 0.0F);
     CHECK(timer.elapsedSeconds() == 0.0);
     CHECK(timer.frameCount() == 0);
 }
@@ -25,13 +25,13 @@ TEST_CASE("FrameTimer::tick returns the time since the previous tick", "[engine]
 
     const float first = timer.tick(kStart + 0.016);
     CHECK_THAT(first, Catch::Matchers::WithinAbs(0.016, 1e-6));
-    CHECK(timer.lastDelta() == first);
+    CHECK(timer.lastDeltaSeconds() == first);
     CHECK(timer.frameCount() == 1);
 
     // Deltas are between consecutive ticks, not since the start.
     const float second = timer.tick(kStart + 0.040);
     CHECK_THAT(second, Catch::Matchers::WithinAbs(0.024, 1e-6));
-    CHECK(timer.lastDelta() == second);
+    CHECK(timer.lastDeltaSeconds() == second);
     CHECK(timer.frameCount() == 2);
 
     // A tick at the same instant is a zero-length frame, still counted.
@@ -39,21 +39,22 @@ TEST_CASE("FrameTimer::tick returns the time since the previous tick", "[engine]
     CHECK(timer.frameCount() == 3);
 }
 
-TEST_CASE("FrameTimer clamps long frames to kMaxDelta", "[engine][timer]") {
+TEST_CASE("FrameTimer clamps long frames to kMaxDeltaSeconds", "[engine][timer]") {
     FrameTimer timer(kStart);
-    STATIC_CHECK(FrameTimer::kMaxDelta == 1.0F / 20.0F);
+    STATIC_CHECK(FrameTimer::kMaxDeltaSeconds == 1.0F / 20.0F);
 
     SECTION("a hitch, a window drag or a debugger pause") {
-        CHECK(timer.tick(kStart + 0.5) == FrameTimer::kMaxDelta);
-        CHECK(timer.tick(kStart + 60.0) == FrameTimer::kMaxDelta);
+        CHECK(timer.tick(kStart + 0.5) == FrameTimer::kMaxDeltaSeconds);
+        CHECK(timer.tick(kStart + 60.0) == FrameTimer::kMaxDeltaSeconds);
     }
     SECTION("exactly at the limit is not clamped") {
-        CHECK_THAT(timer.tick(kStart + static_cast<double>(FrameTimer::kMaxDelta)),
-                   Catch::Matchers::WithinAbs(static_cast<double>(FrameTimer::kMaxDelta), 1e-6));
+        CHECK_THAT(
+            timer.tick(kStart + static_cast<double>(FrameTimer::kMaxDeltaSeconds)),
+            Catch::Matchers::WithinAbs(static_cast<double>(FrameTimer::kMaxDeltaSeconds), 1e-6));
     }
     SECTION("the clamp slows the game down instead of skipping: elapsed stays unclamped") {
         (void)timer.tick(kStart + 0.5);
-        CHECK(timer.lastDelta() == FrameTimer::kMaxDelta);
+        CHECK(timer.lastDeltaSeconds() == FrameTimer::kMaxDeltaSeconds);
         CHECK_THAT(timer.elapsedSeconds(), Catch::Matchers::WithinAbs(0.5, 1e-9));
     }
 }
@@ -64,7 +65,7 @@ TEST_CASE("FrameTimer never reports a negative delta", "[engine][timer]") {
 
     // A clock that steps backwards (sleep/wake, NTP-style resync) must not run physics in reverse.
     CHECK(timer.tick(kStart + 0.2) == 0.0F);
-    CHECK(timer.lastDelta() == 0.0F);
+    CHECK(timer.lastDeltaSeconds() == 0.0F);
     // ...and the timer resyncs to the new reading rather than waiting to catch up.
     CHECK_THAT(timer.tick(kStart + 0.21), Catch::Matchers::WithinAbs(0.01, 1e-6));
 }
@@ -79,7 +80,8 @@ TEST_CASE("FrameTimer::elapsedSeconds tracks wall time from construction to the 
     }
     CHECK(timer.frameCount() == 100);
     CHECK_THAT(timer.elapsedSeconds(), Catch::Matchers::WithinAbs(10.0, 1e-6));
-    // Game time advanced only 100 * kMaxDelta = 5 s: the game ran at half speed, consistently.
+    // Game time advanced only 100 * kMaxDeltaSeconds = 5 s: the game ran at half speed,
+    // consistently.
 }
 
 TEST_CASE("FrameTimer keeps precision on a clock that has run for days", "[engine][timer]") {

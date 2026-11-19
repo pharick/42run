@@ -34,10 +34,9 @@ int loadBestDistance(const std::filesystem::path& path) {
     if (!std::filesystem::exists(path, ec)) {
         return 0; // no run finished yet: not an error
     }
-    const std::optional<std::string> text = engine::readTextFile(path, ec);
+    const std::optional<std::string> text = engine::loadTextFile(path);
     if (!text) {
-        std::cerr << engine::readFileError(path, ec) << "\n";
-        return 0;
+        return 0; // loadTextFile printed the reason
     }
 
     const std::string_view number = trimmed(*text);

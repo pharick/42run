@@ -1,23 +1,28 @@
 #version 410 core
 
-// UiQuad in engine/render/ui_quad.hpp. Lengths are interface canvas units, colours are
-// straight alpha.
-uniform vec4 uRect;         // bottom-left corner in xy, size in zw
-uniform vec4 uFillLeft;     // rgba at the left edge
-uniform vec4 uFillRight;    // rgba at the right edge
-uniform vec4 uBorder;       // rgba of the outline
-uniform vec4 uCut;          // 45 degree cuts: top left, top right, bottom right, bottom left
-uniform float uBorderWidth; // inside the edge, 0 for no outline
-uniform float uRadius;      // every corner, 0 for a sharp one
-uniform float uPixel;       // canvas units per framebuffer pixel
-uniform sampler2D uFontMap;    // the font atlas for glyphs
-uniform sampler2D uPictureMap; // the picture atlas, rgb as painted
-uniform int uSource;           // 0 - shape, 1 - glyph, 2 - picture
-uniform vec4 uCell;            // the cell in the source's map: x, y, width, height
-uniform float uSpread;      // texels the atlas' distance reaches each way
-uniform float uWeight;      // the glyph's weight; texels, positive is bolder
+// What uSource holds: UiSource in engine/render/ui_quad.hpp.
+const int kSourceShape = 0;   // the rectangle's own edge
+const int kSourceGlyph = 1;   // the font map's distance
+const int kSourcePicture = 2; // the rectangle's edge, filled from the picture map
 
-in vec2 vLocal;   // canvas units from the rectangle's centre
+// UiQuad in engine/render/ui_quad.hpp. Lengths are interface canvas units, colors are
+// straight alpha.
+uniform vec4 uRect;            // bottom-left corner in xy, size in zw
+uniform vec4 uFillLeft;        // rgba at the left edge
+uniform vec4 uFillRight;       // rgba at the right edge
+uniform vec4 uBorder;          // rgba of the outline
+uniform vec4 uCut;             // 45 degree cuts: top left, top right, bottom right, bottom left
+uniform float uBorderWidth;    // inside the edge, 0 for no outline
+uniform float uRadius;         // every corner, 0 for a sharp one
+uniform float uPixel;          // canvas units per framebuffer pixel
+uniform int uSource;           // one of kSource*
+uniform vec4 uCell;            // the cell in the source's map: x, y, width, height
+uniform float uSpread;         // texels the font map's distance reaches each way
+uniform float uWeight;         // the glyph's weight; texels, positive is bolder
+uniform sampler2D uFontMap;    // the font atlas: a distance to the glyph's edge in red
+uniform sampler2D uPictureMap; // the picture atlas, rgb as painted
+
+in vec2 vLocal;   // canvas units from the rectangle's center
 in float vAcross; // 0 at the left edge, 1 at the right
 in vec2 vCell;    // texture coordinate in the source's map
 
@@ -27,7 +32,7 @@ const float kInvSqrt2 = 0.70710678; // a 45 degree line's normal has this in x a
 const float kSmallest = 1.0e-6;     // keeps the two divisions away from zero
 
 // Signed distance from `p` to the edge of the shape, canvas units: negative inside, 0 on the
-// edge, positive outside. The shape is a box of half-size `halfSize` centred on the origin, its
+// edge, positive outside. The shape is a box of half-size `halfSize` centered on the origin, its
 // corners rounded by `radius`, with the corner of this quadrant sliced off `cut` along each side.
 float shapeDistance(vec2 p, vec2 halfSize, float radius, float cut)
 {
@@ -44,7 +49,7 @@ float shapeDistance(vec2 p, vec2 halfSize, float radius, float cut)
 }
 
 // How much of this pixel a shape covers, 0 to 1, from the signed distance `d` to its edge at the
-// pixel's centre: half at the edge, a ramp one pixel wide across it.
+// pixel's center: half at the edge, a ramp one pixel wide across it.
 float coverage(float d)
 {
     return clamp(0.5 - d / max(uPixel, kSmallest), 0.0, 1.0);
@@ -64,7 +69,7 @@ void main()
     float radius = clamp(uRadius, 0.0, shortest);
 
     float d;
-    if (uSource == 1) {
+    if (uSource == kSourceGlyph) {
         // A glyph: the font map gives texels, and perTexel turns them into canvas units.
         float value = texture(uFontMap, vCell).r;
         float texels = (0.5 - value) * 2.0 * uSpread - uWeight;
@@ -80,10 +85,10 @@ void main()
     float ring = whole - inside;                         // the outline alone
 
     // The fill covers `inside` of the pixel and the outline covers `ring`. Sum them weighted by
-    // alpha, then divide the colour back out, because the pass blends with straight alpha. A
-    // plain mix of the two colours would tint the edge pixels with the border even at width 0.
+    // alpha, then divide the color back out, because the pass blends with straight alpha. A
+    // plain mix of the two colors would tint the edge pixels with the border even at width 0.
     vec4 fill = mix(uFillLeft, uFillRight, vAcross);
-    if (uSource == 2) {
+    if (uSource == kSourcePicture) {
         // A picture: the texel as painted, tinted by the fill. White leaves it as it is.
         fill.rgb *= texture(uPictureMap, vCell).rgb;
     }

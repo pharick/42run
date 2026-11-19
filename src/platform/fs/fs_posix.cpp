@@ -1,8 +1,10 @@
 #include "platform/fs/fs.hpp"
 
 #include <array>
+#include <cerrno>  // IWYU pragma: keep
 #include <climits> // IWYU pragma: keep
 #include <cstdint>
+#include <cstring> // IWYU pragma: keep
 #include <filesystem>
 #include <iostream>
 #include <system_error>
@@ -32,7 +34,7 @@ std::string executablePath() {
     std::array<char, PATH_MAX> path{};
     auto count = readlink("/proc/self/exe", path.data(), path.size());
     if (count == -1) {
-        std::cerr << "fs: failed to read /proc/self/exe\n";
+        std::cerr << "fs: failed to read /proc/self/exe (" << std::strerror(errno) << ")\n";
         return {};
     }
     pathStr = std::string(path.data(), static_cast<std::size_t>(count));

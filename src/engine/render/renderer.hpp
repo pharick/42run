@@ -34,8 +34,8 @@ namespace engine {
  */
 class Renderer {
 public:
-    static constexpr float kCanvasHeight{UiPass::kCanvasHeight}; // interface canvas units
-    static constexpr float kUiAtlasSpread{UiPass::kAtlasSpread}; // font atlas texels
+    static constexpr float kCanvasHeight{UiPass::kCanvasHeight};   // interface canvas units
+    static constexpr float kUiAtlasSpread{UiPass::kUiAtlasSpread}; // font atlas texels
     static constexpr std::size_t kMaxBrightnessZones{ObjectPass::kMaxBrightnessZones};
     static constexpr float kBrightnessBlend{ObjectPass::kBrightnessBlend}; // m
     static constexpr std::size_t kMaxPointLights{ObjectPass::kMaxPointLights};

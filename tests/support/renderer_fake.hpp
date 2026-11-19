@@ -127,7 +127,7 @@ struct PostUpload {
     GLuint program;             // current when it was uploaded
 };
 
-/** One DrawElements call, an item of the three lists, with the state it was drawn in. */
+/** One DrawElements call, an item of a pass' list, with the state it was drawn in. */
 struct DrawCall {
     GLuint vao;
     GLsizei count;
