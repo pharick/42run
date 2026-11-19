@@ -37,7 +37,11 @@ else()
     )
     if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         list(APPEND _run_warnings
-            -Wmisleading-indentation -Wduplicated-cond -Wduplicated-branches -Wlogical-op)
+            -Wmisleading-indentation -Wduplicated-cond -Wduplicated-branches -Wlogical-op
+            # On ARM, GCC notes every std::pair<float, float> passed by value: its calling
+            # convention changed in GCC 10.1. Everything here is built by one compiler, so
+            # the note says nothing about this project.
+            -Wno-psabi)
     endif()
     # -Wconversion / -Wsign-conversion are deliberately off: GLsizei/size_t/float mixing
     # would need a cast on nearly every GL call. Turn them on per target if you want the drill.
