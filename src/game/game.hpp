@@ -49,11 +49,15 @@ class Game {
 public:
     static constexpr float kFarPlane{80.0F}; // m
     static constexpr uint32_t kDefaultSeed{42};
-    static constexpr float kMaxStep{0.3F};      // m per collision sub-step
-    static constexpr float kCameraHeight{2.5F}; // eye y
-    static constexpr float kCameraBack{4.5F};   // eye z offset behind the player
-    static constexpr float kLookAtHeight{1.1F}; // target y
-    static constexpr float kLookAhead{8.0F};    // target z offset ahead of the player
+    static constexpr float kMaxStep{0.3F};           // m per collision sub-step
+    static constexpr float kCameraHeight{2.5F};      // eye y
+    static constexpr float kCameraBack{4.5F};        // eye z offset behind the player
+    static constexpr float kLookAtHeight{1.1F};      // target y
+    static constexpr float kLookAhead{8.0F};         // target z offset ahead of the player
+    static constexpr float kMenuCameraHeight{1.35F}; // the menu's shot: eye y, about her own
+    static constexpr float kMenuCameraBack{3.2F};    // eye z offset behind the player
+    static constexpr float kMenuCameraSide{1.3F}; // eye to her left: she stands right of the panel
+    static constexpr float kMenuLookAtHeight{1.1F};                       // target y
     static constexpr float kRebaseDistance{40.0F * ChunkPrefab::kLength}; // m; whole chunks
     static constexpr int kMaxMeters{999'999'999}; // whole m, the most a run or the best counts
     static constexpr float kMilestone{250.0F};    // m between two milestones Mint speaks at
@@ -101,10 +105,17 @@ public:
     void update(float deltaTime, const Input& input);
 
     /**
-     * The chase camera with eye and target blended by `alpha`: 0 where the last step started, 1
-     * where it ended. The orbit camera, unblended, while inspecting.
+     * The game's camera with eye and target blended by `alpha`: 0 where the last step started,
+     * 1 where it ended. It is the chase camera in a run and on the screens of a run, the
+     * menu's shot on the menu, and on the way from the menu into the first run the two mixed
+     * by transition(), eased. The orbit camera, unblended, while inspecting.
      */
     [[nodiscard]] engine::Camera camera(float alpha = 1.0F) const noexcept;
+    /**
+     * The menu's shot: close, at eye level, kMenuCameraSide to the left of the runner and
+     * looking down the track, so she stands in the right part of the picture facing it.
+     */
+    [[nodiscard]] engine::Camera menuCamera() const noexcept;
     /** The player's feet blended by `alpha` as in camera(): where the actors are drawn. */
     [[nodiscard]] math::Vec3 feet(float alpha = 1.0F) const noexcept;
     [[nodiscard]] const Track& track() const noexcept;
@@ -184,6 +195,13 @@ private:
 
     /** The chase camera for where the player stands now: behind and above the floor there. */
     [[nodiscard]] engine::Camera chaseCamera() const noexcept;
+    /**
+     * How much of the menu's shot is on: 1 on the menu, falling evenly to 0 with the
+     * transition into the first run, 0 everywhere else. The camera and the two rigs ease it.
+     */
+    [[nodiscard]] float menuShot() const noexcept;
+    /** This step's camera: the chase camera, with the menu's shot mixed in by menuShot(). */
+    [[nodiscard]] engine::Camera stepCamera() const noexcept;
     /** Makes the blend start equal the current state, so a teleport is not swept across. */
     void settleBlend() noexcept;
     /** Shifts the world by kRebaseDistance toward +z once the player is that far down -z. */

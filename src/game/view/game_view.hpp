@@ -31,9 +31,9 @@ public:
     static_assert(kFogEnd < Game::kFarPlane, "nothing may reach the clip plane unfogged");
 
     /**
-     * Behind the menu and the pause: the run's picture a little darker and calmer. The panel
-     * carries the text (M4.17c), so the scene only has to step back, not to go gray. The
-     * outline is not a screen's own: postOf gives it the run's, from the tuning.
+     * Behind the pause: the run's picture a little darker and calmer. The panel carries the
+     * text (M4.17c), so the scene only has to step back, not to go gray. The outline is not a
+     * screen's own: postOf gives it the run's, from the tuning.
      */
     static constexpr engine::PostSettings kScreenPost{
         .vignette = 0.7F,
@@ -76,8 +76,9 @@ public:
 
     /**
      * The post settings behind `state` for a run that looks like `run` (Game::postTuning()):
-     * `run` itself in a run, else the screen's constant, kScreenPost or kGameOverPost, with
-     * the three outline fields of `run`, so the line does not jump when a screen comes.
+     * `run` itself in a run and on the menu, where the runner stands in the picture; behind
+     * the pause kScreenPost and behind the game over kGameOverPost, each with the three
+     * outline fields of `run`, so the line does not jump when a screen comes.
      */
     [[nodiscard]] static engine::PostSettings postOf(GameState state,
                                                      const engine::PostSettings& run) noexcept;

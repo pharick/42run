@@ -98,18 +98,18 @@ constexpr std::array<Paw, 4> kPaws{{
      .name = "hind right"},
 }};
 
-// Every field of a pose in declaration order: twenty-two floats. A field added to either struct
-// changes the size and stops the build here, before a test can forget it.
-constexpr std::size_t kPoseFields = 22;
+// Every field of a pose in declaration order: twenty-three floats. A field added to either
+// struct changes the size and stops the build here, before a test can forget it.
+constexpr std::size_t kPoseFields = 23;
 static_assert(sizeof(KittenSidePose) == 6 * sizeof(float));
 static_assert(sizeof(KittenPose) == kPoseFields * sizeof(float));
 std::array<float*, kPoseFields> pointersOf(KittenPose& p) {
-    return {&p.lift,           &p.yaw,           &p.hips,           &p.chest,
-            &p.head,           &p.headYaw,       &p.tailSweep,      &p.tailBase,
-            &p.tailMid,        &p.tailTip,       &p.left.upperArm,  &p.left.forearm,
-            &p.left.frontPaw,  &p.left.thigh,    &p.left.shank,     &p.left.hindPaw,
-            &p.right.upperArm, &p.right.forearm, &p.right.frontPaw, &p.right.thigh,
-            &p.right.shank,    &p.right.hindPaw};
+    return {
+        &p.lift,        &p.yaw,           &p.turn,           &p.hips,          &p.chest,
+        &p.head,        &p.headYaw,       &p.tailSweep,      &p.tailBase,      &p.tailMid,
+        &p.tailTip,     &p.left.upperArm, &p.left.forearm,   &p.left.frontPaw, &p.left.thigh,
+        &p.left.shank,  &p.left.hindPaw,  &p.right.upperArm, &p.right.forearm, &p.right.frontPaw,
+        &p.right.thigh, &p.right.shank,   &p.right.hindPaw};
 }
 std::array<float, kPoseFields> fieldsOf(KittenPose p) {
     std::array<float, kPoseFields> out{};
@@ -1435,6 +1435,96 @@ TEST_CASE("The tail follows on springs: the base first, the tip last", "[game][k
 }
 
 // ------------------------------------------------------------------ reset
+// ------------------------------------------------------------------ M4.17e: facing the menu
+TEST_CASE("The kitten turns on the spot: `facing` round to the menu's camera and back",
+          "[game][kitten]") {
+    KittenRig rig = makeRig();
+
+    SECTION("facing is the game's word, taken at once and eased, and clamped") {
+        CHECK(rig.joints().turn == 0.0F);
+        rig.update(0.0F, {.facing = 1.0F});
+        CHECK_THAT(rig.joints().turn, within(math::kPi, 1e-6));
+        rig.update(0.0F, {.facing = 0.5F});
+        CHECK_THAT(rig.joints().turn, within(0.5F * math::kPi, 1e-6));
+        rig.update(0.0F, {.facing = 9.0F});
+        CHECK_THAT(rig.joints().turn, within(math::kPi, 1e-6));
+        rig.update(0.0F, {.facing = -1.0F});
+        CHECK(rig.joints().turn == 0.0F);
+    }
+    SECTION("turned round, every part is mirrored through the point it stands on") {
+        KittenPose joints = rig.joints();
+        joints.yaw = deg(10.0F); // a turn into a lane on top: the two add up
+        joints.hips = deg(8.0F);
+        const float floorY = 0.5F;
+        const float z = -20.0F;
+        const auto ahead = rig.pose(floorY, z, joints);
+        joints.turn = math::kPi;
+        const auto turned = rig.pose(floorY, z, joints);
+        const math::Vec3 spot(rig.x(), floorY, z);
+        for (std::size_t i = 0; i < KittenRig::kPartCount; ++i) {
+            CAPTURE(i);
+            const math::Vec3 local(0.02F, 0.03F, 0.04F);
+            const math::Vec3 a = math::transformPoint(ahead.at(i), local) - spot;
+            const math::Vec3 b = math::transformPoint(turned.at(i), local) - spot;
+            CHECK_THAT(b.x, within(-a.x, 1e-4));
+            CHECK_THAT(b.y, within(a.y, 1e-4));
+            CHECK_THAT(b.z, within(-a.z, 1e-4));
+        }
+    }
+    SECTION("it sits facing the camera: the sit is the same pose, only turned") {
+        for (int step = 0; step < 240; ++step) {
+            rig.update(1.0F / 120.0F, {.sit = true, .facing = 1.0F});
+        }
+        CHECK(rig.sitWeight() == 1.0F);
+        CHECK_THAT(rig.joints().turn, within(math::kPi, 1e-6));
+        KittenRig other = makeRig();
+        for (int step = 0; step < 240; ++step) {
+            other.update(1.0F / 120.0F, {.sit = true});
+        }
+        // The same joints but for the turn. Not to the bit: on the menu it also moved in to
+        // her feet, and the springs of that move are still dying away.
+        KittenPose turned = rig.joints();
+        turned.turn = 0.0F;
+        const std::array<float, kPoseFields> a = fieldsOf(turned);
+        const std::array<float, kPoseFields> b = fieldsOf(other.joints());
+        bool same = true;
+        for (std::size_t i = 0; i < kPoseFields; ++i) {
+            same = same && std::fabs(a.at(i) - b.at(i)) < 1e-3F;
+        }
+        CHECK(same);
+    }
+    SECTION("on the menu it sits in close, at her feet, and goes back out for the run") {
+        STATIC_CHECK(KittenRig::kMenuOffsetX > KittenRig::kOffsetX); // both to her left: nearer
+        STATIC_CHECK(KittenRig::kMenuOffsetX < -0.3F);               // but clear of her foot
+        STATIC_CHECK(KittenRig::kMenuOffsetZ < KittenRig::kOffsetZ);
+        CHECK_THAT(rig.x(), within(KittenRig::kOffsetX));
+        CHECK(rig.offsetZ() == KittenRig::kOffsetZ);
+        for (int step = 0; step < 240; ++step) {
+            rig.update(1.0F / 120.0F, {.sit = true, .facing = 1.0F});
+        }
+        CHECK_THAT(rig.x(), within(KittenRig::kMenuOffsetX, 1e-3));
+        CHECK_THAT(rig.offsetZ(), within(KittenRig::kMenuOffsetZ, 1e-6));
+        // Half way out the place is between the two, and it follows the player's x as ever.
+        rig.update(0.0F, {.playerX = 0.0F, .facing = 0.5F});
+        CHECK_THAT(rig.offsetZ(),
+                   within(0.5F * (KittenRig::kOffsetZ + KittenRig::kMenuOffsetZ), 1e-5));
+        for (int step = 0; step < 240; ++step) {
+            rig.update(1.0F / 120.0F, {.playerX = 2.0F});
+        }
+        CHECK_THAT(rig.x(), within(2.0F + KittenRig::kOffsetX, 1e-3));
+        CHECK(rig.offsetZ() == KittenRig::kOffsetZ);
+    }
+    SECTION("lerp blends the turn, and reset faces down the track") {
+        KittenPose a;
+        KittenPose b;
+        b.turn = math::kPi;
+        CHECK_THAT(lerp(a, b, 0.5F).turn, within(0.5F * math::kPi, 1e-6));
+        rig.update(0.0F, {.facing = 1.0F});
+        rig.reset(0.0F);
+        CHECK(rig.joints().turn == 0.0F);
+    }
+}
+
 TEST_CASE("KittenRig::reset stands the kitten beside the player, at rest", "[game][kitten]") {
     KittenRig rig = gallopingAt(0.3F);
     for (int i = 0; i < 10; ++i) {

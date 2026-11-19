@@ -251,6 +251,7 @@ KittenPose lerp(const KittenPose& a, const KittenPose& b, float t) noexcept {
     return {
         .lift = std::lerp(a.lift, b.lift, t),
         .yaw = std::lerp(a.yaw, b.yaw, t),
+        .turn = std::lerp(a.turn, b.turn, t),
         .hips = std::lerp(a.hips, b.hips, t),
         .chest = std::lerp(a.chest, b.chest, t),
         .head = std::lerp(a.head, b.head, t),
@@ -318,8 +319,11 @@ const std::array<AssetId, KittenRig::kPartCount>& KittenRig::meshes() const noex
 }
 
 void KittenRig::update(float deltaTime, const KittenMotion& motion) noexcept {
-    // Ease x toward the target
-    const float targetX = motion.playerX + kOffsetX;
+    facing_ = std::clamp(motion.facing, 0.0F, 1.0F); // the game's to say, with no lag
+
+    // Ease x toward the target: beside the player in a run, in close at her feet on the menu.
+    const float targetX =
+        motion.playerX + std::lerp(kOffsetX, kMenuOffsetX, math::smoothstep(facing_));
     const float alpha = 1.0F - std::exp(-deltaTime / kLaneLag);
     x_ += (targetX - x_) * alpha;
     // What is left of the way, and the speed the ease is covering it at.
@@ -365,6 +369,7 @@ void KittenRig::reset(float playerX) noexcept {
     tailPhase_ = 0.0F;
     runWeight_ = 0.0F;
     sitWeight_ = 0.0F;
+    facing_ = 0.0F;
     yaw_ = {};
     headYaw_ = {};
     tailSweep_ = {};
@@ -379,6 +384,7 @@ KittenPose KittenRig::joints() const noexcept {
     // The springs hold the turn and the tail. The head's spring is its turn in the world, and
     // the joint is that against the body's.
     pose.yaw = yaw_.value;
+    pose.turn = math::kPi * math::smoothstep(facing_); // round to the menu's camera, and back
     pose.headYaw = headYaw_.value - yaw_.value;
     pose.tailSweep = tailSweep_.value;
     pose.tailBase = tailBase_.value;
@@ -395,8 +401,9 @@ KittenRig::pose(float floorY, float z, const KittenPose& joints) const noexcept 
     // turns it toward +x. Every joint angle after it is in model space, where the kitten's
     // right is -x: a turn toward +x is a negative one there.
     const math::Vec3 root(x_, floorY + kRootHeight + joints.lift, z);
-    const math::Mat4 hips =
-        math::translate(root) * math::rotateY(math::kPi - joints.yaw) * math::rotateX(joints.hips);
+    const math::Mat4 hips = math::translate(root) *
+                            math::rotateY(math::kPi - joints.yaw + joints.turn) *
+                            math::rotateX(joints.hips);
     const math::Mat4 chest = hips * math::translate(skeleton_.waist) * math::rotateX(joints.chest);
 
     matrices[static_cast<std::size_t>(Part::Hips)] = hips;
@@ -442,6 +449,10 @@ std::array<math::Mat4, KittenRig::kPartCount> KittenRig::pose(float floorY,
 
 float KittenRig::x() const noexcept {
     return x_;
+}
+
+float KittenRig::offsetZ() const noexcept {
+    return std::lerp(kOffsetZ, kMenuOffsetZ, math::smoothstep(facing_));
 }
 
 float KittenRig::phase() const noexcept {

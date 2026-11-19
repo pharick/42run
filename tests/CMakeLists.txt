@@ -90,6 +90,10 @@ run_add_test(test_game_stumble test_game_stumble.cpp ASSETS LIBS game platform)
 # (the crash cooldown), the look blended between the two states, the interface sliding in and out.
 run_add_test(test_game_transitions test_game_transitions.cpp ASSETS LIBS game platform)
 
+# M4.17e: the menu's shot: the camera close and to the runner's left, the runner and the kitten
+# turned to face it, the run's look, and the hand-over to the chase view when the first run starts.
+run_add_test(test_game_menu test_game_menu.cpp ASSETS LIBS game platform)
+
 # M1.8: normalMatrix and the default light; spirit_house bands on the mesh data under a mirror
 # of the shader's ramp, shader text contract.
 run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)

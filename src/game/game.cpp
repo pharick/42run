@@ -120,7 +120,9 @@ void Game::update(float deltaTime, const Input& input) {
     // One state per step: the press that starts or resumes a run is not also its first jump.
     switch (state_) {
     case GameState::Menu: {
-        kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
+        // Both face the menu's camera: she waits, the kitten sits at her feet.
+        runnerRig_.update(deltaTime, {.idle = true, .facing = 1.0F});
+        kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true, .facing = 1.0F});
         if (keys.confirm) {
             enter(GameState::Running);
             narrator_.raise(StoryEvent::Start); // and the menu's line goes
@@ -294,7 +296,7 @@ void Game::loadRun(std::uint32_t seed) {
     kittenRig_.reset(player_.x());
     runTime_ = 0.0F;
     timeOfDay_ = skyTuning_.startTime;
-    camera_ = chaseCamera();
+    camera_ = stepCamera();
     rebasedMeters_ = 0.0F;
     newBest_ = false;
     narrator_.reset(seed);
@@ -397,19 +399,22 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     // What the rig reads: the ground covered, how fast the lane change moves the runner
     // sideways, and where in the jump's arc it is.
     const float takeoffSpeed = player_.tuning().takeoffSpeed();
+    // Out of the menu the two turn back round to the track as the camera leaves its shot.
+    const float facing = menuShot();
     runnerRig_.update(
         deltaTime, {.distance = advance,
                     .lateralSpeed = deltaTime > 0.0F ? (player_.x() - xBefore) / deltaTime : 0.0F,
                     .rise = takeoffSpeed > 0.0F ? player_.verticalSpeed() / takeoffSpeed : 0.0F,
-                    .state = player_.state()});
-    kittenRig_.update(deltaTime, {.distance = advance, .playerX = player_.x()});
+                    .state = player_.state(),
+                    .facing = facing});
+    kittenRig_.update(deltaTime, {.distance = advance, .playerX = player_.x(), .facing = facing});
     obstacles_.tick(player_.z());
     obstacles_.settle(deltaTime);
     collectibles_.tick(deltaTime, player_.z());
 
     rebaseIfFar();
 
-    camera_ = chaseCamera();
+    camera_ = stepCamera();
 
     if (state_ == GameState::Running) { // a crash in this step has had its own line
         narrate(deltaTime, apex);
@@ -460,6 +465,37 @@ int Game::wholeMeters() const noexcept {
     return std::min(static_cast<int>(clamped), kMaxMeters);
 }
 
+engine::Camera Game::menuCamera() const noexcept {
+    const math::Vec3 playerPos = player_.position();
+    const float floorY = track_.floorAt(playerPos.z);
+    const float x = playerPos.x - kMenuCameraSide;
+    return engine::Camera{
+        .position = math::Vec3(x, floorY + kMenuCameraHeight, playerPos.z + kMenuCameraBack),
+        .target = math::Vec3(x, floorY + kMenuLookAtHeight, playerPos.z - kLookAhead),
+        .up = math::Vec3(0.0F, 1.0F, 0.0F),
+        .zFar = kFarPlane,
+    };
+}
+
+float Game::menuShot() const noexcept {
+    if (state_ == GameState::Menu) {
+        return 1.0F;
+    }
+    const bool leaving = state_ == GameState::Running && previousState_ == GameState::Menu;
+    return leaving ? 1.0F - transition_ : 0.0F;
+}
+
+engine::Camera Game::stepCamera() const noexcept {
+    const float shot = math::smoothstep(menuShot());
+    engine::Camera camera = chaseCamera();
+    if (shot > 0.0F) {
+        const engine::Camera menu = menuCamera();
+        camera.position = math::lerp(camera.position, menu.position, shot);
+        camera.target = math::lerp(camera.target, menu.target, shot);
+    }
+    return camera;
+}
+
 engine::Camera Game::chaseCamera() const noexcept {
     const math::Vec3 playerPos = player_.position();
     const float floorY = track_.floorAt(playerPos.z);
@@ -500,6 +536,10 @@ Game::Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig ki
       lightTuning_{tuning.light}, postTuning_{tuning.post}, narrator_{std::move(narrator)} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
     narrator_.raise(StoryEvent::Menu);
+    // The menu opens settled: she is turned to its camera and waiting, the kitten sits.
+    constexpr float kSettle{1.0F}; // seconds, more than either pose takes to come
+    runnerRig_.update(kSettle, {.idle = true, .facing = 1.0F});
+    kittenRig_.update(kSettle, {.playerX = player_.x(), .sit = true, .facing = 1.0F});
 }
 
 } // namespace game

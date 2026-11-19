@@ -161,7 +161,9 @@ void GameView::render(const Game& game, engine::Renderer& renderer, float alpha)
 }
 
 engine::PostSettings GameView::postOf(GameState state, const engine::PostSettings& run) noexcept {
-    if (state == GameState::Running) {
+    // The menu shows the scene as a run does: its panel carries the text, and the runner
+    // beside it should not stand in the dark.
+    if (state == GameState::Running || state == GameState::Menu) {
         return run;
     }
     engine::PostSettings screen = state == GameState::GameOver ? kGameOverPost : kScreenPost;
@@ -216,7 +218,7 @@ void GameView::submitActors(const Game& game, engine::Renderer& renderer, float 
 
     // The kitten keeps its place beside the blended feet, on the floor under itself.
     const KittenRig& kitten = game.kittenRig();
-    const float kittenZ = feet.z + KittenRig::kOffsetZ;
+    const float kittenZ = feet.z + kitten.offsetZ();
     submitParts(renderer, meshes_, kitten.meshes(),
                 kitten.pose(game.track().floorAt(kittenZ), kittenZ));
 }

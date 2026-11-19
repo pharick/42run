@@ -56,6 +56,7 @@ struct RunnerPose {
     float roll{0.0F};     // about z, the chest leaning toward +x, the runner's right
     float head{0.0F};     // positive nods down
     float headRoll{0.0F}; // about z, the head against the chest, toward +x
+    float turn{0.0F};     // about y at the feet point: 0 runs down the track, pi faces back up it
     SidePose left;
     SidePose right;
 };
@@ -74,6 +75,8 @@ struct RunnerMotion {
     float rise{0.0F};
     PlayerState state{PlayerState::Grounded};
     bool crashed{false}; // the run ended on an obstacle: fall back and stay down
+    bool idle{false};    // the menu is up: stand and wait, the hands up in front, breathing
+    float facing{0.0F};  // 0 runs down the track, 1 turned round for the menu, by kMenuTurn
 };
 
 /**
@@ -128,6 +131,18 @@ public:
     static constexpr float kMaxRoll{math::radians(14.0F)}; // radians, the lean into a lane change
     static constexpr float kRollSpeed{8.0F};               // m/s sideways that gives the full lean
     static constexpr float kRollRate{20.0F};               // 1/s, the spring of the chest's lean
+
+    /**
+     * How far she turns for the menu, about y: not the half turn that would face its camera
+     * square on, but 35 degrees short of it, toward the panel on her right, so she is seen
+     * three-quarter on and looks to the menu.
+     */
+    static constexpr float kMenuTurn{math::radians(145.0F)};
+    /** The idle pose of the menu: the forearms up in front, the head down to the hands. */
+    static constexpr float kIdleArm{math::radians(10.0F)};     // radians, the upper arms back
+    static constexpr float kIdleElbow{math::radians(-105.0F)}; // radians, the forearms up
+    static constexpr float kIdleSpread{math::radians(-4.0F)};  // radians, the elbows in
+    static constexpr float kIdleHead{math::radians(14.0F)};    // radians, the nod to the hands
     static constexpr float kHeadRate{10.0F}; // 1/s, the spring of the head following it
 
     /** The fall's beats, seconds on its clock, which starts at the hit. */
@@ -165,6 +180,8 @@ public:
      * The joint angles of this frame: standing eased into the run cycle by runWeight(), then
      * into the jump by jumpWeight(), with the hips' dip under both and the lean on top. After a
      * crash: the fall at fallTime(), from the pose at the hit, with the breath on the slump.
+     * On the menu the idle pose lies over the stand by idleWeight(), with a breath of its own,
+     * and `turn` is kMenuTurn eased by the last step's RunnerMotion::facing.
      */
     [[nodiscard]] RunnerPose joints() const noexcept;
 
@@ -173,15 +190,16 @@ public:
      * the run and jump weights; dips the hips as the state changes between ground and air; and
      * pulls the lean toward the sideways speed. Time drives the blends and the springs only.
      * With `motion.crashed` the cycle and the jump stop: the first such step keeps the pose it
-     * finds, and time runs the fall's clock and then the breath's.
+     * finds, and time runs the fall's clock and then the breath's. `motion.idle` moves the
+     * idle weight and runs the idle breath; `motion.facing` is taken as it is, with no lag.
      */
     void update(float deltaTime, const RunnerMotion& motion) noexcept;
-    /** Returns to phase 0, standing, with no fall. */
+    /** Returns to phase 0, standing, facing down the track, with no fall. */
     void reset() noexcept;
 
     /**
      * Model matrices for the fifteen parts posed by `joints`, indexed by Part, with the feet at
-     * `feet` (world, m), facing -z; never allocates.
+     * `feet` (world, m), facing -z turned about that point by `joints.turn`; never allocates.
      */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(math::Vec3 feet,
                                                           const RunnerPose& joints) const noexcept;
@@ -193,6 +211,8 @@ public:
     [[nodiscard]] float jumpWeight() const noexcept;
     /** Returns the weight of the run cycle against standing, in [0, 1]. */
     [[nodiscard]] float runWeight() const noexcept;
+    /** Returns the weight of the menu's idle pose over everything else, in [0, 1]. */
+    [[nodiscard]] float idleWeight() const noexcept;
     /**
      * Returns the fall's clock, seconds since the hit; 0 while the run goes on. It waits at
      * kRecoilTime while a crash in the air is still coming down.
@@ -209,6 +229,9 @@ private:
     float phase_{0.0F};       // radians in [0, 2π)
     float jumpWeight_{0.0F};  // 0 run, 1 jump pose
     float runWeight_{0.0F};   // 0 standing, 1 run cycle
+    float idleWeight_{0.0F};  // 0 the run's poses, 1 the menu's idle pose
+    float idlePhase_{0.0F};   // radians in [0, 2π), the idle breath's clock
+    float facing_{0.0F};      // the last step's RunnerMotion::facing, in [0, 1]
     float rise_{0.0F};        // the last airborne step's RunnerMotion::rise, in [-1, 1]
     bool airborne_{false};    // the last step's state
     bool crashed_{false};     // the last step's RunnerMotion::crashed

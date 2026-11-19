@@ -77,17 +77,19 @@ constexpr float kShin = 0.34F;     // knee to ankle
 constexpr float kUpperArm = 0.27F; // shoulder to elbow
 constexpr float kForearm = 0.23F;  // elbow to wrist
 
-// Every field of a pose in declaration order: twenty floats. A field added to either struct
-// changes the size and stops the build here, before a test can forget it.
-constexpr std::size_t kPoseFields = 20;
+// Every field of a pose in declaration order: twenty-one floats. A field added to either
+// struct changes the size and stops the build here, before a test can forget it.
+constexpr std::size_t kPoseFields = 21;
 static_assert(sizeof(SidePose) == 6 * sizeof(float));
 static_assert(sizeof(RunnerPose) == kPoseFields * sizeof(float));
 std::array<float, kPoseFields> fieldsOf(const RunnerPose& p) {
-    return {p.lift,          p.shift,          p.pelvis,         p.chest,
-            p.twist,         p.roll,           p.head,           p.headRoll,
-            p.left.upperArm, p.left.armSpread, p.left.elbow,     p.left.thigh,
-            p.left.knee,     p.left.foot,      p.right.upperArm, p.right.armSpread,
-            p.right.elbow,   p.right.thigh,    p.right.knee,     p.right.foot};
+    return {p.lift,           p.shift,           p.pelvis,
+            p.chest,          p.twist,           p.roll,
+            p.head,           p.headRoll,        p.turn,
+            p.left.upperArm,  p.left.armSpread,  p.left.elbow,
+            p.left.thigh,     p.left.knee,       p.left.foot,
+            p.right.upperArm, p.right.armSpread, p.right.elbow,
+            p.right.thigh,    p.right.knee,      p.right.foot};
 }
 
 // The reference poses of tools/blender_render.py (RUNNER_POSES), degrees there, radians here.
@@ -420,11 +422,13 @@ TEST_CASE("lerp blends every field of a pose", "[game][runner]") {
     {
         const auto pointers = [](RunnerPose& p) {
             return std::array<float*, kPoseFields>{
-                &p.lift,          &p.shift,          &p.pelvis,         &p.chest,
-                &p.twist,         &p.roll,           &p.head,           &p.headRoll,
-                &p.left.upperArm, &p.left.armSpread, &p.left.elbow,     &p.left.thigh,
-                &p.left.knee,     &p.left.foot,      &p.right.upperArm, &p.right.armSpread,
-                &p.right.elbow,   &p.right.thigh,    &p.right.knee,     &p.right.foot};
+                &p.lift,           &p.shift,           &p.pelvis,
+                &p.chest,          &p.twist,           &p.roll,
+                &p.head,           &p.headRoll,        &p.turn,
+                &p.left.upperArm,  &p.left.armSpread,  &p.left.elbow,
+                &p.left.thigh,     &p.left.knee,       &p.left.foot,
+                &p.right.upperArm, &p.right.armSpread, &p.right.elbow,
+                &p.right.thigh,    &p.right.knee,      &p.right.foot};
         };
         const std::array<float*, kPoseFields> fa = pointers(a);
         const std::array<float*, kPoseFields> fb = pointers(b);
@@ -2230,6 +2234,170 @@ TEST_CASE("Right after the fall the runner pants: deeper breaths, and faster", "
     CHECK_THAT(late, within(2.0F * RunnerRig::kBreathChest, 5e-4));
     CHECK(early > late * 1.3F);
     CHECK(early < (2.0F * RunnerRig::kPantChest) + 1.0e-4F);
+}
+
+// ------------------------------------------------------------------ M4.17e: the menu's wait
+TEST_CASE("The runner waits on the menu: an idle pose over the stand, with a breath",
+          "[game][runner]") {
+    RunnerRig rig = makeRig();
+    const RunnerMotion idle{.idle = true};
+
+    SECTION("the idle weight rises at kPoseBlend per second and falls the same way") {
+        CHECK(rig.idleWeight() == 0.0F);
+        rig.update(0.5F / RunnerRig::kPoseBlend, idle);
+        CHECK_THAT(rig.idleWeight(), within(0.5F, 1e-5));
+        rig.update(1.0F, idle);
+        CHECK(rig.idleWeight() == 1.0F);
+        rig.update(0.25F / RunnerRig::kPoseBlend, RunnerMotion{});
+        CHECK_THAT(rig.idleWeight(), within(0.75F, 1e-5));
+        rig.update(1.0F, RunnerMotion{});
+        CHECK(rig.idleWeight() == 0.0F);
+    }
+    SECTION("full, the forearms are up in front and the head is down to the hands") {
+        rig.update(1.0F, idle);
+        const RunnerPose pose = rig.joints();
+        for (const SidePose* side : {&pose.left, &pose.right}) {
+            CHECK(side->elbow == RunnerRig::kIdleElbow);
+            CHECK(side->armSpread == RunnerRig::kIdleSpread);
+            CHECK_THAT(side->upperArm,
+                       within(RunnerRig::kIdleArm,
+                              static_cast<double>(RunnerRig::kBreathChest))); // and the breath
+            CHECK(side->thigh == 0.0F);                                       // the legs stand
+            CHECK(side->knee == 0.0F);
+            CHECK(side->foot == 0.0F);
+        }
+        CHECK_THAT(pose.head,
+                   within(RunnerRig::kIdleHead, static_cast<double>(RunnerRig::kBreathChest)));
+        CHECK(pose.lift == 0.0F);
+        CHECK(pose.shift == 0.0F);
+        CHECK(pose.pelvis == 0.0F);
+    }
+    SECTION("it breathes: the chest moves both ways within kBreathChest, the legs never") {
+        rig.update(1.0F, idle);
+        float least = 1.0F;
+        float most = -1.0F;
+        bool legsStill = true;
+        // Three seconds: more than a breath at kBreathRate.
+        for (int step = 0; step < 360; ++step) {
+            rig.update(1.0F / 120.0F, idle);
+            const RunnerPose pose = rig.joints();
+            least = std::min(least, pose.chest);
+            most = std::max(most, pose.chest);
+            legsStill = legsStill && pose.left.thigh == 0.0F && pose.right.knee == 0.0F &&
+                        pose.lift == 0.0F;
+        }
+        CHECK(least < -0.8F * RunnerRig::kBreathChest);
+        CHECK(most > 0.8F * RunnerRig::kBreathChest);
+        CHECK(least >= -RunnerRig::kBreathChest - 1e-6F);
+        CHECK(most <= RunnerRig::kBreathChest + 1e-6F);
+        CHECK(legsStill);
+    }
+    SECTION("the breath stops with the wait, and the pose goes back to the stand exactly") {
+        rig.update(1.0F, idle);
+        rig.update(1.0F, RunnerMotion{});
+        CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
+        const RunnerPose before = rig.joints();
+        rig.update(0.7F, RunnerMotion{});
+        CHECK(fieldsOf(rig.joints()) == fieldsOf(before));
+    }
+    SECTION("a run takes over from the wait: no idle left a moment into it") {
+        rig.update(1.0F, idle);
+        for (int step = 0; step < 30; ++step) {
+            rig.update(1.0F / 120.0F, {.distance = 0.07F, .state = PlayerState::Grounded});
+        }
+        CHECK(rig.idleWeight() == 0.0F);
+        CHECK(rig.runWeight() == 1.0F);
+    }
+    SECTION("reset ends the wait") {
+        rig.update(1.0F, {.idle = true, .facing = 1.0F});
+        rig.reset();
+        CHECK(rig.idleWeight() == 0.0F);
+        CHECK(fieldsOf(rig.joints()) == std::array<float, kPoseFields>{});
+    }
+}
+
+TEST_CASE("The runner turns about its feet: `facing` round to the menu's camera and back",
+          "[game][runner]") {
+    RunnerRig rig = makeRig();
+
+    SECTION("facing is the game's word, taken at once and eased: 0, kMenuTurn, in between") {
+        CHECK(rig.joints().turn == 0.0F);
+        rig.update(0.0F, {.facing = 1.0F}); // no time needed
+        CHECK_THAT(rig.joints().turn, within(RunnerRig::kMenuTurn, 1e-6));
+        rig.update(0.0F, {.facing = 0.5F});
+        CHECK_THAT(rig.joints().turn, within(0.5F * RunnerRig::kMenuTurn, 1e-6));
+        rig.update(0.0F, {.facing = 0.25F});
+        CHECK(rig.joints().turn <
+              0.25F * RunnerRig::kMenuTurn); // the S-curve: slow out of each end
+        CHECK(rig.joints().turn > 0.0F);
+        rig.update(0.0F, {.facing = 0.0F});
+        CHECK(rig.joints().turn == 0.0F);
+    }
+    SECTION("out of range it is clamped") {
+        rig.update(0.0F, {.facing = 7.0F});
+        CHECK_THAT(rig.joints().turn, within(RunnerRig::kMenuTurn, 1e-6));
+        rig.update(0.0F, {.facing = -3.0F});
+        CHECK(rig.joints().turn == 0.0F);
+    }
+    SECTION("kMenuTurn is short of a half turn: she faces the camera three-quarter on") {
+        STATIC_CHECK(RunnerRig::kMenuTurn < math::kPi);
+        STATIC_CHECK(RunnerRig::kMenuTurn > 0.5F * math::kPi); // more toward the camera than away
+        // Turned by it, what was ahead of her is toward +z, where the menu's camera stands,
+        // and toward -x, where the panel is on the screen.
+        RunnerPose joints;
+        joints.turn = RunnerRig::kMenuTurn;
+        const math::Vec3 feet(0.0F, 0.0F, 0.0F);
+        const math::Vec3 nose =
+            pointOf(rig.pose(feet, joints), Part::Head, math::Vec3(0.0F, 0.0F, 0.2F)) -
+            pointOf(rig.pose(feet, joints), Part::Head, kOrigin);
+        CHECK(nose.z > 0.1F);
+        CHECK(nose.x < -0.05F);
+    }
+    SECTION("turned round, every part is where it was, mirrored through the feet point") {
+        // A pose with something in every direction: a stride, a lean, a hip shift.
+        RunnerPose joints = kRunPose;
+        joints.shift = 0.2F;
+        joints.roll = deg(6.0F);
+        const math::Vec3 feet(1.5F, 0.25F, -40.0F);
+        const auto ahead = rig.pose(feet, joints);
+        joints.turn = math::kPi;
+        const auto turned = rig.pose(feet, joints);
+        for (std::size_t i = 0; i < RunnerRig::kPartCount; ++i) {
+            CAPTURE(i);
+            // A point off every axis of the part, so its turn shows as well as its place.
+            const math::Vec3 local(0.05F, 0.1F, 0.07F);
+            const math::Vec3 a = math::transformPoint(ahead.at(i), local) - feet;
+            const math::Vec3 b = math::transformPoint(turned.at(i), local) - feet;
+            CHECK_THAT(b.x, within(-a.x, 1e-4));
+            CHECK_THAT(b.y, within(a.y, 1e-4));
+            CHECK_THAT(b.z, within(-a.z, 1e-4));
+        }
+    }
+    SECTION("a quarter turn puts what was ahead to the side, and the feet point stays put") {
+        RunnerPose joints;
+        const math::Vec3 feet(0.0F, 0.0F, -3.0F);
+        const math::Vec3 nose(0.0F, 0.0F, 0.2F); // in front of the head, in its own space
+        const math::Vec3 before = pointOf(rig.pose(feet, joints), Part::Head, nose) - feet;
+        joints.turn = 0.5F * math::kPi;
+        const math::Vec3 after = pointOf(rig.pose(feet, joints), Part::Head, nose) - feet;
+        REQUIRE(before.z < -0.1F); // it looked down the track
+        CHECK_THAT(after.z, within(0.0F, 1e-4));
+        CHECK_THAT(std::fabs(after.x), within(std::fabs(before.z), 1e-4));
+        CHECK_THAT(after.y, within(before.y, 1e-5));
+        // The pelvis is over the feet point whichever way the figure faces.
+        const math::Vec3 hips = pivot(rig.pose(feet, joints), Part::Pelvis);
+        CHECK_THAT(hips.x, within(feet.x, 1e-5));
+        CHECK_THAT(hips.z, within(feet.z, 1e-5));
+    }
+    SECTION("lerp blends the turn like every other field, and reset faces down the track") {
+        RunnerPose a;
+        RunnerPose b;
+        b.turn = math::kPi;
+        CHECK_THAT(lerp(a, b, 0.25F).turn, within(0.25F * math::kPi, 1e-6));
+        rig.update(0.0F, {.facing = 1.0F});
+        rig.reset();
+        CHECK(rig.joints().turn == 0.0F);
+    }
 }
 
 TEST_CASE("RunnerRig::reset returns to phase 0, standing and at rest", "[game][runner]") {

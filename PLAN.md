@@ -30,9 +30,9 @@ and scaffolds glue only.
   M4.18d). A change of screen blends the look and slides the interface, and the screen's
   keys wait for it (M4.25, which took in M4.6e).
   The run's look is six keys of the tuning file (M4.6d).
-  Open: M4.3, M4.4 and M4.11b. Optional: M4.6f, M4.9, M4.13, M4.17e.
+  Open: M4.3, M4.4 and M4.11b. Optional: M4.6f, M4.9, M4.13.
 - **M5** has not started.
-- 53 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 54 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -49,8 +49,7 @@ In this order. Each line is the short form; the full entry sits under its milest
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
-inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
-panel).
+inspector's wireframes only).
 
 Why this order: the coins of M4.23, the stumble of M4.24 and the screen transitions of
 M4.25 came first because they change how a run plays and ends, and the art pass after them
@@ -182,7 +181,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │  └─ view/       game_view, mesh_registry, screens, portraits
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 53 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 54 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
@@ -868,9 +867,18 @@ pooling, interleaved vs separate vertex buffers.
       clamp moves to one place: today `Hud::kMaxValue` and `screens::kMaxNumber` hold the same
       value. **Done when** a run shows both numbers in the interface font at 720p and at 4K,
       nothing in `src/` names `Hud`, and the frame has one pass fewer.
-- [ ] **M4.17e Menu shot** (optional). On the menu the camera stands in front of the
-      runner, so she faces the player to the right of the panel with the kitten at her
-      feet, as in the mockup. Needs an idle pose.
+- [x] **M4.17e Menu shot** (written by Claude on request, tests included). On the menu the
+      camera stands close, at eye level and 1.3 m to the left of the runner, looking down the
+      track (`Game::menuCamera()`), so she stands in the right part of the picture, as in the
+      mockup. She is turned round and waits: `RunnerPose::turn` turns the figure about its
+      feet, by `RunnerRig::kMenuTurn`, 35 degrees short of facing the camera square, so she
+      is seen three-quarter on and looks to the panel. `RunnerMotion::idle` lays an idle pose
+      with a breath over the stand, the forearms up in front and the head down to the hands.
+      The kitten faces the camera (`KittenPose::turn`) and sits in close at her feet
+      (`kMenuOffsetX`, `kMenuOffsetZ`), back to its place beside her for the run. The menu takes the run's look, not the
+      dark one of a screen. When the first run starts, the camera travels to the chase view
+      and the two turn back on the transition's clock of M4.25, with no cut. A retry and a
+      pause never show the shot. The placement is tuned for a 16:9 window.
 - [ ] **M4.18 Story: portraits and speech bubbles** (code yours; the atlas tool, the first
       draft of the lines, tests and docs Claude's). The runner is Mint, a 42 Bangkok student
       late for her evaluation. Her face and a speech bubble sit in the top left corner and

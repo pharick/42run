@@ -1913,3 +1913,46 @@ past a rising ramp starting on that piece's floor; and the scripted jumping run 
 with its collisions on, a minute at each speed with no hurdle ending it or even
 stumbled on. The last two fail with the old margin.
 
+**2026-11-19 note (M4.17e, the menu shot):** an optional entry the user picked up after the
+art pass; briefed, then written by Claude on request. The plan's line said the camera
+stands in front of the runner. The mockup says otherwise, and the mockup is right: the
+camera still looks down the track, since nothing is behind the start line to look at, and
+it is the runner who is turned round. So the step is a second camera, a turn on the two
+rigs and an idle pose. `Game::menuCamera()` is 3.2 m behind her, 1.35 m up and 1.3 m to
+her left, looking straight down the track, which puts her at about three quarters of a
+16:9 picture and the kitten between her and the middle. The turn is in the pose, not in
+the view: `RunnerRig::pose` now builds from the feet point, turned by `RunnerPose::turn`,
+and the hips' shift of the fall turns with it; with a turn of 0 the matrices are what they
+were to the bit, which the rig's old tests confirm. The kitten turns where it stands. Each
+rig takes `facing` from the game, 0 to 1, with no lag of its own, and eases it. The idle
+pose lies over everything else by a weight that moves like the run's; its breath has a
+clock of its own, since the fall's breath clock must read 0 in a run. No phone: it would
+be a new mesh, and bent arms read as waiting. The menu takes the run's look: `postOf`
+returns it for `Menu`, because the screen's dark tint would have left her in the dark
+beside a panel that carries the text anyway. The hand-over into the first run uses the
+clock of M4.25: `Game::menuShot()` is 1 on the menu and falls with `transition()`, the
+camera is the chase camera with the menu's mixed in by it, and both rigs get it as their
+`facing`. A quarter second for half a turn and four metres of camera is quick; the tests
+hold that nothing jumps, not that it is graceful. The constructor runs the two rigs for a
+second on the menu so the first frame is settled. Seen on screen in a scratch build: she
+stands in the right third facing the camera, hands up in front, the kitten sat at her
+feet facing it too, the scene bright beside the panel. The hand-over was not looked at
+in stills. Tests: the idle pose and the turn in `test_runner.cpp`, the turn in
+`test_kitten.cpp`, and `test_game_menu.cpp` for the shot, the two facing it, the hand-over
+step by step and that a retry and a pause never show it. Two older tests counted the
+pose's fields and gained one.
+
+**2026-11-19 note (M4.17e, two changes on seeing it):** the user saw the menu and asked for
+two things. She was square to the camera; now she turns by `RunnerRig::kMenuTurn`, 145
+degrees and not 180, so she stands three-quarter on, turned to the panel. And the kitten
+sat 0.65 m to her left and a step toward the camera, as in a run, which on the menu reads
+as apart from her; on the menu its place is `kMenuOffsetX` 0.42 m and `kMenuOffsetZ`
+0.1 m, in close at her feet, eased by the same `facing` that turns it, and the view asks
+the rig for the z (`KittenRig::offsetZ()`). When the run starts it goes back out to its
+place over the hand-over and the lane lag after it, about a second in all. Seen on screen
+in a scratch build after each change.
+The user then asked for the same pose on a pause. Briefed and dropped the same day: a pause
+freezes a run in the middle of anything, so she can be in the air, the close camera can sit
+inside what she has just passed, and the camera would have to travel back while the run
+already goes on. The pause stays as it is.
+

@@ -556,6 +556,7 @@ TEST_CASE("stairs: the player climbs the ramp, the camera rides the floor, obsta
     SECTION("passive run: grounded y equals the floor every frame, up and over the top") {
         Game game = makeGame(seed);
         game.setGhost(true);
+        arrive(game); // the camera has left the menu's shot (M4.17e): it is the chase camera
         bool onFloor = true;
         bool cameraOnFloor = true;
         bool sawSlope = false;

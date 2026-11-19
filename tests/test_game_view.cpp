@@ -419,6 +419,15 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
         CHECK(planted > RunnerRig::kAnkleHeight - 0.01F);
     }
     SECTION("eighteen draws are the kitten: left of the player, a step behind, on the floor") {
+        // A second into the run it is back from her feet, where it sat on the menu (M4.17e),
+        // to its place beside her. Ghost: nothing the track laid matters here.
+        game.setGhost(true);
+        advance(game, 60);
+        g.modelMatrices.clear();
+        g.drawVaos.clear();
+        renderer.beginFrame(1280, 720, game.camera());
+        view.render(game, renderer);
+        (void)renderer.endFrame();
         const math::Vec3 feet = game.player().position();
         const math::Vec3 kittenFeet(feet.x + KittenRig::kOffsetX, feet.y,
                                     feet.z + KittenRig::kOffsetZ);
@@ -775,6 +784,7 @@ TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
     fakegl::install();
     Game game = makeGame();
     advance(game, 1); // the camera is placed in update
+    arrive(game);     // and has left the menu's shot (M4.17e), which test_game_menu.cpp looks at
 
     // (0, floor + 2.5, z + kCameraBack) looking at (0, floor + 1.1, z - 8): behind and above, down
     // the track, and it does not sway with the player's x. 4.5 m back keeps the feet, the kitten at
@@ -1435,7 +1445,15 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         CHECK(running.outlineStart == run.outlineStart);
         CHECK(running.outlineEnd == run.outlineEnd);
 
-        for (const GameState state : {GameState::Menu, GameState::Paused, GameState::GameOver}) {
+        // The menu shows the scene as a run does (M4.17e): the runner stands in the picture.
+        const engine::PostSettings menu = GameView::postOf(GameState::Menu, run);
+        CHECK(menu.vignette == run.vignette);
+        CHECK(menu.saturation == run.saturation);
+        CHECK(menu.contrast == run.contrast);
+        CHECK(menu.tint == run.tint);
+        CHECK(menu.outline == run.outline);
+
+        for (const GameState state : {GameState::Paused, GameState::GameOver}) {
             CAPTURE(static_cast<int>(state));
             const engine::PostSettings& own =
                 state == GameState::GameOver ? GameView::kGameOverPost : GameView::kScreenPost;
@@ -1657,14 +1675,20 @@ TEST_CASE("Game has nothing to blend across a restart, game over or the orbit wa
                game.camera(0.5F).position == game.camera(1.0F).position;
     };
 
-    SECTION("a fresh game starts on the chase camera, settled") {
+    SECTION("a fresh game starts on the menu's shot, settled, and a run on the chase camera") {
+        // The step that starts the run has moved nothing yet: the camera is still the menu's.
         const Game fresh = makeGame(7);
         CHECK(fresh.camera(0.0F).position == fresh.camera(1.0F).position);
         CHECK_THAT(fresh.camera().position.z,
-                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraBack), 1e-5));
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kMenuCameraBack), 1e-5));
         CHECK_THAT(fresh.camera().position.y,
-                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraHeight), 1e-5));
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kMenuCameraHeight), 1e-5));
         CHECK(fresh.camera().zFar == Game::kFarPlane);
+        // `game` is far into its run: behind and above the player.
+        CHECK_THAT(game.camera().position.z,
+                   Catch::Matchers::WithinAbs(static_cast<double>(farZ + Game::kCameraBack), 1e-4));
+        CHECK_THAT(game.camera().position.y - game.track().floorAt(farZ),
+                   Catch::Matchers::WithinAbs(static_cast<double>(Game::kCameraHeight), 1e-5));
     }
     SECTION("restart() jumps the camera back to the start line, no sweep") {
         game.restart();

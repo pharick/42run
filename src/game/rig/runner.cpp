@@ -420,6 +420,27 @@ RunnerPose fallPose(float time, const RunnerPose& hit, const RunnerSkeleton& ske
 
 } // namespace
 
+namespace {
+
+/**
+ * Standing and waiting: the upper arms a little back, the forearms up in front, the head
+ * down to the hands. `breath` (radians) lifts the chest; the arms give most of it back, so
+ * the hands hold still.
+ */
+RunnerPose idlePose(float breath) noexcept {
+    RunnerPose pose;
+    pose.chest = -breath;
+    pose.head = RunnerRig::kIdleHead + (RunnerRig::kBreathHead * breath);
+    for (SidePose* side : {&pose.left, &pose.right}) {
+        side->upperArm = RunnerRig::kIdleArm + (RunnerRig::kBreathArm * breath);
+        side->armSpread = RunnerRig::kIdleSpread;
+        side->elbow = RunnerRig::kIdleElbow;
+    }
+    return pose;
+}
+
+} // namespace
+
 RunnerPose lerp(const RunnerPose& a, const RunnerPose& b, float t) noexcept {
     return {
         .lift = std::lerp(a.lift, b.lift, t),
@@ -430,6 +451,7 @@ RunnerPose lerp(const RunnerPose& a, const RunnerPose& b, float t) noexcept {
         .roll = std::lerp(a.roll, b.roll, t),
         .head = std::lerp(a.head, b.head, t),
         .headRoll = std::lerp(a.headRoll, b.headRoll, t),
+        .turn = std::lerp(a.turn, b.turn, t),
         .left = lerp(a.left, b.left, t),
         .right = lerp(a.right, b.right, t),
     };
@@ -492,6 +514,9 @@ RunnerPose RunnerRig::joints() const noexcept {
     RunnerPose pose =
         lerp(RunnerPose{}, runPose(phase_, dip, skeleton_), math::smoothstep(runWeight_));
     pose = lerp(pose, airPose(rise_, dip, skeleton_), math::smoothstep(jumpWeight_));
+    // The menu's wait lies over all of that: nothing of a run shows while it is full.
+    pose = lerp(pose, idlePose(RunnerRig::kBreathChest * std::sin(idlePhase_)),
+                math::smoothstep(idleWeight_));
 
     if (crashed_) {
         // The fall takes the body over from the pose at the hit. Once it sits, the breath lies
@@ -515,11 +540,22 @@ RunnerPose RunnerRig::joints() const noexcept {
     // the joint is that against the chest's: the head trails the chest into the lean and out.
     pose.roll = roll_.value;
     pose.headRoll = headRoll_.value - roll_.value;
+    // And the whole figure turns about its feet: round for the menu, back for the run.
+    pose.turn = kMenuTurn * math::smoothstep(facing_);
     return pose;
 }
 
 void RunnerRig::update(float deltaTime, const RunnerMotion& motion) noexcept {
     const bool airborne = motion.state == PlayerState::Airborne;
+
+    // The menu: which way the figure faces is the game's to say, and the wait comes and goes
+    // like the other poses. Its breath runs only while it waits.
+    facing_ = std::clamp(motion.facing, 0.0F, 1.0F);
+    idleWeight_ =
+        std::clamp(idleWeight_ + ((motion.idle ? deltaTime : -deltaTime) * kPoseBlend), 0.0F, 1.0F);
+    if (motion.idle) {
+        idlePhase_ = math::wrapTau(idlePhase_ + (kBreathRate * deltaTime));
+    }
 
     if (motion.crashed) {
         if (!crashed_) {
@@ -597,6 +633,9 @@ void RunnerRig::reset() noexcept {
     phase_ = 0.0F;
     jumpWeight_ = 0.0F;
     runWeight_ = 0.0F;
+    idleWeight_ = 0.0F;
+    idlePhase_ = 0.0F;
+    facing_ = 0.0F;
     rise_ = 0.0F;
     airborne_ = false;
     crashed_ = false;
@@ -612,11 +651,13 @@ std::array<math::Mat4, RunnerRig::kPartCount>
 RunnerRig::pose(math::Vec3 feet, const RunnerPose& joints) const noexcept {
     std::array<math::Mat4, kPartCount> matrices{};
 
-    // The meshes face +z and the run goes toward -z: the root turns around, and every joint
-    // angle after it is in model space.
-    const math::Vec3 hips = feet + math::Vec3(0.0F, kRootHeight + joints.lift, joints.shift);
+    // The figure stands on its feet point and turns about it. From there the hips are up and,
+    // in a fall, back. The meshes face +z and the run goes toward -z: the root turns around,
+    // and every joint angle after it is in model space.
+    const math::Mat4 ground = math::translate(feet) * math::rotateY(joints.turn);
+    const math::Vec3 hips(0.0F, kRootHeight + joints.lift, joints.shift);
     const math::Mat4 pelvis =
-        math::translate(hips) * math::rotateY(math::kPi) * math::rotateX(joints.pelvis);
+        ground * math::translate(hips) * math::rotateY(math::kPi) * math::rotateX(joints.pelvis);
     // The chest leans sideways from the waist first, then twists and leans forward.
     const math::Mat4 chest = pelvis * math::translate(skeleton_.waist) *
                              math::rotateZ(joints.roll) * math::rotateY(joints.twist) *
@@ -669,6 +710,10 @@ float RunnerRig::jumpWeight() const noexcept {
 
 float RunnerRig::runWeight() const noexcept {
     return runWeight_;
+}
+
+float RunnerRig::idleWeight() const noexcept {
+    return idleWeight_;
 }
 
 float RunnerRig::fallTime() const noexcept {

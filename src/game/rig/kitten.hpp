@@ -57,6 +57,7 @@ struct KittenSidePose {
 struct KittenPose {
     float lift{0.0F};      // m, hip joints above kRootHeight
     float yaw{0.0F};       // about y, the body turned toward +x, the kitten's right
+    float turn{0.0F};      // about y where it stands: 0 runs down the track, pi faces back up it
     float hips{0.0F};      // positive pitches the nose down
     float chest{0.0F};     // positive pitches the nose down, on top of the hips
     float head{0.0F};      // positive nods down
@@ -77,6 +78,8 @@ struct KittenMotion {
     float distance{0.0F}; // m along the track this step
     float playerX{0.0F};  // m, the runner's x; the kitten keeps kOffsetX beside it
     bool sit{false};      // a screen is up: sit down, unless the kitten is moving
+    /** 0 runs down the track; 1 turned round to the menu's camera, in close at her feet. */
+    float facing{0.0F};
 };
 
 /**
@@ -113,7 +116,10 @@ public:
     static constexpr std::size_t kPartCount{18};
     static constexpr float kOffsetX{-0.65F}; // m; left of player's x
     static constexpr float kOffsetZ{0.3F};   // m; behind player's feet (+z)
-    static constexpr float kLaneLag{0.08F};  // s, time constant toward the target x
+    /** On the menu it sits in close, at her feet: its place by KittenMotion::facing. */
+    static constexpr float kMenuOffsetX{-0.42F}; // m; just clear of her left foot
+    static constexpr float kMenuOffsetZ{0.1F};   // m; beside her feet, not behind them
+    static constexpr float kLaneLag{0.08F};      // s, time constant toward the target x
 
     static constexpr float kRootHeight{0.22F};     // m, hip joints above the floor, legs straight
     static constexpr float kFrontPawHeight{0.04F}; // m, wrist above the sole
@@ -160,7 +166,8 @@ public:
     [[nodiscard]] const std::array<AssetId, kPartCount>& meshes() const noexcept;
 
     /**
-     * One step of `deltaTime` seconds. Eases x toward the player's lane, advances the gallop by
+     * One step of `deltaTime` seconds. Eases x toward its place beside the player, which
+     * `motion.facing` moves in to kMenuOffsetX on the menu, advances the gallop by
      * the distance and the wag clock by the time, moves the run and sit weights, and pulls the
      * turn and the tail toward where they should be.
      */
@@ -175,8 +182,8 @@ public:
     [[nodiscard]] KittenPose joints() const noexcept;
     /**
      * Model matrices for the eighteen parts posed by `joints`, indexed by Part, with the kitten
-     * at x() on the floor `floorY` at `z` (world, m; the caller passes playerZ + kOffsetZ and the
-     * floor there), facing -z. Never allocates.
+     * at x() on the floor `floorY` at `z` (world, m; the caller passes playerZ + offsetZ() and
+     * the floor there), facing -z turned on the spot by `joints.turn`. Never allocates.
      */
     [[nodiscard]] std::array<math::Mat4, kPartCount> pose(float floorY, float z,
                                                           const KittenPose& joints) const noexcept;
@@ -185,6 +192,12 @@ public:
 
     /** The kitten's current x, m (lags the player's). */
     [[nodiscard]] float x() const noexcept;
+    /**
+     * How far behind the player's feet the kitten is now, m toward +z: kOffsetZ in a run,
+     * kMenuOffsetZ on the menu, eased between by the last step's KittenMotion::facing. The
+     * caller poses it at playerZ + offsetZ().
+     */
+    [[nodiscard]] float offsetZ() const noexcept;
     /** Gallop phase, radians in [0, 2π). */
     [[nodiscard]] float phase() const noexcept;
     /** Tail clock, radians in [0, 2π). */
@@ -204,6 +217,7 @@ private:
     float tailPhase_{0.0F};  // radians in [0, 2π)
     float runWeight_{0.0F};  // 0 standing, 1 gallop
     float sitWeight_{0.0F};  // 0 standing, 1 sitting
+    float facing_{0.0F};     // the last step's KittenMotion::facing, in [0, 1]
     math::Spring yaw_;       // radians, the body's turn toward +x
     math::Spring headYaw_;   // radians, the head's turn in the world
     math::Spring tailSweep_; // radians
