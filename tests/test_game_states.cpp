@@ -40,6 +40,7 @@ using game::GameView;
 using game::Input;
 using game::PlayerState;
 using harness::advance;
+using harness::arrive;
 using harness::inked;
 using harness::kConfirm;
 using harness::kDt;
@@ -48,6 +49,7 @@ using harness::lightAt;
 using harness::makeGame;
 using harness::makeMenuGame;
 using harness::makeView;
+using harness::press;
 using harness::runHudQuads;
 using harness::speechQuads;
 
@@ -173,11 +175,11 @@ TEST_CASE("Game over ignores the run's controls; confirm and the inspect toggle 
         CHECK(game.inspector().active());
         CHECK(game.state() == GameState::GameOver);
         const std::size_t slot = game.inspector().slot();
-        game.update(kDt, Input{.menu = {.confirm = true}, .inspect = {.nextSlot = true}});
+        press(game, Input{.menu = {.confirm = true}, .inspect = {.nextSlot = true}});
         CHECK(game.state() == GameState::GameOver);
         CHECK(game.inspector().slot() == (slot + 1) % game::Track::kChunkCount);
         game.update(kDt, Input{.toggleInspect = true});
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         CHECK(game.state() == GameState::Running);
     }
     SECTION("endRun twice is one game over") {
@@ -244,7 +246,7 @@ TEST_CASE("Game starts on the menu with the first run loaded behind it", "[game]
     }
     SECTION("confirm starts that very run, and the press is not its first move") {
         // Space is confirm and jump at once, as main maps it.
-        game.update(kDt, Input{.menu = {.confirm = true}, .play = {.right = true, .jump = true}});
+        press(game, Input{.menu = {.confirm = true}, .play = {.right = true, .jump = true}});
         CHECK(game.state() == GameState::Running);
         CHECK(freeze(game) == loaded); // same seed, nothing moved yet
         CHECK(game.player().state() == PlayerState::Grounded);
@@ -255,7 +257,7 @@ TEST_CASE("Game starts on the menu with the first run loaded behind it", "[game]
         CHECK(game.seed() == 7);
     }
     SECTION("back asks to quit and changes nothing else") {
-        game.update(kDt, kQ);
+        press(game, kQ);
         CHECK(game.quitRequested());
         CHECK(game.state() == GameState::Menu);
         CHECK(freeze(game) == loaded);
@@ -267,7 +269,7 @@ TEST_CASE("Game starts on the menu with the first run loaded behind it", "[game]
         CHECK(freeze(game) == loaded);
     }
     SECTION("confirm wins over back in one step") {
-        game.update(kDt, Input{.menu = {.confirm = true, .back = true}});
+        press(game, Input{.menu = {.confirm = true, .back = true}});
         CHECK(game.state() == GameState::Running);
         CHECK_FALSE(game.quitRequested());
     }
@@ -284,7 +286,7 @@ TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][st
     const Frozen running = freeze(game);
     const float verticalSpeed = game.player().verticalSpeed();
 
-    game.update(kDt, kEscape);
+    press(game, kEscape);
     REQUIRE(game.state() == GameState::Paused);
     CHECK(freeze(game) == running); // the step that pauses does not advance
 
@@ -299,7 +301,7 @@ TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][st
         CHECK(game.camera(0.5F).target == game.camera(1.0F).target);
     }
     SECTION("confirm resumes where it stopped, and the press is not a move") {
-        game.update(kDt, Input{.menu = {.confirm = true}, .play = {.left = true, .jump = true}});
+        press(game, Input{.menu = {.confirm = true}, .play = {.left = true, .jump = true}});
         CHECK(game.state() == GameState::Running);
         CHECK(freeze(game) == running);
 
@@ -311,7 +313,7 @@ TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][st
         CHECK(game.seed() == running.seed);
     }
     SECTION("Escape resumes too: the key that paused the run takes it back") {
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         CHECK(game.state() == GameState::Running);
         CHECK(freeze(game) == running); // the step that resumes does not advance either
         CHECK_FALSE(game.quitRequested());
@@ -320,7 +322,7 @@ TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][st
         CHECK(game.distance() > running.distance);
         CHECK(game.seed() == running.seed); // the same run, not the menu's next one
 
-        game.update(kDt, kEscape); // and it pauses again: one press, one toggle
+        press(game, kEscape); // and it pauses again: one press, one toggle
         CHECK(game.state() == GameState::Paused);
     }
     SECTION("the run's pause key alone is not enough: the screen reads its own input") {
@@ -332,7 +334,7 @@ TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][st
         }
     }
     SECTION("back asks to quit and changes nothing else; the abandoned run is no record") {
-        game.update(kDt, kQ);
+        press(game, kQ);
         CHECK(game.quitRequested());
         // Not a detour through the menu: the run is where it stopped until main leaves.
         CHECK(game.state() == GameState::Paused);
@@ -342,7 +344,7 @@ TEST_CASE("Pause freezes the run until confirm or Escape resumes it", "[game][st
         CHECK_FALSE(game.newBest());
     }
     SECTION("confirm wins over back in one step, as on the menu") {
-        game.update(kDt, Input{.menu = {.confirm = true, .back = true}});
+        press(game, Input{.menu = {.confirm = true, .back = true}});
         CHECK(game.state() == GameState::Running);
         CHECK_FALSE(game.quitRequested());
     }
@@ -360,24 +362,24 @@ TEST_CASE("One press is one transition: Escape toggles the pause, Q quits from e
     advance(game, 30);
 
     SECTION("two presses from a run: Escape pauses, Q quits") {
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         CHECK(game.state() == GameState::Paused);
         CHECK_FALSE(game.quitRequested());
-        game.update(kDt, kQ);
+        press(game, kQ);
         CHECK(game.state() == GameState::Paused);
         CHECK(game.quitRequested());
     }
     SECTION("Q quits from a game over too: no screen leads back to the menu") {
         game.endRun();
         REQUIRE(game.state() == GameState::GameOver);
-        game.update(kDt, kQ);
+        press(game, kQ);
         CHECK(game.state() == GameState::GameOver);
         CHECK(game.quitRequested());
     }
     SECTION("the menu is where the game starts, and Q quits from it") {
         Game fresh = makeMenuGame(7);
         REQUIRE(fresh.state() == GameState::Menu);
-        fresh.update(kDt, kQ);
+        press(fresh, kQ);
         CHECK(fresh.quitRequested());
     }
     SECTION("Q means nothing in a run: a slip of the finger does not end it") {
@@ -387,10 +389,10 @@ TEST_CASE("One press is one transition: Escape toggles the pause, Q quits from e
         CHECK_FALSE(game.quitRequested());
         CHECK(game.distance() > before); // and the run went on
     }
-    SECTION("Escape held over two steps toggles twice: paused, then running again") {
-        game.update(kDt, kEscape);
+    SECTION("Escape twice toggles twice: paused and, once the pause is up, running again") {
+        press(game, kEscape);
         CHECK(game.state() == GameState::Paused);
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         CHECK(game.state() == GameState::Running);
         CHECK_FALSE(game.quitRequested());
     }
@@ -405,7 +407,8 @@ TEST_CASE("One press is one transition: Escape toggles the pause, Q quits from e
         CHECK_FALSE(game.quitRequested());
     }
     SECTION("Space on a slow frame resumes once and does not run on into anything else") {
-        game.update(kDt, kEscape);
+        press(game, kEscape);
+        arrive(game); // the pause is up: its keys work
         Input pending = game::mergeInput(Input{}, kConfirm);
         const float before = game.distance();
         for (int step = 0; step < 6; ++step) {
@@ -419,28 +422,28 @@ TEST_CASE("One press is one transition: Escape toggles the pause, Q quits from e
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
         const float before = game.distance();
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         CHECK_FALSE(game.inspector().active());
         CHECK(game.state() == GameState::Running); // not paused: one level up
         CHECK(game.distance() == before);
         CHECK_FALSE(game.quitRequested());
 
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         CHECK(game.state() == GameState::Paused);
     }
     SECTION("Escape in the walk over a pause leaves the walk and does not resume the run") {
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
-        game.update(kDt, kEscape); // one level up: out of the walk
+        press(game, kEscape); // one level up: out of the walk
         CHECK_FALSE(game.inspector().active());
         CHECK(game.state() == GameState::Paused);
-        game.update(kDt, kEscape); // and only the next press resumes
+        press(game, kEscape); // and only the next press resumes
         CHECK(game.state() == GameState::Running);
     }
     SECTION("the orbit walk works over the menu and over a pause, and Space there is no start") {
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         game.update(kDt, Input{.toggleInspect = true});
         CHECK(game.inspector().active());
@@ -476,14 +479,14 @@ TEST_CASE("Game over: confirm retries with the next seed, back asks to quit",
         CHECK_FALSE(game.quitRequested());
     }
     SECTION("confirm starts the next seed at once") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         CHECK(game.state() == GameState::Running);
         CHECK(game.seed() == 8);
         CHECK(game.distance() == 0.0F);
         CHECK_FALSE(game.newBest());
     }
     SECTION("back asks to quit and changes nothing else; the finished run counts") {
-        game.update(kDt, kQ);
+        press(game, kQ);
         CHECK(game.quitRequested());
         // Not a detour through the menu: the screen stays as it is until main leaves.
         CHECK(game.state() == GameState::GameOver);
@@ -492,7 +495,7 @@ TEST_CASE("Game over: confirm retries with the next seed, back asks to quit",
         CHECK(game.bestDistance() == static_cast<int>(reached));
     }
     SECTION("confirm wins over back in one step") {
-        game.update(kDt, Input{.menu = {.confirm = true, .back = true}});
+        press(game, Input{.menu = {.confirm = true, .back = true}});
         CHECK(game.state() == GameState::Running);
         CHECK(game.seed() == 8);
         CHECK_FALSE(game.quitRequested());
@@ -521,7 +524,7 @@ TEST_CASE("The best distance rises on game over only, in whole metres", "[game][
         CHECK(game.newBest());
 
         SECTION("a shorter run after it leaves the best and is no record") {
-            game.update(kDt, kConfirm);
+            press(game, kConfirm);
             CHECK_FALSE(game.newBest()); // cleared by the start
             CHECK(game.bestDistance() == reached);
             advance(game, 30);
@@ -530,7 +533,7 @@ TEST_CASE("The best distance rises on game over only, in whole metres", "[game][
             CHECK_FALSE(game.newBest());
         }
         SECTION("a longer run raises it") {
-            game.update(kDt, kConfirm);
+            press(game, kConfirm);
             advance(game, 240);
             const int farther = static_cast<int>(game.distance());
             REQUIRE(farther > reached);
@@ -539,7 +542,7 @@ TEST_CASE("The best distance rises on game over only, in whole metres", "[game][
             CHECK(game.newBest());
         }
         SECTION("the best outlives a retry") {
-            game.update(kDt, kConfirm);
+            press(game, kConfirm);
             CHECK(game.state() == GameState::Running);
             CHECK(game.bestDistance() == reached);
         }
@@ -629,30 +632,33 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
               menuText + inked(screens::kBestLabel) + inked("1,234 m") + speechQuads(game));
     }
     SECTION("running: the run hud alone, and no screen") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
+        arrive(game); // the menu has slid out
         const FrameStats stats = frame();
         CHECK(stats.uiQuads == runHudQuads(game) + speechQuads(game));
         CHECK(g.lastClearColor == game::skyAt(game.timeOfDay()).colors.horizon);
     }
     SECTION("paused: the pause screen with the run's numbers, and the run hud gone") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 120); // 2 s: 16 m, still on the obstacle-free start
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         // Two digits of distance and one of coins: a screen that showed either number in the
         // other's place would draw a different count of quads.
         REQUIRE(static_cast<int>(game.distance()) >= 10);
         REQUIRE(game.score() < 10);
+        arrive(game); // the run hud has slid out, the panel in
         const FrameStats stats = frame();
         // To the quad: the panel shows the same numbers, so the run hud is gone.
         CHECK(stats.uiQuads == pauseText(static_cast<int>(game.distance()), game.score()));
         CHECK(g.lastClearColor == g.lastSkyHorizon);
     }
     SECTION("game over with a record: the distance, the coins and NEW BEST") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
         game.endRun();
         REQUIRE(game.newBest());
+        arrive(game);
         const FrameStats stats = frame();
         CHECK(stats.uiQuads ==
               overText(static_cast<int>(game.distance()), game.score()) + inked(screens::kNewBest));
@@ -660,18 +666,19 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
     }
     SECTION("game over without one: the distance, the coins and the best to beat") {
         game.setBestDistance(5000);
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
         game.endRun();
         REQUIRE_FALSE(game.newBest());
+        arrive(game);
         const FrameStats stats = frame();
         CHECK(stats.uiQuads == overText(static_cast<int>(game.distance()), game.score()) +
                                    inked(screens::kBestPrefix) + inked("5,000 m"));
     }
     SECTION("the orbit walk hides the screen and keeps the run hud") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());
         const FrameStats stats = frame();
@@ -700,10 +707,10 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
             return true;
         };
         CHECK(zonesAreTheDaylight()); // menu
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         CHECK(zonesAreTheDaylight()); // running
         advance(game, 30);
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         CHECK(zonesAreTheDaylight()); // paused
         game.update(kDt, Input{.toggleInspect = true});
         CHECK(zonesAreTheDaylight()); // the orbit walk
@@ -723,9 +730,9 @@ TEST_CASE("Each state draws its screen over its own background", "[game][states]
         (void)frame(); // the first frame may grow the draw lists
         game.setBestDistance(77);
         CHECK(renderAllocations() == 0); // menu
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         CHECK(renderAllocations() == 0); // paused
         game.endRun();
         CHECK(renderAllocations() == 0); // game over

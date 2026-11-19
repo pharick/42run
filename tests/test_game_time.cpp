@@ -30,6 +30,7 @@ using game::GameState;
 using game::GameView;
 using game::Input;
 using harness::advance;
+using harness::arrive;
 using harness::kConfirm;
 using harness::kDt;
 using harness::kEscape;
@@ -37,6 +38,7 @@ using harness::lightAt;
 using harness::makeGame;
 using harness::makeMenuGame;
 using harness::makeView;
+using harness::press;
 
 namespace {
 
@@ -68,13 +70,13 @@ TEST_CASE("The sky is the clock's in every state", "[game][assets]") {
 
     SECTION("menu, run, pause, game over and the orbit walk: all three colors untouched") {
         checkSky(); // menu
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 10);
         checkSky(); // running
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         checkSky();
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         game.endRun();
         REQUIRE(game.state() == GameState::GameOver);
         checkSky();
@@ -85,7 +87,7 @@ TEST_CASE("The sky is the clock's in every state", "[game][assets]") {
     SECTION("the fog and the clear color are the horizon, whatever the state") {
         for (int state = 0; state < 3; ++state) {
             if (state == 1) {
-                game.update(kDt, kConfirm);
+                press(game, kConfirm);
             }
             if (state == 2) {
                 game.endRun();
@@ -97,7 +99,7 @@ TEST_CASE("The sky is the clock's in every state", "[game][assets]") {
         }
     }
     SECTION("the sky is drawn once a frame, first, with the depth test off") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
         const int before = g.skyDraws;
         frame();
@@ -126,7 +128,7 @@ TEST_CASE("The time of day starts with the run and moves only while it runs",
         CHECK(game.timeOfDay() == sky.startTime);
     }
     SECTION("a run advances it by dt over the day length, step by step") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         CHECK(game.timeOfDay() == sky.startTime); // the step that starts does not run
         advance(game, 600);                       // ten seconds
         CHECK_THAT(game.timeOfDay(),
@@ -138,15 +140,15 @@ TEST_CASE("The time of day starts with the run and moves only while it runs",
                 static_cast<double>(sky.startTime + (game.runTime() / sky.dayLength)), 1e-4));
     }
     SECTION("pause, the orbit walk and game over all stop it") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 120);
         const float reached = game.timeOfDay();
         REQUIRE(reached > sky.startTime);
 
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         advance(game, 120);
         CHECK(game.timeOfDay() == reached);
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         game.update(kDt, Input{.toggleInspect = true});
         const float inspecting = game.timeOfDay();
         advance(game, 120);
@@ -158,11 +160,11 @@ TEST_CASE("The time of day starts with the run and moves only while it runs",
         CHECK(game.timeOfDay() == over);
     }
     SECTION("every new run starts the day again: retry, restart() and the menu") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 300);
         REQUIRE(game.timeOfDay() > sky.startTime);
         game.endRun();
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         CHECK(game.timeOfDay() == sky.startTime);
 
         advance(game, 300);
@@ -170,7 +172,7 @@ TEST_CASE("The time of day starts with the run and moves only while it runs",
         CHECK(game.timeOfDay() == sky.startTime);
     }
     SECTION("applyTuning: the day length from the next step, the start time from the next run") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         game::GameTuning tuning = shippedTuning();
         tuning.sky = game::SkyTuning{.dayLength = 2.0F, .startTime = 0.9F};
         game.applyTuning(tuning);

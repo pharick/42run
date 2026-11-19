@@ -69,6 +69,7 @@ void Renderer::beginFrame(int framebufferWidth, int framebufferHeight, const Cam
 
     objects_.clear();
     ui_.clear();
+    uiOffset_ = math::Vec2(0.0F, 0.0F);
 
     lastFrameStats_ = {};
 }
@@ -113,8 +114,14 @@ void Renderer::submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix) 
 }
 
 void Renderer::submitUi(const UiQuad& quad) {
-    ui_.submit(quad);
+    UiQuad moved = quad;
+    moved.origin = math::Vec2(quad.origin.x + uiOffset_.x, quad.origin.y + uiOffset_.y);
+    ui_.submit(moved);
     ++lastFrameStats_.uiQuads;
+}
+
+void Renderer::setUiOffset(math::Vec2 offset) noexcept {
+    uiOffset_ = offset;
 }
 
 void Renderer::setAtmosphere(const Atmosphere& atmosphere) noexcept {

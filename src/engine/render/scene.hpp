@@ -36,6 +36,27 @@ struct PostSettings {
     float outlineEnd{45.0F};                       // m from the eye, no line from here on
 };
 
+/**
+ * `a` at `t` 0, `b` at 1, every field blended evenly in between; exactly `a` and exactly `b` at
+ * the two ends. `t` is not clamped.
+ */
+[[nodiscard]] constexpr PostSettings mix(const PostSettings& a, const PostSettings& b,
+                                         float t) noexcept {
+    // Weighted, not `a + (b - a) * t`: that form misses `b` by a rounding at t = 1.
+    const float keep = 1.0F - t;
+    const auto between = [keep, t](float from, float to) { return (from * keep) + (to * t); };
+    return {
+        .vignette = between(a.vignette, b.vignette),
+        .saturation = between(a.saturation, b.saturation),
+        .contrast = between(a.contrast, b.contrast),
+        .tint = math::Vec3(between(a.tint.x, b.tint.x), between(a.tint.y, b.tint.y),
+                           between(a.tint.z, b.tint.z)),
+        .outline = between(a.outline, b.outline),
+        .outlineStart = between(a.outlineStart, b.outlineStart),
+        .outlineEnd = between(a.outlineEnd, b.outlineEnd),
+    };
+}
+
 /** Fog start and end for an unfogged frame: farther than anything drawn, m. */
 inline constexpr float kNoFog{1.0e9F};
 /** Unit, world space, from the surface toward the light: normalized (0.4, 0.8, 0.45). */

@@ -36,12 +36,14 @@ using game::Narrator;
 using game::StoryEvent;
 using game::StoryLine;
 using harness::advance;
+using harness::arrive;
 using harness::kConfirm;
 using harness::kDt;
 using harness::kEscape;
 using harness::makeGame;
 using harness::makeMenuGame;
 using harness::makeView;
+using harness::press;
 using harness::speechQuads;
 using uicapture::Quad;
 
@@ -88,7 +90,7 @@ TEST_CASE("Game: the menu has a line, and the run's start takes its place",
         CHECK(said(game) == menu);
     }
     SECTION("Space starts the run, and the run opens with a start line") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         REQUIRE(game.state() == GameState::Running);
         CHECK(says(game, StoryEvent::Start));
     }
@@ -212,7 +214,7 @@ TEST_CASE("Game: the end of a run has its line, a record another than a crash",
     SECTION("the retry opens the next run with a start line of the next seed") {
         game.endRun();
         const std::uint32_t seed = game.seed();
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         REQUIRE(game.state() == GameState::Running);
         CHECK(game.seed() == seed + 1);
         CHECK(says(game, StoryEvent::Start));
@@ -227,7 +229,7 @@ TEST_CASE("Game: the pause has its line, and the run's line comes back after it"
     const std::string start = said(game);
     advance(game, 30); // half a second into the start line's three
 
-    game.update(kDt, kEscape);
+    press(game, kEscape);
     REQUIRE(game.state() == GameState::Paused);
     CHECK(says(game, StoryEvent::Pause));
 
@@ -235,12 +237,12 @@ TEST_CASE("Game: the pause has its line, and the run's line comes back after it"
         const std::string pause = said(game);
         advance(game, 900); // fifteen seconds paused
         CHECK(said(game) == pause);
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Running);
         CHECK(said(game) == start); // and the start line still has its time left
     }
     SECTION("the run's line ends at the same moment of the run as without the pause") {
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         Game twin = makeGame(7);
         advance(twin, 30);
         // Step both until the paused one falls silent: the twin does in the same step.
@@ -256,8 +258,8 @@ TEST_CASE("Game: the pause has its line, and the run's line comes back after it"
     }
     SECTION("pausing twice says two different things") {
         const std::string first = said(game);
-        game.update(kDt, kEscape);
-        game.update(kDt, kEscape);
+        press(game, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         CHECK(says(game, StoryEvent::Pause));
         CHECK(said(game) != first);
@@ -276,9 +278,9 @@ TEST_CASE("Game: a seed replays its lines, and a pause changes none of them",
         out.reserve(static_cast<std::size_t>(steps));
         for (int step = 0; step < steps; ++step) {
             if (step == pauseAfter) {
-                game.update(kDt, kEscape);
+                press(game, kEscape);
                 advance(game, 100);
-                game.update(kDt, kEscape);
+                press(game, kEscape);
             }
             game.update(kDt, Input{});
             out.push_back(said(game));
@@ -367,7 +369,7 @@ TEST_CASE("GameView draws Mint's corner: one size on a screen and in a run, the 
     }
     SECTION("in a run: the same size and place as on a screen, in teal") {
         // The user's choice (2026-11-18): a message reads the same wherever it shows.
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         REQUIRE(game.state() == GameState::Running);
         const std::vector<Quad> drawn = faces();
         REQUIRE(drawn.size() == 1);
@@ -378,13 +380,13 @@ TEST_CASE("GameView draws Mint's corner: one size on a screen and in a run, the 
         CHECK(drawn[0].cell == asArray(game::faceCell(game.speech()->face)));
     }
     SECTION("once the run's line is over the corner is empty") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, static_cast<int>(Narrator::kHold / kDt) + 10);
         REQUIRE(game.speech() == nullptr);
         CHECK(faces().empty());
     }
     SECTION("game over: full size again, in coral") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
         game.endRun();
         const std::vector<Quad> drawn = faces();
@@ -393,9 +395,9 @@ TEST_CASE("GameView draws Mint's corner: one size on a screen and in a run, the 
         CHECK(drawn[0].border == asArray(screens::kCoral));
     }
     SECTION("the pause: full size, in teal") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         const std::vector<Quad> drawn = faces();
         REQUIRE(drawn.size() == 1);
@@ -403,7 +405,7 @@ TEST_CASE("GameView draws Mint's corner: one size on a screen and in a run, the 
         CHECK(drawn[0].border == asArray(screens::kTeal));
     }
     SECTION("the orbit walk hides the corner, as it hides the screen") {
-        game.update(kDt, kConfirm);
+        press(game, kConfirm);
         advance(game, 30);
         game.update(kDt, Input{.toggleInspect = true});
         REQUIRE(game.inspector().active());

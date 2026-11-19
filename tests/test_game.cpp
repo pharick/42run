@@ -61,12 +61,14 @@ using game::KittenRig;
 using game::Obstacle;
 using game::PlayerState;
 using harness::advance;
+using harness::arrive;
 using harness::Draw;
 using harness::findKittenHips;
 using harness::kDt;
 using harness::kittenDraws;
 using harness::makeGame;
 using harness::makeView;
+using harness::press;
 using harness::runHudQuads;
 using harness::speechQuads;
 using harness::translationOf;
@@ -211,7 +213,7 @@ TEST_CASE("Game restarts only from game over via input, always via restart()", "
     REQUIRE(midRun > 0.0F);
 
     SECTION("a stray confirm mid-run is ignored") {
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         CHECK(game.state() == GameState::Running);
         CHECK_THAT(game.runTime(),
                    Catch::Matchers::WithinAbs(static_cast<double>(midRun + kDt), 1e-6));
@@ -219,7 +221,7 @@ TEST_CASE("Game restarts only from game over via input, always via restart()", "
     SECTION("confirm in game over starts a fresh run") {
         game.endRun();
         advance(game, 10); // sitting on the game-over screen
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         CHECK(game.state() == GameState::Running);
         // The restart frame itself may or may not count; the next ones must.
         CHECK(game.runTime() <= kDt + 1e-6F);
@@ -264,7 +266,7 @@ TEST_CASE("Game runs the player down the track at the curve's speed and keeps th
         advance(game, 60);
         CHECK(game.player().z() == frozenZ);
 
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         CHECK(game.player().z() <= 0.0F);
         CHECK(game.player().z() > -1.0F);
         CHECK(backZ(game.track()) == 0.0F);
@@ -339,7 +341,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
         const std::uint32_t first = game.seed();
         advance(game, 600);
         game.endRun();
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         // Run k of a session uses seed + k: a pure function of the first seed, independent of
         // how far the previous run got, so a whole session replays from one number.
         CHECK(game.seed() == first + 1);
@@ -351,7 +353,7 @@ TEST_CASE("Game fills the track from the kit pool and reseeds on restart", "[gam
         // even though it never ran, and lays out the same track.
         Game twin = makeGame(first);
         twin.endRun();
-        twin.update(kDt, Input{.menu = {.confirm = true}});
+        press(twin, Input{.menu = {.confirm = true}});
         CHECK(twin.seed() == game.seed());
         for (std::size_t i = 0; i < game.track().chunks().size(); ++i) {
             const game::ChunkPrefab* mine = game.track().chunks()[i].prefab;
@@ -660,6 +662,10 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
     while (game.state() == GameState::Running) {
         frame(Input{});
     }
+    // The game-over screen comes once the runner sits; its keys wait for it (M4.25).
+    for (int waited = 0; waited < 600 && !game.screenReady(); ++waited) {
+        frame(Input{});
+    }
     frame(Input{.menu = {.confirm = true}});
     REQUIRE(game.state() == GameState::Running);
 
@@ -673,7 +679,9 @@ TEST_CASE("Ten restarts leak nothing and each starts a clean run", "[game][asset
         if (game.state() != GameState::GameOver) {
             game.endRun(); // a run that survived a minute still has to restart cleanly
         }
-        frame(Input{});
+        for (int waited = 0; waited < 600 && !game.screenReady(); ++waited) {
+            frame(Input{}); // the fall, then the screen sliding in: all of it drawn and counted
+        }
         frame(Input{.menu = {.confirm = true}});
     }
     const std::size_t allocations = g_allocations - before;
@@ -770,7 +778,7 @@ TEST_CASE("Collectibles: rows are spawned, drawn, collected once and scored",
         game.endRun();
         advance(game, 10);
         CHECK(game.score() == lastScore);
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         CHECK(game.score() == 0);
     }
     SECTION("an item is never collected twice: the pool count only ever drops by what was scored") {
@@ -825,7 +833,7 @@ TEST_CASE("Speed follows the difficulty curve and resets on restart", "[game][as
     const float frozen = game.speed();
     advance(game, 30);
     CHECK(game.speed() == frozen);
-    game.update(kDt, Input{.menu = {.confirm = true}});
+    press(game, Input{.menu = {.confirm = true}});
     CHECK(game.speed() == curve.baseSpeed);
 }
 
@@ -859,7 +867,7 @@ TEST_CASE("Ghost mode runs through obstacles and outlives a restart", "[game][as
     }
     SECTION("restart keeps ghost mode: it is a session setting, not run state") {
         game.endRun();
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         CHECK(game.ghost());
         advance(game, 60 * 60);
         CHECK(game.state() == GameState::Running);
@@ -1091,7 +1099,7 @@ TEST_CASE("Game::applyTuning takes effect mid-run: the next frame or the next re
         advance(game, 10); // game over ignores the frames, as before
         CHECK(game.state() == GameState::GameOver);
 
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         REQUIRE(game.state() == GameState::Running);
         CHECK(game.speed() == 3.0F);
         REQUIRE(game.obstacles().liveCount() > 0);
@@ -1330,7 +1338,7 @@ TEST_CASE("A restart after a rebase starts from zero again", "[game][rebase][ass
     }
     SECTION("confirm from game over does the same") {
         game.endRun();
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         REQUIRE(game.state() == GameState::Running);
         CHECK(game.distance() == 0.0F);
         CHECK(game.speed() == curveBase);

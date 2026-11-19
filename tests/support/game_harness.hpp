@@ -73,6 +73,32 @@ inline game::Game started(game::Game game) {
     return game;
 }
 
+/**
+ * Steps `game` with no input until its change of state has arrived and the screen's keys work
+ * (M4.25). On the menu and on a pause nothing moves meanwhile; on game over the fall goes on,
+ * since the screen waits for the runner to sit; a run runs on. Aborts if it never arrives.
+ */
+inline void arrive(game::Game& game) {
+    for (int step = 0; step < 600 && !game.screenReady(); ++step) {
+        game.update(kDt, game::Input{});
+    }
+    if (!game.screenReady()) {
+        std::abort();
+    }
+}
+
+/**
+ * One step of `deltaTime` seconds with `input`, as a player presses a key who has seen the
+ * screen come: on a screen it waits for the screen first, with arrive(). In a run it does not
+ * wait: the run's keys always work, and waiting would move the run.
+ */
+inline void press(game::Game& game, const game::Input& input, float deltaTime = kDt) {
+    if (game.state() != game::GameState::Running) {
+        arrive(game);
+    }
+    game.update(deltaTime, input);
+}
+
 /** A game with its first run under way: what every test of the run itself starts from. */
 inline game::Game makeGame() {
     return started(makeMenuGame());

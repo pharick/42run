@@ -64,6 +64,7 @@ using game::Obstacle;
 using game::PlayerState;
 using game::RunnerRig;
 using harness::advance;
+using harness::arrive;
 using harness::Draw;
 using harness::findKittenHips;
 using harness::findPart;
@@ -75,6 +76,7 @@ using harness::kittenDraws;
 using harness::lightAt;
 using harness::makeGame;
 using harness::makeView;
+using harness::press;
 using harness::runHudQuads;
 using harness::speechQuads;
 using harness::started;
@@ -204,7 +206,7 @@ TEST_CASE("The orbit walk's wireframes are the colliders themselves", "[game][in
         CHECK(drawsSpanning(game.player().box()) == 0);
 
         game.update(kDt, Input{.inspect = {.toggleWireframe = true}});
-        game.update(kDt, Input{.menu = {.resume = true}}); // Escape leaves the walk
+        press(game, Input{.menu = {.resume = true}}); // Escape leaves the walk
         REQUIRE_FALSE(game.inspector().active());
         REQUIRE(game.inspector().wireframes());
         CHECK(drawsSpanning(game.player().box()) == 0);
@@ -217,6 +219,7 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
     Renderer renderer = makeRenderer();
     Game game = makeGame();
     advance(game, 10);
+    arrive(game); // the menu has slid out: what is drawn is the run's own
     const float before = game.runTime();
 
     const Game& constGame = game; // the view only reads: it must compile on a const reference
@@ -482,8 +485,7 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
         CHECK(kittenX > KittenRig::kOffsetX); // but it has started moving
 
         game.endRun();
-        game.update(kDt,
-                    Input{.menu = {.confirm = true}}); // startRun: the player is back in lane 0...
+        press(game, Input{.menu = {.confirm = true}}); // startRun: the player is back in lane 0...
         g.modelMatrices.clear();
         g.drawVaos.clear();
         renderer.beginFrame(1280, 720, game.camera());
@@ -531,7 +533,7 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
         }
         CHECK_THAT(hipsOverFloor(), Catch::Matchers::WithinAbs(0.09, 0.01));
 
-        game.update(kDt, Input{.menu = {.confirm = true}}); // a retry: a fresh run
+        press(game, Input{.menu = {.confirm = true}}); // a retry: a fresh run
         REQUIRE(game.state() == GameState::Running);
         CHECK(hipsOverFloor() > 0.19F); // the new run's kitten starts on its feet
         advance(game, 30);
@@ -565,7 +567,7 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
         CHECK(hipsRun < RunnerRig::kRootHeight);                        // riding low
 
         game.endRun();
-        game.update(kDt, Input{.menu = {.confirm = true}}); // startRun resets the rig
+        press(game, Input{.menu = {.confirm = true}}); // startRun resets the rig
         const auto [leftNew, rightNew, hipsNew] = legs();
         CHECK(std::fabs(leftNew.at(2, 1)) < 1e-6F); // standing: vertical
         CHECK(std::fabs(rightNew.at(2, 1)) < 1e-6F);
@@ -662,7 +664,7 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
         CHECK(std::fabs(translationOf(breath.head).y - translationOf(later.head).y) < 0.05F);
 
         // The next run stands up at once.
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         REQUIRE(game.state() == GameState::Running);
         const Seen again = look();
         CHECK_THAT(again.hips.z, Catch::Matchers::WithinAbs(0.0, 1e-6));
@@ -917,8 +919,9 @@ TEST_CASE("The run hud shows the distance while the run goes", "[game][assets]")
     };
 
     // "0 m" and "0" before the first update. Beside the hud is Mint's corner, with the line
-    // the run opens with (M4.18c); speechQuads counts it, and 0 once she is silent.
-    CHECK(uiQuads() == runHudQuads(0, 0) + speechQuads(game));
+    // the run opens with (M4.18c); speechQuads counts it, and 0 once she is silent. And the
+    // menu is still there, on its way out (M4.25): two seconds on, the hud is alone.
+    CHECK(uiQuads() > runHudQuads(0, 0) + speechQuads(game));
     advance(game, 60 * 2); // 2 s at 8 m/s = 16 m, still inside the obstacle-free start chunks
     REQUIRE(game.state() == GameState::Running);
     CHECK_THAT(game.distance(), Catch::Matchers::WithinAbs(16.0, 0.5));
@@ -935,7 +938,7 @@ TEST_CASE("The run hud shows the distance while the run goes", "[game][assets]")
     advance(game, 60);
     CHECK(uiQuads() > 8 + inked(game::screens::kGameOver) + inked("16 m"));
 
-    game.update(kDt, Input{.menu = {.confirm = true}});
+    press(game, Input{.menu = {.confirm = true}});
     CHECK(game.distance() < 1.0F);
     CHECK(game.score() == 0);
     CHECK(uiQuads() == runHudQuads(0, 0) + speechQuads(game)); // back to "0 m" and "0"
@@ -1386,18 +1389,25 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         CHECK(&GameView::postOf(GameState::Paused) == &GameView::kScreenPost);
         CHECK(&GameView::postOf(GameState::GameOver) == &GameView::kGameOverPost);
 
+        // Each look is the state's once the change has arrived; on the way it is a blend of
+        // the two, which test_game_transitions.cpp looks at.
         REQUIRE(game.state() == GameState::Running);
+        arrive(game);
         CHECK(uploaded(GameView::kPost));
-        game.update(kDt, kEscape);
+        press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
+        arrive(game);
         CHECK(uploaded(GameView::kScreenPost));
-        game.update(kDt, kConfirm); // resumed: the run's look is back
+        press(game, kConfirm); // resumed: the run's look is back
+        arrive(game);
         CHECK(uploaded(GameView::kPost));
         game.endRun();
         REQUIRE(game.state() == GameState::GameOver);
+        arrive(game);
         CHECK(uploaded(GameView::kGameOverPost));
-        game.update(kDt, kConfirm); // retried: the run's look again
+        press(game, kConfirm); // retried: the run's look again
         REQUIRE(game.state() == GameState::Running);
+        arrive(game);
         CHECK(uploaded(GameView::kPost));
     }
     SECTION("a screen's picture steps back from the run's, and game over leans red") {
@@ -1584,7 +1594,7 @@ TEST_CASE("Game has nothing to blend across a restart, game over or the orbit wa
     SECTION("confirm from game over does the same within its step") {
         game.endRun();
         advance(game, 3);
-        game.update(kDt, Input{.menu = {.confirm = true}});
+        press(game, Input{.menu = {.confirm = true}});
         REQUIRE(game.state() == GameState::Running);
         CHECK(settled());
         CHECK_THAT(game.camera(0.0F).position.z,

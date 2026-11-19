@@ -96,7 +96,8 @@ void Game::applyTuning(const GameTuning& tuning) {
 }
 
 void Game::update(float deltaTime, const Input& input) {
-    settleBlend(); // before anything moves: what render() blends from
+    settleBlend();                // before anything moves: what render() blends from
+    advanceTransition(deltaTime); // also under the orbit walk: the screen is there on the way back
 
     if (input.toggleInspect) {
         inspector_.toggle(track_.chunks(), player_.z());
@@ -111,20 +112,24 @@ void Game::update(float deltaTime, const Input& input) {
         return;
     }
 
+    // A screen's keys wait until the screen has arrived: a press meant for the state before,
+    // a jump a moment too late above all, is dropped and starts nothing.
+    const MenuInput keys = screenReady() ? input.menu : MenuInput{};
+
     // One state per step: the press that starts or resumes a run is not also its first jump.
     switch (state_) {
     case GameState::Menu: {
         kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
-        if (input.menu.confirm) {
-            state_ = GameState::Running;
+        if (keys.confirm) {
+            enter(GameState::Running);
             narrator_.raise(StoryEvent::Start); // and the menu's line goes
-        } else if (input.menu.back) {
+        } else if (keys.back) {
             quitRequested_ = true;
         }
     } break;
     case GameState::Running: {
         if (input.play.pause) {
-            state_ = GameState::Paused;
+            enter(GameState::Paused);
             narrator_.raise(StoryEvent::Pause);
         } else {
             advanceRun(deltaTime, input.play);
@@ -132,10 +137,10 @@ void Game::update(float deltaTime, const Input& input) {
     } break;
     case GameState::Paused: {
         // Space, or Escape again: the key that paused the run also takes it back.
-        if (input.menu.confirm || input.menu.resume) {
-            state_ = GameState::Running;
+        if (keys.confirm || keys.resume) {
+            enter(GameState::Running);
             narrator_.dismiss(); // the run's own line, if one was up, shows again
-        } else if (input.menu.back) {
+        } else if (keys.back) {
             quitRequested_ = true; // Q closes the game from every screen
         }
     } break;
@@ -145,13 +150,29 @@ void Game::update(float deltaTime, const Input& input) {
         player_.fall(deltaTime);
         runnerRig_.update(deltaTime, {.state = player_.state(), .crashed = true});
         kittenRig_.update(deltaTime, {.playerX = player_.x(), .sit = true});
-        if (input.menu.confirm) {
+        if (keys.confirm) {
             restart();
-        } else if (input.menu.back) {
+        } else if (keys.back) {
             quitRequested_ = true;
         }
     } break;
     }
+}
+
+void Game::enter(GameState next) noexcept {
+    // Back to where it came from before it had arrived: go on from the same place, the other
+    // way, so nothing on screen jumps.
+    transition_ = next == previousState_ ? 1.0F - transition_ : 0.0F;
+    previousState_ = state_;
+    state_ = next;
+}
+
+void Game::advanceTransition(float deltaTime) noexcept {
+    // The fall first: the game-over screen waits until the runner sits.
+    if (state_ == GameState::GameOver && runnerRig_.fallTime() < RunnerRig::kSeatTime) {
+        return;
+    }
+    transition_ = std::min(1.0F, transition_ + (deltaTime / kScreenTime));
 }
 
 const Track& Game::track() const noexcept {
@@ -190,6 +211,18 @@ math::Vec3 Game::feet(float alpha) const noexcept {
 
 GameState Game::state() const noexcept {
     return state_;
+}
+
+GameState Game::previousState() const noexcept {
+    return previousState_;
+}
+
+float Game::transition() const noexcept {
+    return transition_;
+}
+
+bool Game::screenReady() const noexcept {
+    return transition_ >= 1.0F;
 }
 
 float Game::runTime() const noexcept {
@@ -238,7 +271,7 @@ bool Game::ghost() const noexcept {
 
 void Game::startRun(std::uint32_t seed) {
     loadRun(seed);
-    state_ = GameState::Running;
+    enter(GameState::Running);
     narrator_.raise(StoryEvent::Start);
 }
 
@@ -278,7 +311,7 @@ void Game::endRun() {
     bestDistance_ = std::max(bestDistance_, meters);
     std::cout << "game: over after " << meters << " m, seed " << generator_.seed()
               << " (Space to retry)\n";
-    state_ = GameState::GameOver;
+    enter(GameState::GameOver);
     narrator_.raise(newBest_ ? StoryEvent::Best : StoryEvent::Crash);
 }
 

@@ -27,11 +27,11 @@ and scaffolds glue only.
   `story.txt` by what happens in the run and by its seed (M4.18c). Coins are the one pickup,
   in lines that rise over the obstacles a jump clears and weave between lanes (M4.23).
   A hit from above is a stumble that slows the run, and Mint calls it a near miss (M4.24,
-  M4.18d). Open: M4.3, M4.4, M4.6d, M4.6e, M4.8, M4.11b, M4.15d and M4.25.
-  Optional: M4.6f, M4.9,
-  M4.13, M4.17e.
+  M4.18d). A change of screen blends the look and slides the interface, and the screen's
+  keys wait for it (M4.25, which took in M4.6e).
+  Open: M4.3, M4.4, M4.6d, M4.8, M4.11b and M4.15d. Optional: M4.6f, M4.9, M4.13, M4.17e.
 - **M5** has not started.
-- 52 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 53 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -40,38 +40,36 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.25 Crash cooldown** (yours, small; tests Claude's). For a moment after a crash the
-   keys do nothing, so the fall is seen and a jump pressed too late does not retry.
-2. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
+1. **M4.8 Slide** (yours; the `duct` asset is Claude's). The fourth obstacle class, on the
    enum M3.12 left behind. Done when a slide pattern is passable only by sliding. The pattern
    set holds 15 of `kMaxPatterns` 16, so the slide rows need that constant raised.
-3. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
-4. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
+2. **M4.15d Runner v3, the slide pose** (yours). It closes the rig once M4.8 is in.
+3. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
    run's look and the outline become `post.*` keys, so they are tuned with the game running.
-5. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+4. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry. It comes after the slide so the walk sees every obstacle class.
-6. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+5. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-7. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-8. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-9. **M4.6e Fade between looks** (yours, small). No hard cut when a screen comes or goes.
-10. **M5 Packaging**, then the evaluation README.
+6. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+7. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+8. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
 inspector's wireframes only), **M4.17e Menu shot** (the runner facing the player beside the
 panel).
 
-Why this order: the coins of M4.23 and the stumble of M4.24 came first because they change
-how a run plays, and the slide and the art pass after them should meet the game as it will
-be. The crash cooldown belongs with them: it is about how a run ends. The housekeeping of M4.19, the
+Why this order: the coins of M4.23, the stumble of M4.24 and the screen transitions of
+M4.25 came first because they change how a run plays and ends, and the slide and the art
+pass after them should meet the game as it will be. The housekeeping of M4.19, the
 view of M4.20, the passes of M4.21 and the folders of M4.22 came first and are done, because
 every step after them adds drawing: none of it should land in `Game`, and M4.17d let a whole
 older layer go before more is drawn through the interface pass. The story's bubble needs the
 interface's quads and text. Then the slide finishes the obstacle taxonomy. The post keys
 come before the art pass because that pass is where the look and the pattern set get tuned
 by play. Instancing comes before shadows, which double the draw calls it removes. The fade
-waits until the picture is otherwise final.
+between looks was to wait until the picture is otherwise final; it moved up into M4.25 when
+the screens' keys were tied to it.
 
 ## How to use this plan with Claude Code
 
@@ -189,7 +187,7 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │  └─ view/       game_view, mesh_registry, screens, portraits
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 52 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 53 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
@@ -636,14 +634,8 @@ pooling, interleaved vs separate vertex buffers.
       game, with no restart, and a bad value prints one line and keeps the old look.
 > **2026-11-13 note (M4.6d, why):** the first numbers of M4.6 were invisible and the outline
 > went 0.3, then 0.5, each try a rebuild. The file already reloads on save.
-- [ ] **M4.6e Fade between looks.** The change of look is a hard cut on the frame the state
-      changes. The settings shown ease toward `GameView::postOf(state)` over about a quarter
-      of a second, field by field. The fade is run time, so it advances in `update`, which
-      runs in every state; whether the game or the view keeps the eased value is for the
-      step's brief. Since M4.21 the look is one `engine::Atmosphere`, so the fade is a blend
-      of two of them. The inspect mode still snaps to neutral: it is a tool, not a screen.
-      **Done when** pause, resume, game over and retry each blend in and out, and a test
-      sees settings between the two looks on the frames after a change.
+- [x] **M4.6e Fade between looks.** Folded into M4.25 on 2026-11-19, as its part b, when
+      the fade was widened to the interface and tied to the keys. Ticked with it.
 - [ ] **M4.6f Outline from normals** (optional). The depth line misses a crease between two
       faces at one distance, such as the front edges of a box seen from above. A second
       color attachment holds the view-space normal, `objects.frag` writes it, and `post.frag`
@@ -1072,17 +1064,39 @@ pooling, interleaved vs separate vertex buffers.
       the speed drops and is back within the recovery time) while the same hurdle met
       head-on ends the run; a `Dodge` always ends it; and ghost mode ignores both.
 
-- [ ] **M4.25 Crash cooldown** (yours, small; tests Claude's). On game over Space retries at
-      once. A player who pressed jump a moment too late restarts by accident and never sees
-      the fall of M4.15e or the screen. For a short time after the crash the screen's keys
-      do nothing: Space does not retry and Q does not quit. The time is the fall's own: the
-      runner is down and at rest after `RunnerRig::kSlumpTime`, one second, longer when the
-      crash was in the air. It runs on the fixed step in the `GameOver` state. The close button of the window and F1 still work: one is the
-      platform's, the other a tool. To settle in the brief: whether the retry button shows
-      that it is not ready yet (dimmed, then lit), and whether the pause gets the same guard
-      against a second Escape. **Done when** Space held or pressed in the first moments of
-      a game over starts nothing, the same press after the cooldown retries, and a test
-      steps a crash with Space down on every frame and counts one run, not two.
+- [x] **M4.25 Screen transitions: the look, the interface and the keys** (written by
+      Claude on request, tests included). Two entries in one since 2026-11-19: the crash
+      cooldown this number first was, and the fade of M4.6e, widened to the interface. A
+      change of state is no longer a cut, and while it runs the screen's keys do nothing.
+      That is the cooldown: a jump pressed a moment too late lands in the transition and
+      retries nothing.
+  - [x] **a. The transition and the keys.** `Game` keeps the state it came from
+        (`previousState()`) and how far the change has come (`transition()`, 0 to 1 over
+        `kScreenTime`, a quarter of a second), advanced by `update` in every state and under
+        the orbit walk. On game over it waits at 0 until the runner's seat has landed
+        (`RunnerRig::kSeatTime`, later when the crash was in the air), so the fall is seen
+        before the screen comes: about two thirds of a second in all. Confirm, back and
+        resume are read only once `screenReady()`; a press before that is dropped, not
+        kept. The run's own keys always work. A change back before the first has arrived
+        goes on from where it stood. A fresh game starts arrived.
+        **Done when** a confirm on every step of a game over's transition starts nothing
+        before the screen is up and then exactly one run; the same for Q; a crash in the
+        air waits for the landing; and a jump on the step after a resume still jumps.
+  - [x] **b. The look blends.** `engine::mix` of two `PostSettings`, field by field and
+        exact at both ends, and `GameView` shows the look of the state it came from blended
+        into `postOf(state)` by the transition, eased. The inspect mode still snaps to
+        neutral: it is a tool, not a screen. **Done when** pause, resume, game over and
+        retry each blend, and a test sees settings between the two looks on the steps after
+        a change.
+  - [x] **c. The interface slides.** The panel comes in from the left edge it hangs from
+        (`kPanelSlide`) and the run hud down from the top (`kRunSlide`), each by an offset
+        the renderer adds to the quads submitted after it (`Renderer::setUiOffset`); the
+        screen that goes slides out the same way. A slide and not a fade: the panel's two
+        parts and the bubble's plate and tail overlap, and two blends would show as seams.
+        On a retry the game-over panel cuts: its numbers are the old run's, and the track
+        under it changes in the same step. Mint's corner stays where it is. **Done when**
+        each change of screen shows the panel on the way in or out on the steps between,
+        and a test finds its quads between the two ends.
 
 Concepts: shadow-map fitting and bias, instanced attributes and divisors, FBO completeness,
 accumulator + render interpolation.

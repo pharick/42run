@@ -2,6 +2,7 @@
 
 #include "engine/math/transform.hpp"
 #include "engine/render/renderer.hpp"
+#include "engine/render/scene.hpp"
 #include "game/play/collectibles.hpp"
 #include "game/play/obstacles.hpp"
 #include "game/view/screens.hpp"
@@ -93,12 +94,21 @@ void applyAtmosphere(const Game& game, engine::Renderer& renderer, const SkyStat
         renderer.setAtmosphere({.sky = sky.colors});
         return;
     }
+    // The look of the state the game came from, blended into this one's as the change arrives.
+    const float arrived = math::smoothstep(game.transition());
     renderer.setAtmosphere({
         .sky = sky.colors,
         .fogStart = GameView::kFogStart,
         .fogEnd = GameView::kFogEnd,
-        .post = GameView::postOf(game.state()),
+        .post = engine::mix(GameView::postOf(game.previousState()), GameView::postOf(game.state()),
+                            arrived),
     });
+}
+
+/** Where a state's interface goes when it is away: the run hud up, a screen's panel left. */
+math::Vec2 slideOf(GameState state) noexcept {
+    return state == GameState::Running ? math::Vec2(0.0F, screens::kRunSlide)
+                                       : math::Vec2(-screens::kPanelSlide, 0.0F);
 }
 
 /**
@@ -214,18 +224,7 @@ void GameView::submitActors(const Game& game, engine::Renderer& renderer, float 
                 kitten.pose(game.track().floorAt(kittenZ), kittenZ));
 }
 
-void GameView::drawInterface(const Game& game, engine::Renderer& renderer) const {
-    const GameState state = game.state();
-    const bool inspecting = game.inspector().active();
-
-    // The run hud first: quads draw in submit order. A screen shows the same numbers on its
-    // panel, so the hud is the run's alone, and the orbit walk through a stopped run keeps it.
-    if (state == GameState::Running || (inspecting && state != GameState::Menu)) {
-        screens::drawRunHud(renderer, font_, game.wholeMeters(), game.score());
-    }
-    if (inspecting) { // the orbit walk looks at the scene, not at a screen
-        return;
-    }
+void GameView::drawScreen(const Game& game, engine::Renderer& renderer, GameState state) const {
     switch (state) {
     case GameState::Menu:
         screens::drawMenu(renderer, font_, game.bestDistance());
@@ -238,8 +237,44 @@ void GameView::drawInterface(const Game& game, engine::Renderer& renderer) const
                               game.bestDistance(), game.newBest());
         break;
     case GameState::Running:
+        screens::drawRunHud(renderer, font_, game.wholeMeters(), game.score());
         break;
     }
+}
+
+void GameView::drawInterface(const Game& game, engine::Renderer& renderer) const {
+    const GameState state = game.state();
+    const GameState previous = game.previousState();
+
+    if (game.inspector().active()) {
+        // The orbit walk looks at the scene, not at a screen: no panel and no slide. A stopped
+        // run keeps its hud.
+        if (state != GameState::Menu) {
+            screens::drawRunHud(renderer, font_, game.wholeMeters(), game.score());
+        }
+        return;
+    }
+
+    // The interface the game came from slides off its edge while this state's slides in. A
+    // retry is the one cut: the game-over panel's numbers are the old run's and are gone.
+    const float arrived = math::smoothstep(game.transition());
+    const bool retry = previous == GameState::GameOver && state == GameState::Running;
+    const bool leaving = arrived < 1.0F && previous != state && !retry;
+    const auto slid = [&](GameState which, float away) {
+        const math::Vec2 slide = slideOf(which);
+        renderer.setUiOffset(math::Vec2(slide.x * away, slide.y * away));
+        drawScreen(game, renderer, which);
+    };
+    // The run hud first, whichever way it goes: quads draw in submit order, and a panel lies
+    // over it.
+    if (leaving && previous == GameState::Running) {
+        slid(previous, arrived);
+    }
+    slid(state, 1.0F - arrived);
+    if (leaving && previous != GameState::Running) {
+        slid(previous, arrived);
+    }
+    renderer.setUiOffset(math::Vec2(0.0F, 0.0F));
 
     // Mint's corner, last: what the narrator has up, in the screen's accent. One size on a
     // screen and in a run, where it shares the top of the picture with the hud.

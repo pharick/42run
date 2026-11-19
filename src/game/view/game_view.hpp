@@ -96,9 +96,12 @@ private:
                       std::span<engine::PointLight> lights, std::size_t& count) const;
     /** Submits the runner at the feet blended by `alpha`, and the kitten beside them. */
     void submitActors(const Game& game, engine::Renderer& renderer, float alpha) const;
+    /** Draws the interface of `state` at its resting place: the run hud, or a screen's panel. */
+    void drawScreen(const Game& game, engine::Renderer& renderer, GameState state) const;
     /**
-     * Draws the run hud or the state's screen; the orbit walk keeps the hud and hides the
-     * screens.
+     * Draws the state's interface sliding in by game.transition() and the one it came from
+     * sliding out, then Mint's corner, which stays where it is. The orbit walk keeps the hud
+     * and hides the screens.
      */
     void drawInterface(const Game& game, engine::Renderer& renderer) const;
     /**

@@ -1809,3 +1809,39 @@ next row is nearer when it lands; with the gaps of the shipped patterns there is
 room for the next jump, but less. Tests: the factor's shape and that it has no step,
 `Player::bounce`, the tipping transform, and in the scripted run the bounce, the landing
 past the hurdle and the fall of the hurdle.
+
+**2026-11-19 note (M4.25 and M4.6e, one step):** M4.25 was briefed as a crash cooldown: the
+screen's keys dead until the runner's fall is at rest, read off the rig's fall clock, with
+the retry button dimmed meanwhile. Before writing it the user asked about the fade of
+M4.6e and proposed the other way round: make the change of screen smooth, the interface
+included, and let the keys be dead while the change runs. That is one rule for every
+screen in place of a special case for one, so the two entries became M4.25 in three parts
+(the transition and the keys, the look, the interface) and M4.6e points at it. The
+cooldown is shorter for it: the game-over screen waits for the seat to land, 0.42 s, and
+then comes in over a quarter of a second, where the first brief had a full second. The
+dimmed button is gone: a button that is still sliding in does not look ready.
+
+**2026-11-19 note (M4.25, built):** written by Claude on request, all three parts and the
+tests. The one clock is in `Game`, because the keys are a rule and state may not read the
+view: `enter(next)` is the only place a state changes, and `advanceTransition` runs at
+the top of every `update`. Four things came out differently from the brief. The run hud
+slides up and out, not to the right: its plate grows to the left with the numbers, so
+only the way up has one fixed length. The transition goes on under the orbit walk, where
+the brief had it stand still: a pause entered and walked at once would otherwise still be
+sliding in, with dead keys, on the way back. A change back before the first has arrived
+starts from the mirrored place, so an Escape during a resume does not make the panel jump.
+And a key held on every step fires on the step the screen arrives, which is the first
+moment it may: the tests measure when a held key first acts and that a press before it is
+gone for good, in place of the plan's "counts one run, not two" read literally. The
+game-over screen's keys come alive about 0.67 s after a crash on the ground, 0.07 s later
+from the top of a jump. `engine::mix` first used `a + (b - a) * t`, and a test caught that
+this misses `b` by a rounding at 1; it is weighted now, exact at both ends, so an arrived
+look is the state's own to the bit. Seen in a scratch build frozen half way into a pause
+and into a game over: the panel half in from the left with its heading cut by the edge,
+the hud half out at the top, the picture between the two looks; arrived, the game-over
+screen as before. The tests that existed pressed a screen's key on the step after a
+change in 87 places; they now go through `harness::press`, which waits for a screen as a
+player who sees it does and never waits in a run, and a handful that render right after
+a change call `harness::arrive`. New: `test_game_transitions.cpp`, and cases for
+`setUiOffset` and `mix` in the renderer's suites.
+

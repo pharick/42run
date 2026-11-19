@@ -435,6 +435,77 @@ TEST_CASE("submitUi keeps the quad it is given and the order it is given in",
 }
 
 // ------------------------------------------------------------------ pictures (M4.18a)
+// M4.25: how a screen slides. The offset is added on the way in, to every quad after it.
+TEST_CASE("setUiOffset moves the quads submitted after it, until the next call or frame",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const UiQuad quad = buttonQuad(); // at (10.5, 25.9), 44.4 by 7.3
+    const auto rects = [] {
+        std::vector<std::array<float, 4>> out;
+        for (const auto& upload : uiUploadsAt(kLocUiRect)) {
+            out.push_back(upload.value);
+        }
+        return out;
+    };
+
+    SECTION("a quad before the call stays, the ones after it move, and the size is kept") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitUi(quad);
+        s.renderer.setUiOffset(math::Vec2(-20.0F, 3.0F));
+        s.renderer.submitUi(quad);
+        s.renderer.submitUi(quad);
+        (void)s.renderer.endFrame();
+        const auto drawn = rects();
+        REQUIRE(drawn.size() == 3);
+        CHECK(drawn[0] == std::array<float, 4>{10.5F, 25.9F, 44.4F, 7.3F});
+        CHECK(drawn[1][0] == Catch::Approx(-9.5F));
+        CHECK(drawn[1][1] == Catch::Approx(28.9F));
+        CHECK(drawn[1][2] == 44.4F);
+        CHECK(drawn[1][3] == 7.3F);
+        CHECK(drawn[2] == drawn[1]);
+    }
+    SECTION("the next call replaces it, and (0, 0) puts the quads back") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.setUiOffset(math::Vec2(50.0F, 0.0F));
+        s.renderer.submitUi(quad);
+        s.renderer.setUiOffset(math::Vec2(0.0F, -5.0F)); // not added to the first
+        s.renderer.submitUi(quad);
+        s.renderer.setUiOffset(math::Vec2(0.0F, 0.0F));
+        s.renderer.submitUi(quad);
+        (void)s.renderer.endFrame();
+        const auto drawn = rects();
+        REQUIRE(drawn.size() == 3);
+        CHECK(drawn[0][0] == Catch::Approx(60.5F));
+        CHECK(drawn[0][1] == 25.9F);
+        CHECK(drawn[1][0] == 10.5F);
+        CHECK(drawn[1][1] == Catch::Approx(20.9F));
+        CHECK(drawn[2] == std::array<float, 4>{10.5F, 25.9F, 44.4F, 7.3F});
+    }
+    SECTION("beginFrame puts it back: an offset left set does not reach the next frame") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.setUiOffset(math::Vec2(-30.0F, 0.0F));
+        s.renderer.submitUi(quad);
+        (void)s.renderer.endFrame();
+        clearRecording();
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.submitUi(quad);
+        (void)s.renderer.endFrame();
+        const auto drawn = rects();
+        REQUIRE_FALSE(drawn.empty());
+        CHECK(drawn.back() == std::array<float, 4>{10.5F, 25.9F, 44.4F, 7.3F});
+    }
+    SECTION("the quad the caller holds is not changed, and the count is the count") {
+        s.renderer.beginFrame(1280, 720, s.camera);
+        s.renderer.setUiOffset(math::Vec2(7.0F, 7.0F));
+        s.renderer.submitUi(quad);
+        const FrameStats stats = s.renderer.endFrame();
+        CHECK(quad.origin.x == 10.5F);
+        CHECK(quad.origin.y == 25.9F);
+        CHECK(stats.uiQuads == 1);
+    }
+}
+
 TEST_CASE("A picture quad: the shape's own edge, filled from the picture atlas",
           "[engine][renderer][assets]") {
     installFakeGl();

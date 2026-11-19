@@ -653,6 +653,54 @@ TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults
     CHECK(vert.find("layout(location = 0) in vec3 aPos;") != std::string::npos);
 }
 
+// M4.25: the look of a change of screen is two PostSettings blended.
+TEST_CASE("engine::mix blends two PostSettings field by field", "[engine][renderer]") {
+    using engine::mix;
+    using engine::PostSettings;
+    constexpr PostSettings run{.vignette = 0.6F,
+                               .saturation = 1.4F,
+                               .contrast = 1.2F,
+                               .tint = math::Vec3(1.0F, 1.0F, 1.0F),
+                               .outline = 0.5F,
+                               .outlineStart = 20.0F,
+                               .outlineEnd = 40.0F};
+    constexpr PostSettings screen{.vignette = 0.8F,
+                                  .saturation = 0.6F,
+                                  .contrast = 1.0F,
+                                  .tint = math::Vec3(0.6F, 0.4F, 0.2F),
+                                  .outline = 0.0F,
+                                  .outlineStart = 30.0F,
+                                  .outlineEnd = 60.0F};
+    const auto same = [](const PostSettings& a, const PostSettings& b) {
+        return a.vignette == b.vignette && a.saturation == b.saturation &&
+               a.contrast == b.contrast && a.tint == b.tint && a.outline == b.outline &&
+               a.outlineStart == b.outlineStart && a.outlineEnd == b.outlineEnd;
+    };
+
+    SECTION("at 0 it is the first and at 1 the second, exactly: no drift at the ends") {
+        CHECK(same(mix(run, screen, 0.0F), run));
+        CHECK(same(mix(run, screen, 1.0F), screen));
+        CHECK(same(mix(run, run, 0.37F), run));
+    }
+    SECTION("half way every field is half way") {
+        constexpr PostSettings half = mix(run, screen, 0.5F); // usable at compile time
+        CHECK(half.vignette == Catch::Approx(0.7F));
+        CHECK(half.saturation == Catch::Approx(1.0F));
+        CHECK(half.contrast == Catch::Approx(1.1F));
+        CHECK(half.tint.x == Catch::Approx(0.8F));
+        CHECK(half.tint.y == Catch::Approx(0.7F));
+        CHECK(half.tint.z == Catch::Approx(0.6F));
+        CHECK(half.outline == Catch::Approx(0.25F));
+        CHECK(half.outlineStart == Catch::Approx(25.0F));
+        CHECK(half.outlineEnd == Catch::Approx(50.0F));
+    }
+    SECTION("a quarter of the way it is nearer the first") {
+        const PostSettings quarter = mix(run, screen, 0.25F);
+        CHECK(quarter.vignette == Catch::Approx(0.65F));
+        CHECK(quarter.outlineEnd == Catch::Approx(45.0F));
+    }
+}
+
 TEST_CASE("Post settings: they reach the post shader every frame, neutral by default",
           "[engine][renderer][assets]") {
     installFakeGl();

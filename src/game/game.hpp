@@ -58,6 +58,7 @@ public:
     static constexpr int kMaxMeters{999'999'999}; // whole m, the most a run or the best counts
     static constexpr float kMilestone{250.0F};    // m between two milestones Mint speaks at
     static constexpr int kSpeedSteps{3};          // parts of the speed ramp she remarks on
+    static constexpr float kScreenTime{0.25F};    // seconds a screen takes to come or go
 
     /**
      * Loads the kit, the chunks, tuning.txt and story.txt from under `assetRoot`, loads the first
@@ -85,14 +86,16 @@ public:
     void applyTuning(const GameTuning& tuning);
 
     /**
-     * One step of `deltaTime` seconds in the current state, at most one transition per call.
-     * Menu: `confirm` starts the loaded run. Running: `pause` pauses, else the run advances:
-     * player input, speed from the difficulty curve, the move split into sub-steps of at most
-     * kMaxStep with a collision test after each, then the camera. Paused: `confirm` or `resume`
-     * resumes. GameOver: the runner falls and the kitten sits; `confirm` retries with the
-     * next seed. On each of the three screens `back` asks to quit. The inspect toggle works in
-     * any state, and `resume` leaves the orbit walk. Keeps the feet and the camera it started
-     * from, so feet() and camera() can blend from them. Never allocates.
+     * One step of `deltaTime` seconds in the current state, at most one change of state per
+     * call. Menu: `confirm` starts the loaded run. Running: `pause` pauses, else the run
+     * advances: player input, speed from the difficulty curve, the move split into sub-steps of
+     * at most kMaxStep with a collision test after each, then the camera. Paused: `confirm` or
+     * `resume` resumes. GameOver: the runner falls and the kitten sits; `confirm` retries with
+     * the next seed. On each of the three screens `back` asks to quit. A change of state takes
+     * kScreenTime to arrive, and until screenReady() `confirm`, `back` and `resume` are
+     * dropped; the run's own keys always work. The inspect toggle works in any state, and
+     * `resume` leaves the orbit walk. Keeps the feet and the camera it started from, so
+     * feet() and camera() can blend from them. Never allocates.
      */
     void update(float deltaTime, const Input& input);
 
@@ -110,6 +113,18 @@ public:
     /** The kit every AssetId of this game indexes; valid until the game moves or dies. */
     [[nodiscard]] const Kit& kit() const noexcept;
     [[nodiscard]] GameState state() const noexcept;
+    /** The state the game was in before state(); the same state on a fresh game. */
+    [[nodiscard]] GameState previousState() const noexcept;
+    /**
+     * How far the change from previousState() to state() has come: 0 when it begins, 1 once
+     * arrived, evenly over kScreenTime seconds of update(). A change back to where the game
+     * came from begins where the unfinished one stood. On game over it waits until the
+     * runner's seat has landed, RunnerRig::kSeatTime on the fall's clock, so the fall is seen
+     * before the screen comes. A fresh game has arrived.
+     */
+    [[nodiscard]] float transition() const noexcept;
+    /** True once transition() is 1: `confirm`, `back` and `resume` work. */
+    [[nodiscard]] bool screenReady() const noexcept;
     /** Seconds of the current run. */
     [[nodiscard]] float runTime() const noexcept;
     /** Metres run this run, across rebases. */
@@ -175,6 +190,10 @@ private:
      * and the blend, leaves the orbit walk and prints the seed line. The state is the caller's.
      */
     void loadRun(std::uint32_t seed);
+    /** Changes the state to `next` and begins the transition to it. */
+    void enter(GameState next) noexcept;
+    /** Moves the transition on by `deltaTime` seconds; see transition(). */
+    void advanceTransition(float deltaTime) noexcept;
     /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
     void advanceRun(float deltaTime, const PlayInput& input);
     /**
@@ -208,6 +227,8 @@ private:
     Player player_;
     engine::Camera camera_;
     GameState state_{GameState::Menu};
+    GameState previousState_{GameState::Menu}; // where state_ was entered from
+    float transition_{1.0F};                   // 0 the change began, 1 it has arrived
     DifficultyTuning difficultyTuning_;
     SkyTuning skyTuning_;
     LightTuning lightTuning_;

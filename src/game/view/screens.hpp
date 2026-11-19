@@ -15,7 +15,9 @@
  * heading, a separator, the run's numbers and two buttons; it hangs from the canvas' left edge
  * and does not depend on the canvas' width. The run hud is a plate in the top-right corner and
  * hangs from the right edge. Lengths are interface canvas units, y up from the bottom edge.
- * Each screen has one accent: teal on the menu and the pause, coral on game over. The top-left
+ * Each screen has one accent: teal on the menu and the pause, coral on game over. A screen
+ * comes and goes by sliding off its edge, kPanelSlide to the left and the run hud kRunSlide
+ * up; the view moves them, the draw calls here always write the resting place. The top-left
  * corner is Mint's: her face in a frame and a speech bubble beside it (M4.18). What she says
  * is the narrator's choice, so the view draws that corner, not the screens.
  */
@@ -65,6 +67,8 @@ inline constexpr float kPanelSolid{58.0F};  // x where the solid part ends
 inline constexpr float kPanelFade{31.0F};   // width of the fade after it
 inline constexpr float kPanelOverlap{0.2F}; // the two share this much, so no seam shows
 inline constexpr float kMargin{10.4F};      // x of every left-aligned text
+/** How far a screen slides to be off the canvas' left edge: the panel's whole width. */
+inline constexpr float kPanelSlide{kPanelSolid + kPanelFade};
 
 /* Headings: capital height and baseline */
 
@@ -144,6 +148,8 @@ inline constexpr float kLineBaseline{3.2F};    // above the plate's bottom
 inline constexpr float kRunRight{6.0F}; // from the canvas' right edge to the plate
 inline constexpr float kRunTop{5.0F};   // from the canvas' top edge to the plate
 inline constexpr float kRunPlateHeight{9.0F};
+/** How far the run hud slides to be off the canvas' top edge. */
+inline constexpr float kRunSlide{kRunTop + kRunPlateHeight};
 inline constexpr float kRunPlateWidth{44.0F}; // at the least; it grows left with the numbers
 inline constexpr float kRunPlateCut{1.3F};    // its top-left and bottom-right corners
 inline constexpr float kRunPadding{2.7F};     // from the plate's side edges to the content

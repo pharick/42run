@@ -86,6 +86,10 @@ run_add_test(test_stumble test_stumble.cpp LIBS game)
 # and what is laid ahead does not depend on a stumble.
 run_add_test(test_game_stumble test_game_stumble.cpp ASSETS LIBS game platform)
 
+# M4.25: a change of screen: the transition and the screen's keys dropped until it has arrived
+# (the crash cooldown), the look blended between the two states, the interface sliding in and out.
+run_add_test(test_game_transitions test_game_transitions.cpp ASSETS LIBS game platform)
+
 # M1.8: normalMatrix and the default light; spirit_house bands on the mesh data under a mirror
 # of the shader's ramp, shader text contract.
 run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)

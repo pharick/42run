@@ -79,8 +79,16 @@ public:
     void submitMesh(const Mesh& mesh, const math::Mat4& modelMatrix);
     /** Queues a mesh drawn as lines, no depth test or culling, on top of the scene. */
     void submitWireframe(const Mesh& mesh, const math::Mat4& modelMatrix);
-    /** Queues a rectangle of the interface, drawn last, in submit order. The quad is copied. */
+    /**
+     * Queues a rectangle of the interface, drawn last, in submit order. The quad is copied, and
+     * moved by the offset of setUiOffset.
+     */
     void submitUi(const UiQuad& quad);
+    /**
+     * Canvas units added to the origin of every interface quad submitted after this call: how
+     * a screen slides in and out. beginFrame puts it back to (0, 0).
+     */
+    void setUiOffset(math::Vec2 offset) noexcept;
 
     // What the frame looks like. Each stays as set until it is set again.
 
@@ -105,6 +113,7 @@ private:
     ObjectPass objects_;
     PostPass post_;
     UiPass ui_;
+    math::Vec2 uiOffset_{math::Vec2(0.0F, 0.0F)}; // canvas units, added to submitted quads
 
     /** The scene's off-screen target; empty before the first beginFrame and at 0 x 0. */
     std::optional<RenderTarget> sceneTarget_;
