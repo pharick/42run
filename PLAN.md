@@ -29,7 +29,8 @@ and scaffolds glue only.
   A hit from above is a stumble that slows the run, and Mint calls it a near miss (M4.24,
   M4.18d). A change of screen blends the look and slides the interface, and the screen's
   keys wait for it (M4.25, which took in M4.6e).
-  Open: M4.3, M4.4, M4.6d and M4.11b. Optional: M4.6f, M4.9, M4.13, M4.17e.
+  The run's look is six keys of the tuning file (M4.6d).
+  Open: M4.3, M4.4 and M4.11b. Optional: M4.6f, M4.9, M4.13, M4.17e.
 - **M5** has not started.
 - 53 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
@@ -40,15 +41,13 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.6d Post keys in the tuning file** (parser lines yours, the rest Claude's, small). The
-   run's look and the outline become `post.*` keys, so they are tuned with the game running.
-2. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
+1. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
    list is under the entry.
-3. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+2. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-4. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-5. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-6. **M5 Packaging**, then the evaluation README.
+3. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+4. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+5. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
@@ -62,10 +61,11 @@ view of M4.20, the passes of M4.21 and the folders of M4.22 came first and are d
 every step after them adds drawing: none of it should land in `Game`, and M4.17d let a whole
 older layer go before more is drawn through the interface pass. The story's bubble needs the
 interface's quads and text. The slide that was to finish the obstacle taxonomy was dropped
-on 2026-11-19: the game has three obstacle classes. The post keys come before the art pass because that pass is where the look and the pattern set get tuned
-by play. Instancing comes before shadows, which double the draw calls it removes. The fade
-between looks was to wait until the picture is otherwise final; it moved up into M4.25 when
-the screens' keys were tied to it.
+on 2026-11-19: the game has three obstacle classes. The post keys of M4.6d came before the
+art pass because that pass is where the look and the pattern set get tuned by play.
+Instancing comes before shadows, which double the draw calls it removes. The fade between
+looks was to wait until the picture is otherwise final; it moved up into M4.25 when the
+screens' keys were tied to it.
 
 ## How to use this plan with Claude Code
 
@@ -620,12 +620,15 @@ pooling, interleaved vs separate vertex buffers.
       line is gone by the fog's end, and strength 0 reproduces the picture exactly.
       Depth alone misses a crease between two faces at one distance. Normals would catch it
       and need a second color attachment; only if the depth line is not enough.
-- [ ] **M4.6d Post keys in the tuning file.** `post.vignette`, `post.saturation`,
-      `post.contrast`, `post.outline`, `post.outlineStart` and `post.outlineEnd` in
-      `assets/tuning.txt`, read into a `PostSettings` member of `GameTuning` whose defaults
-      are today's `GameView::kPost`. They set the run's look. The two screen looks stay constants
-      in the code and take their outline from the run's. No key for the tint: a run does not
-      use one. As for every key, the file must equal the struct's defaults.
+- [x] **M4.6d Post keys in the tuning file** (written by Claude on request, tests included).
+      `post.vignette`, `post.saturation`, `post.contrast`, `post.outline`, `post.outlineStart`
+      and `post.outlineEnd` in `assets/tuning.txt`, read into the `PostSettings` member `post`
+      of `GameTuning`, whose defaults are the run's look. `Game::postTuning()` hands it to the
+      view, and `GameView::postOf(state, run)` builds each state's look from it: the run's own
+      in a run, and behind a screen the constant `kScreenPost` or `kGameOverPost` with the
+      run's three outline fields. `GameView::kPost` is gone. No key for the tint: a run does
+      not use one. The outline's end must be above its start, the parser's one rule across
+      two lines. As for every key, the file must equal the struct's defaults.
       **Done when** saving the file with another vignette changes the picture of a running
       game, with no restart, and a bad value prints one line and keeps the old look.
 > **2026-11-13 note (M4.6d, why):** the first numbers of M4.6 were invisible and the outline

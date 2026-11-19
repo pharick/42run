@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/render/scene.hpp"
 #include "game/play/difficulty.hpp"
 #include "game/play/obstacles.hpp"
 #include "game/play/player.hpp"
@@ -21,6 +22,17 @@ struct GameTuning {
     SpawnTuning spawn;
     LightTuning light;
     SkyTuning sky;
+    /**
+     * The run's look: a soft vignette, a little more color and contrast, a depth outline that
+     * fades out between outlineStart and outlineEnd. No tint. A screen's look is a constant of
+     * the view with this one's outline.
+     */
+    engine::PostSettings post{
+        .vignette = 0.6F,
+        .saturation = 1.35F,
+        .contrast = 1.15F,
+        .outline = 0.5F,
+    };
 };
 
 /**
@@ -28,9 +40,11 @@ struct GameTuning {
  * player.jumpDuration, player.jumpClearance, difficulty.baseSpeed, difficulty.maxSpeed,
  * difficulty.rampDistance, difficulty.obstacleDensityStart, difficulty.obstacleDensityEnd,
  * generator.flatStart, sky.startTime, sky.dayLength, light.outside, light.floor,
- * spawn.openingMeters, spawn.difficultyWindow. A line `pattern <name> <weight> <difficulty> <gap>
- * <row>...` adds one spawn pattern (rows near to far, each three of `.` `J` `D` for lanes -1 0 +1;
- * unique name, weight >= 0, difficulty 0..1, gap in seconds >= 0, 1 to kMaxPatternRows rows,
+ * spawn.openingMeters, spawn.difficultyWindow, post.vignette, post.saturation, post.contrast,
+ * post.outline, post.outlineStart, post.outlineEnd (the end above the start, checked once the
+ * whole file is read and reported at its last line). A line `pattern <name> <weight> <difficulty>
+ * <gap> <row>...` adds one spawn pattern (rows near to far, each three of `.` `J` `D` for lanes -1
+ * 0 +1; unique name, weight >= 0, difficulty 0..1, gap in seconds >= 0, 1 to kMaxPatternRows rows,
  * something placed, one lane passable through every row, at most kMaxPatterns lines); the file's
  * lines are the whole set. Blank lines and `#` comments are skipped. On error prints
  * "<name>:<line>: <reason>" and returns nullopt.

@@ -80,8 +80,9 @@ public:
     ~Game() = default;
 
     /**
-     * Takes new tuning: player feel, the curve, the spawn rhythm and the light settings from the
-     * next frame, the generator rules and the opening from the next restart. Never prints.
+     * Takes new tuning: player feel, the curve, the spawn rhythm, the light settings and the
+     * run's look from the next frame, the generator rules and the opening from the next restart.
+     * Never prints.
      */
     void applyTuning(const GameTuning& tuning);
 
@@ -173,6 +174,8 @@ public:
     [[nodiscard]] const StoryLine* speech() const noexcept;
     /** The light levels of the tuning file, before the sky scales the outside one. */
     [[nodiscard]] const LightTuning& lightTuning() const noexcept;
+    /** The run's look, from the tuning; the view builds each state's look from it. */
+    [[nodiscard]] const engine::PostSettings& postTuning() const noexcept;
 
 private:
     explicit Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig kittenRig,
@@ -232,6 +235,7 @@ private:
     DifficultyTuning difficultyTuning_;
     SkyTuning skyTuning_;
     LightTuning lightTuning_;
+    engine::PostSettings postTuning_; // the run's look
     Inspector inspector_;
     Narrator narrator_;
     int milestones_{0};             // marks of kMilestone passed this run

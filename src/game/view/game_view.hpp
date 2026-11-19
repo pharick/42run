@@ -30,31 +30,23 @@ public:
     static constexpr float kFogEnd{75.0F};   // m, under Game::kFarPlane
     static_assert(kFogEnd < Game::kFarPlane, "nothing may reach the clip plane unfogged");
 
-    /** The run's look: a soft vignette, a little more color and contrast. */
-    static constexpr engine::PostSettings kPost{
-        .vignette = 0.6F,
-        .saturation = 1.35F,
-        .contrast = 1.15F,
-        .outline = 0.5F,
-    };
     /**
      * Behind the menu and the pause: the run's picture a little darker and calmer. The panel
-     * carries the text (M4.17c), so the scene only has to step back, not to go gray.
+     * carries the text (M4.17c), so the scene only has to step back, not to go gray. The
+     * outline is not a screen's own: postOf gives it the run's, from the tuning.
      */
     static constexpr engine::PostSettings kScreenPost{
         .vignette = 0.7F,
         .saturation = 0.9F,
         .contrast = 1.05F,
         .tint = math::Vec3(0.7F, 0.7F, 0.7F),
-        .outline = 0.5F,
     };
-    /** Behind the game over: darker, half its colour gone, and a little red. */
+    /** Behind the game over: darker, half its colour gone, and a little red. No outline here. */
     static constexpr engine::PostSettings kGameOverPost{
         .vignette = 0.8F,
         .saturation = 0.5F,
         .contrast = 1.05F,
         .tint = math::Vec3(0.66F, 0.5F, 0.5F),
-        .outline = 0.5F,
     };
 
     /**
@@ -82,8 +74,13 @@ public:
      */
     void render(const Game& game, engine::Renderer& renderer, float alpha = 1.0F) const;
 
-    /** The post settings behind `state`: kPost for a run, a darker picture behind a screen. */
-    [[nodiscard]] static const engine::PostSettings& postOf(GameState state) noexcept;
+    /**
+     * The post settings behind `state` for a run that looks like `run` (Game::postTuning()):
+     * `run` itself in a run, else the screen's constant, kScreenPost or kGameOverPost, with
+     * the three outline fields of `run`, so the line does not jump when a screen comes.
+     */
+    [[nodiscard]] static engine::PostSettings postOf(GameState state,
+                                                     const engine::PostSettings& run) noexcept;
 
 private:
     explicit GameView(MeshRegistry meshes, engine::Font font);

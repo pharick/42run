@@ -86,6 +86,9 @@ namespace {
 
 using fakegl::g;
 
+// The run's look as shipped: GameTuning's default, which assets/tuning.txt spells out (M4.6d).
+constexpr engine::PostSettings kRunPost = game::GameTuning{}.post;
+
 // ------------------------------------------------------------------ helpers
 // The draws standing on the player's feet: every pivot in a box around the runner's body, 0.4 m
 // to each side, a stride before and behind, from just above the floor to above the head. Floor
@@ -1341,30 +1344,30 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
     CHECK(g.drawsToWindow + g.drawsToTarget == g.drawCalls);
 
     SECTION("the game's own look: a soft vignette, a little more color and contrast, no tint") {
-        // GameView::kPost: first numbers, not yet tuned by play.
-        CHECK(g.lastVignette == GameView::kPost.vignette);
-        CHECK(g.lastSaturation == GameView::kPost.saturation);
-        CHECK(g.lastContrast == GameView::kPost.contrast);
-        CHECK(g.lastTint == GameView::kPost.tint);
-        STATIC_CHECK(GameView::kPost.vignette > 0.0F); // there is a look to see
-        STATIC_CHECK(GameView::kPost.tint == math::Vec3(1.0F, 1.0F, 1.0F));
+        // GameTuning's `post`, the file's post.* keys (M4.6d): what a run looks like.
+        CHECK(g.lastVignette == kRunPost.vignette);
+        CHECK(g.lastSaturation == kRunPost.saturation);
+        CHECK(g.lastContrast == kRunPost.contrast);
+        CHECK(g.lastTint == kRunPost.tint);
+        STATIC_CHECK(kRunPost.vignette > 0.0F); // there is a look to see
+        STATIC_CHECK(kRunPost.tint == math::Vec3(1.0F, 1.0F, 1.0F));
         // A look, not an effect: mild enough that the palette still reads as the palette.
-        STATIC_CHECK(GameView::kPost.vignette <= 0.6F);
-        STATIC_CHECK(GameView::kPost.saturation >= 1.0F);
-        STATIC_CHECK(GameView::kPost.saturation <= 1.5F);
-        STATIC_CHECK(GameView::kPost.contrast >= 1.0F);
-        STATIC_CHECK(GameView::kPost.contrast <= 1.3F);
+        STATIC_CHECK(kRunPost.vignette <= 0.6F);
+        STATIC_CHECK(kRunPost.saturation >= 1.0F);
+        STATIC_CHECK(kRunPost.saturation <= 1.5F);
+        STATIC_CHECK(kRunPost.contrast >= 1.0F);
+        STATIC_CHECK(kRunPost.contrast <= 1.3F);
     }
     SECTION("the run is drawn with an outline that is gone before the fog closes (M4.6c)") {
-        CHECK(g.lastOutline == GameView::kPost.outline);
-        CHECK(g.lastOutlineStart == GameView::kPost.outlineStart);
-        CHECK(g.lastOutlineEnd == GameView::kPost.outlineEnd);
-        STATIC_CHECK(GameView::kPost.outline > 0.0F);
-        STATIC_CHECK(GameView::kPost.outline <= 1.0F);
-        STATIC_CHECK(GameView::kPost.outlineStart > 0.0F);
-        STATIC_CHECK(GameView::kPost.outlineStart < GameView::kPost.outlineEnd);
+        CHECK(g.lastOutline == kRunPost.outline);
+        CHECK(g.lastOutlineStart == kRunPost.outlineStart);
+        CHECK(g.lastOutlineEnd == kRunPost.outlineEnd);
+        STATIC_CHECK(kRunPost.outline > 0.0F);
+        STATIC_CHECK(kRunPost.outline <= 1.0F);
+        STATIC_CHECK(kRunPost.outlineStart > 0.0F);
+        STATIC_CHECK(kRunPost.outlineStart < kRunPost.outlineEnd);
         // Far lines pack into a tangle at the end of the track: none where the fog is full.
-        STATIC_CHECK(GameView::kPost.outlineEnd <= GameView::kFogEnd);
+        STATIC_CHECK(kRunPost.outlineEnd <= GameView::kFogEnd);
         // Depth becomes metres with the chase camera's own clip planes.
         CHECK(g.lastNear == game.camera().zNear);
         CHECK(g.lastFar == game.camera().zFar);
@@ -1384,31 +1387,109 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
                    g.lastOutline == post.outline && g.lastOutlineStart == post.outlineStart &&
                    g.lastOutlineEnd == post.outlineEnd;
         };
-        CHECK(&GameView::postOf(GameState::Running) == &GameView::kPost);
-        CHECK(&GameView::postOf(GameState::Menu) == &GameView::kScreenPost);
-        CHECK(&GameView::postOf(GameState::Paused) == &GameView::kScreenPost);
-        CHECK(&GameView::postOf(GameState::GameOver) == &GameView::kGameOverPost);
+        // M4.6d: the run's look is the tuning's, and the game hands it to the view.
+        const auto same = [](const engine::PostSettings& a, const engine::PostSettings& b) {
+            return a.vignette == b.vignette && a.saturation == b.saturation &&
+                   a.contrast == b.contrast && a.tint == b.tint && a.outline == b.outline &&
+                   a.outlineStart == b.outlineStart && a.outlineEnd == b.outlineEnd;
+        };
+        CHECK(same(game.postTuning(), kRunPost));
+        CHECK(same(GameView::postOf(GameState::Running, kRunPost), kRunPost));
 
         // Each look is the state's once the change has arrived; on the way it is a blend of
         // the two, which test_game_transitions.cpp looks at.
         REQUIRE(game.state() == GameState::Running);
         arrive(game);
-        CHECK(uploaded(GameView::kPost));
+        CHECK(uploaded(kRunPost));
         press(game, kEscape);
         REQUIRE(game.state() == GameState::Paused);
         arrive(game);
-        CHECK(uploaded(GameView::kScreenPost));
+        CHECK(uploaded(GameView::postOf(GameState::Paused, kRunPost)));
         press(game, kConfirm); // resumed: the run's look is back
         arrive(game);
-        CHECK(uploaded(GameView::kPost));
+        CHECK(uploaded(kRunPost));
         game.endRun();
         REQUIRE(game.state() == GameState::GameOver);
         arrive(game);
-        CHECK(uploaded(GameView::kGameOverPost));
+        CHECK(uploaded(GameView::postOf(GameState::GameOver, kRunPost)));
         press(game, kConfirm); // retried: the run's look again
         REQUIRE(game.state() == GameState::Running);
         arrive(game);
-        CHECK(uploaded(GameView::kPost));
+        CHECK(uploaded(kRunPost));
+    }
+    SECTION("postOf: the run's look in a run, a screen's constant with the run's outline else") {
+        // A look no file has, so that every field tells where it came from.
+        constexpr engine::PostSettings run{.vignette = 0.11F,
+                                           .saturation = 1.22F,
+                                           .contrast = 0.93F,
+                                           .tint = math::Vec3(0.9F, 0.8F, 0.7F),
+                                           .outline = 0.37F,
+                                           .outlineStart = 7.0F,
+                                           .outlineEnd = 19.0F};
+        const engine::PostSettings running = GameView::postOf(GameState::Running, run);
+        CHECK(running.vignette == run.vignette);
+        CHECK(running.saturation == run.saturation);
+        CHECK(running.contrast == run.contrast);
+        CHECK(running.tint == run.tint);
+        CHECK(running.outline == run.outline);
+        CHECK(running.outlineStart == run.outlineStart);
+        CHECK(running.outlineEnd == run.outlineEnd);
+
+        for (const GameState state : {GameState::Menu, GameState::Paused, GameState::GameOver}) {
+            CAPTURE(static_cast<int>(state));
+            const engine::PostSettings& own =
+                state == GameState::GameOver ? GameView::kGameOverPost : GameView::kScreenPost;
+            const engine::PostSettings screen = GameView::postOf(state, run);
+            CHECK(screen.vignette == own.vignette); // its own picture
+            CHECK(screen.saturation == own.saturation);
+            CHECK(screen.contrast == own.contrast);
+            CHECK(screen.tint == own.tint);
+            CHECK(screen.outline == run.outline); // the run's line: it does not jump
+            CHECK(screen.outlineStart == run.outlineStart);
+            CHECK(screen.outlineEnd == run.outlineEnd);
+        }
+    }
+    SECTION("applyTuning: another look shows in the next frame, with no restart") {
+        const auto frame = [&] {
+            renderer.beginFrame(1280, 720, game.camera());
+            view.render(game, renderer);
+            (void)renderer.endFrame();
+        };
+        arrive(game);
+        frame();
+        REQUIRE(g.lastVignette == kRunPost.vignette);
+        const std::uint32_t seed = game.seed();
+        const float distance = game.distance();
+
+        game::GameTuning tuning = shippedTuning();
+        tuning.post.vignette = 0.2F;
+        tuning.post.saturation = 0.8F;
+        tuning.post.contrast = 1.4F;
+        tuning.post.outline = 1.0F;
+        tuning.post.outlineStart = 5.0F;
+        tuning.post.outlineEnd = 12.0F;
+        game.applyTuning(tuning);
+        frame();
+        CHECK(g.lastVignette == 0.2F);
+        CHECK(g.lastSaturation == 0.8F);
+        CHECK(g.lastContrast == 1.4F);
+        CHECK(g.lastOutline == 1.0F);
+        CHECK(g.lastOutlineStart == 5.0F);
+        CHECK(g.lastOutlineEnd == 12.0F);
+        CHECK(g.lastTint == math::Vec3(1.0F, 1.0F, 1.0F)); // no key for it: a run has no tint
+        CHECK(game.seed() == seed);                        // the same run, where it was
+        CHECK(game.distance() == distance);
+
+        // A screen keeps its own picture and takes the new line.
+        press(game, kEscape);
+        arrive(game);
+        frame();
+        CHECK(g.lastVignette == GameView::kScreenPost.vignette);
+        CHECK(g.lastSaturation == GameView::kScreenPost.saturation);
+        CHECK(g.lastTint == GameView::kScreenPost.tint);
+        CHECK(g.lastOutline == 1.0F);
+        CHECK(g.lastOutlineStart == 5.0F);
+        CHECK(g.lastOutlineEnd == 12.0F);
     }
     SECTION("a screen's picture steps back from the run's, and game over leans red") {
         // M4.17c: the panel carries the text, so the picture beside it only has to be calmer
@@ -1419,9 +1500,9 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         STATIC_CHECK(screen.y == screen.z);
         STATIC_CHECK(screen.x >= 0.5F);  // the scene is still there to look at
         STATIC_CHECK(screen.x <= 0.85F); // and plainly darker than the run's 1
-        STATIC_CHECK(GameView::kScreenPost.saturation < GameView::kPost.saturation);
+        STATIC_CHECK(GameView::kScreenPost.saturation < kRunPost.saturation);
         STATIC_CHECK(GameView::kScreenPost.saturation >= 0.5F); // in colour
-        STATIC_CHECK(GameView::kScreenPost.vignette >= GameView::kPost.vignette);
+        STATIC_CHECK(GameView::kScreenPost.vignette >= kRunPost.vignette);
 
         constexpr math::Vec3 over = GameView::kGameOverPost.tint;
         STATIC_CHECK(over.x > over.y); // a lean to red, not a red screen
@@ -1451,8 +1532,8 @@ TEST_CASE("A game frame goes through the off-screen target and one post pass", "
         game.update(kDt, Input{.toggleInspect = true}); // and the look is back with the run
         REQUIRE_FALSE(game.inspector().active());
         frame();
-        CHECK(g.lastVignette == GameView::kPost.vignette);
-        CHECK(g.lastSaturation == GameView::kPost.saturation);
+        CHECK(g.lastVignette == kRunPost.vignette);
+        CHECK(g.lastSaturation == kRunPost.saturation);
 
         game.endRun(); // the walk lifts a screen's picture as well, in any state
         game.update(kDt, Input{.toggleInspect = true});

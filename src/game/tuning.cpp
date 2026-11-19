@@ -103,6 +103,31 @@ std::string parseSpawnField(std::string_view field, std::string_view line, Spawn
     return "unknown spawn field '" + std::string(field) + "'";
 }
 
+std::string parsePostField(std::string_view field, std::string_view line,
+                           engine::PostSettings& post) {
+    // Saturation and contrast have no natural top; 2 is far past any look and catches a typo.
+    if (field == "vignette") {
+        return parseValue(line, post.vignette, "post.vignette", 0.0F, 1.0F);
+    }
+    if (field == "saturation") {
+        return parseValue(line, post.saturation, "post.saturation", 0.0F, 2.0F);
+    }
+    if (field == "contrast") {
+        return parseValue(line, post.contrast, "post.contrast", 0.0F, 2.0F);
+    }
+    if (field == "outline") {
+        return parseValue(line, post.outline, "post.outline", 0.0F, 1.0F);
+    }
+    if (field == "outlineStart") {
+        return parseValue(line, post.outlineStart, "post.outlineStart", 0.0F);
+    }
+    if (field == "outlineEnd") {
+        return parseValue(line, post.outlineEnd, "post.outlineEnd", 0.0F);
+    }
+
+    return "unknown post field '" + std::string(field) + "'";
+}
+
 std::string parseSkyField(std::string_view field, std::string_view line, SkyTuning& tuning) {
     if (field == "startTime") {
         return parseValue(line, tuning.startTime, "sky.startTime", 0.0F, 1.0F);
@@ -201,6 +226,9 @@ std::string parseLine(std::string_view line, GameTuning& tuning,
     if (section == "sky") {
         return parseSkyField(field, line, tuning.sky);
     }
+    if (section == "post") {
+        return parsePostField(field, line, tuning.post);
+    }
 
     return "unknown section '" + std::string(section) + "'";
 }
@@ -217,6 +245,11 @@ std::optional<GameTuning> parseTuning(std::string_view data, std::string_view na
             !reason.empty()) {
             return fail(name, lineNumber, reason);
         }
+    }
+    // The one rule across two lines, so it waits for the whole file: the shader fades the
+    // outline with a smoothstep over this range, which is undefined when it is empty.
+    if (tuning.post.outlineEnd <= tuning.post.outlineStart) {
+        return fail(name, lineNumber, "post.outlineEnd must be above post.outlineStart");
     }
     return tuning;
 }

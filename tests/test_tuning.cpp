@@ -4,6 +4,7 @@
 
 #include "engine/io/io.hpp"
 #include "engine/io/parsing.hpp"
+#include "engine/math/vec.hpp"
 #include "game/play/pattern.hpp"
 #include "game/tuning.hpp"
 #include "support/assets.hpp"
@@ -38,7 +39,11 @@ bool same(const GameTuning& a, const GameTuning& b) {
            a.generator.flatStart == b.generator.flatStart && a.light.outside == b.light.outside &&
            a.light.floor == b.light.floor && a.sky.dayLength == b.sky.dayLength &&
            a.sky.startTime == b.sky.startTime && a.spawn.openingMeters == b.spawn.openingMeters &&
-           a.spawn.difficultyWindow == b.spawn.difficultyWindow;
+           a.spawn.difficultyWindow == b.spawn.difficultyWindow &&
+           a.post.vignette == b.post.vignette && a.post.saturation == b.post.saturation &&
+           a.post.contrast == b.post.contrast && a.post.tint == b.post.tint &&
+           a.post.outline == b.post.outline && a.post.outlineStart == b.post.outlineStart &&
+           a.post.outlineEnd == b.post.outlineEnd;
 }
 
 // Parses `text` as "t.txt"; on failure returns the stderr line.
@@ -72,7 +77,13 @@ constexpr std::string_view kEveryKey = "player.laneEase 12\n"
                                        "sky.dayLength 90\n"
                                        "sky.startTime 0.5\n"
                                        "spawn.openingMeters 10\n"
-                                       "spawn.difficultyWindow 0.25\n";
+                                       "spawn.difficultyWindow 0.25\n"
+                                       "post.vignette 0.25\n"
+                                       "post.saturation 1.5\n"
+                                       "post.contrast 0.75\n"
+                                       "post.outline 1\n"
+                                       "post.outlineStart 8\n"
+                                       "post.outlineEnd 32\n";
 
 // The row glyphs of a parsed pattern, one token per row, as the file wrote them.
 std::string rowsOf(const game::Pattern& p) {
@@ -127,7 +138,14 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
         CHECK(t.sky.startTime == 0.5F);
         CHECK(t.spawn.openingMeters == 10.0F);
         CHECK(t.spawn.difficultyWindow == 0.25F);
-        CHECK(t.spawn.patterns.count == 0); // no pattern line, no pattern
+        CHECK(t.post.vignette == 0.25F);
+        CHECK(t.post.saturation == 1.5F);
+        CHECK(t.post.contrast == 0.75F);
+        CHECK(t.post.outline == 1.0F);
+        CHECK(t.post.outlineStart == 8.0F);
+        CHECK(t.post.outlineEnd == 32.0F);
+        CHECK(t.post.tint == math::Vec3(1.0F, 1.0F, 1.0F)); // no key: a run has no tint
+        CHECK(t.spawn.patterns.count == 0);                 // no pattern line, no pattern
         CHECK_FALSE(same(t, GameTuning{}));
     }
     SECTION("the last line wins when a key repeats") {
@@ -145,8 +163,18 @@ TEST_CASE("parseTuning: an empty file is the defaults, every key overrides its f
                                     "sky.dayLength 0\n" // the clock stopped
                                     "sky.startTime 0\n" // at midnight
                                     "spawn.openingMeters 0\n"
+                                    "post.vignette 0\n"     // no vignette
+                                    "post.saturation 0\n"   // gray
+                                    "post.contrast 0\n"     // flat
+                                    "post.outline 0\n"      // no line
+                                    "post.outlineStart 0\n" // fading from the eye on
                                     "pattern off 0 0 0 .J.\n");
         REQUIRE(r.tuning.has_value());
+        CHECK(r.tuning.value_or(GameTuning{}).post.vignette == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).post.saturation == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).post.contrast == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).post.outline == 0.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).post.outlineStart == 0.0F);
         CHECK(r.tuning.value_or(GameTuning{}).spawn.openingMeters == 0.0F);
         CHECK(r.tuning.value_or(GameTuning{}).spawn.patterns.items[0].weight == 0);
         CHECK(r.tuning.value_or(GameTuning{}).light.outside == 0.0F);
@@ -299,6 +327,58 @@ TEST_CASE("parseTuning rejects a bad line with name:line and leaves nothing behi
         REQUIRE(r.tuning.has_value());
         CHECK(r.tuning.value_or(GameTuning{}).sky.dayLength == 86400.0F);
         CHECK(r.tuning.value_or(GameTuning{}).sky.startTime == 1.0F);
+    }
+    SECTION("the look (M4.6d): shares in 0 to 1, grades in 0 to 2, distances of 0 or more") {
+        rejects(good + "post.vignette -0.1\n", "2");
+        rejects(good + "post.vignette 1.5\n", "2");
+        rejects(good + "post.vignette soft\n", "2");
+        rejects(good + "post.vignette\n", "2");
+        rejects(good + "post.vignette 0.5 0.6\n", "2");
+        rejects(good + "post.outline -0.1\n", "2");
+        rejects(good + "post.outline 1.1\n", "2");
+        rejects(good + "post.saturation -1\n", "2");
+        rejects(good + "post.saturation 13.5\n", "2"); // a slip of 1.35
+        rejects(good + "post.contrast -1\n", "2");
+        rejects(good + "post.contrast 11.5\n", "2");
+        rejects(good + "post.outlineStart -1\n", "2");
+        rejects(good + "post.outlineEnd -1\n", "2");
+        // A run has no tint, so there is no key for one; nor for anything else.
+        rejects(good + "post.tint 1 1 1\n", "2");
+        rejects(good + "post.blur 1\n", "2");
+        const ParseResult r = parse("post.vignette 1\npost.saturation 2\npost.contrast 2\n");
+        REQUIRE(r.tuning.has_value());
+        CHECK(r.tuning.value_or(GameTuning{}).post.vignette == 1.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).post.saturation == 2.0F);
+        CHECK(r.tuning.value_or(GameTuning{}).post.contrast == 2.0F);
+    }
+    SECTION("the outline's range: the end above the start, judged on the whole file") {
+        const auto refuses = [](std::string_view text, std::string_view lastLine) {
+            const ParseResult r = parse(text);
+            INFO(r.err);
+            CHECK_FALSE(r.tuning.has_value());
+            CHECK(mentions(r.err, std::string("t.txt:") + std::string(lastLine) +
+                                      ": post.outlineEnd must be above post.outlineStart"));
+        };
+        // Against the default of the other one: the start is 20 and the end 45.
+        refuses("post.outlineStart 50\n", "1");
+        refuses("post.outlineEnd 10\n", "1");
+        refuses("post.outlineStart 45\n", "1"); // equal is an empty range too
+        refuses("post.outlineStart 30\npost.outlineEnd 30\n", "2");
+        refuses("post.outlineStart 30\npost.outlineEnd 12\n", "2");
+        // Reported at the file's last line, wherever the two keys are.
+        refuses("post.outlineStart 50\nplayer.laneEase 9\n# the end\n", "3");
+        // The order of the two lines does not matter: only what the file ends up with.
+        for (const std::string_view text : {"post.outlineStart 50\npost.outlineEnd 60\n",
+                                            "post.outlineEnd 60\npost.outlineStart 50\n",
+                                            "post.outlineEnd 10\npost.outlineStart 5\n",
+                                            "post.outlineStart 5\npost.outlineEnd 10\n"}) {
+            const ParseResult r = parse(text);
+            INFO(text);
+            CHECK(r.tuning.has_value());
+            CHECK(r.err.empty());
+        }
+        // A line with another fault is reported first, at its own line.
+        CHECK(mentions(parse("post.outlineStart 50\nplayer.laneEase 0\n").err, "t.txt:2: bad"));
     }
     SECTION("the light levels are shares: 0 to 1, one number each") {
         rejects(good + "light.outside -0.1\n", "2");

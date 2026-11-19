@@ -39,6 +39,20 @@ sky.startTime 0.35
 # seconds; the length of a full day
 sky.dayLength 240
 
+# --- post: the run's look, applies from the next frame. The screens keep their own darker
+# picture and take the outline from here.
+# 0 no vignette, 1 corners black
+post.vignette 0.6
+# 0 gray, 1 unchanged, up to 2
+post.saturation 1.35
+# 1 unchanged, pivots on mid gray, up to 2
+post.contrast 1.15
+# the depth outline: 0 no line, 1 full line
+post.outline 0.5
+# m from the eye: the full line up to the start, none from the end on; the end above the start
+post.outlineStart 20
+post.outlineEnd 45
+
 # --- spawn: the window applies from the next frame, the opening from the next restart
 # m; nothing spawns nearer the start line than this
 spawn.openingMeters 30

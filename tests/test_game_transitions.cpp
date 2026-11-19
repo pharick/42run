@@ -14,6 +14,7 @@
 #include "game/play/input.hpp"
 #include "game/play/player.hpp"
 #include "game/rig/runner.hpp"
+#include "game/tuning.hpp"
 #include "game/view/game_view.hpp"
 #include "game/view/screens.hpp"
 #include "support/assets.hpp"
@@ -157,6 +158,12 @@ const Quad* faceOf(const std::vector<Quad>& quads) {
     const auto found = std::ranges::find_if(quads, [](const Quad& q) { return q.picture(); });
     return found == quads.end() ? nullptr : &*found;
 }
+
+// The three looks as shipped: the run's from the tuning's defaults (M4.6d), and the two screens'
+// with the run's outline.
+constexpr PostSettings kRunPost = game::GameTuning{}.post;
+const PostSettings kPauseLook = GameView::postOf(GameState::Paused, kRunPost);
+const PostSettings kOverLook = GameView::postOf(GameState::GameOver, kRunPost);
 
 // Where the plate rests: its bottom edge.
 constexpr float kPlateRest = Renderer::kCanvasHeight - screens::kRunTop - screens::kRunPlateHeight;
@@ -447,16 +454,16 @@ TEST_CASE("GameView: the look is the two states' blended by the transition",
     };
 
     SECTION("the three looks differ, or there would be nothing to see") {
-        STATIC_CHECK(GameView::kPost.vignette != GameView::kScreenPost.vignette);
-        STATIC_CHECK(GameView::kPost.vignette != GameView::kGameOverPost.vignette);
+        STATIC_CHECK(kRunPost.vignette != GameView::kScreenPost.vignette);
+        STATIC_CHECK(kRunPost.vignette != GameView::kGameOverPost.vignette);
     }
     SECTION("pause and resume") {
         game.update(kStep, kEscape);
         (void)stage.frame();
-        CHECK(sameLook(uploaded(), GameView::kPost)); // the step of the change: still the run's
-        CHECK(follows(GameView::kPost, GameView::kScreenPost));
+        CHECK(sameLook(uploaded(), kRunPost)); // the step of the change: still the run's
+        CHECK(follows(kRunPost, kPauseLook));
         game.update(kStep, kConfirm);
-        CHECK(follows(GameView::kScreenPost, GameView::kPost));
+        CHECK(follows(kPauseLook, kRunPost));
     }
     SECTION("game over, after the fall, and the retry") {
         game.endRun();
@@ -466,11 +473,11 @@ TEST_CASE("GameView: the look is the two states' blended by the transition",
         }
         REQUIRE(game.transition() == 0.0F);
         (void)stage.frame();
-        CHECK(sameLook(uploaded(), GameView::kPost));
-        CHECK(follows(GameView::kPost, GameView::kGameOverPost));
+        CHECK(sameLook(uploaded(), kRunPost));
+        CHECK(follows(kRunPost, kOverLook));
         game.update(kStep, kConfirm);
         REQUIRE(game.state() == GameState::Running);
-        CHECK(follows(GameView::kGameOverPost, GameView::kPost));
+        CHECK(follows(kOverLook, kRunPost));
     }
     SECTION("the orbit walk snaps to no post at all, whatever is on its way") {
         game.update(kStep, kEscape);

@@ -100,8 +100,8 @@ void applyAtmosphere(const Game& game, engine::Renderer& renderer, const SkyStat
         .sky = sky.colors,
         .fogStart = GameView::kFogStart,
         .fogEnd = GameView::kFogEnd,
-        .post = engine::mix(GameView::postOf(game.previousState()), GameView::postOf(game.state()),
-                            arrived),
+        .post = engine::mix(GameView::postOf(game.previousState(), game.postTuning()),
+                            GameView::postOf(game.state(), game.postTuning()), arrived),
     });
 }
 
@@ -160,18 +160,15 @@ void GameView::render(const Game& game, engine::Renderer& renderer, float alpha)
     submitWireframes(game, renderer);
 }
 
-const engine::PostSettings& GameView::postOf(GameState state) noexcept {
-    switch (state) {
-    case GameState::Running:
-        return kPost;
-    case GameState::Menu:
-    case GameState::Paused:
-        return kScreenPost;
-    case GameState::GameOver:
-        return kGameOverPost;
-    default:
-        return kPost;
+engine::PostSettings GameView::postOf(GameState state, const engine::PostSettings& run) noexcept {
+    if (state == GameState::Running) {
+        return run;
     }
+    engine::PostSettings screen = state == GameState::GameOver ? kGameOverPost : kScreenPost;
+    screen.outline = run.outline;
+    screen.outlineStart = run.outlineStart;
+    screen.outlineEnd = run.outlineEnd;
+    return screen;
 }
 
 void GameView::submitChunks(const Game& game, engine::Renderer& renderer, float outside,

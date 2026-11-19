@@ -1862,3 +1862,23 @@ keeps its 0.3 m on purpose: every clearance and every scripted run of M4.23 is m
 with it, and a coin that is easier to take than it looks is the kind way round. The coin
 mark on the run hud is its own shape and did not change.
 
+**2026-11-19 note (M4.6d, built):** briefed, then written by Claude on request ("do all
+step for me"), the parser lines included, which the plan had marked as the user's. One
+thing the plan's line did not say: the run's look could not stay in the view. It was
+`GameView::kPost`, and `GameTuning` is state, which includes nothing from `view/`. So the
+default lives in `GameTuning::post` itself and `kPost` is gone; the view asks the game
+(`Game::postTuning()`). `postOf` became `postOf(state, run)` and returns a value, since a
+screen's look is now put together: its own constant with the run's outline. The two
+constants lost their `.outline = 0.5`. Ranges: the vignette and the outline 0 to 1;
+saturation and contrast 0 to 2, a top chosen only to catch a slip like 13.5 for 1.35; the
+two distances 0 or more. The outline's end above its start is the parser's first rule
+across two lines: `post.frag` fades the line with a smoothstep over that range, undefined
+when it is empty. It is checked after the last line and reported there, so the order of
+the two keys in the file does not matter. Seen on the real program: with the game running
+on a copy of the file, `post.vignette 1` and `post.saturation 0.2` saved over it turned
+the picture gray with black corners on the next frame, the run going on (33 m, then
+47 m); then `post.vignette 7` printed `tuning.txt:45: bad post.vignette` once and the
+gray look stayed. Tests: the six keys, their ranges and the cross rule in
+`test_tuning.cpp`, where the shipped file is still held to the defaults; `postOf` over a
+made-up look and `applyTuning` reaching the next frame in `test_game_view.cpp`.
+

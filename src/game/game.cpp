@@ -93,6 +93,7 @@ void Game::applyTuning(const GameTuning& tuning) {
     difficultyTuning_ = tuning.difficulty;
     skyTuning_ = tuning.sky;
     lightTuning_ = tuning.light;
+    postTuning_ = tuning.post;
 }
 
 void Game::update(float deltaTime, const Input& input) {
@@ -357,6 +358,10 @@ const LightTuning& Game::lightTuning() const noexcept {
     return lightTuning_;
 }
 
+const engine::PostSettings& Game::postTuning() const noexcept {
+    return postTuning_;
+}
+
 void Game::advanceRun(float deltaTime, const PlayInput& input) {
     runTime_ += deltaTime;
     if (skyTuning_.dayLength > 0.0F) {
@@ -491,7 +496,7 @@ Game::Game(ChunkLibrary chunkLibrary, Kit kit, RunnerRig runnerRig, KittenRig ki
       kittenRig_{kittenRig}, collectibles_{collectibles}, obstacles_{obstacles},
       chunkPool_{chunkLibrary_.withTag(kKitTag)}, generator_{chunkPool_, seed, tuning.generator},
       player_{tuning.player}, difficultyTuning_{tuning.difficulty}, skyTuning_{tuning.sky},
-      lightTuning_{tuning.light}, narrator_{std::move(narrator)} {
+      lightTuning_{tuning.light}, postTuning_{tuning.post}, narrator_{std::move(narrator)} {
     loadRun(seed); // state_ starts as Menu: the first run waits behind it
     narrator_.raise(StoryEvent::Menu);
 }
