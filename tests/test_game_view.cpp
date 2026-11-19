@@ -8,6 +8,7 @@
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
 #include "engine/render/camera.hpp"
+#include "engine/render/passes/texture_units.hpp"
 #include "engine/render/renderer.hpp"
 #include "game/game.hpp"
 #include "game/play/difficulty.hpp"
@@ -955,6 +956,35 @@ TEST_CASE("The run hud shows the distance while the run goes", "[game][assets]")
     CHECK(game.distance() < 1.0F);
     CHECK(game.score() == 0);
     CHECK(uiQuads() == runHudQuads(0, 0) + speechQuads(game)); // back to "0 m" and "0"
+}
+
+// ------------------------------------------------------------------ M4.11b: the skyline
+TEST_CASE("GameView hands the sky's skyline to the renderer: its unit, and the hour's windows",
+          "[game][assets]") {
+    fakegl::install();
+    Renderer renderer = makeRenderer();
+    // The clock stopped at one hour: what the frame shows is that hour's sky.
+    const auto lightsAt = [&](float hour) {
+        game::GameTuning tuning = shippedTuning();
+        tuning.sky.startTime = hour;
+        tuning.sky.dayLength = 0.0F;
+        const Game game = makeGame(7, tuning);
+        const GameView view = makeView(game);
+        g.lastSkylineLights = -1.0F;
+        g.lastSkylineUnit = -1;
+        renderer.beginFrame(1280, 720, game.camera());
+        view.render(game, renderer);
+        (void)renderer.endFrame();
+        return g.lastSkylineLights;
+    };
+
+    CHECK(lightsAt(0.5F) == 0.0F); // noon: the windows are dark
+    CHECK(g.lastSkylineUnit == engine::kSkylineTextureUnit);
+    CHECK(lightsAt(0.0F) == 1.0F); // midnight: all of them
+    const float dusk = lightsAt(0.75F);
+    CHECK(dusk > 0.0F);
+    CHECK(dusk < 0.5F);
+    CHECK(dusk == game::skyAt(0.75F).colors.skylineLights);
 }
 
 // ------------------------------------------------------------------ M4.10: daylight per slot

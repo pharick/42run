@@ -13,9 +13,9 @@ an outline and a color grade, a fall when a run ends, and the menu, pause and ga
 as panels in a distance-field font, with a best distance. Mint, the narrator, speaks from a
 portrait and a speech bubble; coins lie in lines that rise over the obstacles; a jump that
 comes down on an obstacle is a stumble, not a crash; a change of screen slides in; and on the
-menu she waits facing the camera, the kitten at her feet. Still open: a skyline behind the
-windows, and packaging. The last tag is `v0.2-mandatory`: every mandatory element of the
-subject, on colored cubes.
+menu she waits facing the camera, the kitten at her feet. The Bangkok skyline stands on the
+horizon, coloured by the hour, with lit windows at night. Still open: packaging. The last tag
+is `v0.2-mandatory`: every mandatory element of the subject, on colored cubes.
 The milestones and their "done when" checks are in [PLAN.md](PLAN.md), with the subject
 checklist and the feature behind each line as its appendix; how each finished step was really
 built is in [docs/HISTORY.md](docs/HISTORY.md).

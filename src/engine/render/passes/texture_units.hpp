@@ -12,5 +12,6 @@ inline constexpr int kSceneColorTextureUnit{2}; // the off-screen target's color
 inline constexpr int kSceneDepthTextureUnit{3}; // the off-screen target's depth
 inline constexpr int kUiFontMapTextureUnit{4};
 inline constexpr int kUiPictureMapTextureUnit{5};
+inline constexpr int kSkylineTextureUnit{6}; // the sky pass' skyline mask
 
 } // namespace engine

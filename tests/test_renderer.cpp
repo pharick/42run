@@ -87,8 +87,8 @@ TEST_CASE("Renderer::create loads four shader programs, the palette, the mask an
         const std::optional<Renderer> renderer = Renderer::create(root);
         CHECK(renderer.has_value());
         CHECK(g.livePrograms.size() == 4); // objects + sky + post + ui
-        // palette + emissive light mask + font atlas + picture atlas (M4.18a)
-        CHECK(g.liveTextures.size() == 4);
+        // palette + emissive light mask + skyline mask (M4.11b) + font atlas + picture atlas
+        CHECK(g.liveTextures.size() == 5);
         CHECK(g.liveFramebuffers.empty()); // the target waits for the first frame's size
     }
     SECTION("fails cleanly when the assets are missing") {
@@ -138,9 +138,9 @@ TEST_CASE("Renderer::create loads four shader programs, the palette, the mask an
         const TempDir dir;
         fs::create_directories(dir.path() / "shaders");
         fs::create_directories(dir.path() / "images");
-        for (const char* file :
-             {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
-              "shaders/sky.frag", "images/palette.bmp", "images/emissive_light_mask.bmp"}) {
+        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+                                 "shaders/sky.frag", "images/palette.bmp",
+                                 "images/emissive_light_mask.bmp", "images/skyline.bmp"}) {
             fs::copy_file(root / file, dir.path() / file);
         }
 
@@ -157,9 +157,10 @@ TEST_CASE("Renderer::create loads four shader programs, the palette, the mask an
         const TempDir dir;
         fs::create_directories(dir.path() / "shaders");
         fs::create_directories(dir.path() / "images");
-        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
-                                 "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag",
-                                 "images/palette.bmp", "images/emissive_light_mask.bmp"}) {
+        for (const char* file :
+             {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+              "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag", "images/palette.bmp",
+              "images/emissive_light_mask.bmp", "images/skyline.bmp"}) {
             fs::copy_file(root / file, dir.path() / file);
         }
 
@@ -170,8 +171,9 @@ TEST_CASE("Renderer::create loads four shader programs, the palette, the mask an
         CHECK(g.livePrograms.empty());
         CHECK(g.liveTextures.empty());
     }
-    SECTION("fails cleanly when only the font atlas is missing, naming it") {
-        // M4.17b: the four programs and two textures made before the failure must go again.
+    SECTION("fails cleanly when only the skyline mask is missing, naming it") {
+        // M4.11b: the sky's shaders are there and its picture is not. The programs and the
+        // textures made before the failure must go again.
         const TempDir dir;
         fs::create_directories(dir.path() / "shaders");
         fs::create_directories(dir.path() / "images");
@@ -179,6 +181,26 @@ TEST_CASE("Renderer::create loads four shader programs, the palette, the mask an
              {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
               "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag", "shaders/ui.vert",
               "shaders/ui.frag", "images/palette.bmp", "images/emissive_light_mask.bmp"}) {
+            fs::copy_file(root / file, dir.path() / file);
+        }
+
+        const CaptureStderr err;
+        const std::optional<Renderer> renderer = Renderer::create(dir.path());
+        CHECK_FALSE(renderer.has_value());
+        CHECK(err.str().find("skyline.bmp") != std::string::npos);
+        CHECK(std::ranges::count(err.str(), '\n') == 1); // loadBmp's line and no second one
+        CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
+    }
+    SECTION("fails cleanly when only the font atlas is missing, naming it") {
+        // M4.17b: the four programs and two textures made before the failure must go again.
+        const TempDir dir;
+        fs::create_directories(dir.path() / "shaders");
+        fs::create_directories(dir.path() / "images");
+        for (const char* file : {"shaders/objects.vert", "shaders/objects.frag", "shaders/sky.vert",
+                                 "shaders/sky.frag", "shaders/post.vert", "shaders/post.frag",
+                                 "shaders/ui.vert", "shaders/ui.frag", "images/palette.bmp",
+                                 "images/emissive_light_mask.bmp", "images/skyline.bmp"}) {
             fs::copy_file(root / file, dir.path() / file);
         }
 

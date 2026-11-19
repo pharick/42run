@@ -1964,3 +1964,51 @@ kept out of the shadow pass for the other. What is open is the skyline of M4.11b
 packaging of M5. The same day the parent box of M4.18 was ticked: its four parts had been
 done since M4.24, and the box had been left open by oversight.
 
+**2026-11-19 note (M4.11b, the picture):** the plan had the skyline as meshes: low-poly
+towers from `kitgen.py`, a pass of their own, a larger far plane and a parallax factor.
+The user proposed a picture from an image generator, and that is the better way: the sky
+shader reads it by the direction of the ray, so there is no geometry, no second pass and
+no far plane to move. Claude wrote the generator's brief (kept in `docs/skyline/README.md`)
+and the user came back with the picture the same hour, three tones on white, 2172 by 724.
+It is a mask and not a painting because the sky runs from midnight blue to a dusk orange:
+`tools/skyline.py` writes everything built into red, the near row into green and lit
+windows into blue, and the shader is to colour them from the sky of the hour. The picture
+needed three kinds of cleaning, all in the tool: its gray has noise round it, so the tones
+are read through two ramps with flat ends; the generator drew thin light lines inside the
+temple roofs and a hairline of white round a temple that stands before a tower, which a
+closing of a few pixels fills (nine for the near row, where the lines cross, five for the
+rest, so the notch of the MahaNakhon tower stays); and the ground at the two ends sat a
+row apart, so the last sixteen columns at each end are eased to one profile and the strip
+repeats exactly. The windows are not in the picture: a grid of cells over the solid far
+walls, lit by a hash of the cell and not by a random generator, so every machine writes
+the same file. The strip is 90 degrees by 15: the camera sees 40 degrees to each side, so
+the repeat begins just outside a 16:9 window, and the tallest tower stands at about 14
+degrees of the 19 the camera sees above the horizon. Tests: `test_skyline.cpp` on the
+file. The pass and the shader are part b, the user's.
+
+**2026-11-19 note (M4.11b, the pass and the shader):** written by Claude on request
+("implement this step for me", the step being the pass and the shader, so `sky.frag` with
+it). `SkyPass` owns the mask as a third texture of the frame's passes, on unit 6, read
+linear, since it is magnified on screen. The shader finds the strip by the ray: the angle
+round the vertical axis, `atan(ray.x, -ray.z)`, 0 down the track and growing to the right,
+over 90 degrees plus a half and through `fract`, so the picture's middle is straight
+ahead and it repeats four times round; the elevation over 15 degrees. The texture clamps
+at its edges and has no mipmaps, so the wrap in the shader costs nothing: the tool made
+the two ends equal. The colours are the sky's own, which is what makes one picture serve
+every hour: the far row half way from the horizon colour to the ground colour and never
+quite solid, the near row the ground colour a little darker. Both come out of nothing
+over the lowest fifth of the strip: far geometry fogs to the horizon colour, so buildings
+that began at full strength on the horizon would float on a line. How much the windows
+glow is a fourth value of `engine::Sky`, set in the sky's four keyframes and blended like
+the colours: 0 at noon, a quarter at dawn and dusk, 1 at midnight. Deriving it from the
+outside light was the first thought; a keyframe value is one number to tune and needs no
+curve. Seen on the real program at noon, dusk and midnight with the clock stopped: hazy
+blue towers with Wat Arun darker before them; black shapes on orange with the first
+windows lit; dark shapes with the towers' windows glowing. The repeat begins about 45
+degrees to each side and a 16:9 window sees 40, so it is out of the picture; a much wider
+window would see the bare ground at the strip's ends. Tests: the pass' uploads and its
+unit, the shader's declarations and its two angles against the tool's, the lights by the
+hour in `test_sky.cpp`, the view handing them on, and a renderer that fails cleanly
+without the mask. The fakes' uniform table grew by two names. The skyline closes the
+planned work of M4; what is left is packaging.
+

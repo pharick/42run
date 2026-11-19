@@ -30,9 +30,11 @@ and scaffolds glue only.
   M4.18d). A change of screen blends the look and slides the interface, and the screen's
   keys wait for it (M4.25, which took in M4.6e).
   The run's look is six keys of the tuning file (M4.6d).
-  Open: M4.11b. Optional: M4.6f, M4.9, M4.13. Ideas for later, not planned: M4.3, M4.4.
+  The Bangkok skyline stands on the horizon, coloured by the hour (M4.11b).
+  Open: nothing planned. Optional: M4.6f, M4.9, M4.13. Ideas for later, not planned: M4.3,
+  M4.4.
 - **M5** has not started.
-- 54 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
+- 55 test suites. CI builds and tests with GCC on Linux, MSVC on Windows (with clang-tidy) and
   AppleClang on macOS, and runs a lint job.
 - How each finished step was really built is in [docs/HISTORY.md](docs/HISTORY.md), under the
   step's number. This file holds the plan lines and what is still to do.
@@ -41,8 +43,7 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-2. **M5 Packaging**, then the evaluation README.
+1. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
@@ -183,12 +184,12 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  │  └─ view/       game_view, mesh_registry, screens, portraits
 │  ├─ app/           options, frame_reporter, best_distance
 │  └─ main.cpp
-├─ tests/            test_<topic>.cpp, 54 suites; support/ (the shared fake GL, the renderer
+├─ tests/            test_<topic>.cpp, 55 suites; support/ (the shared fake GL, the renderer
 │                    tests' fake, interface quad capture, uniform names, approximate matchers,
 │                    shipped assets, game harness, rig helpers, temp dir, stderr capture,
 │                    allocation counter, fixture paths); fixtures/
 ├─ docs/             HISTORY.md (the as-built notes), the concept image, the four interface
-│                    mockups, portraits/ (the eight faces of M4.18)
+│                    mockups, portraits/ (the eight faces of M4.18), skyline/ (M4.11b)
 └─ .github/workflows/ci.yml
 ```
 
@@ -674,9 +675,29 @@ pooling, interleaved vs separate vertex buffers.
   - Pitfalls: indoors the corridor's end fades to the horizon color, orange at dusk: decide
     whether that reads as haze. From `sky_walk` the camera looks down: the gradient continues
     below the horizon.
-- [ ] **M4.11b Skyline backdrop.** Low-poly tower and temple silhouettes from `kitgen.py` in
-      their own pass, larger far plane, a parallax factor so they drift. It is also what the
-      glass walls and the window walls will show: today only sky.
+- [x] **M4.11b Skyline backdrop.** A picture on the horizon, read by the sky shader: what
+      the glass walls and the window walls show, today only sky. First planned as low-poly
+      towers from `kitgen.py` in a pass of their own, with a larger far plane and a parallax
+      factor; a picture needs none of the three, and a city straight ahead of a straight run
+      does not drift.
+  - [x] **a. The picture and its mask** (Claude's). `docs/skyline/source.png`, a flat
+        Bangkok skyline drawn by an image generator from the brief beside it: a far row of
+        towers in gray, a near row of temples in black. `tools/skyline.py` makes
+        `assets/images/skyline.bmp` of it, 2048 by 341: red is everything built, green the
+        near row, blue the lit windows of the towers. A mask and not a painting, because
+        the sky's colours change through the day. The strip is 90 degrees of horizon by 15
+        up, its middle down the track, and its two ends meet.
+  - [x] **b. The pass and the shader** (written by Claude on request, `sky.frag` included;
+        tests too). `SkyPass` loads the mask on `kSkylineTextureUnit`, and `sky.frag` reads
+        it by the ray: across by the angle round the vertical axis over 90 degrees, wrapped;
+        up by the elevation over 15 degrees. The far row is half way from the horizon colour
+        to the ground colour, the near row the ground colour a little darker, and both come
+        out of the haze over the lowest fifth of the strip, where the scene's fog ends in the
+        horizon colour. `engine::Sky::skylineLights` is how much the windows glow; it is a
+        value of the sky's keyframes: 0 at noon, a quarter at dawn and dusk, 1 at midnight.
+        **Done when** the skyline stands on the horizon at every hour of the day cycle, shows
+        through the glass walls, has no seam where it repeats, and its windows come on at
+        night.
 - [x] **M4.12 Transparent glass** (`wall_glass`, `railing`, the turnstile flaps: the `glass`
       swatch; the `wall_window` pane is `screen_glow`, emissive, a separate decision).
       After M4.11: glass before sky only shows the clear color behind `open_space`'s twelve

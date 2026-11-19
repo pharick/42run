@@ -61,6 +61,10 @@ run_add_test(test_bmp test_bmp.cpp ASSETS LIBS platform)
 # and that no cell bleeds into the next.
 run_add_test(test_portraits test_portraits.cpp ASSETS LIBS platform)
 
+# M4.11b: the skyline mask tools/skyline.py makes: its size, the three masks in its channels,
+# the empty top, the ends that meet and the windows on the far towers only.
+run_add_test(test_skyline test_skyline.cpp ASSETS LIBS platform)
+
 # M4.18c: the parser of assets/story.txt (what Mint says): the grammar, each diagnostic, the
 # two-lines-an-event rule, and the shipped file with every line measured against the bubble.
 run_add_test(test_story test_story.cpp ASSETS LIBS game platform)

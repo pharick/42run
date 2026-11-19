@@ -2,7 +2,8 @@
 
 The generators, in the order they depend on each other: kitgen.py (meshes, palette, mask,
 kit.json), json2kit.py (kit.txt), png2bmp.py (the two BMPs), json2chunk.py (the chunks and the
-test fixtures), fontgen.py (the interface font), portraits.py (the portrait atlas). Everything
+test fixtures), fontgen.py (the interface font), portraits.py (the portrait atlas), skyline.py
+(the skyline mask). Everything
 under assets/ and tests/fixtures/chunks/ is theirs except the hand-written files named in
 HAND_WRITTEN.
 
@@ -34,6 +35,7 @@ STEPS = (
     "json2chunk.py",
     "fontgen.py",
     "portraits.py",
+    "skyline.py",
 )
 ROOTS = (ASSETS, REPO / "tests" / "fixtures" / "chunks")
 # Written by hand, relative to assets/: the generators' sources and what no tool makes.

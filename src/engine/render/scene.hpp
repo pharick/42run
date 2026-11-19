@@ -18,11 +18,15 @@ struct PointLight {
     float radius{0.0F};  // m, reach
 };
 
-/** The sky's three colors, linear rgb; the horizon is also the fog color. */
+/**
+ * The sky's three colors, linear rgb; the horizon is also the fog color. The skyline on the
+ * horizon takes its colors from them, and its windows glow by `skylineLights`.
+ */
 struct Sky {
-    math::Vec3 zenith;  // straight up
-    math::Vec3 horizon; // at eye level
-    math::Vec3 ground;  // below the horizon
+    math::Vec3 zenith;         // straight up
+    math::Vec3 horizon;        // at eye level
+    math::Vec3 ground;         // below the horizon
+    float skylineLights{0.0F}; // 0 by day, 1 at night
 };
 
 /** What the post pass does to the finished scene; the defaults change nothing. */

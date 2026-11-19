@@ -56,6 +56,8 @@ using uniforms::kLocSaturation;
 using uniforms::kLocScene;
 using uniforms::kLocSkyGround;
 using uniforms::kLocSkyHorizon;
+using uniforms::kLocSkyline;
+using uniforms::kLocSkylineLights;
 using uniforms::kLocSkyZenith;
 using uniforms::kLocTint;
 using uniforms::kLocViewProjection;
@@ -111,6 +113,8 @@ struct State {
     math::Vec3 lastSkyZenith;             // the last uSkyZenith upload
     math::Vec3 lastSkyHorizon;            // the last uSkyHorizon upload
     math::Vec3 lastSkyGround;             // the last uSkyGround upload
+    int lastSkylineUnit{-1};              // the last uSkyline upload: the mask's texture unit
+    float lastSkylineLights{-1.0F};       // the last uSkylineLights upload
     // The glass pass (M4.12): blending on and depth writes off around the blended draws.
     bool blend{false};          // GL_BLEND as Enable/Disable left it
     bool depthMask{true};       // what the last DepthMask set
@@ -198,6 +202,9 @@ inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
     if (location == kLocDepth) {
         g.lastDepthUnit = v0;
     }
+    if (location == kLocSkyline) {
+        g.lastSkylineUnit = v0;
+    }
     if (location == kLocBrightnessZoneCount) {
         g.brightnessZoneCounts.push_back(v0);
     }
@@ -223,6 +230,8 @@ inline void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
         g.lastOutlineEnd = v0;
     } else if (location == kLocOutlineStrength) {
         g.lastOutline = v0;
+    } else if (location == kLocSkylineLights) {
+        g.lastSkylineLights = v0; // the sky's: `floats` stays the objects program's
     } else {
         g.floats.emplace_back(location, v0);
     }

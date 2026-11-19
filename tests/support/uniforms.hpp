@@ -68,12 +68,15 @@ inline constexpr GLint kLocUiSpread{42};
 inline constexpr GLint kLocUiWeight{43};
 // The picture mode (M4.18a).
 inline constexpr GLint kLocUiPictureMap{44};
+// sky.frag's skyline (M4.11b).
+inline constexpr GLint kLocSkyline{45};
+inline constexpr GLint kLocSkylineLights{46};
 
 /** A uniform's name in the shader and its location here. */
 using Entry = std::pair<std::string_view, GLint>;
 
 /** The scene's programs: objects, sky and post. */
-inline constexpr std::array<Entry, 30> kScene{{
+inline constexpr std::array<Entry, 32> kScene{{
     {"uPalette", kLocPalette},
     {"uEmissiveLightMask", kLocEmissiveLightMask},
     {"uViewProjectionMatrix", kLocViewProjection},
@@ -93,6 +96,8 @@ inline constexpr std::array<Entry, 30> kScene{{
     {"uSkyZenith", kLocSkyZenith},
     {"uSkyHorizon", kLocSkyHorizon},
     {"uSkyGround", kLocSkyGround},
+    {"uSkyline", kLocSkyline},
+    {"uSkylineLights", kLocSkylineLights},
     {"uScene", kLocScene},
     {"uVignette", kLocVignette},
     {"uSaturation", kLocSaturation},

@@ -17,7 +17,8 @@ a quick software raster for a sanity check. The commands, in the order to run th
 
 Beside the kit this directory holds what else the game loads: `shaders/` (four programs, see
 "Shaders and passes"), `fonts/` (the interface font), `images/` (the palette and the mask,
-and the interface's picture atlas `portraits.bmp` with Mint's eight faces, all BMP),
+the interface's picture atlas `portraits.bmp` with Mint's eight faces, and `skyline.bmp`, the
+three masks of the Bangkok skyline the sky shader colours by the hour, all BMP),
 `tuning.txt` (every number that shapes a run, reloaded on save) and `story.txt` (what Mint
 says: one line per entry, `<event> <face> <text>`, its grammar in the file's head; the
 narrator picks from it by the run's seed, M4.18c).
@@ -253,6 +254,17 @@ The three colors and the outside light level come from one function of the time 
 (`game::skyAt`, four keyframes: night, dawn, day, dusk), so the sky, the fog and the daylight in
 the rooms change together.
 
+**The skyline (M4.11b).** On the horizon stands the Bangkok skyline, read from
+`images/skyline.bmp` by the direction of the ray: across by the angle round the vertical
+axis over 90 degrees, with the strip's middle straight down the track, wrapped so it repeats
+four times round; up by the elevation over 15 degrees. The file is three masks (red
+everything built, green the near row of temples, blue lit windows), made by
+`tools/skyline.py` from the picture in `docs/skyline/`. The shader colours them from the sky
+of the hour: the far row half way from the horizon colour to the ground colour, the near row
+the ground colour a little darker, both coming out of the haze over the lowest fifth of the
+strip, because the scene's fog ends in the horizon colour. `uSkylineLights` (0 by day, 1 at
+night, from `engine::Sky`) turns the windows on.
+
 `preview.py` uses the same toon ramp, so its PNGs are a fair prediction of the in-game look.
 
 ## Interface font (`fonts/`, M4.17b)
@@ -292,7 +304,6 @@ Barlow Condensed is under the SIL Open Font License 1.1: `fonts/OFL.txt`.
 
 * Animated screens, Thai pattern trims (a `lai thai` strip
   texture would be the one real texture worth painting).
-* A skyline behind the windows (M4.11b).
 * Curved scenery, on purpose: the style reads better all-boxy. Only the rigs' joints are domes.
 
 Next step when you want more: open a piece module (`tools/kit_campus.py` is the latest), copy a

@@ -66,6 +66,8 @@ using uniforms::kLocSaturation;
 using uniforms::kLocScene;
 using uniforms::kLocSkyGround;
 using uniforms::kLocSkyHorizon;
+using uniforms::kLocSkyline;
+using uniforms::kLocSkylineLights;
 using uniforms::kLocSkyZenith;
 using uniforms::kLocTint;
 using uniforms::kLocUiBorder;
@@ -86,6 +88,10 @@ using uniforms::kLocUiWeight;
 using uniforms::kLocViewProjection;
 using uniforms::kLocVignette;
 
+/** True for the sky's skyline sampler and its lights (M4.11b), recorded apart like its colors. */
+constexpr bool isSkylineSetting(GLint location) {
+    return location == kLocSkyline || location == kLocSkylineLights;
+}
 /** True for the three sky colors: recorded apart, so `vec3s` stays the objects program's. */
 constexpr bool isSkyColor(GLint location) {
     return location >= kLocSkyZenith && location <= kLocSkyGround;
@@ -190,6 +196,7 @@ struct FakeGl {
     std::vector<std::pair<GLint, std::array<float, 16>>> mat4s;
     std::vector<std::pair<GLint, std::array<float, 3>>> vec3s;     // the objects program's
     std::vector<std::pair<GLint, std::array<float, 3>>> skyColors; // the sky program's three
+    std::vector<std::pair<GLint, float>> skylineUploads; // its skyline: the unit, the lights
     std::vector<std::pair<GLint, int>> ints;
     std::vector<std::pair<GLint, float>> floats;
     std::vector<PostUpload> postUploads; // the post pass's settings, in call order
@@ -259,6 +266,8 @@ inline void APIENTRY fakeUniform1i(GLint location, GLint v0) {
                                .value = {static_cast<float>(v0), 0.0F, 0.0F, 0.0F},
                                .program = g.currentProgram,
                                .draws = g.draws.size()});
+    } else if (isSkylineSetting(location)) {
+        g.skylineUploads.emplace_back(location, static_cast<float>(v0));
     } else {
         g.ints.emplace_back(location, v0);
     }
@@ -273,6 +282,8 @@ inline void APIENTRY fakeUniform1f(GLint location, GLfloat v0) {
                                .value = {v0, 0.0F, 0.0F, 0.0F},
                                .program = g.currentProgram,
                                .draws = g.draws.size()});
+    } else if (isSkylineSetting(location)) {
+        g.skylineUploads.emplace_back(location, v0);
     } else {
         g.floats.emplace_back(location, v0);
     }
@@ -637,6 +648,7 @@ inline void clearRecording() {
     g.mat4s.clear();
     g.vec3s.clear();
     g.skyColors.clear();
+    g.skylineUploads.clear();
     g.ints.clear();
     g.vec3Arrays.clear();
     g.vec4Arrays.clear();

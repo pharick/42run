@@ -86,6 +86,36 @@ TEST_CASE("skyAt: the outside light is full at noon and never out at night", "[g
     CHECK(darkest > 0.15F);
 }
 
+// M4.11b: the skyline's windows. They are a field of the sky's colors, so the view hands them
+// to the renderer with the rest.
+TEST_CASE("skyAt: the skyline's windows are dark at noon, lit at midnight, coming on at dusk",
+          "[game][sky]") {
+    CHECK(skyAt(kNoon).colors.skylineLights == 0.0F);
+    CHECK(skyAt(kMidnight).colors.skylineLights == 1.0F);
+    CHECK(skyAt(kDusk).colors.skylineLights > 0.0F); // the first ones are on
+    CHECK(skyAt(kDusk).colors.skylineLights < 0.5F);
+    CHECK(skyAt(kDawn).colors.skylineLights == skyAt(kDusk).colors.skylineLights);
+
+    // In 0..1 at every hour; never brighter in the afternoon than later that evening.
+    float before = skyAt(kNoon).colors.skylineLights;
+    bool onlyRises = true;
+    for (int i = 0; i <= 500; ++i) {
+        const float lights = skyAt(kNoon + (static_cast<float>(i) / 1000.0F)).colors.skylineLights;
+        CHECK(lights >= 0.0F);
+        CHECK(lights <= 1.0F);
+        onlyRises = onlyRises && lights >= before;
+        before = lights;
+    }
+    CHECK(onlyRises);
+    // Blended like the colors: half way from dusk to midnight is half way between the two.
+    const float half = skyAt(0.5F * (kDusk + 1.0F)).colors.skylineLights;
+    CHECK_THAT(half,
+               Catch::Matchers::WithinAbs(
+                   0.5 * (static_cast<double>(skyAt(kDusk).colors.skylineLights) + 1.0), 1e-5));
+    // And they follow the dark: more light outside, fewer windows.
+    CHECK(skyAt(kMidnight).outside < skyAt(kDusk).outside);
+}
+
 TEST_CASE("skyAt: the colors read as a sky at each keyframe", "[game][sky]") {
     const SkyState night = skyAt(kMidnight);
     const SkyState dawn = skyAt(kDawn);

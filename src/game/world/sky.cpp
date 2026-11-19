@@ -22,6 +22,7 @@ constexpr SkyState kMidnight{
             .zenith = math::Vec3(0.02F, 0.03F, 0.08F),
             .horizon = math::Vec3(0.08F, 0.10F, 0.18F),
             .ground = math::Vec3(0.03F, 0.03F, 0.05F),
+            .skylineLights = 1.0F,
         },
     .outside = 0.25F,
 };
@@ -32,6 +33,7 @@ constexpr SkyState kDawn{
             .zenith = math::Vec3(0.25F, 0.35F, 0.60F),
             .horizon = math::Vec3(0.95F, 0.60F, 0.40F),
             .ground = math::Vec3(0.30F, 0.25F, 0.25F),
+            .skylineLights = 0.25F,
         },
     .outside = 0.60F,
 };
@@ -42,6 +44,7 @@ constexpr SkyState kNoon{
             .zenith = math::Vec3(0.20F, 0.45F, 0.85F),
             .horizon = math::Vec3(0.70F, 0.85F, 0.95F),
             .ground = math::Vec3(0.45F, 0.48F, 0.50F),
+            .skylineLights = 0.0F,
         },
     .outside = 1.00F,
 };
@@ -52,6 +55,7 @@ constexpr SkyState kDusk{
             .zenith = math::Vec3(0.20F, 0.20F, 0.45F),
             .horizon = math::Vec3(0.95F, 0.45F, 0.25F),
             .ground = math::Vec3(0.25F, 0.18F, 0.20F),
+            .skylineLights = 0.25F,
         },
     .outside = 0.60F,
 };
@@ -89,6 +93,9 @@ SkyState skyAt(float timeOfDay) noexcept {
                 .horizon =
                     math::lerp(prev->state.colors.horizon, next->state.colors.horizon, blend),
                 .ground = math::lerp(prev->state.colors.ground, next->state.colors.ground, blend),
+                .skylineLights =
+                    prev->state.colors.skylineLights +
+                    ((next->state.colors.skylineLights - prev->state.colors.skylineLights) * blend),
             },
         .outside = prev->state.outside + ((next->state.outside - prev->state.outside) * blend),
     };

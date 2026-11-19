@@ -449,8 +449,8 @@ TEST_CASE("The scene goes into an off-screen target and reaches the window throu
             REQUIRE(held != g.textureBinds.rend());
             CHECK(held->second != bind->second);
         }
-        // The palette, the mask, the two atlases, and the target's color and depth.
-        CHECK(g.liveTextures.size() == 6);
+        // The palette, the mask, the skyline, the two atlases, and the target's color and depth.
+        CHECK(g.liveTextures.size() == 7);
     }
     SECTION("the post shader reads the scene's depth texture on a fourth unit (M4.6c)") {
         const auto unitOf = [](GLint location) {
@@ -554,7 +554,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
     REQUIRE(g.liveFramebuffers.size() == 1);
     const GLuint first = *g.liveFramebuffers.begin();
     const std::set<GLuint> firstTextures = g.liveTextures;
-    REQUIRE(firstTextures.size() == 6); // four of the passes' own, two of the target's
+    REQUIRE(firstTextures.size() == 7); // five of the passes' own, two of the target's
 
     SECTION("frames of one size share one target") {
         for (int i = 0; i < 5; ++i) {
@@ -568,7 +568,7 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
         (void)frame(3200, 1800);
         REQUIRE(g.liveFramebuffers.size() == 1);
         CHECK(*g.liveFramebuffers.begin() != first);
-        CHECK(g.liveTextures.size() == 6); // two new ones for the two released
+        CHECK(g.liveTextures.size() == 7); // two new ones for the two released
         CHECK(g.liveTextures != firstTextures);
         // And the scene of that frame went into the new one.
         CHECK(g.draws.back().framebuffer == *g.liveFramebuffers.begin());
@@ -605,6 +605,107 @@ TEST_CASE("The off-screen target follows the framebuffer size", "[engine][render
         }
         CHECK(g.liveFramebuffers == std::set<GLuint>{first});
     }
+}
+
+// ------------------------------------------------------------------ M4.11b: the skyline
+TEST_CASE("The sky pass draws the skyline: its mask on a unit of its own, its lights from Sky",
+          "[engine][renderer][assets]") {
+    installFakeGl();
+    Scene s = makeScene();
+    const engine::Sky noon{
+        .zenith = v3(0.2F, 0.45F, 0.85F),
+        .horizon = v3(0.7F, 0.85F, 0.95F),
+        .ground = v3(0.45F, 0.48F, 0.5F),
+    };
+    const auto frame = [&](const engine::Sky& sky) {
+        clearRecording();
+        s.renderer.setAtmosphere({.sky = sky});
+        s.renderer.beginFrame(1600, 900, s.camera);
+        s.renderer.submitMesh(s.a, Mat4::identity());
+        (void)s.renderer.endFrame();
+    };
+    const auto uploaded = [](GLint location) {
+        std::vector<float> out;
+        for (const auto& [where, value] : g.skylineUploads) {
+            if (where == location) {
+                out.push_back(value);
+            }
+        }
+        return out;
+    };
+
+    SECTION("by default the windows are dark: a Sky that says nothing is a day's") {
+        STATIC_CHECK(engine::Sky{}.skylineLights == 0.0F);
+        frame(noon);
+        REQUIRE(uploaded(rendererfake::kLocSkylineLights).size() == 1);
+        CHECK(uploaded(rendererfake::kLocSkylineLights)[0] == 0.0F);
+    }
+    SECTION("the lights are uploaded as Sky has them, once a frame") {
+        engine::Sky night = noon;
+        night.skylineLights = 1.0F;
+        frame(night);
+        REQUIRE(uploaded(rendererfake::kLocSkylineLights).size() == 1);
+        CHECK(uploaded(rendererfake::kLocSkylineLights)[0] == 1.0F);
+        engine::Sky dusk = noon;
+        dusk.skylineLights = 0.25F;
+        frame(dusk);
+        CHECK(uploaded(rendererfake::kLocSkylineLights)[0] == 0.25F);
+    }
+    SECTION("the sampler names kSkylineTextureUnit, and that unit holds a texture of its own") {
+        frame(noon);
+        REQUIRE(uploaded(rendererfake::kLocSkyline).size() == 1);
+        CHECK(uploaded(rendererfake::kLocSkyline)[0] ==
+              static_cast<float>(engine::kSkylineTextureUnit));
+        const auto unit = static_cast<GLenum>(GL_TEXTURE0 + engine::kSkylineTextureUnit);
+        const auto bind =
+            std::ranges::find_if(g.textureBinds, [unit](const auto& b) { return b.first == unit; });
+        REQUIRE(bind != g.textureBinds.end());
+        CHECK(g.liveTextures.contains(bind->second));
+        // No other unit of the frame holds that texture, and nothing else is bound to its unit.
+        for (const auto& [where, texture] : g.textureBinds) {
+            CHECK((where == unit) == (texture == bind->second));
+        }
+    }
+    SECTION("they are the sky program's uploads, before its draw and before any mesh") {
+        frame(noon);
+        const auto at = [](const std::string& entry) { return std::ranges::find(g.trace, entry); };
+        const auto lights = at("Uniform1f " + std::to_string(rendererfake::kLocSkylineLights));
+        const auto sampler = at("Uniform1i " + std::to_string(rendererfake::kLocSkyline));
+        REQUIRE_FALSE(g.skyDraws.empty());
+        const auto draw = at("DrawArrays " + std::to_string(g.skyDraws.front().vao));
+        REQUIRE(lights != g.trace.end());
+        REQUIRE(sampler != g.trace.end());
+        REQUIRE(draw != g.trace.end());
+        CHECK(lights < draw);
+        CHECK(sampler < draw);
+        // The objects program's own ints and floats did not grow by them.
+        for (const auto& [where, value] : g.ints) {
+            CHECK(where != rendererfake::kLocSkyline);
+        }
+        for (const auto& [where, value] : g.floats) {
+            CHECK(where != rendererfake::kLocSkylineLights);
+        }
+    }
+}
+
+TEST_CASE("sky.frag declares what SkyPass uploads, and lays the strip out as the tool does",
+          "[engine][renderer][assets]") {
+    // The fake GL resolves any name it knows; the real driver only the uniforms the shader
+    // declares. A renamed uniform would upload to location -1 and change nothing, silently.
+    const fs::path root = platform::fs::assetRoot();
+    std::ifstream in(root / "shaders" / "sky.frag");
+    const std::string frag((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    REQUIRE_FALSE(frag.empty());
+    CHECK(frag.find("uniform vec3 uSkyZenith;") != std::string::npos);
+    CHECK(frag.find("uniform vec3 uSkyHorizon;") != std::string::npos);
+    CHECK(frag.find("uniform vec3 uSkyGround;") != std::string::npos);
+    CHECK(frag.find("uniform sampler2D uSkyline;") != std::string::npos);
+    // The lights' initialiser is Sky's default: a pass that uploads nothing shows a day.
+    CHECK(frag.find("uniform float uSkylineLights = 0.0;") != std::string::npos);
+    // tools/skyline.py writes a strip of 90 degrees by 15 (ARC and TOP there); the shader
+    // reads it in radians.
+    CHECK(frag.find("const float kSkylineArc = 1.5707963;") != std::string::npos);
+    CHECK(frag.find("const float kSkylineTop = 0.2617994;") != std::string::npos);
 }
 
 TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults",
@@ -899,23 +1000,25 @@ TEST_CASE("Each pass owns its shader and its textures, and the renderer names th
     STATIC_CHECK(Renderer::kMaxBrightnessZones == engine::ObjectPass::kMaxBrightnessZones);
     STATIC_CHECK(Renderer::kMaxPointLights == engine::ObjectPass::kMaxPointLights);
     STATIC_CHECK(Renderer::kBrightnessBlend == engine::ObjectPass::kBrightnessBlend);
-    // Six samplers in a frame, six units: no pass reads what another left bound.
+    // Seven samplers in a frame, seven units: no pass reads what another left bound.
     const std::set<int> units{engine::kPaletteTextureUnit,    engine::kEmissiveLightMaskTextureUnit,
                               engine::kSceneColorTextureUnit, engine::kSceneDepthTextureUnit,
-                              engine::kUiFontMapTextureUnit,  engine::kUiPictureMapTextureUnit};
-    CHECK(units.size() == 6);
+                              engine::kUiFontMapTextureUnit,  engine::kUiPictureMapTextureUnit,
+                              engine::kSkylineTextureUnit};
+    CHECK(units.size() == 7);
 
     installFakeGl();
     const fs::path root = platform::fs::assetRoot();
 
-    SECTION("the sky pass: one program") {
+    SECTION("the sky pass: one program and the skyline mask") {
         {
             const std::optional<engine::SkyPass> pass = engine::SkyPass::create(root);
             REQUIRE(pass.has_value());
             CHECK(g.livePrograms.size() == 1);
-            CHECK(g.liveTextures.empty());
+            CHECK(g.liveTextures.size() == 1);
         }
         CHECK(g.livePrograms.empty());
+        CHECK(g.liveTextures.empty());
     }
     SECTION("the object pass: one program, the palette and the mask") {
         {

@@ -1,6 +1,9 @@
 #include "engine/render/passes/sky_pass.hpp"
 
+#include "engine/data/bmp.hpp"
+#include "engine/data/image.hpp"
 #include "engine/gl/gl.hpp"
+#include "engine/render/passes/texture_units.hpp"
 
 #include <utility>
 
@@ -12,7 +15,12 @@ std::optional<SkyPass> SkyPass::create(const std::filesystem::path& assetRoot) {
     if (!shader) {
         return std::nullopt; // ShaderProgram::load printed the reason
     }
-    return SkyPass{std::move(*shader)};
+    const std::optional<Image> skyline = loadBmp(assetRoot / "images/skyline.bmp");
+    if (!skyline) {
+        return std::nullopt; // loadBmp printed the reason
+    }
+    // Linear: the mask is magnified on screen, and its soft edges should stay soft.
+    return SkyPass{std::move(*shader), Texture(*skyline, TextureFilter::Linear)};
 }
 
 void SkyPass::reloadIfChanged() {
@@ -30,6 +38,9 @@ void SkyPass::draw(const FrameView& view, const Sky& sky, const Mesh& fullScreen
     shader_.setVec3("uSkyZenith", sky.zenith);
     shader_.setVec3("uSkyHorizon", sky.horizon);
     shader_.setVec3("uSkyGround", sky.ground);
+    skyline_.bind(kSkylineTextureUnit);
+    shader_.setInt("uSkyline", kSkylineTextureUnit);
+    shader_.setFloat("uSkylineLights", sky.skylineLights);
 
     // draw
     GL_CHECK(gl::BindVertexArray(fullScreenTriangle.vao()));
@@ -40,6 +51,7 @@ void SkyPass::draw(const FrameView& view, const Sky& sky, const Mesh& fullScreen
     GL_CHECK(gl::Enable(GL_DEPTH_TEST));
 }
 
-SkyPass::SkyPass(ShaderProgram shader) : shader_{std::move(shader)} {}
+SkyPass::SkyPass(ShaderProgram shader, Texture skyline)
+    : shader_{std::move(shader)}, skyline_{std::move(skyline)} {}
 
 } // namespace engine
