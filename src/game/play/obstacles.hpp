@@ -34,6 +34,8 @@ struct Obstacle {
     std::size_t metre{0}; // cell index from its slot's entry edge
     float slotZEnd{0.0F}; // the slot it belongs to, world m; for occupancyOf
     bool live{false};
+    bool spent{false};  // stumbled on: hit() passes it by
+    float fallen{0.0F}; // 0 upright to 1 flat on the floor; only a spent one falls
 };
 
 /** What shapes the spawn rhythm and what it lays; the scalar defaults are the shipped game. */
@@ -47,8 +49,9 @@ struct SpawnTuning {
  * Obstacles as pooled objects on the lane grid. fill() stamps patterns into freshly placed slots
  * so that every pattern keeps a passable lane (the parser's rule) and consecutive stamps sit at
  * least the gap the earlier one asked for apart, scaled by speed. tick() retires what the
- * player has passed, hit() tests the player box, occupancyOf() is the grid the coin spawner
- * reads. The spawnable kinds come from the kit's `obstacle` lines; nothing here names an asset.
+ * player has passed, hit() tests the player box, spend() takes one out of that test,
+ * occupancyOf() is the grid the coin spawner reads. The spawnable kinds come from the kit's
+ * `obstacle` lines; nothing here names an asset.
  */
 class ObstacleField {
 public:
@@ -56,6 +59,7 @@ public:
     static constexpr std::size_t kPoolSize{64};
     static constexpr std::size_t kRampMargin{1}; // cells kept clear before and after a ramp
     static constexpr float kHopMaxTop{0.75F};    // m; a jumpable top at or under it is a hop
+    static constexpr float kTipTime{0.3F};       // seconds a spent obstacle takes to fall flat
     static constexpr std::uint32_t kSeedSalt{
         0x9E3779B9U}; // xor with the run seed; not the coin stream
 
@@ -97,8 +101,18 @@ public:
      * gap mark. An origin rebase; call with the same `dz` as Track::rebaseOrigin. Never allocates.
      */
     void rebaseOrigin(float dz) noexcept;
-    /** The first live obstacle whose box overlaps `playerBox`, or null. Never allocates. */
+    /**
+     * The first live obstacle, not spent, whose box overlaps `playerBox`, or null. Never
+     * allocates.
+     */
     [[nodiscard]] const Obstacle* hit(const Aabb& playerBox) const noexcept;
+    /**
+     * Marks `obstacle`, one of items(), as stumbled on: hit() no longer reports it, and
+     * settle() tips it over. It stays live, drawn and in the grid until it is retired.
+     */
+    void spend(const Obstacle& obstacle) noexcept;
+    /** Advances the fall of every spent obstacle by `deltaTime` seconds. Never allocates. */
+    void settle(float deltaTime) noexcept;
     /** The slot's grid as the live obstacles fill it, built with mark(); no geometry involved. */
     [[nodiscard]] LaneOccupancy occupancyOf(const PlacedChunk& slot) const noexcept;
 
@@ -107,7 +121,11 @@ public:
     /** The resolved kinds, in kit order. */
     [[nodiscard]] std::span<const ObstacleSpec> specs() const noexcept;
     [[nodiscard]] const ObstacleSpec& specOf(const Obstacle& o) const noexcept;
-    /** Model matrix of a live obstacle: translate to its position, no rotation, unit scale. */
+    /**
+     * Model matrix of a live obstacle: at its position, upright, unit scale. A spent one is
+     * tipped by `fallen` about the far bottom edge of its box, away from the player: a quarter
+     * turn at 1, slow at first as a thing falls.
+     */
     [[nodiscard]] static math::Mat4 transformOf(const Obstacle& o) noexcept;
     [[nodiscard]] std::size_t liveCount() const noexcept;
 

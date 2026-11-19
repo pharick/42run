@@ -9,6 +9,8 @@
 #include "engine/render/camera.hpp"
 #include "engine/render/font.hpp"
 #include "engine/render/renderer.hpp"
+#include "game/story/face.hpp"
+#include "game/view/portraits.hpp"
 #include "game/view/screens.hpp"
 #include "support/alloc_counter.hpp"
 #include "support/assets.hpp"

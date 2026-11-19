@@ -70,6 +70,11 @@ void Player::applyGravity(float deltaTime) noexcept {
     }
 }
 
+void Player::bounce(float speed) noexcept {
+    verticalSpeed_ = speed;
+    state_ = PlayerState::Airborne;
+}
+
 void Player::moveForward(float distance) noexcept {
     z_ -= distance;
 }

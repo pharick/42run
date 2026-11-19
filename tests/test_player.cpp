@@ -515,6 +515,62 @@ TEST_CASE("Player::fall brings a player whose run has ended down, and does nothi
     }
 }
 
+// M4.24: the kick up a player gets from coming down on an obstacle.
+TEST_CASE("Player::bounce kicks the player up from where it is, and gravity takes over",
+          "[game][player]") {
+    const PlayerTuning tuning;
+    const float kick = 0.5F * tuning.takeoffSpeed();
+
+    SECTION("in the air on the way down: the fall turns into a rise from that height") {
+        Player player;
+        player.update(k120Hz, PlayInput{.jump = true});
+        while (player.verticalSpeed() > -2.0F) {
+            player.update(k120Hz, PlayInput{});
+        }
+        REQUIRE(player.state() == PlayerState::Airborne);
+        const float from = player.y();
+        player.bounce(kick);
+        CHECK(player.state() == PlayerState::Airborne);
+        CHECK(player.verticalSpeed() == kick);
+        CHECK(player.y() == from); // the kick moves nothing by itself
+        // It climbs kick^2 / 2g above where it was hit, then comes down and lands.
+        float highest = from;
+        int frames = 0;
+        while (player.state() == PlayerState::Airborne && frames < 1000) {
+            player.update(k120Hz, PlayInput{});
+            highest = std::max(highest, player.y());
+            ++frames;
+        }
+        CHECK(highest - from ==
+              Catch::Approx(kick * kick / (2.0F * tuning.gravity())).margin(0.03));
+        CHECK(player.state() == PlayerState::Grounded);
+        CHECK(player.y() == 0.0F);
+    }
+    SECTION("on the ground it lifts the player off, like a small jump") {
+        Player player;
+        player.bounce(kick);
+        CHECK(player.state() == PlayerState::Airborne);
+        player.update(k120Hz, PlayInput{});
+        CHECK(player.y() > 0.0F);
+        advance(player, 120, k120Hz);
+        CHECK(player.state() == PlayerState::Grounded);
+        CHECK(player.y() == 0.0F);
+    }
+    SECTION("it leaves the lane, x and z alone, and a jump key in the air still does nothing") {
+        Player player;
+        player.moveForward(12.0F);
+        player.update(k120Hz, PlayInput{.right = true});
+        const int lane = player.lane();
+        const float x = player.x();
+        player.bounce(kick);
+        CHECK(player.lane() == lane);
+        CHECK(player.x() == x);
+        CHECK(player.z() == -12.0F);
+        player.update(k120Hz, PlayInput{.jump = true});
+        CHECK(player.verticalSpeed() < kick); // gravity only: no second takeoff
+    }
+}
+
 TEST_CASE("Player::box is kSize around the player, shrunk by the skin", "[game][player]") {
     STATIC_CHECK(Player::kSkin > 0.0F);
     STATIC_CHECK(Player::kSkin < 0.1F);

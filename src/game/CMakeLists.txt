@@ -6,6 +6,7 @@ add_library(game STATIC
     play/obstacles.cpp
     play/pattern.cpp
     play/player.cpp
+    play/stumble.cpp
     rig/kitten.cpp
     rig/leg.cpp
     rig/runner.cpp

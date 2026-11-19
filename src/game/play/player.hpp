@@ -52,6 +52,11 @@ public:
      * comes down and lands, and a rise is cut short. Reads no input; x, z and the lane stay.
      */
     void fall(float deltaTime) noexcept;
+    /**
+     * Kicks the player up at `speed` m/s from where it is, on the ground or in the air: what
+     * coming down on an obstacle does. Airborne from then on, until it lands.
+     */
+    void bounce(float speed) noexcept;
     /** Moves `distance` metres along the track, toward -z. */
     void moveForward(float distance) noexcept;
     /** Back to the origin, middle lane, grounded. */

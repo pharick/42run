@@ -4,6 +4,7 @@
 // rows of `.JD` cells from the tuning file (game/play/pattern.hpp), stamped as written, one lane
 // per piece. The field is built from the kit and the pattern set alone: pure logic, no GL.
 
+#include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "game/play/obstacles.hpp"
@@ -1397,6 +1398,147 @@ TEST_CASE("ObstacleField::hit and tick: the cached box is what kills, the margin
         CHECK(field.liveCount() == all - atFront);
         field.tick(-1000.0F);
         CHECK(field.liveCount() == 0);
+    }
+}
+
+// M4.24: an obstacle the player stumbled on is spent. It never hits again, and nothing else
+// about it changes.
+TEST_CASE("ObstacleField::spend: a spent obstacle no longer hits, and is otherwise as it was",
+          "[game][obstacles][assets]") {
+    const Assets assets;
+    const ChunkPrefab straight = loadResolved(assets.kit, "straight");
+    const std::vector<PlacedChunk> slots = run(straight, 9);
+    ObstacleField field = assets.field(7);
+    field.fill(slots, 8.0F, 1.0F, 1.0F);
+    const std::vector<const Obstacle*> live = liveItems(field);
+    REQUIRE(live.size() >= 2);
+    const Obstacle& first = *live[0];
+    const Obstacle& second = *live[1];
+    REQUIRE(field.hit(first.box) == &first);
+    REQUIRE_FALSE(first.spent);
+    const std::size_t count = field.liveCount();
+    const auto slot = std::ranges::find_if(
+        slots, [&](const PlacedChunk& s) { return s.zEnd() == first.slotZEnd; });
+    REQUIRE(slot != slots.end());
+    const game::LaneOccupancy before = field.occupancyOf(*slot);
+    const auto sameGrid = [](const game::LaneOccupancy& a, const game::LaneOccupancy& b) {
+        for (int lane = game::kMinLane; lane <= game::kMaxLane; ++lane) {
+            for (std::size_t metre = 0; metre < game::LaneOccupancy::kMeters; ++metre) {
+                if (a.at(lane, metre) != b.at(lane, metre)) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+
+    field.spend(first);
+
+    SECTION("hit() passes it by, also for a box that is all inside it") {
+        CHECK(first.spent);
+        CHECK(field.hit(first.box) != &first);
+        game::Aabb inside = first.box;
+        inside.min = inside.min + math::Vec3(0.05F, 0.05F, 0.05F);
+        inside.max = inside.max - math::Vec3(0.05F, 0.05F, 0.05F);
+        CHECK(field.hit(inside) == nullptr);
+    }
+    SECTION("it stays live, where it was, and in the grid the coins read") {
+        CHECK(first.live);
+        CHECK(field.liveCount() == count);
+        CHECK(first.position.z == Catch::Approx(before.zOfCell(first.metre)));
+        CHECK(sameGrid(field.occupancyOf(*slot), before));
+        CHECK(before.at(first.lane, first.metre) != game::CellKind::Free);
+    }
+    SECTION("the others still hit") {
+        CHECK_FALSE(second.spent);
+        CHECK(field.hit(second.box) != nullptr);
+    }
+    SECTION("an obstacle that is not the field's changes nothing") {
+        const Obstacle stranger = second; // a copy: the same values, another address
+        field.spend(stranger);
+        CHECK_FALSE(second.spent);
+        CHECK(field.hit(second.box) != nullptr);
+    }
+    SECTION("a reset and a new fill start with nothing spent and nothing fallen") {
+        field.settle(1.0F);
+        REQUIRE(first.fallen == 1.0F);
+        field.reset(7);
+        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        for (const Obstacle* o : liveItems(field)) {
+            CHECK_FALSE(o->spent);
+            CHECK(o->fallen == 0.0F);
+        }
+        CHECK(field.hit(first.box) != nullptr);
+    }
+}
+
+TEST_CASE("ObstacleField::settle and transformOf: a spent obstacle tips over its far bottom edge",
+          "[game][obstacles][assets]") {
+    const Assets assets;
+    const ChunkPrefab straight = loadResolved(assets.kit, "straight");
+    const std::vector<PlacedChunk> slots = run(straight, 9);
+    ObstacleField field = assets.field(7);
+    field.fill(slots, 8.0F, 1.0F, 1.0F);
+    const std::vector<const Obstacle*> live = liveItems(field);
+    REQUIRE(live.size() >= 2);
+    const Obstacle& first = *live[0];
+    const Obstacle& second = *live[1];
+    const float tip = ObstacleField::kTipTime;
+    // Corners of the box, in the mesh's own space: the far bottom edge is the hinge.
+    const math::Vec3 hinge(0.0F, 0.0F, first.box.min.z - first.position.z);
+    const math::Vec3 nearTop(0.0F, first.box.max.y - first.position.y,
+                             first.box.max.z - first.position.z);
+    const auto placed = [&](math::Vec3 local) {
+        return math::transformPoint(ObstacleField::transformOf(first), local);
+    };
+
+    SECTION("an obstacle that is not spent stands, however long settle() runs") {
+        field.settle(10.0F);
+        CHECK(first.fallen == 0.0F);
+        CHECK(placed(math::Vec3(0.0F, 0.0F, 0.0F)) == first.position);
+        CHECK(placed(nearTop) == first.position + nearTop);
+    }
+    SECTION("a spent one falls flat in kTipTime, and only it") {
+        field.spend(first);
+        CHECK(first.fallen == 0.0F); // spending alone moves nothing
+        field.settle(0.5F * tip);
+        CHECK(first.fallen == Catch::Approx(0.5F));
+        field.settle(0.5F * tip);
+        CHECK(first.fallen == Catch::Approx(1.0F));
+        field.settle(10.0F);
+        CHECK(first.fallen == 1.0F);
+        CHECK(second.fallen == 0.0F);
+    }
+    SECTION("the hinge stays where it is while the rest turns") {
+        field.spend(first);
+        for (const float part : {0.25F, 0.5F, 0.75F, 1.0F}) {
+            field.settle(0.25F * tip);
+            CAPTURE(part);
+            const math::Vec3 at = placed(hinge);
+            CHECK(at.x == Catch::Approx(first.position.x).margin(1e-5));
+            CHECK(at.y == Catch::Approx(first.position.y).margin(1e-5));
+            CHECK(at.z == Catch::Approx(first.position.z + hinge.z).margin(1e-5));
+        }
+    }
+    SECTION("flat, what was the top lies ahead on the floor side, away from the player") {
+        field.spend(first);
+        field.settle(tip);
+        const float height = nearTop.y;
+        const float depth = nearTop.z - hinge.z;
+        const math::Vec3 at = placed(nearTop);
+        // The near top corner was `height` up and `depth` back from the hinge; a quarter turn
+        // toward -z puts it `depth` up and `height` ahead.
+        CHECK(at.y == Catch::Approx(first.position.y + depth).margin(1e-4));
+        CHECK(at.z == Catch::Approx(first.position.z + hinge.z - height).margin(1e-4));
+        CHECK(at.x == Catch::Approx(first.position.x).margin(1e-5));
+    }
+    SECTION("it falls slowly at first: a quarter of the angle at half the time") {
+        field.spend(first);
+        field.settle(0.5F * tip);
+        // The up axis of the model has turned by 90 degrees times 0.5 squared.
+        const math::Mat4 model = ObstacleField::transformOf(first);
+        CHECK(model.at(1, 1) == Catch::Approx(std::cos(0.25F * 0.5F * math::kPi)).margin(1e-4));
+        CHECK(model.at(2, 1) < 0.0F); // and it leans toward -z
     }
 }
 

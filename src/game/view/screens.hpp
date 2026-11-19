@@ -3,7 +3,7 @@
 #include "engine/math/vec.hpp"
 #include "engine/render/font.hpp"
 #include "engine/render/renderer.hpp"
-#include "game/view/portraits.hpp"
+#include "game/story/face.hpp"
 
 #include <array>
 #include <cstddef>

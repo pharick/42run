@@ -7,6 +7,7 @@
 #include "game/play/input.hpp"
 #include "game/play/obstacles.hpp"
 #include "game/play/player.hpp"
+#include "game/play/stumble.hpp"
 #include "game/rig/kitten.hpp"
 #include "game/rig/runner.hpp"
 #include "game/story/narrator.hpp"
@@ -115,8 +116,10 @@ public:
     [[nodiscard]] float distance() const noexcept;
     /** distance() in whole metres, clamped to [0, kMaxMeters]. */
     [[nodiscard]] int wholeMeters() const noexcept;
-    /** Current run speed, m/s. */
+    /** What the run moves at now, m/s: the difficulty curve's speed, less while stumbling. */
     [[nodiscard]] float speed() const noexcept;
+    /** True while a stumble's slow-down is wearing off. */
+    [[nodiscard]] bool stumbling() const noexcept;
     [[nodiscard]] std::uint32_t seed() const noexcept;
     [[nodiscard]] int score() const noexcept;
     /** The pickups, for tests and debug views. */
@@ -175,11 +178,19 @@ private:
     /** The Running step of update(): input, the move, collisions, the rigs, rebase, camera. */
     void advanceRun(float deltaTime, const PlayInput& input);
     /**
+     * The first contact of the player's box `playerBox` with `obstacle`: a crash ends the run,
+     * a hit from above starts a stumble, spends the obstacle and tells the narrator.
+     */
+    void meet(const Obstacle& obstacle, const Aabb& playerBox);
+    /**
      * Gives the narrator `deltaTime` seconds and tells it what this step brought: a milestone,
      * a part of the speed ramp passed, the top coin of an arc (`apex`).
      */
     void narrate(float deltaTime, bool apex) noexcept;
-    /** The player's path at the speed of now: what the coins of a new slot are laid along. */
+    /**
+     * The player's path at the curve's speed of now, stumble or not: what the coins of a new
+     * slot are laid along.
+     */
     [[nodiscard]] RunShape runShape() const noexcept;
 
     ChunkLibrary chunkLibrary_;
@@ -206,7 +217,9 @@ private:
     int speedSteps_{0};             // parts of the speed ramp passed this run, 0 to kSpeedSteps
     math::Vec3 previousFeet_{};     // player position when the last step started, m
     engine::Camera previousCamera_; // camera_ when the last step started
-    float speed_{difficultyTuning_.baseSpeed};
+    Stumble stumble_;
+    float curveSpeed_{difficultyTuning_.baseSpeed}; // m/s the curve gives here; the spawners'
+    float speed_{difficultyTuning_.baseSpeed};      // m/s the run moves at; less in a stumble
     float runTime_{0.0F};
     float timeOfDay_{0.0F};     // 0 midnight to 1, 0.5 noon
     float rebasedMeters_{0.0F}; // m shifted so far this run; distance() adds it

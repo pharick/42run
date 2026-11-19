@@ -9,12 +9,9 @@
 #include "game/play/collectibles.hpp"
 #include "game/play/input.hpp"
 #include "game/play/obstacles.hpp"
-#include "game/play/pattern.hpp"
 #include "game/play/player.hpp"
 #include "game/story/story.hpp"
-#include "game/tuning.hpp"
 #include "game/world/lanes.hpp"
-#include "support/game_assets.hpp"
 #include "support/game_harness.hpp"
 
 #include <catch2/catch_amalgamated.hpp>
@@ -32,34 +29,14 @@ using game::Game;
 using game::GameState;
 using game::Input;
 using game::Obstacle;
+using harness::flatAround;
 using harness::makeGame;
+using harness::obstacleAhead;
+using harness::trackOf;
 
 namespace {
 
 constexpr float kStep = 1.0F / 120.0F; // seconds, the game's fixed step
-
-// The shipped tuning at one constant speed, with one single-row pattern as dense as its gap
-// allows; an empty row leaves the track without obstacles.
-game::GameTuning trackOf(std::string_view row, float speed) {
-    game::GameTuning tuning = assets::shippedTuning();
-    tuning.difficulty.baseSpeed = speed;
-    tuning.difficulty.maxSpeed = speed;
-    tuning.spawn.patterns = game::PatternSet{};
-    if (row.empty()) {
-        tuning.difficulty.obstacleDensityStart = 0.0F;
-        tuning.difficulty.obstacleDensityEnd = 0.0F;
-        return tuning;
-    }
-    game::Pattern single{.rowCount = 1, .weight = 1, .gapSeconds = 0.6F};
-    if (!game::parsePatternRow(row, single.rows[0])) {
-        std::abort();
-    }
-    tuning.spawn.patterns.items[0] = single;
-    tuning.spawn.patterns.count = 1;
-    tuning.difficulty.obstacleDensityStart = 1.0F;
-    tuning.difficulty.obstacleDensityEnd = 1.0F;
-    return tuning;
-}
 
 // A coin the script expects to take: where it lies, and the pool entry it lies in.
 struct Wanted {
@@ -102,26 +79,6 @@ game::RunShape shapeOf(const Game& game, float speed) {
 
 /* The jumping script */
 
-// The nearest hurdle ahead in the middle lane, or null.
-const Obstacle* hurdleAhead(const Game& game) {
-    const Obstacle* hurdle = nullptr;
-    for (const Obstacle& o : game.obstacles().items()) {
-        if (o.live && o.lane == 0 && o.position.z < game.player().z() &&
-            (hurdle == nullptr || o.position.z > hurdle->position.z)) {
-            hurdle = &o;
-        }
-    }
-    return hurdle;
-}
-
-// True when the floor is level from the takeoff to the landing of a jump over `hurdle`: there
-// the jump is the one the coins assume.
-bool flatAround(const Game& game, const Obstacle& hurdle, float length) {
-    const float floor = game.track().floorAt(hurdle.position.z);
-    return game.track().floorAt(hurdle.position.z + (0.5F * length) + 0.5F) == floor &&
-           game.track().floorAt(hurdle.position.z - (0.5F * length) - 0.5F) == floor;
-}
-
 // The arc over `hurdle`: every coin of its lane that a jump of `length` over it lifts.
 std::vector<Wanted> arcOver(const Game& game, const Obstacle& hurdle, float length) {
     std::vector<Wanted> arc;
@@ -158,7 +115,7 @@ ArcRun flyArcs(float speed) {
     std::vector<Wanted> wanted;
     float landAt = 0.0F; // z past which the arc in `wanted` is behind the player
     for (int step = 0; step < 120 * 60 && game.state() == GameState::Running; ++step) {
-        const Obstacle* hurdle = hurdleAhead(game);
+        const Obstacle* hurdle = obstacleAhead(game);
         const bool jump = hurdle != nullptr &&
                           game.player().state() == game::PlayerState::Grounded &&
                           game.player().z() - hurdle->position.z <= 0.5F * length;

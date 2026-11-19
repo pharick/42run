@@ -1,12 +1,13 @@
-// What the game tests share, test_game.cpp, test_game_view.cpp, test_game_states.cpp and
-// test_game_time.cpp: a game on the menu or with its first run under way, the keys that move it
-// between screens, the frames that advance it, and what one of its frames left in the shared fake
-// GL (the kitten's draws, the run hud's quad count, the light of the hour). On top of
-// support/fake_gl.hpp, for tests that link game and platform and are marked ASSETS.
+// What the game tests share, test_game.cpp, test_game_view.cpp, test_game_states.cpp,
+// test_game_time.cpp and the scripted runs (test_game_coins.cpp, test_game_stumble.cpp): a game
+// on the menu or with its first run under way, the keys that move it between screens, the
+// frames that advance it, a track of one obstacle pattern, and what one of its frames left in
+// the shared fake GL (the kitten's draws, the run hud's quad count, the light of the hour). On
+// top of support/fake_gl.hpp, for tests that link game and platform and are marked ASSETS.
 //
 // Usage: `fakegl::install();` first, then `Game game = harness::makeGame();`. Name each helper
 // once at the top of the test, `using harness::makeGame;`, and call it bare. A helper that only
-// one of the four files needs stays in that file. Nothing here counts allocations:
+// one of the files needs stays in that file. Nothing here counts allocations:
 // support/alloc_counter.hpp is included by the test file itself.
 #pragma once
 
@@ -14,6 +15,8 @@
 #include "engine/math/vec.hpp"
 #include "game/game.hpp"
 #include "game/play/input.hpp"
+#include "game/play/obstacles.hpp"
+#include "game/play/pattern.hpp"
 #include "game/rig/kitten.hpp"
 #include "game/story/story.hpp"
 #include "game/tuning.hpp"
@@ -23,6 +26,7 @@
 #include "game/world/sky.hpp"
 #include "platform/fs/fs.hpp"
 #include "support/fake_gl.hpp"
+#include "support/game_assets.hpp"
 
 #include <algorithm>
 #include <array>
@@ -86,6 +90,54 @@ inline game::Game makeGame(std::uint32_t seed, const game::GameTuning& tuning) {
         std::abort();
     }
     return started(std::move(*game));
+}
+
+/**
+ * The shipped tuning at one constant speed, with one single-row pattern as dense as its gap
+ * allows: ".J." is a track of hurdles in the middle lane. An empty row leaves the track without
+ * obstacles. Aborts on a row that does not parse.
+ */
+inline game::GameTuning trackOf(std::string_view row, float speed) {
+    game::GameTuning tuning = assets::shippedTuning();
+    tuning.difficulty.baseSpeed = speed;
+    tuning.difficulty.maxSpeed = speed;
+    tuning.spawn.patterns = game::PatternSet{};
+    if (row.empty()) {
+        tuning.difficulty.obstacleDensityStart = 0.0F;
+        tuning.difficulty.obstacleDensityEnd = 0.0F;
+        return tuning;
+    }
+    game::Pattern single{.rowCount = 1, .weight = 1, .gapSeconds = 0.6F};
+    if (!game::parsePatternRow(row, single.rows[0])) {
+        std::abort();
+    }
+    tuning.spawn.patterns.items[0] = single;
+    tuning.spawn.patterns.count = 1;
+    tuning.difficulty.obstacleDensityStart = 1.0F;
+    tuning.difficulty.obstacleDensityEnd = 1.0F;
+    return tuning;
+}
+
+/** The nearest live obstacle ahead of the player in the middle lane, or null. */
+inline const game::Obstacle* obstacleAhead(const game::Game& game) {
+    const game::Obstacle* next = nullptr;
+    for (const game::Obstacle& o : game.obstacles().items()) {
+        if (o.live && o.lane == 0 && o.position.z < game.player().z() &&
+            (next == nullptr || o.position.z > next->position.z)) {
+            next = &o;
+        }
+    }
+    return next;
+}
+
+/**
+ * True when the floor is level from the takeoff to the landing of a jump of `length` metres
+ * centred on `obstacle`, and half a metre more at each end: there a jump is the plain parabola.
+ */
+inline bool flatAround(const game::Game& game, const game::Obstacle& obstacle, float length) {
+    const float floor = game.track().floorAt(obstacle.position.z);
+    return game.track().floorAt(obstacle.position.z + (0.5F * length) + 0.5F) == floor &&
+           game.track().floorAt(obstacle.position.z - (0.5F * length) - 0.5F) == floor;
 }
 
 /**

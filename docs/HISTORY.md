@@ -1750,3 +1750,62 @@ that version 21 does not report: a generator seeded with a constant (the slots a
 reversed and rotated instead of shuffled), and two comparisons of an `int` with a cast
 size (`std::cmp_equal`, `std::cmp_greater`). Tests: two cases for the pop, one over the
 field and one over hand-made pops.
+
+**2026-11-19 note (M4.24 and M4.18d, the stumble):** briefed, then written by Claude on
+request, tests included. The three questions the plan left open were settled in the brief
+and built as recommended. How deep still counts as from above: 0.3 m, measured from the
+bottom of the player's box to the obstacle's top. The lowest obstacle is 0.5 m, so a
+grounded hit can never pass, and on a 1.0 m hurdle the part of the jump that does not end
+the run grows from 45% of its length to 66%. A side clip: no rule of its own, the height
+decides. A second hit from above while the first wears off: a crash, or landing on things
+would keep the game slow. Two things the plan's line did not say. A `Dodge` is refused by
+its name and not by the measure: a `Dodge` is any top above the apex less 0.2 m of
+clearance, and at the apex the feet can be 0.2 m under such a top, inside the 0.3 m. And
+`Game` now keeps two speeds. Until this step `speed_` moved the player, spaced the
+obstacle rows (`gapCellsAfter`) and shaped the coin arcs (`RunShape`); a slot laid during
+a slow-down would have had its rows a cell or two closer and its arcs too short for the
+speed they are met at. `curveSpeed_` is what the spawners read, `speed_` only moves. The
+rule and the factor are `game::Stumble` in `play/stumble.hpp`, the mark is
+`Obstacle::spent` with `ObstacleField::spend`, and `Game::meet` is the one place a
+contact is judged. The obstacle is not solid: the player comes down through it. With
+half speed and 1.5 s, the next row, at least half a second of the curve's speed away, is
+met at about 80% of the speed, which a jump still clears. Left alone and noted: two
+obstacles of a row touched in the same sub-step, in the air between two lanes, are a
+stumble and then a crash; and on a hurdle with an arc the top coin is taken a few steps
+before the feet touch, so Mint's line is the coins' and the near miss is dropped, as the
+narrator's rules have it. Tests: `test_stumble.cpp` (the rule over hand-made boxes, the
+factor over time), a case for `spend` in `test_obstacles.cpp`, and `test_game_stumble.cpp`,
+a script that runs as a ghost to an obstacle on level ground and meets it four ways, at
+8 and 16 m/s, plus one case that a stumble changes nothing of what is laid ahead. That
+last one was checked against the code broken on purpose: rows spaced for the run's speed,
+arcs shaped for it, a spent obstacle that still hits. The first version of it passed with
+the rows broken, because the slot it watched was laid late in the recovery, where the gap
+rounds to the same cells; it now waits for a slot laid at under three quarters of the
+speed. The script's first run crashed every time: it turned the collisions on while the
+ghost was still inside the obstacle before. `trackOf`, `obstacleAhead` and `flatAround`
+moved from `test_game_coins.cpp` to the shared harness. Not checked on screen: there is
+no pose yet, so a stumble looks like a run through the obstacle that slows.
+
+**2026-11-19 note (M4.24, the stumble made visible):** the user played the first version
+and found it odd, and of four things asked about named three: the runner falls through
+the obstacle, the slow-down itself, and that nothing shows it happened. The first version
+was a silent change of speed, half of it gone in one step. Three changes, written by
+Claude on the same request. The player bounces off the top (`Player::bounce`, at
+`Stumble::kBounce` half of the takeoff speed, about 0.3 m of rise), so it no longer
+sinks into the obstacle, and the rig's jump pose shows it for free. The spent obstacle
+tips over its far bottom edge, away from the player (`Obstacle::fallen`,
+`ObstacleField::settle`, a quarter turn in `kTipTime` 0.3 s, slow at first), so the hit
+has a visible cause and the thing run through is no longer standing. And the speed eases:
+down to `kSpeed` 0.6 in `kDrop` 0.12 s, back up over `kRecovery` 1.2 s, both by a
+smoothstep, where it was a drop to 0.5 in one step and a straight line back over 1.5 s.
+The rule that tells a stumble from a crash is as it was. Considered and not built: a
+solid top the player lands on and runs over. It needs a fall when the player steps off
+the far edge, where a grounded player snaps to the floor today, and it would make
+landing on things a way to pass them for nothing. Seen in a scratch build with a
+scripted jump onto a hurdle, frozen 60, 200 and 450 ms after the hit: the runner above
+the crate with its legs tucked, the crate half over, then the runner on the floor past
+it. The bounce keeps the player in the air about half a second after the hit, so the
+next row is nearer when it lands; with the gaps of the shipped patterns there is still
+room for the next jump, but less. Tests: the factor's shape and that it has no step,
+`Player::bounce`, the tipping transform, and in the scripted run the bounce, the landing
+past the hurdle and the fall of the hurdle.

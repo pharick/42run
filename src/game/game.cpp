@@ -204,6 +204,10 @@ float Game::speed() const noexcept {
     return speed_;
 }
 
+bool Game::stumbling() const noexcept {
+    return stumble_.active();
+}
+
 std::uint32_t Game::seed() const noexcept {
     return generator_.seed();
 }
@@ -246,7 +250,9 @@ void Game::loadRun(std::uint32_t seed) {
     obstacles_.fill(track_.chunks(), difficultyTuning_.baseSpeed,
                     difficultyTuning_.progressAt(0.0F), difficultyTuning_.densityAt(0.0F));
     collectibles_.reset(seed);
-    speed_ = difficultyTuning_.baseSpeed; // before the coins: they are laid along the run
+    stumble_.reset();
+    curveSpeed_ = difficultyTuning_.baseSpeed; // before the coins: they are laid along the run
+    speed_ = curveSpeed_;
     collectibles_.fill(track_.chunks(), obstacles_, runShape());
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
@@ -307,7 +313,7 @@ const StoryLine* Game::speech() const noexcept {
 RunShape Game::runShape() const noexcept {
     const PlayerTuning& tuning = player_.tuning();
     return {
-        .speed = speed_,
+        .speed = curveSpeed_, // not the run's: a stumble must not shorten the arcs
         .jumpHeight = tuning.jumpHeight,
         .jumpDuration = tuning.jumpDuration,
         .laneEase = tuning.laneEase,
@@ -327,22 +333,26 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     const float xBefore = player_.x();
     player_.update(deltaTime, input);
 
-    speed_ = difficultyTuning_.speedAt(distance());
+    // The curve's speed is what the obstacles and the coins are laid for; a stumble slows
+    // only the run itself.
+    stumble_.update(deltaTime);
+    curveSpeed_ = difficultyTuning_.speedAt(distance());
+    speed_ = curveSpeed_ * stumble_.speedFactor();
     const float advance = speed_ * deltaTime;
     const int steps = std::max(1, static_cast<int>(std::ceil(advance / kMaxStep)));
     bool apex{false}; // this step took the top coin of an arc
     for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
         player_.moveForward(advance / static_cast<float>(steps));
         track_.update(player_.z(), generator_);
-        obstacles_.fill(track_.chunks(), speed_, difficultyTuning_.progressAt(distance()),
+        obstacles_.fill(track_.chunks(), curveSpeed_, difficultyTuning_.progressAt(distance()),
                         difficultyTuning_.densityAt(distance()));
         collectibles_.fill(track_.chunks(), obstacles_, runShape());
         player_.setGround(track_.floorAt(player_.z()));
         const Aabb playerBox = player_.box();
         apex = collectibles_.collect(playerBox).apex || apex;
-        const Obstacle* obstacle = obstacles_.hit(playerBox);
-        if (!ghost_ && obstacle != nullptr) {
-            endRun();
+        const Obstacle* obstacle = ghost_ ? nullptr : obstacles_.hit(playerBox);
+        if (obstacle != nullptr) {
+            meet(*obstacle, playerBox);
         }
     }
     // What the rig reads: the ground covered, how fast the lane change moves the runner
@@ -355,6 +365,7 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
                     .state = player_.state()});
     kittenRig_.update(deltaTime, {.distance = advance, .playerX = player_.x()});
     obstacles_.tick(player_.z());
+    obstacles_.settle(deltaTime);
     collectibles_.tick(deltaTime, player_.z());
 
     rebaseIfFar();
@@ -364,6 +375,20 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     if (state_ == GameState::Running) { // a crash in this step has had its own line
         narrate(deltaTime, apex);
     }
+}
+
+void Game::meet(const Obstacle& obstacle, const Aabb& playerBox) {
+    const CellKind kind = obstacles_.specOf(obstacle).cellKind;
+    if (stumble_.classify(playerBox, player_.state(), obstacle.box, kind) == HitKind::Crash) {
+        endRun();
+        return;
+    }
+    // From above: the player bounces off the top, the obstacle goes over and is done with,
+    // and the run goes on, slower for a while.
+    obstacles_.spend(obstacle);
+    player_.bounce(Stumble::kBounce * player_.tuning().takeoffSpeed());
+    stumble_.start();
+    narrator_.raise(StoryEvent::Near);
 }
 
 void Game::narrate(float deltaTime, bool apex) noexcept {

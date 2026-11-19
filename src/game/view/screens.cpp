@@ -1,5 +1,7 @@
 #include "game/view/screens.hpp"
 
+#include "game/view/portraits.hpp"
+
 #include <algorithm>
 #include <array>
 #include <charconv>

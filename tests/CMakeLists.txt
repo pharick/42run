@@ -77,6 +77,15 @@ run_add_test(test_game_story test_game_story.cpp ASSETS LIBS game platform)
 # lane change takes every coin of a diagonal, at the base speed and at the top speed.
 run_add_test(test_game_coins test_game_coins.cpp ASSETS LIBS game platform)
 
+# M4.24: the stumble on its own: the rule that tells a hit from above from a crash, and the
+# slow-down's factor over time.
+run_add_test(test_stumble test_stumble.cpp LIBS game)
+
+# M4.24: the stumble in a real run: a scripted jump that comes down on a hurdle slows the run
+# and goes on, the same hurdle head-on ends it, a Dodge always ends it, ghost mode ignores both,
+# and what is laid ahead does not depend on a stumble.
+run_add_test(test_game_stumble test_game_stumble.cpp ASSETS LIBS game platform)
+
 # M1.8: normalMatrix and the default light; spirit_house bands on the mesh data under a mirror
 # of the shader's ramp, shader text contract.
 run_add_test(test_lighting test_lighting.cpp ASSETS LIBS platform)

@@ -115,11 +115,27 @@ void ObstacleField::rebaseOrigin(float dz) noexcept {
 
 const Obstacle* ObstacleField::hit(const Aabb& playerBox) const noexcept {
     for (const Obstacle& o : pool_) {
-        if (o.live && playerBox.overlaps(o.box)) {
+        if (o.live && !o.spent && playerBox.overlaps(o.box)) {
             return &o;
         }
     }
     return nullptr;
+}
+
+void ObstacleField::spend(const Obstacle& obstacle) noexcept {
+    for (Obstacle& o : pool_) {
+        if (&o == &obstacle) {
+            o.spent = true;
+        }
+    }
+}
+
+void ObstacleField::settle(float deltaTime) noexcept {
+    for (Obstacle& o : pool_) {
+        if (o.live && o.spent) {
+            o.fallen = std::min(1.0F, o.fallen + (deltaTime / kTipTime));
+        }
+    }
 }
 
 LaneOccupancy ObstacleField::occupancyOf(const PlacedChunk& slot) const noexcept {
@@ -145,7 +161,15 @@ const ObstacleSpec& ObstacleField::specOf(const Obstacle& o) const noexcept {
 }
 
 math::Mat4 ObstacleField::transformOf(const Obstacle& o) noexcept {
-    return math::translate(o.position);
+    if (o.fallen <= 0.0F) {
+        return math::translate(o.position);
+    }
+    // The hinge is the far edge of the box on the floor; the top goes toward -z, the way the
+    // player kicked it.
+    const math::Vec3 hinge(0.0F, 0.0F, o.box.min.z - o.position.z);
+    const float angle = 0.5F * math::kPi * o.fallen * o.fallen;
+    return math::translate(o.position + hinge) * math::rotateX(-angle) *
+           math::translate(math::Vec3(0.0F, 0.0F, -hinge.z));
 }
 
 std::size_t ObstacleField::liveCount() const noexcept {
@@ -272,6 +296,8 @@ bool ObstacleField::place(std::uint8_t spec, int lane, std::size_t metre, const 
         .metre = metre,
         .slotZEnd = slot.zEnd(),
         .live = true,
+        .spent = false,
+        .fallen = 0.0F,
     };
     plan.mark(lane, metre, s.cellKind);
     return true;
