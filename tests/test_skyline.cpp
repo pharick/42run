@@ -94,7 +94,7 @@ TEST_CASE("The skyline mask: 90 degrees of horizon by 15, three masks in three c
     const Shares shares = measure(image);
 
     SECTION("the same scale up as across: 2048 pixels for 90 degrees, 341 for 15") {
-        STATIC_CHECK(kHeight == (kWidth * 15 + 45) / 90); // rounded
+        STATIC_CHECK(kHeight == ((kWidth * 15) + 45) / 90); // rounded
     }
     SECTION("red is everything built, and green, the near row, is never above it") {
         CHECK(shares.greenOverRed == 0);

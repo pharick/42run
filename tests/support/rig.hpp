@@ -146,7 +146,7 @@ struct Vertices {
     std::array<std::vector<math::Vec3>, Rig::kPartCount> parts;
 
     /** The lowest point of one posed part, world y. */
-    [[nodiscard]] float lowestOf(const Matrices& m, typename Rig::Part p) const {
+    [[nodiscard]] float lowestOf(const Matrices& m, Rig::Part p) const {
         float low = 1.0e9F;
         for (const math::Vec3& v : parts.at(static_cast<std::size_t>(p))) {
             low = std::min(low, math::transformPoint(part(m, p), v).y);
@@ -157,7 +157,7 @@ struct Vertices {
     [[nodiscard]] float lowest(const Matrices& m) const {
         float low = 1.0e9F;
         for (std::size_t i = 0; i < parts.size(); ++i) {
-            low = std::min(low, lowestOf(m, static_cast<typename Rig::Part>(i)));
+            low = std::min(low, lowestOf(m, static_cast<Rig::Part>(i)));
         }
         return low;
     }

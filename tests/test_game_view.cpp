@@ -555,7 +555,7 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
     SECTION("the legs stride while running and hang straight after a restart") {
         // Ten frames at 8 m/s are well into the stride: the two thighs are turned, each its
         // own way. A restart stands the runner up again.
-        const auto legs = [&]() {
+        const auto legs = [&] {
             g.modelMatrices.clear();
             g.drawVaos.clear();
             renderer.beginFrame(1280, 720, game.camera());

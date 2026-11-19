@@ -705,7 +705,7 @@ TEST_CASE("Kit::parse reads a kit from text and labels its diagnostics with the 
                                                   "twice.txt");
         CHECK_FALSE(kit.has_value());
         CHECK(capture.str().starts_with("twice.txt:2: "));
-        CHECK(capture.str().ends_with("\n"));
+        CHECK(capture.str().ends_with('\n'));
         CHECK(std::ranges::count(capture.str(), '\n') == 1);
     }
     SECTION("text without an asset gives no kit, and an error about the whole text") {
