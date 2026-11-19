@@ -45,6 +45,11 @@ from common import ASSETS, KIT_TXT, REPO, kit_asset_names, num, read_kit_json
 CHUNK_DIR = ASSETS / "chunks"
 FIXTURE_DIR = REPO / "tests" / "fixtures" / "chunks"  # the cube chunks: tests only
 CHUNK_LENGTH = 12.0
+# Metres of level floor a rising ramp must leave before the chunk's far edge. Past the top of a
+# rising ramp the obstacle spawner keeps half a jump's length clear (ObstacleField::runUpCells),
+# and it works slot by slot: the zone must fit in the ramp's own chunk. Half a jump at the top
+# speed is 0.5 * difficulty.maxSpeed 16 * player.jumpDuration 0.6 = 4.8 m, so 5 cells.
+RAMP_RUN_UP = 5.0
 DEFAULT_CEILING_Y = 3.0
 FIELDS_PER_PLACEMENT = 7  # place + asset + 5 numbers
 WALL_SIDES = 2  # a wall runs along each side of the track
@@ -332,6 +337,8 @@ def check(path: Path, kit_assets: set[str]) -> int:
     envelope = kit_envelope()
     placed: list[tuple[str, float]] = []
     written_factor: float | None = None
+    exit_y = 0.0
+    ramp_top: float | None = None  # metres from the entry edge where the ramp ends
     tag_words: set[str] = set()
     intrusions: list[str] = []
     tags = 0
@@ -350,7 +357,10 @@ def check(path: Path, kit_assets: set[str]) -> int:
         elif keyword in ("exitY", "ceilingY"):
             if len(parts) != 2:
                 raise SystemExit(f"{where}: '{keyword}' takes exactly one number")
-            float(parts[1])
+            if keyword == "exitY":
+                exit_y = float(parts[1])
+            else:
+                float(parts[1])
         elif keyword == "daylightFactor":
             if len(parts) != 2:
                 raise SystemExit(f"{where}: 'daylightFactor' takes exactly one number")
@@ -365,6 +375,7 @@ def check(path: Path, kit_assets: set[str]) -> int:
                 raise SystemExit(f"{where}: ramp must start inside the chunk and have a length")
             if ramp_z - ramp_length < -CHUNK_LENGTH:
                 raise SystemExit(f"{where}: ramp runs past the chunk's far edge")
+            ramp_top = ramp_length - ramp_z
         elif keyword == "place":
             if len(parts) != FIELDS_PER_PLACEMENT:
                 raise SystemExit(
@@ -399,6 +410,12 @@ def check(path: Path, kit_assets: set[str]) -> int:
         raise SystemExit(f"{path.name}: no placements")
     if "kit" in tag_words and intrusions:
         raise SystemExit("\n".join(intrusions))
+    if exit_y > 0.0 and ramp_top is not None and ramp_top + RAMP_RUN_UP > CHUNK_LENGTH:
+        raise SystemExit(
+            f"{path.name}: the rising ramp tops out {ramp_top:g} m in; it must leave"
+            f" {RAMP_RUN_UP:g} m of level floor before the far edge, for the jump over the"
+            " first obstacle past it"
+        )
     # The factor is a measurement of the placements above it: a file edited by hand, or one from
     # before the kit's envelope changed, is stale.
     measured = daylight(placed, envelope).factor

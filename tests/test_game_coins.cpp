@@ -10,6 +10,7 @@
 #include "game/play/input.hpp"
 #include "game/play/obstacles.hpp"
 #include "game/play/player.hpp"
+#include "game/play/run_shape.hpp"
 #include "game/story/story.hpp"
 #include "game/world/lanes.hpp"
 #include "support/game_harness.hpp"
@@ -94,21 +95,22 @@ std::vector<Wanted> arcOver(const Game& game, const Obstacle& hurdle, float leng
 
 // What a run of the jumping script came to.
 struct ArcRun {
-    int arcs{0};        // arcs flown over flat ground, with coins in them
-    int coins{0};       // coins in those arcs
-    int missed{0};      // of them, not taken
-    int score{0};       // the game's score at the end
-    bool spoke{false};  // Mint remarked on the coins
-    bool running{true}; // the run was still going at the end
+    int arcs{0};          // arcs flown over flat ground, with coins in them
+    int coins{0};         // coins in those arcs
+    int missed{0};        // of them, not taken
+    int score{0};         // the game's score at the end
+    bool spoke{false};    // Mint remarked on the coins
+    bool running{true};   // the run was still going at the end
+    bool stumbled{false}; // a jump came down on a hurdle: not cleared, though survived
     float distance{0.0F};
 };
 
 // A minute on a track of hurdles in the middle lane: a jump for each, half a jump's length
-// before it, so that its top is over the hurdle. Ghost mode: a hurdle right after a rising ramp
-// cannot be cleared from the ramp, and that is the track's matter, not the coins'.
+// before it, so that its top is over the hurdle. With the collisions on: every hurdle the track
+// lays can be cleared by that jump, also the first one past a rising ramp, which until M3.8
+// stood too near the ramp's top for a takeoff on level floor.
 ArcRun flyArcs(float speed) {
     Game game = makeGame(11, trackOf(".J.", speed));
-    game.setGhost(true);
     const float length = speed * game.player().tuning().jumpDuration;
 
     ArcRun run;
@@ -126,6 +128,7 @@ ArcRun flyArcs(float speed) {
         game.update(kStep, Input{.play = {.jump = jump}});
         run.spoke = run.spoke ||
                     (game.speech() != nullptr && game.speech()->event == game::StoryEvent::Coins);
+        run.stumbled = run.stumbled || game.stumbling();
         if (!wanted.empty() && game.player().z() < landAt) {
             ++run.arcs;
             run.coins += static_cast<int>(wanted.size());
@@ -261,7 +264,8 @@ TEST_CASE("A jump timed for a hurdle takes the whole arc of coins over it",
         const ArcRun run = flyArcs(speed);
         INFO("speed " << speed << ": " << run.arcs << " arcs, " << run.coins << " coins, "
                       << run.missed << " missed, after " << run.distance << " m");
-        CHECK(run.running);
+        CHECK(run.running);        // a minute with the collisions on: no hurdle ended it
+        CHECK_FALSE(run.stumbled); // and each was cleared, not landed on
         CHECK(run.arcs >= 5);
         CHECK(run.coins >= 3 * run.arcs); // an arc is several coins, not its top alone
         CHECK(run.missed == 0);

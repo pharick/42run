@@ -210,8 +210,8 @@ private:
      */
     void narrate(float deltaTime, bool apex) noexcept;
     /**
-     * The player's path at the curve's speed of now, stumble or not: what the coins of a new
-     * slot are laid along.
+     * The player's path at the curve's speed of now, stumble or not: what the obstacles of a
+     * new slot are spaced for and its coins laid along.
      */
     [[nodiscard]] RunShape runShape() const noexcept;
 

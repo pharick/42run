@@ -3,6 +3,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "game/play/obstacles.hpp"
+#include "game/play/run_shape.hpp"
 #include "game/world/aabb.hpp"
 #include "game/world/track.hpp"
 
@@ -29,14 +30,6 @@ struct Collectible {
 struct Collected {
     int coins{0};     // how many
     bool apex{false}; // one of them was the top of an arc
-};
-
-/** How the player moves on a stretch: what its coins are laid along. */
-struct RunShape {
-    float speed{8.0F};        // m/s along the track
-    float jumpHeight{1.25F};  // m at the apex
-    float jumpDuration{0.6F}; // seconds from takeoff to landing
-    float laneEase{10.0F};    // 1/s, the rate of the lane change
 };
 
 /**

@@ -72,7 +72,7 @@ void ObstacleField::reset(std::uint32_t seed) noexcept {
     rng_.seed(seed ^ kSeedSalt);
 }
 
-void ObstacleField::fill(std::span<const PlacedChunk> slots, float speed, float progress,
+void ObstacleField::fill(std::span<const PlacedChunk> slots, const RunShape& run, float progress,
                          float density) noexcept {
     // Nearest unfilled slot first: the gap chains from one slot into the next, and `slots` is in
     // ring order, which is not z order after a wrap.
@@ -89,7 +89,7 @@ void ObstacleField::fill(std::span<const PlacedChunk> slots, float speed, float 
         if (next == nullptr) {
             return;
         }
-        fillSlot(*next, speed, progress, density);
+        fillSlot(*next, run, progress, density);
         frontier_ = next->zStart;
     }
 }
@@ -202,11 +202,11 @@ bool ObstacleField::fits(const Pattern& pattern, std::size_t metre,
     return true;
 }
 
-void ObstacleField::fillSlot(const PlacedChunk& slot, float speed, float progress,
+void ObstacleField::fillSlot(const PlacedChunk& slot, const RunShape& run, float progress,
                              float density) noexcept {
     LaneOccupancy plan(slot.zEnd()); // all Free: resolveAssets enforced the kit invariant
     if (slot.prefab->exitY != 0.0F) {
-        markRamp(plan, *slot.prefab);
+        markRamp(plan, *slot.prefab, runUpCells(run));
     }
     const ObstacleContext context = contextOf(*slot.prefab);
     const auto chance = static_cast<std::uint32_t>(std::clamp(density, 0.0F, 1.0F) * 100.0F);
@@ -232,7 +232,7 @@ void ObstacleField::fillSlot(const PlacedChunk& slot, float speed, float progres
             return; // pool full
         }
         const std::size_t last = m + pattern.rowCount - 1;
-        clearBeforeZ_ = plan.zOfCell(last) - static_cast<float>(gapCellsAfter(pattern, speed));
+        clearBeforeZ_ = plan.zOfCell(last) - static_cast<float>(gapCellsAfter(pattern, run.speed));
     }
 }
 
@@ -256,12 +256,20 @@ bool ObstacleField::stamp(const Pattern& pattern, std::size_t metre, const Place
     return true;
 }
 
-void ObstacleField::markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noexcept {
+std::size_t ObstacleField::runUpCells(const RunShape& run) noexcept {
+    const float halfJump = 0.5F * run.speed * run.jumpDuration; // m from the takeoff to the top
+    return std::max(kRampMargin, static_cast<std::size_t>(std::ceil(std::max(halfJump, 0.0F))));
+}
+
+void ObstacleField::markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab,
+                             std::size_t runUp) noexcept {
     // The ramp covers chunk-local z [rampZ - rampLength, rampZ]; cell m covers local z
     // (-(m + 1), -m], so in metres from the entry the ramp is [-rampZ, -rampZ + rampLength].
+    // Up a ramp the floor past its top is higher than where a jump from the ramp starts, so
+    // the takeoff needs level floor there; down a ramp a jump only has height to spare.
+    const std::size_t after = prefab.exitY > 0.0F ? std::max(runUp, kRampMargin) : kRampMargin;
     const float first = std::floor(-prefab.rampZ) - static_cast<float>(kRampMargin);
-    const float last =
-        std::ceil(-prefab.rampZ + prefab.rampLength) + static_cast<float>(kRampMargin);
+    const float last = std::ceil(-prefab.rampZ + prefab.rampLength) + static_cast<float>(after);
     const auto from = static_cast<std::size_t>(std::max(first, 0.0F));
     const auto to = static_cast<std::size_t>(
         std::min(last, static_cast<float>(LaneOccupancy::kMeters))); // exclusive

@@ -10,6 +10,7 @@
 #include "game/play/obstacles.hpp"
 #include "game/play/pattern.hpp"
 #include "game/play/player.hpp"
+#include "game/play/run_shape.hpp"
 #include "game/tuning.hpp"
 #include "game/world/aabb.hpp"
 #include "game/world/chunk.hpp"
@@ -122,6 +123,11 @@ std::map<float, std::array<CellKind, 3>, std::greater<>> rowsOf(const ObstacleFi
         }
     }
     return out;
+}
+
+// The shipped jump at `speed` m/s: the run the game hands fill().
+constexpr game::RunShape runAt(float speed) {
+    return {.speed = speed};
 }
 
 // A shipped chunk file resolved against the kit, like ChunkLibrary::resolveAssets does it.
@@ -524,7 +530,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
     const ChunkPrefab straight = loadResolved(assets.kit, "straight");
     const std::vector<PlacedChunk> slots = run(straight, 9);
     ObstacleField field = assets.field(3);
-    field.fill(slots, 8.0F, 1.0F, 1.0F); // full density, every pattern unlocked
+    field.fill(slots, runAt(8.0F), 1.0F, 1.0F); // full density, every pattern unlocked
     const std::vector<const Obstacle*> live = liveItems(field);
     REQUIRE(live.size() >= 6); // 78 m past the opening at one pattern per 8 to 13 cells
 
@@ -584,7 +590,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         const game::SpawnTuning two =
             tuningWith({pattern({".J.", "D.D"}, 1, 0.0F, 1.0F), pattern({"D.D"}, 1, 0.0F, 1.0F)});
         ObstacleField spaced = assets.fieldWith(3, two);
-        spaced.fill(slots, 8.0F, 0.0F, 1.0F);
+        spaced.fill(slots, runAt(8.0F), 0.0F, 1.0F);
         const std::vector<const Obstacle*> pieces = liveItems(spaced);
         REQUIRE(pieces.size() > 6);
         const auto gap =
@@ -598,7 +604,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
     }
     SECTION("the gap is the stamp's own: gap 0 stamps back to back, a long gap spreads them") {
         ObstacleField tight = assets.fieldWith(5, tuningWith({pattern({".J."}, 1, 0.0F, 0.0F)}));
-        tight.fill(slots, 8.0F, 0.0F, 1.0F);
+        tight.fill(slots, runAt(8.0F), 0.0F, 1.0F);
         const std::vector<const Obstacle*> close = liveItems(tight);
         REQUIRE(close.size() > 20);
         bool adjacent = false;
@@ -607,7 +613,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
         }
         CHECK(adjacent);
         ObstacleField loose = assets.fieldWith(5, tuningWith({pattern({".J."}, 1, 0.0F, 2.0F)}));
-        loose.fill(slots, 8.0F, 0.0F, 1.0F);
+        loose.fill(slots, runAt(8.0F), 0.0F, 1.0F);
         const std::vector<const Obstacle*> spread = liveItems(loose);
         REQUIRE_FALSE(spread.empty());
         CHECK(spread.size() < close.size() / 4);
@@ -650,7 +656,7 @@ TEST_CASE("ObstacleField::fill puts every piece on the grid: lane, cell centre, 
             for (PlacedChunk& s : ahead) {
                 s.zStart -= ChunkPrefab::kLength * 9.0F;
             }
-            more.fill(ahead, 8.0F, kProgress[static_cast<std::size_t>(round) % 3], 1.0F);
+            more.fill(ahead, runAt(8.0F), kProgress[static_cast<std::size_t>(round) % 3], 1.0F);
             scan(more);
             more.tick(ahead.front().zStart - 1000.0F); // retire everything: keep the pool free
         }
@@ -668,7 +674,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
 
     SECTION("a hurdle wall: three pieces at one z, a hurdle in the centre, Dodge outside") {
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DJD"})}));
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         const auto rows = rowsOf(field);
         REQUIRE_FALSE(rows.empty());
         for (const auto& [z, row] : rows) {
@@ -690,7 +696,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
             // Several seeds, so every kind of the class gets its turn.
             for (std::uint32_t seed = 1; seed <= 12; ++seed) {
                 ObstacleField low = assets.fieldWith(seed, tuningWith({pattern({".j."})}));
-                low.fill(ring, 8.0F, 1.0F, 1.0F);
+                low.fill(ring, runAt(8.0F), 1.0F, 1.0F);
                 REQUIRE(low.liveCount() > 0);
                 for (const Obstacle* o : liveItems(low)) {
                     const ObstacleSpec& spec = low.specOf(*o);
@@ -701,7 +707,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
                     drawnHops.insert(spec.asset->name);
                 }
                 ObstacleField tall = assets.fieldWith(seed, tuningWith({pattern({".J."})}));
-                tall.fill(ring, 8.0F, 1.0F, 1.0F);
+                tall.fill(ring, runAt(8.0F), 1.0F, 1.0F);
                 REQUIRE(tall.liveCount() > 0);
                 for (const Obstacle* o : liveItems(tall)) {
                     const ObstacleSpec& spec = tall.specOf(*o);
@@ -720,7 +726,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
     }
     SECTION("a hop wall marks its centre cell Hop: the grid keeps the class it was given") {
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DjD"})}));
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         const auto rows = rowsOf(field);
         REQUIRE_FALSE(rows.empty());
         for (const auto& [z, row] : rows) {
@@ -742,7 +748,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
             ObstacleField::create(noHops, tuningWith({pattern({"DjD"})}), kJumpTop, 5);
         REQUIRE(made.has_value());
         ObstacleField field = made.value_or(assets.field(5));
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(field.liveCount() > 0);
         for (const Obstacle* o : liveItems(field)) {
             CHECK(o->lane != 0); // the j cell in the centre stayed empty
@@ -752,7 +758,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
     }
     SECTION("rows land metre by metre, near to far, in the lanes written") {
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"D..", ".J.", "..D"})}));
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         const auto rows = rowsOf(field);
         REQUIRE(rows.size() >= 3);
         std::size_t stamps = 0;
@@ -776,7 +782,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
     SECTION("a pattern longer than the cells left in a slot is skipped, never cut") {
         ObstacleField field = assets.fieldWith(
             5, tuningWith({pattern({"D..", "D..", "D..", "D..", "D..", "D..", "D..", "D.."})}));
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(field.liveCount() > 0);
         for (const PlacedChunk& slot : slots) {
             std::size_t inSlot = 0;
@@ -796,7 +802,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
         const ChunkPrefab bridge = loadResolved(assets.kit, "sky_walk");
         REQUIRE(ObstacleField::contextOf(bridge) == ObstacleContext::Outdoor);
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({"DJD"})}));
-        field.fill(run(bridge, 9), 8.0F, 1.0F, 1.0F);
+        field.fill(run(bridge, 9), runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(field.liveCount() > 0);
         for (const Obstacle* o : liveItems(field)) {
             const ObstacleSpec& s = field.specOf(*o);
@@ -833,7 +839,7 @@ TEST_CASE("ObstacleField::fill stamps the pattern rows as written", "[game][obst
             ObstacleField::create(kit, tuningWith({pattern({"DJD"})}), kJumpTop, 5);
         REQUIRE(created.has_value());
         ObstacleField field = created.value_or(assets.field(5));
-        field.fill(run(bridge, 9), 8.0F, 1.0F, 1.0F);
+        field.fill(run(bridge, 9), runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(field.liveCount() > 0);
         for (const Obstacle* o : liveItems(field)) {
             INFO(field.specOf(*o).asset->name << " in lane " << o->lane);
@@ -853,7 +859,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
     SECTION("weight 0 everywhere but one: only that pattern spawns") {
         ObstacleField field = assets.fieldWith(
             5, tuningWith({pattern({".J."}, 0), pattern({".D."}, 1), pattern({"D.D"}, 0)}));
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         const std::vector<const Obstacle*> live = liveItems(field);
         REQUIRE_FALSE(live.empty());
         for (const Obstacle* o : live) {
@@ -863,10 +869,10 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
     }
     SECTION("every weight 0, or no pattern at all: nothing spawns, whatever the density") {
         ObstacleField none = assets.fieldWith(5, tuningWith({pattern({".J."}, 0)}));
-        none.fill(slots, 8.0F, 1.0F, 1.0F);
+        none.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         CHECK(none.liveCount() == 0);
         ObstacleField empty = assets.fieldWith(5, game::SpawnTuning{});
-        empty.fill(slots, 8.0F, 1.0F, 1.0F);
+        empty.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         CHECK(empty.liveCount() == 0);
     }
     SECTION("the window: a pattern far from the progress never comes up while one near it does") {
@@ -874,13 +880,13 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         const game::SpawnTuning mix =
             tuningWith({pattern({".J."}, 1, 0.2F), pattern({".D."}, 1, 1.0F)});
         ObstacleField start = assets.fieldWith(5, mix);
-        start.fill(slots, 8.0F, 0.0F, 1.0F);
+        start.fill(slots, runAt(8.0F), 0.0F, 1.0F);
         REQUIRE(start.liveCount() > 0);
         for (const Obstacle* o : liveItems(start)) {
             CHECK(start.specOf(*o).cellKind == CellKind::Hurdle);
         }
         ObstacleField end = assets.fieldWith(5, mix);
-        end.fill(slots, 8.0F, 1.0F, 1.0F);
+        end.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(end.liveCount() > 0);
         for (const Obstacle* o : liveItems(end)) {
             CHECK(end.specOf(*o).cellKind == CellKind::Dodge);
@@ -895,7 +901,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         bool jump = false;
         bool dodge = false;
         for (int round = 0; round < 10 && !(jump && dodge); ++round) {
-            middle.fill(ahead, 8.0F, 0.5F, 1.0F);
+            middle.fill(ahead, runAt(8.0F), 0.5F, 1.0F);
             for (const Obstacle* o : liveItems(middle)) {
                 jump = jump || middle.specOf(*o).cellKind == CellKind::Hurdle;
                 dodge = dodge || middle.specOf(*o).cellKind == CellKind::Dodge;
@@ -910,7 +916,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
     }
     SECTION("a coverage hole falls back to the base weights instead of an empty field") {
         ObstacleField field = assets.fieldWith(5, tuningWith({pattern({".D."}, 1, 1.0F)}));
-        field.fill(slots, 8.0F, 0.0F, 1.0F); // nothing within 0.4 of progress 0
+        field.fill(slots, runAt(8.0F), 0.0F, 1.0F); // nothing within 0.4 of progress 0
         REQUIRE(field.liveCount() > 0);
         for (const Obstacle* o : liveItems(field)) {
             CHECK(field.specOf(*o).cellKind == CellKind::Dodge);
@@ -925,7 +931,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         bool jump = false;
         bool dodge = false;
         for (int round = 0; round < 20 && !(jump && dodge); ++round) {
-            field.fill(ahead, 8.0F, 0.0F, 1.0F);
+            field.fill(ahead, runAt(8.0F), 0.0F, 1.0F);
             for (const Obstacle* o : liveItems(field)) {
                 jump = jump || field.specOf(*o).cellKind == CellKind::Hurdle;
                 dodge = dodge || field.specOf(*o).cellKind == CellKind::Dodge;
@@ -945,7 +951,7 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
         std::size_t jumps = 0;
         std::size_t dodges = 0;
         for (int round = 0; round < 20; ++round) {
-            field.fill(ahead, 8.0F, 1.0F, 1.0F);
+            field.fill(ahead, runAt(8.0F), 1.0F, 1.0F);
             for (const Obstacle* o : liveItems(field)) {
                 (field.specOf(*o).cellKind == CellKind::Hurdle ? jumps : dodges) += 1;
             }
@@ -959,9 +965,9 @@ TEST_CASE("ObstacleField::fill draws the patterns by weight through the difficul
     }
     SECTION("the same set given twice draws the same field") {
         ObstacleField a = assets.fieldWith(5, assets.spawn);
-        a.fill(slots, 8.0F, 0.5F, 1.0F);
+        a.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         ObstacleField b = assets.field(5);
-        b.fill(slots, 8.0F, 0.5F, 1.0F);
+        b.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         const std::vector<const Obstacle*> la = liveItems(a);
         const std::vector<const Obstacle*> lb = liveItems(b);
         REQUIRE(la.size() == lb.size());
@@ -980,24 +986,24 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
 
     SECTION("density 0 spawns nothing, density 1 fills every candidate") {
         ObstacleField none = assets.field(5);
-        none.fill(slots, 8.0F, 0.5F, 0.0F);
+        none.fill(slots, runAt(8.0F), 0.5F, 0.0F);
         CHECK(none.liveCount() == 0);
         ObstacleField all = assets.field(5);
-        all.fill(slots, 8.0F, 0.5F, 1.0F);
+        all.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         CHECK(all.liveCount() > 0);
         // 78 m past the opening at one pattern per 8 to 11 cells: at least six patterns.
         CHECK(all.liveCount() >= 6);
     }
     SECTION("a mid density spawns fewer than full density") {
         ObstacleField some = assets.field(5);
-        some.fill(slots, 8.0F, 0.5F, 0.15F);
+        some.fill(slots, runAt(8.0F), 0.5F, 0.15F);
         ObstacleField all = assets.field(5);
-        all.fill(slots, 8.0F, 0.5F, 1.0F);
+        all.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         CHECK(some.liveCount() < all.liveCount());
     }
     SECTION("progress 0: the hard patterns stay away; singles and pairs fill the start") {
         ObstacleField field = assets.field(8);
-        field.fill(slots, 8.0F, 0.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 0.0F, 1.0F);
         const auto rows = rowsOf(field);
         REQUIRE_FALSE(rows.empty());
         bool hop = false;
@@ -1026,7 +1032,7 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
         std::set<CellKind> seen;
         bool lonelyHop = false; // a row whose only pieces are hops: single_hop or hop_row
         for (int round = 0; round < 10; ++round) {
-            field.fill(ahead, 16.0F, 1.0F, 1.0F);
+            field.fill(ahead, runAt(16.0F), 1.0F, 1.0F);
             for (const auto& [z, row] : rowsOf(field)) {
                 seen.insert(row.begin(), row.end());
                 lonelyHop = lonelyHop || (std::ranges::count(row, CellKind::Hop) > 0 &&
@@ -1043,9 +1049,9 @@ TEST_CASE("ObstacleField::fill: density and progress gate what spawns",
     }
     SECTION("a faster run spreads the patterns out") {
         ObstacleField slow = assets.field(8);
-        slow.fill(slots, 8.0F, 0.0F, 1.0F);
+        slow.fill(slots, runAt(8.0F), 0.0F, 1.0F);
         ObstacleField fast = assets.field(8);
-        fast.fill(slots, 16.0F, 0.0F, 1.0F);
+        fast.fill(slots, runAt(16.0F), 0.0F, 1.0F);
         CHECK(fast.liveCount() < slow.liveCount());
         // At 16 m/s every shipped gap is at least 0.5 s = 8 cells; pattern mates stay close.
         std::size_t longest = 0;
@@ -1150,7 +1156,7 @@ TEST_CASE("The shipped pattern set keeps the rules it was built by", "[game][obs
                 ObstacleField field = assets.field(seed);
                 std::vector<PlacedChunk> ahead = run(straight, 9);
                 for (int round = 0; round < 20; ++round) {
-                    field.fill(ahead, tuning.difficulty.speedAt(distance), progress,
+                    field.fill(ahead, runAt(tuning.difficulty.speedAt(distance)), progress,
                                tuning.difficulty.densityAt(distance));
                     most = std::max(most, field.liveCount());
                     field.tick(ahead.front().zStart - 1000.0F);
@@ -1176,7 +1182,7 @@ TEST_CASE("ObstacleField::fill respects the slot's context and keeps off the ram
         REQUIRE(ObstacleField::contextOf(bridge) == ObstacleContext::Outdoor);
         REQUIRE(ObstacleField::contextOf(lab) == ObstacleContext::Indoor);
         ObstacleField out = assets.field(2);
-        out.fill(run(bridge, 9), 8.0F, 1.0F, 1.0F);
+        out.fill(run(bridge, 9), runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(out.liveCount() > 0);
         for (const Obstacle* o : liveItems(out)) {
             const ObstacleSpec& s = out.specOf(*o);
@@ -1184,7 +1190,7 @@ TEST_CASE("ObstacleField::fill respects the slot's context and keeps off the ram
             CHECK(s.context != ObstacleContext::Indoor);
         }
         ObstacleField in = assets.field(2);
-        in.fill(run(lab, 9), 8.0F, 1.0F, 1.0F);
+        in.fill(run(lab, 9), runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(in.liveCount() > 0);
         bool anyDodge = false;
         for (const Obstacle* o : liveItems(in)) {
@@ -1208,7 +1214,7 @@ TEST_CASE("ObstacleField::fill respects the slot's context and keeps off the ram
         for (std::size_t i = 1; i < slots.size(); ++i) {
             slots[i].baseY = slots[i - 1].baseY + stairs.exitY; // each flight starts higher
         }
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         REQUIRE(field.liveCount() > 0);
         bool onTop = false;
         for (const Obstacle* o : liveItems(field)) {
@@ -1232,6 +1238,119 @@ TEST_CASE("ObstacleField::fill respects the slot's context and keeps off the ram
     }
 }
 
+// M3.8: a jump taken on a rising ramp starts from a lower floor and cannot clear what stands on
+// the upper one. So past the top of a rising ramp the spawner leaves room for the takeoff.
+TEST_CASE("ObstacleField::runUpCells: half a jump's length, rounded up", "[game][obstacles]") {
+    using game::RunShape;
+    CHECK(ObstacleField::runUpCells(runAt(8.0F)) == 3);  // 2.4 m
+    CHECK(ObstacleField::runUpCells(runAt(16.0F)) == 5); // 4.8 m
+    CHECK(ObstacleField::runUpCells(runAt(10.0F)) == 3); // 3.0 m: a whole number stays
+    CHECK(ObstacleField::runUpCells(runAt(12.0F)) == 4); // 3.6 m
+    // The jump's duration counts as the speed does.
+    CHECK(ObstacleField::runUpCells(RunShape{.speed = 8.0F, .jumpDuration = 1.0F}) == 4);
+    CHECK(ObstacleField::runUpCells(RunShape{.speed = 8.0F, .jumpDuration = 0.3F}) == 2);
+    // Never under the margin a ramp has anyway, also for a run that stands still.
+    CHECK(ObstacleField::runUpCells(runAt(0.0F)) == ObstacleField::kRampMargin);
+    CHECK(ObstacleField::runUpCells(runAt(0.5F)) == ObstacleField::kRampMargin);
+    CHECK(ObstacleField::runUpCells(runAt(-3.0F)) == ObstacleField::kRampMargin);
+}
+
+TEST_CASE("ObstacleField::fill: past the top of a rising ramp the takeoff is on level floor",
+          "[game][obstacles][assets]") {
+    const Assets assets;
+    // Single pieces as dense as they go, so every cell a piece may stand in gets one in some
+    // seed.
+    const game::SpawnTuning dense = tuningWith({pattern({".J."}, 1, 0.0F, 0.0F)});
+    const ChunkPrefab stairs = loadResolved(assets.kit, "stairs");
+    const ChunkPrefab down = loadResolved(assets.kit, "stairs_down");
+    REQUIRE(stairs.exitY > 0.0F);
+    REQUIRE(down.exitY < 0.0F);
+
+    // The cells of one slot of `prefab` that got a piece, over many seeds, at `speed`.
+    const auto cellsUsed = [&](const ChunkPrefab& prefab, float speed) {
+        std::set<std::size_t> used;
+        for (std::uint32_t seed = 1; seed <= 40; ++seed) {
+            ObstacleField field = assets.fieldWith(seed, dense);
+            std::vector<PlacedChunk> slots = run(prefab, 9);
+            for (std::size_t i = 1; i < slots.size(); ++i) {
+                slots[i].baseY = slots[i - 1].baseY + prefab.exitY;
+            }
+            field.fill(slots, runAt(speed), 1.0F, 1.0F);
+            for (const Obstacle* o : liveItems(field)) {
+                used.insert(o->metre);
+            }
+        }
+        return used;
+    };
+    // In metres from the entry edge: where the ramp begins and where its top is.
+    const auto top = [](const ChunkPrefab& prefab) {
+        return static_cast<std::size_t>(std::ceil(-prefab.rampZ + prefab.rampLength));
+    };
+    const auto foot = [](const ChunkPrefab& prefab) {
+        return static_cast<std::size_t>(std::floor(-prefab.rampZ));
+    };
+
+    SECTION("up the stairs at 8 m/s: three clear cells past the top, where it was one") {
+        const std::set<std::size_t> used = cellsUsed(stairs, 8.0F);
+        const std::size_t first = top(stairs) + ObstacleField::runUpCells(runAt(8.0F));
+        REQUIRE(first == 9); // the top at 6 m, and 3 cells
+        for (std::size_t m = foot(stairs) - ObstacleField::kRampMargin; m < first; ++m) {
+            INFO("cell " << m);
+            CHECK_FALSE(used.contains(m));
+        }
+        CHECK(used.contains(first)); // and no wider than that
+        CHECK(used.contains(foot(stairs) - ObstacleField::kRampMargin - 1)); // before it: as ever
+    }
+    SECTION("at 16 m/s: five, the jump being twice as long") {
+        const std::set<std::size_t> used = cellsUsed(stairs, 16.0F);
+        const std::size_t first = top(stairs) + ObstacleField::runUpCells(runAt(16.0F));
+        REQUIRE(first == 11);
+        for (std::size_t m = foot(stairs) - ObstacleField::kRampMargin; m < first; ++m) {
+            INFO("cell " << m);
+            CHECK_FALSE(used.contains(m));
+        }
+        CHECK(used.contains(first));
+    }
+    SECTION("down the stairs the one cell is enough, at any speed: a jump has height to spare") {
+        for (const float speed : {8.0F, 16.0F}) {
+            const std::set<std::size_t> used = cellsUsed(down, speed);
+            const std::size_t first = top(down) + ObstacleField::kRampMargin;
+            CAPTURE(speed);
+            for (std::size_t m = foot(down) - ObstacleField::kRampMargin; m < first; ++m) {
+                INFO("cell " << m);
+                CHECK_FALSE(used.contains(m));
+            }
+            CHECK(used.contains(first));
+        }
+    }
+    SECTION("so a jump centred on any piece past a rising ramp starts and ends on its floor") {
+        for (const float speed : {8.0F, 12.0F, 16.0F}) {
+            CAPTURE(speed);
+            const float half = 0.5F * speed * game::RunShape{}.jumpDuration;
+            ObstacleField field = assets.fieldWith(5, dense);
+            std::vector<PlacedChunk> slots = run(stairs, 9);
+            for (std::size_t i = 1; i < slots.size(); ++i) {
+                slots[i].baseY = slots[i - 1].baseY + stairs.exitY;
+            }
+            field.fill(slots, runAt(speed), 1.0F, 1.0F);
+            int past = 0;
+            for (const Obstacle* o : liveItems(field)) {
+                const auto slot = std::ranges::find_if(
+                    slots, [&](const PlacedChunk& s) { return s.contains(o->position.z); });
+                REQUIRE(slot != slots.end());
+                if (o->metre < top(stairs)) {
+                    continue; // before the ramp: its jump lands on the way up, which is fine
+                }
+                ++past;
+                // The takeoff is half a jump before the piece (+z is back toward the entry).
+                INFO("cell " << o->metre);
+                CHECK(slot->floorAt(o->position.z + half) == o->position.y);
+            }
+            CHECK(past > 0);
+        }
+    }
+}
+
 TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
           "[game][obstacles][assets]") {
     const Assets assets;
@@ -1241,7 +1360,7 @@ TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
     SECTION("the same seed lays the same field, another seed a different one") {
         const auto snapshot = [&](std::uint32_t seed) {
             ObstacleField field = assets.field(seed);
-            field.fill(slots, 8.0F, 0.5F, 0.5F);
+            field.fill(slots, runAt(8.0F), 0.5F, 0.5F);
             std::vector<Obstacle> out;
             for (const Obstacle* o : liveItems(field)) {
                 out.push_back(*o);
@@ -1268,12 +1387,12 @@ TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
     }
     SECTION("reset with the seed replays; the constructor seeds the same way") {
         ObstacleField fresh = assets.field(9);
-        fresh.fill(slots, 8.0F, 0.5F, 0.5F);
+        fresh.fill(slots, runAt(8.0F), 0.5F, 0.5F);
         ObstacleField again = assets.field(1);
-        again.fill(slots, 8.0F, 0.5F, 0.5F); // some other run first
+        again.fill(slots, runAt(8.0F), 0.5F, 0.5F); // some other run first
         again.reset(9);
         CHECK(again.liveCount() == 0);
-        again.fill(slots, 8.0F, 0.5F, 0.5F);
+        again.fill(slots, runAt(8.0F), 0.5F, 0.5F);
         const std::vector<const Obstacle*> a = liveItems(fresh);
         const std::vector<const Obstacle*> b = liveItems(again);
         REQUIRE(a.size() == b.size());
@@ -1283,17 +1402,17 @@ TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
     }
     SECTION("calling again with the same slots adds nothing; a recycled slot is filled") {
         ObstacleField field = assets.field(6);
-        field.fill(slots, 8.0F, 0.5F, 1.0F);
+        field.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         const std::size_t once = field.liveCount();
         REQUIRE(once > 0);
-        field.fill(slots, 8.0F, 0.5F, 1.0F);
+        field.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         CHECK(field.liveCount() == once);
         slots[0] = slotEndingAt(straight, slots.back().zStart); // to the front
-        field.fill(slots, 8.0F, 0.5F, 1.0F);
+        field.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         CHECK(field.liveCount() > once);
         const std::size_t afterFront = field.liveCount();
         slots[0] = slotEndingAt(straight, 0.0F); // "behind" the frontier: ignored
-        field.fill(slots, 8.0F, 0.5F, 1.0F);
+        field.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         CHECK(field.liveCount() == afterFront);
     }
     SECTION("the gap carries across slots whatever order the slots come in") {
@@ -1302,7 +1421,7 @@ TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
         std::vector<PlacedChunk> ring = slots;
         std::ranges::rotate(ring, ring.begin() + 4);
         ObstacleField field = assets.field(6);
-        field.fill(ring, 8.0F, 0.0F, 1.0F);
+        field.fill(ring, runAt(8.0F), 0.0F, 1.0F);
         const std::vector<const Obstacle*> live = liveItems(field);
         REQUIRE(live.size() > 2);
         // Pattern mates within the longest pattern, else past the smallest gap at 8 m/s.
@@ -1319,7 +1438,7 @@ TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
         }
         // And the same layout as the slots in z order.
         ObstacleField ordered = assets.field(6);
-        ordered.fill(slots, 8.0F, 0.0F, 1.0F);
+        ordered.fill(slots, runAt(8.0F), 0.0F, 1.0F);
         const std::vector<const Obstacle*> expected = liveItems(ordered);
         REQUIRE(expected.size() == live.size());
         for (std::size_t i = 0; i < live.size(); ++i) {
@@ -1329,9 +1448,9 @@ TEST_CASE("ObstacleField::fill is replayable, idempotent and frontier-driven",
     SECTION("a slot without a prefab is skipped") {
         ObstacleField field = assets.field(6);
         const std::array<PlacedChunk, 1> empty{PlacedChunk{.zStart = -200.0F, .prefab = nullptr}};
-        field.fill(empty, 8.0F, 0.5F, 1.0F);
+        field.fill(empty, runAt(8.0F), 0.5F, 1.0F);
         CHECK(field.liveCount() == 0);
-        field.fill(slots, 8.0F, 0.5F, 1.0F);
+        field.fill(slots, runAt(8.0F), 0.5F, 1.0F);
         CHECK(field.liveCount() > 0);
     }
 }
@@ -1343,7 +1462,7 @@ TEST_CASE("ObstacleField::hit and tick: the cached box is what kills, the margin
     const ChunkPrefab straight = loadResolved(assets.kit, "straight");
     const std::vector<PlacedChunk> slots = run(straight, 9);
     ObstacleField field = assets.field(7);
-    field.fill(slots, 8.0F, 1.0F, 1.0F);
+    field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
     const std::vector<const Obstacle*> live = liveItems(field);
     REQUIRE_FALSE(live.empty());
     const Obstacle first = *live.front();
@@ -1409,7 +1528,7 @@ TEST_CASE("ObstacleField::spend: a spent obstacle no longer hits, and is otherwi
     const ChunkPrefab straight = loadResolved(assets.kit, "straight");
     const std::vector<PlacedChunk> slots = run(straight, 9);
     ObstacleField field = assets.field(7);
-    field.fill(slots, 8.0F, 1.0F, 1.0F);
+    field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
     const std::vector<const Obstacle*> live = liveItems(field);
     REQUIRE(live.size() >= 2);
     const Obstacle& first = *live[0];
@@ -1463,7 +1582,7 @@ TEST_CASE("ObstacleField::spend: a spent obstacle no longer hits, and is otherwi
         field.settle(1.0F);
         REQUIRE(first.fallen == 1.0F);
         field.reset(7);
-        field.fill(slots, 8.0F, 1.0F, 1.0F);
+        field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
         for (const Obstacle* o : liveItems(field)) {
             CHECK_FALSE(o->spent);
             CHECK(o->fallen == 0.0F);
@@ -1478,7 +1597,7 @@ TEST_CASE("ObstacleField::settle and transformOf: a spent obstacle tips over its
     const ChunkPrefab straight = loadResolved(assets.kit, "straight");
     const std::vector<PlacedChunk> slots = run(straight, 9);
     ObstacleField field = assets.field(7);
-    field.fill(slots, 8.0F, 1.0F, 1.0F);
+    field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
     const std::vector<const Obstacle*> live = liveItems(field);
     REQUIRE(live.size() >= 2);
     const Obstacle& first = *live[0];
@@ -1548,7 +1667,7 @@ TEST_CASE("ObstacleField::occupancyOf is the grid the live pieces mark, per slot
     const ChunkPrefab straight = loadResolved(assets.kit, "straight");
     const std::vector<PlacedChunk> slots = run(straight, 9);
     ObstacleField field = assets.field(11);
-    field.fill(slots, 8.0F, 1.0F, 1.0F);
+    field.fill(slots, runAt(8.0F), 1.0F, 1.0F);
     REQUIRE(field.liveCount() > 0);
 
     SECTION("every cell a piece covers reads its class, every other cell is Free") {
@@ -1598,7 +1717,7 @@ TEST_CASE("ObstacleField: a long walk never overflows the pool, keeps spawning, 
                                .prefab = prefabs[i % 3]};
     }
     ObstacleField field = assets.field(5);
-    field.fill(slots, 8.0F, 0.0F, 0.22F); // the shipped density at the start line
+    field.fill(slots, runAt(8.0F), 0.0F, 0.22F); // the shipped density at the start line
 
     std::size_t head = 0;
     float playerZ = 0.0F;
@@ -1617,7 +1736,7 @@ TEST_CASE("ObstacleField: a long walk never overflows the pool, keeps spawning, 
         const float distance = -playerZ;
         const float progress = std::min(distance / 600.0F, 1.0F);
         const std::size_t liveBefore = field.liveCount();
-        field.fill(slots, 8.0F + (8.0F * progress), progress, 0.22F + (0.28F * progress));
+        field.fill(slots, runAt(8.0F + (8.0F * progress)), progress, 0.22F + (0.28F * progress));
         if (field.liveCount() > liveBefore) {
             ++spawnedSteps;
         }
@@ -1639,7 +1758,7 @@ TEST_CASE("ObstacleField: a long walk never overflows the pool, keeps spawning, 
             for (PlacedChunk& s : many) {
                 s.zStart -= ChunkPrefab::kLength * 9.0F;
             }
-            crowded.fill(many, 8.0F, 1.0F, 1.0F); // never ticked: the pool fills up
+            crowded.fill(many, runAt(8.0F), 1.0F, 1.0F); // never ticked: the pool fills up
         }
         CHECK(crowded.liveCount() == ObstacleField::kPoolSize);
         for (const PlacedChunk& s : many) {
@@ -1747,8 +1866,8 @@ TEST_CASE("ObstacleField::rebaseOrigin: a rebased field is the unmoved one, shif
     std::array<PlacedChunk, game::Track::kChunkCount> movedSlots = plainSlots;
     ObstacleField plain = assets.field(5);
     ObstacleField moved = assets.field(5);
-    plain.fill(plainSlots, 8.0F, 0.0F, 0.3F);
-    moved.fill(movedSlots, 8.0F, 0.0F, 0.3F);
+    plain.fill(plainSlots, runAt(8.0F), 0.0F, 0.3F);
+    moved.fill(movedSlots, runAt(8.0F), 0.0F, 0.3F);
 
     SECTION("one rebase moves positions, boxes, slot ends; a second fill adds nothing") {
         REQUIRE(plain.liveCount() > 0);
@@ -1761,7 +1880,7 @@ TEST_CASE("ObstacleField::rebaseOrigin: a rebased field is the unmoved one, shif
         CHECK(shiftedDifference(plain, plainSlots, moved, movedSlots, kShift).empty());
         CHECK(moved.liveCount() == plain.liveCount());
 
-        moved.fill(movedSlots, 8.0F, 0.0F, 1.0F); // the frontier moved with the slots
+        moved.fill(movedSlots, runAt(8.0F), 0.0F, 1.0F); // the frontier moved with the slots
         CHECK(moved.liveCount() == plain.liveCount());
 
         moved.rebaseOrigin(-kShift); // and back: the same field again
@@ -1792,8 +1911,8 @@ TEST_CASE("ObstacleField::rebaseOrigin: a rebased field is the unmoved one, shif
             const float speed = 8.0F + (8.0F * progress);
             const float density = 0.22F + (0.28F * progress);
             const std::size_t liveBefore = plain.liveCount();
-            plain.fill(plainSlots, speed, progress, density);
-            moved.fill(movedSlots, speed, progress, density);
+            plain.fill(plainSlots, runAt(speed), progress, density);
+            moved.fill(movedSlots, runAt(speed), progress, density);
             spawned += plain.liveCount() - liveBefore;
             plain.tick(playerZ);
             moved.tick(playerZ + shift);

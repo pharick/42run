@@ -13,7 +13,8 @@ an outline and a color grade, a fall when a run ends, and the menu, pause and ga
 as panels in a distance-field font, with a best distance. Mint, the narrator, speaks from a
 portrait and a speech bubble; coins lie in lines that rise over the obstacles; a jump that
 comes down on an obstacle is a stumble, not a crash; and a change of screen slides in. Still
-open: the M3.8 art pass, instancing and a shadow map. The last tag is `v0.2-mandatory`: every mandatory element of the subject, on colored cubes.
+open: instancing, a shadow map and a skyline behind the windows. The last tag is
+`v0.2-mandatory`: every mandatory element of the subject, on colored cubes.
 The milestones and their "done when" checks are in [PLAN.md](PLAN.md), with the subject
 checklist and the feature behind each line as its appendix; how each finished step was really
 built is in [docs/HISTORY.md](docs/HISTORY.md).

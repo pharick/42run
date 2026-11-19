@@ -280,13 +280,13 @@ void Game::loadRun(std::uint32_t seed) {
     inspector_.leave();
     generator_.reset(seed);
     track_.reset(generator_);
-    obstacles_.reset(seed);
-    obstacles_.fill(track_.chunks(), difficultyTuning_.baseSpeed,
-                    difficultyTuning_.progressAt(0.0F), difficultyTuning_.densityAt(0.0F));
-    collectibles_.reset(seed);
     stumble_.reset();
-    curveSpeed_ = difficultyTuning_.baseSpeed; // before the coins: they are laid along the run
+    curveSpeed_ = difficultyTuning_.baseSpeed; // before the spawners: both lay for the run
     speed_ = curveSpeed_;
+    obstacles_.reset(seed);
+    obstacles_.fill(track_.chunks(), runShape(), difficultyTuning_.progressAt(0.0F),
+                    difficultyTuning_.densityAt(0.0F));
+    collectibles_.reset(seed);
     collectibles_.fill(track_.chunks(), obstacles_, runShape());
     std::cout << "game: seed " << seed << "\n";
     player_.reset();
@@ -382,9 +382,10 @@ void Game::advanceRun(float deltaTime, const PlayInput& input) {
     for (int i = 0; i < steps && state_ == GameState::Running; ++i) {
         player_.moveForward(advance / static_cast<float>(steps));
         track_.update(player_.z(), generator_);
-        obstacles_.fill(track_.chunks(), curveSpeed_, difficultyTuning_.progressAt(distance()),
+        const RunShape run = runShape();
+        obstacles_.fill(track_.chunks(), run, difficultyTuning_.progressAt(distance()),
                         difficultyTuning_.densityAt(distance()));
-        collectibles_.fill(track_.chunks(), obstacles_, runShape());
+        collectibles_.fill(track_.chunks(), obstacles_, run);
         player_.setGround(track_.floorAt(player_.z()));
         const Aabb playerBox = player_.box();
         apex = collectibles_.collect(playerBox).apex || apex;

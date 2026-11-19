@@ -11,6 +11,7 @@
 #include "game/play/obstacles.hpp"
 #include "game/play/pattern.hpp"
 #include "game/play/player.hpp"
+#include "game/play/run_shape.hpp"
 #include "game/world/aabb.hpp"
 #include "game/world/chunk.hpp"
 #include "game/world/kit.hpp"
@@ -97,7 +98,7 @@ struct World {
             std::abort();
         }
         field->reset(3);
-        field->fill(slots, speed, 0.0F, 1.0F);
+        field->fill(slots, game::RunShape{.speed = speed}, 0.0F, 1.0F);
         return *field;
     }
 };
@@ -894,7 +895,7 @@ TEST_CASE("CollectibleField: a long run keeps laying, never overflows, and a reb
                 window[i] = all[first + i];
                 window[i].zStart += shift;
             }
-            obstacles.fill(window, 8.0F, 0.0F, 1.0F);
+            obstacles.fill(window, kRun, 0.0F, 1.0F);
             const std::size_t before = g_allocations;
             field.fill(window, obstacles, kRun);
             const float playerZ = window.front().zEnd();

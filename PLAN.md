@@ -12,10 +12,10 @@ and scaffolds glue only.
 
 - **M0 to M2** are done and tagged `v0.2-mandatory`: three native backends, the GL loader, the
   math, shaders, meshes, textures, and a complete runner on colored cubes.
-- **M3** is done but for the art pass. The game plays on the 42 Bangkok kit: 91 meshes, 12
-  chunk prefabs, a jointed runner with a kitten, coins, obstacles in three classes
-  spawned in patterns from `assets/tuning.txt`, lamps and screens as point lights, on scenery
-  and on obstacles alike. Open: M3.8.
+- **M3** is done. The game plays on the 42 Bangkok kit: 91 meshes, 12 chunk prefabs, a
+  jointed runner with a kitten, coins, obstacles in three classes spawned in patterns from
+  `assets/tuning.txt`, lamps and screens as point lights, on scenery and on obstacles alike.
+  The art pass closed it on 2026-11-19.
 - **M4** has distance fog, the fixed 120 Hz step, origin rebasing, daylight per room, the
   gradient sky with a day cycle, blended glass, a post-process pass with an outline, the
   runner's fall, and the interface v2: the menu, the pause and the game over as panels in a
@@ -41,13 +41,11 @@ and scaffolds glue only.
 
 In this order. Each line is the short form; the full entry sits under its milestone.
 
-1. **M3.8 Art pass** (both). Walk the 12 chunks in the inspect mode and fix what shows. The
-   list is under the entry.
-2. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
+1. **M4.3 Instanced rendering** (yours). Close to a thousand draw calls for about a hundred
    distinct meshes; measure again at the step.
-3. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
-4. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
-5. **M5 Packaging**, then the evaluation README.
+2. **M4.4 Shadow map** (yours). Glass stays out of it, so sun reaches through windows.
+3. **M4.11b Skyline** (assets Claude's, pass yours). Gives the window walls something to show.
+4. **M5 Packaging**, then the evaluation README.
 
 Optional, in no order, each only if wanted: **M4.9 Sound**, **M4.6f Outline from normals**
 (creases the depth line misses), **M4.13 Multisampled window** (after M4.17d it smooths the
@@ -56,7 +54,7 @@ panel).
 
 Why this order: the coins of M4.23, the stumble of M4.24 and the screen transitions of
 M4.25 came first because they change how a run plays and ends, and the art pass after them
-should meet the game as it will be. The housekeeping of M4.19, the
+met the game as it will be; it closed M3 on 2026-11-19. The housekeeping of M4.19, the
 view of M4.20, the passes of M4.21 and the folders of M4.22 came first and are done, because
 every step after them adds drawing: none of it should land in `Game`, and M4.17d let a whole
 older layer go before more is drawn through the interface pass. The story's bubble needs the
@@ -177,7 +175,8 @@ Dependencies point one way: **game → engine → platform → OS**.
 │  ├─ game/          game, tuning, inspector
 │  │  ├─ world/      aabb, lanes, lane_occupancy, tags, kit, chunk, generator, track, sky,
 │  │  │              daylight
-│  │  ├─ play/       input, player, difficulty, pattern, obstacles, collectibles, stumble
+│  │  ├─ play/       input, player, difficulty, pattern, run_shape, obstacles, collectibles,
+│  │  │              stumble
 │  │  ├─ rig/        leg, runner, kitten
 │  │  ├─ story/      face, story, narrator (M4.18c)
 │  │  └─ view/       game_view, mesh_registry, screens, portraits
@@ -501,16 +500,17 @@ chunk prefabs are the track. No new engine features.
       (`spawn.difficultyWindow`); no global gap. Done when: trackdump shows the hard patterns
       taking over past the ramp's middle and the singles fading, "free metres between events" min
       equals the smallest gap at that speed, zero allocations on reload.
-- [ ] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
-      (far plane 80 m, clear color = fog color).
-      To look at, as of 2026-11-15, none of it yet seen in a run:
-      the three campus chunks and the reworked `sky_walk`; the window walls, which show only
-      sky; the three panels at night, where the screen's post tint comes on top of night 0.25;
-      a corridor's far end at dusk, fogged toward orange; the lampless plaza at night; glass in
-      a row in `open_space`, the railing, a turnstile up close; hop, hurdle and dodge at
-      16 m/s; the run's meter at its real size; the outline in a run, and the lines inside the
-      runner's and the kitten's figures as the limbs move; the fall beside each obstacle
-      class, on the ground and from the air; the kitten on a ramp and on the stairs.
+- [x] **M3.8 Art pass**: orbit-walk the chunks; fix lane collisions, z-fighting, pop-in
+      (far plane 80 m, clear color = fog color). The walk is the inspect mode (F1). Closed on
+      2026-11-19 on the user's word: one thing to fix, and the rest of what was on the list
+      looks good as it is. **The fix:** a hurdle could stand one cell past the top of a
+      rising ramp, where no jump clears it: the takeoff is on the ramp, from a lower floor.
+      Past the top of a rising ramp the spawner now keeps `ObstacleField::runUpCells(run)`
+      cells clear, half a jump's length at the curve's speed (3 at 8 m/s, 5 at 16); before a
+      ramp, and around one that falls, the one cell of `kRampMargin` stays. `fill` takes the
+      `RunShape` the coins take, which moved to `play/run_shape.hpp`. `tools/json2chunk.py`
+      refuses a chunk whose rising ramp leaves less than 5 m before its far edge, since the
+      zone is kept slot by slot.
       Done when: every chunk has been walked in the inspect mode by day and by night, and what
       was found is fixed in the data or filed as a step.
 - [x] **M3.9 Obstacle taxonomy**: every obstacle reads at a glance as one of three classes with a

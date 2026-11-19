@@ -1882,3 +1882,34 @@ gray look stayed. Tests: the six keys, their ranges and the cross rule in
 `test_tuning.cpp`, where the shipped file is still held to the defaults; `postOf` over a
 made-up look and `applyTuning` reaching the next frame in `test_game_view.cpp`.
 
+**2026-11-19 note (M3.8, closed, and the ramp):** the user went through what the entry
+listed and found one thing to fix, the hurdle past a rising ramp, "and everything else
+looks good for me". So M3.8 closes with that fix, and with it M3. The other points
+Claude had gathered for the walk (a coin nobody takes flying into the camera, the pattern
+weights a first guess) were named to the user and not asked for.
+
+The fault was first met in M4.23, where the scripted jumping run had to go as a ghost
+because of it. The `stairs` chunk rises 1 m between 4 m and 6 m; with one clear cell
+past the ramp a hurdle could stand with its middle at 7.5 m. A jump over it starts half a
+jump's length before it, 2.4 m at 8 m/s, which is on the ramp, about half a metre below
+the hurdle's floor: the apex is at 1.8 m, the hurdle's top at 2.0 m. No timing clears
+it. Briefed, then written by Claude on request. Past the top of a rising ramp
+`ObstacleField` keeps `runUpCells(run)` cells clear: half a jump's length at the curve's
+speed, rounded up, 3 cells at 8 m/s and 5 at 16. Nothing may stand there, a dodge
+neither: one rule, and a pattern that mixes classes stays whole. Before a ramp and around
+a falling one the one cell is enough: a jump that lands on a rising floor only lands
+early, and down a ramp it has height to spare. The spawner needed the jump's duration,
+which it never had, so `fill` takes the `RunShape` the coins take, moved to
+`play/run_shape.hpp` because the coins' header includes the obstacles'; `Game::loadRun`
+sets the curve's speed before either spawner runs. The zone is kept slot by slot and cut
+at the slot's end, which is safe for `stairs` (top at 6 m, 5 cells, 12 in all) and now
+guarded: `tools/json2chunk.py --check` refuses a chunk whose rising ramp tops out less
+than 5 m before the far edge. A constant of 5 cells would have done for the shipped
+tuning and lapsed in silence with a faster curve or a longer jump in the file. The same
+seed lays a different field now in and after the stairs' slots; no test that pins a
+layout by seed had to move. Tests: `runUpCells`; the cells that get a piece on `stairs`
+and on `stairs_down` over forty seeds, at 8 and 16 m/s; a centred jump over every piece
+past a rising ramp starting on that piece's floor; and the scripted jumping run of M4.23
+with its collisions on, a minute at each speed with no hurdle ending it or even
+stumbled on. The last two fail with the old margin.
+

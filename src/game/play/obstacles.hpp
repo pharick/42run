@@ -3,6 +3,7 @@
 #include "engine/math/mat4.hpp"
 #include "engine/math/vec.hpp"
 #include "game/play/pattern.hpp"
+#include "game/play/run_shape.hpp"
 #include "game/world/aabb.hpp"
 #include "game/world/chunk.hpp"
 #include "game/world/kit.hpp"
@@ -57,9 +58,10 @@ class ObstacleField {
 public:
     static constexpr std::size_t kMaxSpecs{16};
     static constexpr std::size_t kPoolSize{64};
-    static constexpr std::size_t kRampMargin{1}; // cells kept clear before and after a ramp
-    static constexpr float kHopMaxTop{0.75F};    // m; a jumpable top at or under it is a hop
-    static constexpr float kTipTime{0.3F};       // seconds a spent obstacle takes to fall flat
+    static constexpr std::size_t kRampMargin{
+        1};                                   // cells kept clear before a ramp, and at least after
+    static constexpr float kHopMaxTop{0.75F}; // m; a jumpable top at or under it is a hop
+    static constexpr float kTipTime{0.3F};    // seconds a spent obstacle takes to fall flat
     static constexpr std::uint32_t kSeedSalt{
         0x9E3779B9U}; // xor with the run seed; not the coin stream
 
@@ -86,13 +88,15 @@ public:
     /**
      * Spawns into every slot beyond the frontier. Walks the cells from the entry edge; a cell is
      * a candidate when it is past the opening, off the ramp and its margin, and past the gap the
-     * previous stamp asked for (gapCellsAfter); each candidate fires with probability `density`
-     * (0..1), draws a pattern weighted by how near its difficulty is to `progress` (0..1) and,
-     * when its j, J and D cells all land on free cells inside the slot, a spec per cell matching
-     * the slot's context, and places them row by row. One draw sequence per candidate, so the same
-     * seed lays the same field. Never allocates.
+     * previous stamp asked for (gapCellsAfter at `run.speed`); each candidate fires with
+     * probability `density` (0..1), draws a pattern weighted by how near its difficulty is to
+     * `progress` (0..1) and, when its j, J and D cells all land on free cells inside the slot,
+     * a spec per cell matching the slot's context, and places them row by row. After the top
+     * of a rising ramp runUpCells(run) cells stay clear, so the jump over the first obstacle
+     * there starts on level floor. One draw sequence per candidate, so the same seed lays the
+     * same field. Never allocates.
      */
-    void fill(std::span<const PlacedChunk> slots, float speed, float progress,
+    void fill(std::span<const PlacedChunk> slots, const RunShape& run, float progress,
               float density) noexcept;
     /** Retires obstacles Track::kRecycleMargin behind `playerZ`. */
     void tick(float playerZ) noexcept;
@@ -129,6 +133,12 @@ public:
     [[nodiscard]] static math::Mat4 transformOf(const Obstacle& o) noexcept;
     [[nodiscard]] std::size_t liveCount() const noexcept;
 
+    /**
+     * Cells kept clear after the top of a rising ramp: half a jump's length at `run`, rounded
+     * up, and at least kRampMargin. A jump taken on the ramp starts from a lower floor and
+     * cannot clear what stands on the upper one, so the takeoff must be past the top.
+     */
+    [[nodiscard]] static std::size_t runUpCells(const RunShape& run) noexcept;
     /** Free cells `pattern` asks for after its last row at `speed` m/s: ceil(speed * gapSeconds).
      */
     [[nodiscard]] static std::size_t gapCellsAfter(const Pattern& pattern, float speed) noexcept;
@@ -146,10 +156,15 @@ private:
                   SpawnTuning tuning, std::uint32_t seed) noexcept;
 
     /** Fills one slot: the per-slot half of fill(), same draws, same rules. */
-    void fillSlot(const PlacedChunk& slot, float speed, float progress, float density) noexcept;
-    /** Marks every lane of the cells a ramp and its kRampMargin cover, so fits() never lands there.
+    void fillSlot(const PlacedChunk& slot, const RunShape& run, float progress,
+                  float density) noexcept;
+    /**
+     * Marks every lane of the cells a ramp covers, kRampMargin cells before it and, after it,
+     * `runUp` cells when it rises and kRampMargin when it falls, so fits() never lands there.
+     * Cut at the slot's two ends.
      */
-    static void markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab) noexcept;
+    static void markRamp(LaneOccupancy& plan, const ChunkPrefab& prefab,
+                         std::size_t runUp) noexcept;
     /**
      * Places every j, J and D cell of `pattern` from cell `metre` on, a spec per cell for
      * `context`; a cell with no spec of its class is dropped. False when the pool ran out.
