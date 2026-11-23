@@ -1,5 +1,4 @@
 # 42run kit - bench
-mtllib palette.mtl
 o bench
 usemtl palette
 v -0.80000 0.47000 -0.08000

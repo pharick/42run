@@ -1,5 +1,4 @@
 # 42run kit - barrier
-mtllib palette.mtl
 o barrier
 usemtl palette
 v -0.85000 1.00000 0.20000

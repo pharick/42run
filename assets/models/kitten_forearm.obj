@@ -1,5 +1,4 @@
 # 42run kit - kitten_forearm
-mtllib palette.mtl
 o kitten_forearm
 usemtl palette
 v 0.00752 0.02067 0.00263

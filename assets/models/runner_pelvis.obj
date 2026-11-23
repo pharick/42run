@@ -1,5 +1,4 @@
 # 42run kit - runner_pelvis
-mtllib palette.mtl
 o runner_pelvis
 usemtl palette
 v 0.17364 -0.06000 0.10364

@@ -395,7 +395,7 @@ TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
     }
 
     SECTION("the blended tail is the glass faces, in the six meshes that have them") {
-        // tools/kit_core.py writes the faces of an OPACITY swatch last, after `usemtl glass`. The
+        // The kit's OBJs list the faces of an opacity swatch last, after `usemtl glass`. The
         // glass swatch sits at column 2, row 4 of the 8 x 6 palette: uv (0.3125, 0.25).
         const Vec2 glassUv = v2(0.3125F, 0.25F);
         std::map<std::string, std::size_t> blended;

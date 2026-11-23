@@ -1,5 +1,4 @@
 # 42run kit - louver_rail
-mtllib palette.mtl
 o louver_rail
 usemtl palette
 v -1.00000 1.15000 0.04000

@@ -1,5 +1,4 @@
 # 42run kit - crate
-mtllib palette.mtl
 o crate
 usemtl palette
 v -0.50000 1.00000 0.29000

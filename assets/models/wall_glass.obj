@@ -1,5 +1,4 @@
 # 42run kit - wall_glass
-mtllib palette.mtl
 o wall_glass
 usemtl palette
 v -1.00000 3.00000 0.06000

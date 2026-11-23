@@ -1,5 +1,4 @@
 # 42run kit - bridge_floor
-mtllib palette.mtl
 o bridge_floor
 usemtl palette
 v -1.00000 0.00000 1.00000

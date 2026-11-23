@@ -1,5 +1,4 @@
 # 42run kit - kitten_tail_base
-mtllib palette.mtl
 o kitten_tail_base
 usemtl palette
 v 0.00889 -0.02443 -0.00311

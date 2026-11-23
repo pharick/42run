@@ -1,5 +1,4 @@
 # 42run kit - scooter
-mtllib palette.mtl
 o scooter
 usemtl palette
 v 0.06000 0.34567 0.88097

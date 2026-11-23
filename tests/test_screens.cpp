@@ -2,8 +2,8 @@
 // and text. The numbers' text and the grid are checked without a renderer. The draw cases read
 // every quad of a frame back from the uniforms the renderer uploads (support/ui_capture.hpp) and
 // turn the glyph quads back into the text they spell, with the shipped font.
-// M4.17d: the run hud, a plate in the top-right corner after docs/ui_hud.png. It is laid out from
-// its right edge to the left, with every digit in a cell of one width.
+// M4.17d: the run hud, a plate in the top-right corner. It is laid out from its right edge to
+// the left, with every digit in a cell of one width.
 
 #include "engine/math/vec.hpp"
 #include "engine/render/camera.hpp"

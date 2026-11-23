@@ -1,5 +1,4 @@
 # 42run kit - menu_board
-mtllib palette.mtl
 o menu_board
 usemtl palette
 v -0.40000 1.82347 -0.14122

@@ -38,7 +38,7 @@ run_add_test(test_input_tracker test_input_tracker.cpp LIBS platform)
 # M1.1: GL loader + GL_CHECK, with a faked proc lookup (no context needed).
 run_add_test(test_gl_loader test_gl_loader.cpp)
 
-# M1.2: vectors, column-major Mat4, transforms; conventions from assets/README.md + tools/kit_core.py.
+# M1.2: vectors, column-major Mat4, transforms, and the axis conventions of the kit.
 run_add_test(test_math test_math.cpp)
 
 # M1.3: ShaderProgram through a scripted fake GL table (compile/link results, no context).
@@ -59,11 +59,11 @@ run_add_test(test_camera test_camera.cpp)
 # M1.7: BMP parser on hand-built files and assets/palette.bmp, Texture via a recording fake GL.
 run_add_test(test_bmp test_bmp.cpp ASSETS LIBS platform)
 
-# M4.18a: the portrait atlas tools/portraits.py packs: its size, the order of its eight cells
+# M4.18a: the portrait atlas: its size, the order of its eight cells
 # and that no cell bleeds into the next.
 run_add_test(test_portraits test_portraits.cpp ASSETS LIBS platform)
 
-# M4.11b: the skyline mask tools/skyline.py makes: its size, the three masks in its channels,
+# M4.11b: the skyline mask: its size, the three masks in its channels,
 # the empty top, the ends that meet and the windows on the far towers only.
 run_add_test(test_skyline test_skyline.cpp ASSETS LIBS platform)
 

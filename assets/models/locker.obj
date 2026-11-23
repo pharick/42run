@@ -1,5 +1,4 @@
 # 42run kit - locker
-mtllib palette.mtl
 o locker
 usemtl palette
 v -0.20000 1.80000 0.25000

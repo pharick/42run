@@ -1,5 +1,4 @@
 # 42run kit - tree
-mtllib palette.mtl
 o tree
 usemtl palette
 v 0.07000 0.00000 0.12124

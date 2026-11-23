@@ -1,5 +1,4 @@
 # 42run kit - fallen_monitor
-mtllib palette.mtl
 o fallen_monitor
 usemtl palette
 v -0.04312 0.06771 -0.18210

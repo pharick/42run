@@ -1,5 +1,4 @@
 # 42run kit - runner_hand
-mtllib palette.mtl
 o runner_hand
 usemtl palette
 v 0.02500 0.02000 0.01000

@@ -1,5 +1,4 @@
 # 42run kit - ceiling_light
-mtllib palette.mtl
 o ceiling_light
 usemtl palette
 v -0.60000 0.00000 0.15000

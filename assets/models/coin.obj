@@ -1,5 +1,4 @@
 # 42run kit - coin
-mtllib palette.mtl
 o coin
 usemtl palette
 v 0.09184 -0.24573 0.00000

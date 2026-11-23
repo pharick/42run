@@ -1,5 +1,4 @@
 # 42run kit - kitten_tail_mid
-mtllib palette.mtl
 o kitten_tail_mid
 usemtl palette
 v 0.00718 -0.01973 -0.00251

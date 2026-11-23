@@ -58,7 +58,7 @@ inline engine::Renderer makeRenderer() {
     return std::move(*renderer);
 }
 
-/** `assets/fonts/ui.txt` loaded, as tools/fontgen.py wrote it. Aborts when it does not load. */
+/** `assets/fonts/ui.txt` loaded. Aborts when it does not load. */
 inline engine::Font shippedFont() {
     std::optional<engine::Font> font = engine::Font::load(fontPath());
     if (!font) {

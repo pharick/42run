@@ -1,5 +1,4 @@
 # 42run kit - kitten_upper_arm
-mtllib palette.mtl
 o kitten_upper_arm
 usemtl palette
 v 0.01163 0.03195 0.00407

@@ -1,5 +1,4 @@
 # 42run kit - barricade
-mtllib palette.mtl
 o barricade
 usemtl palette
 v -0.78000 0.95483 -0.22390

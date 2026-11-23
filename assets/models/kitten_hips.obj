@@ -1,5 +1,4 @@
 # 42run kit - kitten_hips
-mtllib palette.mtl
 o kitten_hips
 usemtl palette
 v 0.02394 0.04816 -0.11672

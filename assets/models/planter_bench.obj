@@ -1,5 +1,4 @@
 # 42run kit - planter_bench
-mtllib palette.mtl
 o planter_bench
 usemtl palette
 v 0.95263 0.00000 0.55000

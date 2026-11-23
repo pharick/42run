@@ -1,5 +1,4 @@
 # 42run kit - floor_tile_b
-mtllib palette.mtl
 o floor_tile_b
 usemtl palette
 v -1.00000 0.00000 1.00000

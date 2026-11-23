@@ -1,5 +1,4 @@
 # 42run kit - runner_forearm
-mtllib palette.mtl
 o runner_forearm
 usemtl palette
 v 0.02086 0.05732 0.00730

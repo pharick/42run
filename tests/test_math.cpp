@@ -1,6 +1,6 @@
-// M1.2: vec.hpp / mat4.hpp / transform.hpp. Conventions under test (assets/README.md):
-// right-handed, Y up, camera looks down -Z, column-major storage, column vectors (A * B applies
-// B first), kit rotations RX/RY/RZ from tools/kit_core.py, composition T @ RY @ RX.
+// M1.2: vec.hpp / mat4.hpp / transform.hpp. Conventions under test: right-handed, Y up,
+// camera looks down -Z, column-major storage, column vectors (A * B applies B first), the kit's
+// rotations RX/RY/RZ, composition T @ RY @ RX.
 
 #include "engine/math/constants.hpp"
 #include "engine/math/mat4.hpp"
@@ -209,7 +209,7 @@ TEST_CASE("Mat4 inverse", "[engine][math][mat4]") {
 TEST_CASE("rotations follow the kit's right-handed convention", "[engine][math][transform]") {
     const float q = math::radians(90.0F);
 
-    // kit_core.py: RY(+90) takes +Z to +X, RX(+90) takes +Y to +Z, RZ(+90) takes +X to +Y.
+    // The kit's rotations: RY(+90) takes +Z to +X, RX(+90) takes +Y to +Z, RZ(+90) takes +X to +Y.
     CHECK_THAT(math::transformDirection(math::rotateY(q), kZ), IsApprox(kX));
     CHECK_THAT(math::transformDirection(math::rotateX(q), kY), IsApprox(kZ));
     CHECK_THAT(math::transformDirection(math::rotateZ(q), kX), IsApprox(kY));
@@ -222,7 +222,7 @@ TEST_CASE("rotations follow the kit's right-handed convention", "[engine][math][
     // Facing convention: props face +Z, the runner faces -Z, so the game applies RY(180).
     CHECK_THAT(math::transformDirection(math::rotateY(math::radians(180.0F)), kZ), IsApprox(-kZ));
 
-    // Entry-for-entry against kit_core.py's RX/RY/RZ at an arbitrary angle.
+    // Entry-for-entry against RX/RY/RZ written out by hand at an arbitrary angle.
     const float a = math::radians(35.0F);
     const float c = std::cos(a);
     const float s = std::sin(a);

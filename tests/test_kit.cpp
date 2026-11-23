@@ -1,4 +1,4 @@
-// M2.6: game::Kit, the asset table from assets/kit.txt (tools/json2kit.py): bounds and
+// M2.6: game::Kit, the asset table from assets/kit.txt: bounds and
 // collider kind per asset now, mesh file + triangle count for the M3.1 registry. Inline
 // fixtures go through temporary files because the parser is reached via load().
 
@@ -346,7 +346,7 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
         CHECK((a.collider == ColliderKind::Sphere) == (a.radius > 0.0F));
     }
     CHECK(names.size() == 91);
-    CHECK(triangles == 11614); // tools/json2kit.py's total, the number M3.1's log should print
+    CHECK(triangles == 11614); // the number M3.1's log should print
 
     // Every model file has an entry and vice versa.
     std::set<std::string> models;
@@ -481,7 +481,7 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     }
 
     SECTION("the obstacles the M3.6 spawner may place") {
-        // Twelve kit.json assets with a context, each with a box collider and one lane wide;
+        // Twelve kit assets with a context, each with a box collider and one lane wide;
         // office and lobby furniture indoor only, street furniture outdoor only. The low bar,
         // the fallen monitor and the speed_gate twin of the turnstile are scenery.
         REQUIRE(kit.obstacles().size() == 12);
@@ -528,7 +528,7 @@ TEST_CASE("assets/kit.txt loads and covers every kit mesh", "[game][kit][assets]
     SECTION("every obstacle sits in an M3.9 band, so it reads at a glance") {
         // Hop: top 0.5 m, at most 1.0 m deep. Hurdle: top 1.0 m, at most 0.6 m deep. Dodge: top
         // at least 1.8 m. Nothing between 1.05 and 1.8 m, where a piece would look jumpable and
-        // not be. tools/json2kit.py --check enforces the same rule on the data.
+        // not be.
         std::set<std::string> hops;
         std::set<std::string> hurdles;
         std::set<std::string> dodges;

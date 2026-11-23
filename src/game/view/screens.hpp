@@ -10,7 +10,7 @@
 #include <string_view>
 
 /**
- * The interface over the scene, after docs/ui_*.png: the three screens (menu, pause and game
+ * The interface over the scene: the three screens (menu, pause and game
  * over) and the run hud. A screen is a dark panel on the left, fading into the scene, with a
  * heading, a separator, the run's numbers and two buttons; it hangs from the canvas' left edge
  * and does not depend on the canvas' width. The run hud is a plate in the top-right corner and
@@ -122,7 +122,7 @@ inline constexpr float kChipInset{1.9F}; // from the button's right edge
 inline constexpr float kChipRadius{0.4F};
 inline constexpr float kChipCap{1.6F};
 
-/* The face: Mint's portrait in a cut-corner frame, top left, after docs/ui_pause.png */
+/* The face: Mint's portrait in a cut-corner frame, top left */
 
 inline constexpr float kFaceSize{11.7F};    // the square frame's side on a screen
 inline constexpr float kFaceLeft{6.1F};     // from the canvas' left edge to the frame
@@ -130,7 +130,7 @@ inline constexpr float kFaceTop{5.1F};      // from the canvas' top edge to the 
 inline constexpr float kFaceCut{0.155F};    // its top-left and bottom-right corners, of its side
 inline constexpr float kFaceBorder{0.047F}; // the outline in the accent, of its side
 
-/* The speech bubble: right of the face, after docs/ui_pause.png and docs/ui_game_over.png */
+/* The speech bubble: right of the face */
 
 inline constexpr float kBubbleGap{1.8F};        // from the frame's right edge to the plate
 inline constexpr float kBubbleHeight{9.4F};     // the plate; centered on the frame
@@ -145,7 +145,7 @@ inline constexpr float kSpeakerBaseline{6.8F};  // above the plate's bottom
 inline constexpr float kLineCap{2.25F};         // what she says, cream
 inline constexpr float kLineBaseline{3.2F};     // above the plate's bottom
 
-/* The run hud: a plate in the top-right corner, after docs/ui_hud.png */
+/* The run hud: a plate in the top-right corner */
 
 inline constexpr float kRunRight{6.0F}; // from the canvas' right edge to the plate
 inline constexpr float kRunTop{5.0F};   // from the canvas' top edge to the plate

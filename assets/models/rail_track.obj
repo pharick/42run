@@ -1,5 +1,4 @@
 # 42run kit - rail_track
-mtllib palette.mtl
 o rail_track
 usemtl palette
 v -1.00000 0.00000 1.00000

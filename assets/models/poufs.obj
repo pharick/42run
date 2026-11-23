@@ -1,5 +1,4 @@
 # 42run kit - poufs
-mtllib palette.mtl
 o poufs
 usemtl palette
 v -0.12111 0.00000 0.18809

@@ -1,5 +1,4 @@
 # 42run kit - railing
-mtllib palette.mtl
 o railing
 usemtl palette
 v -0.98000 1.10000 0.03000

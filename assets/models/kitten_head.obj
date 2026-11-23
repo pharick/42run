@@ -1,5 +1,4 @@
 # 42run kit - kitten_head
-mtllib palette.mtl
 o kitten_head
 usemtl palette
 v 0.02736 0.06842 -0.08048

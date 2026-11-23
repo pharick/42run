@@ -1,5 +1,4 @@
 # 42run kit - plant
-mtllib palette.mtl
 o plant
 usemtl palette
 v 0.00000 0.00000 0.22000

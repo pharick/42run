@@ -1,5 +1,4 @@
 # 42run kit - kitten_thigh
-mtllib palette.mtl
 o kitten_thigh
 usemtl palette
 v 0.01710 0.04698 0.00599

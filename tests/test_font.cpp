@@ -269,7 +269,7 @@ TEST_CASE("Font::load reads the shipped metrics and reports a file it cannot rea
           "[engine][font][assets]") {
     const std::filesystem::path root = assets::root();
 
-    SECTION("assets/fonts/ui.txt, as tools/fontgen.py wrote it") {
+    SECTION("the shipped assets/fonts/ui.txt") {
         // Loading it also proves its spread is the one the renderer gives the shader.
         const CaptureStderr err;
         CHECK(Font::load(assets::fontPath()).has_value());
@@ -317,7 +317,7 @@ Font parsed(const std::vector<std::string>& lines) {
 
 // The first two numbers of the shipped file's `font` line: the atlas' texels per em, and the
 // texels of margin every cell carries around its glyph. Read here, not through Font, so the
-// tests below hold for whatever resolution tools/fontgen.py builds the atlas at.
+// tests below hold for whatever resolution the atlas is built at.
 struct AtlasScale {
     float em{0.0F};     // texels per em
     float spread{0.0F}; // texels
@@ -605,7 +605,7 @@ TEST_CASE("The shipped font measures and draws the mockups' strings", "[engine][
     engine::Renderer renderer = assets::makeRenderer();
     const Font font = assets::shippedFont();
 
-    SECTION("widths, from the advances tools/fontgen.py wrote") {
+    SECTION("widths, from the advances in ui.txt") {
         // Worked out from ui.txt by a script: the sum of the advances times 16 / 0.7012.
         CHECK_THAT(font.width("42RUN", 16.0F), Catch::Matchers::WithinAbs(53.212, 2e-3));
         CHECK_THAT(font.width("PERSONAL BEST", 2.0F), Catch::Matchers::WithinAbs(16.010, 2e-3));

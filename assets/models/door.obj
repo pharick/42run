@@ -1,5 +1,4 @@
 # 42run kit - door
-mtllib palette.mtl
 o door
 usemtl palette
 v -1.00000 2.60000 0.12000

@@ -824,8 +824,7 @@ TEST_CASE("sky.frag declares what SkyPass uploads, and lays the strip out as the
     CHECK(frag.find("uniform sampler2D uSkyline;") != std::string::npos);
     // The lights' initialiser is Sky's default: a pass that uploads nothing shows a day.
     CHECK(frag.find("uniform float uSkylineLights = 0.0;") != std::string::npos);
-    // tools/skyline.py writes a strip of 90 degrees by 15 (ARC and TOP there); the shader
-    // reads it in radians.
+    // The skyline strip spans 90 degrees by 15; the shader reads it in radians.
     CHECK(frag.find("const float kSkylineArc = 1.5707963;") != std::string::npos);
     CHECK(frag.find("const float kSkylineTop = 0.2617994;") != std::string::npos);
 }

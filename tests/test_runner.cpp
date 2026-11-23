@@ -57,7 +57,7 @@ namespace {
 
 constexpr float kTau = 2.0F * math::kPi;
 
-// The runner's sockets as assets/kit.txt declares them (tools/kit_runner.py through kit.json).
+// The runner's sockets as assets/kit.txt declares them.
 constexpr RunnerSkeleton kSkeleton{
     .waist = math::Vec3(0.0F, 0.12F, 0.0F),
     .hipLeft = math::Vec3(-0.1F, 0.0F, 0.0F),
@@ -92,7 +92,7 @@ std::array<float, kPoseFields> fieldsOf(const RunnerPose& p) {
             p.right.thigh,    p.right.knee,      p.right.foot};
 }
 
-// The reference poses of tools/blender_render.py (RUNNER_POSES), degrees there, radians here.
+// Reference poses, in radians.
 constexpr RunnerPose kRunPose{
     .lift = 0.06F,
     .pelvis = deg(8.0F),

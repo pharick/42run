@@ -1,5 +1,4 @@
 # 42run kit - runner_chest
-mtllib palette.mtl
 o runner_chest
 usemtl palette
 v 0.19950 -0.05000 0.12450

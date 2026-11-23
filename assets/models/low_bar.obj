@@ -1,5 +1,4 @@
 # 42run kit - low_bar
-mtllib palette.mtl
 o low_bar
 usemtl palette
 v -1.90000 0.45000 0.10000

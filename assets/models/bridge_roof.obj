@@ -1,5 +1,4 @@
 # 42run kit - bridge_roof
-mtllib palette.mtl
 o bridge_roof
 usemtl palette
 v -3.58000 3.34000 1.00000

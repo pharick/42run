@@ -1,5 +1,4 @@
 # 42run kit - ceiling_beam
-mtllib palette.mtl
 o ceiling_beam
 usemtl palette
 v -1.00000 0.20000 0.10000

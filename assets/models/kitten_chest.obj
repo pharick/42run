@@ -1,5 +1,4 @@
 # 42run kit - kitten_chest
-mtllib palette.mtl
 o kitten_chest
 usemtl palette
 v 0.06800 0.02400 -0.06000

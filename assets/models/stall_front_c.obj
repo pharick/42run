@@ -1,5 +1,4 @@
 # 42run kit - stall_front_c
-mtllib palette.mtl
 o stall_front_c
 usemtl palette
 v -1.00000 1.00000 0.10000

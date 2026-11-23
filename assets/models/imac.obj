@@ -1,5 +1,4 @@
 # 42run kit - imac
-mtllib palette.mtl
 o imac
 usemtl palette
 v -0.14000 0.01000 0.08000

@@ -3,7 +3,7 @@
 uniform vec3 uSkyZenith;  // linear rgb, straight up
 uniform vec3 uSkyHorizon; // linear rgb, at eye level; the object pass fogs toward it
 uniform vec3 uSkyGround;  // linear rgb, below the horizon
-// The skyline's three masks (tools/skyline.py): r everything built, g the near row alone,
+// The skyline's three masks: r everything built, g the near row alone,
 // b lit windows. Data, not color.
 uniform sampler2D uSkyline;
 uniform float uSkylineLights = 0.0; // 0 by day, 1 at night: how much the windows glow

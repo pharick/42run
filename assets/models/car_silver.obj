@@ -1,5 +1,4 @@
 # 42run kit - car_silver
-mtllib palette.mtl
 o car_silver
 usemtl palette
 v -0.85000 0.85000 2.10000

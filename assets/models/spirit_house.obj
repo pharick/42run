@@ -1,5 +1,4 @@
 # 42run kit - spirit_house
-mtllib palette.mtl
 o spirit_house
 usemtl palette
 v -0.08000 1.10000 0.08000

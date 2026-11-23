@@ -75,7 +75,7 @@ std::string nonFreeCells(const LaneOccupancy& occ) {
 
 // ------------------------------------------------------------------ the grid itself
 TEST_CASE("Lanes: three of them, 2 m apart, centered on x = 0", "[game][lanes]") {
-    // The assets are authored against these (assets/README.md): lanes at x = -2 / 0 / +2.
+    // The assets are authored against these: lanes at x = -2 / 0 / +2.
     STATIC_CHECK(game::kMinLane == -1);
     STATIC_CHECK(game::kMaxLane == 1);
     STATIC_CHECK(game::kLaneCount == 3);

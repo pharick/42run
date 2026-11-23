@@ -1,5 +1,4 @@
 # 42run kit - ceiling_tile
-mtllib palette.mtl
 o ceiling_tile
 usemtl palette
 v -1.00000 0.10000 1.00000

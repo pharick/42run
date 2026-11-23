@@ -1,5 +1,4 @@
 # 42run kit - plant_shelf
-mtllib palette.mtl
 o plant_shelf
 usemtl palette
 v -1.00000 0.08000 0.15000

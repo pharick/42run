@@ -14,7 +14,7 @@ namespace engine {
 /**
  * The sky: one full-screen triangle behind everything, with the skyline on its horizon. Owns
  * the sky shader and the skyline mask, a texture of three masks: red everything built, green
- * the near row, blue the lit windows (tools/skyline.py).
+ * the near row, blue the lit windows.
  */
 class SkyPass {
 public:

@@ -1,4 +1,4 @@
-// M2.4: the .chunk text format (tools/json2chunk.py writes it, game::parseChunk reads it). A
+// M2.4: the .chunk text format (game::parseChunk reads it). A
 // rejected chunk prints one compiler-style line and returns nullopt, like the other parsers.
 // Inline fixtures for the grammar and the error paths; the real files under assets/chunks/
 // for the integration side (needs the assets/ copy next to the binaries).
@@ -319,15 +319,15 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         placements += c.placements.size();
     }
 
-    // The eleven prefabs from chunks.json (M3.10 added food_arcade, gate_lobby and parking)
+    // The eleven hand-made prefabs (M3.10 added food_arcade, gate_lobby and parking)
     // and stairs_down derived from stairs. The cube fixtures live under tests/, where the game
     // never looks.
     CHECK(names == std::set<std::string>{"desk_area", "entrance", "food_arcade", "gate_lobby",
                                          "narrow_corridor", "open_space", "parking", "sky_walk",
                                          "stairs", "stairs_down", "straight", "thai_area"});
-    CHECK(placements == 1182); // tools/json2chunk.py prints this total (M3.10, M3.11)
+    CHECK(placements == 1182); // every placement of the twelve files (M3.10, M3.11)
 
-    SECTION("a few known facts from chunks.json survive the conversion") {
+    SECTION("a few known facts about the prefabs") {
         const ChunkPrefab stairs = loaded(dir / "stairs.chunk");
         CHECK(stairs.hasTag("kit"));
         CHECK(stairs.hasTag("elevation"));
@@ -381,7 +381,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
         CHECK(straight.placements.size() == 118);
         CHECK_FALSE(straight.hasTag("start")); // indoors: a run does not open here (M4.10)
     }
-    SECTION("the daylight factors tools/json2chunk.py measured (M4.10)") {
+    SECTION("the daylight factors of the prefabs (M4.10)") {
         // sqrt of the open share of the shell: half from the ceiling, half from the side walls.
         // Closed stairs 0; a few windows a little; a glass hall 0.71; no ceiling and no solid
         // wall 1. The tool's --check recomputes each from the file's own placements.
@@ -470,7 +470,7 @@ TEST_CASE("loadChunk reads every chunk under assets/chunks", "[game][chunk][asse
 
 TEST_CASE("The cube fixtures under tests/: a 6 x 6 floor plus cubes, never tagged kit",
           "[game][chunk]") {
-    // Written by tools/json2chunk.py like the real chunks, read by the same loader; they may
+    // The same format as the real chunks, read by the same loader; they may
     // block lanes, which is why they are not under assets/.
     const ChunkPrefab empty = loaded(fixtures::chunk("cube_empty"));
     CHECK(empty.hasTag("cube"));

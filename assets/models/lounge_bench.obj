@@ -1,5 +1,4 @@
 # 42run kit - lounge_bench
-mtllib palette.mtl
 o lounge_bench
 usemtl palette
 v -0.90000 0.10000 0.30000

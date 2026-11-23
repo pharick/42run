@@ -1,5 +1,4 @@
 # 42run kit - wall_accent
-mtllib palette.mtl
 o wall_accent
 usemtl palette
 v -1.00000 3.00000 0.10000

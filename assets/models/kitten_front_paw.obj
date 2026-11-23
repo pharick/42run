@@ -1,5 +1,4 @@
 # 42run kit - kitten_front_paw
-mtllib palette.mtl
 o kitten_front_paw
 usemtl palette
 v 0.00650 0.01785 0.00227

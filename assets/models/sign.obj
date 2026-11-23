@@ -1,5 +1,4 @@
 # 42run kit - sign
-mtllib palette.mtl
 o sign
 usemtl palette
 v -0.30000 0.05000 0.08000

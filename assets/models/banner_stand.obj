@@ -1,5 +1,4 @@
 # 42run kit - banner_stand
-mtllib palette.mtl
 o banner_stand
 usemtl palette
 v -0.45000 0.08000 0.12000

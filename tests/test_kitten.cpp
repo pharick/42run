@@ -50,7 +50,7 @@ namespace {
 constexpr float kTau = 2.0F * math::kPi;
 constexpr float kDt = 1.0F / 60.0F;
 
-// The kitten's sockets as assets/kit.txt declares them (tools/kit_kitten.py through kit.json).
+// The kitten's sockets as assets/kit.txt declares them.
 constexpr KittenSkeleton kSkeleton{
     .waist = math::Vec3(0.0F, 0.035F, 0.075F),
     .hipLeft = math::Vec3(-0.05F, 0.0F, 0.0F),
@@ -137,8 +137,8 @@ KittenPose withRight(float KittenSidePose::* field, float value) {
     return pose;
 }
 
-// The reference poses of tools/blender_render.py (CAT_POSES), degrees there, radians here, with
-// a turn, a head turn and a tail sweep added so every joint of the tree is in use.
+// Reference poses in radians, with a turn, a head turn and a tail sweep so every joint of the
+// tree is in use.
 KittenPose referencePose(std::string_view name) {
     KittenPose p;
     const auto both = [&p](float KittenSidePose::* field, float left, float right) {

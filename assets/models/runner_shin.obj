@@ -1,5 +1,4 @@
 # 42run kit - runner_shin
-mtllib palette.mtl
 o runner_shin
 usemtl palette
 v 0.03420 0.09397 0.01197

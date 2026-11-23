@@ -1,5 +1,4 @@
 # 42run kit - kiosk
-mtllib palette.mtl
 o kiosk
 usemtl palette
 v -0.45000 1.86000 0.30000

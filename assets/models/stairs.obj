@@ -1,5 +1,4 @@
 # 42run kit - stairs
-mtllib palette.mtl
 o stairs
 usemtl palette
 v -1.00000 0.25000 -0.00000

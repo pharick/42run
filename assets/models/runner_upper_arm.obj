@@ -1,5 +1,4 @@
 # 42run kit - runner_upper_arm
-mtllib palette.mtl
 o runner_upper_arm
 usemtl palette
 v 0.02668 0.07330 0.00934

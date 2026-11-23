@@ -1,5 +1,4 @@
 # 42run kit - thai_gable
-mtllib palette.mtl
 o thai_gable
 usemtl palette
 v -1.00000 0.00000 0.05000

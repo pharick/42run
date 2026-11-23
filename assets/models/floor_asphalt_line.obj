@@ -1,5 +1,4 @@
 # 42run kit - floor_asphalt_line
-mtllib palette.mtl
 o floor_asphalt_line
 usemtl palette
 v -1.00000 0.00000 1.00000

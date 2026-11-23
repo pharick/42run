@@ -1,5 +1,4 @@
-// M4.18a: the picture atlas of the interface, assets/images/portraits.bmp, as
-// tools/portraits.py packs it from the eight paintings in docs/portraits/: four by two cells of
+// M4.18a: the picture atlas of the interface, assets/images/portraits.bmp: four by two cells of
 // 256 pixels, the faces in alphabetical order, row by row from the top-left, no gutter. Each
 // painting sits on a flat background, so the corners of a cell tell which face it holds and
 // where the grid lines are. And game::faceCell, which turns a Face into its cell of that atlas.

@@ -1,5 +1,4 @@
 # 42run kit - column_white
-mtllib palette.mtl
 o column_white
 usemtl palette
 v 0.15588 0.00000 0.09000

@@ -54,13 +54,13 @@ TEST_CASE("MeshRegistry::load uploads every kit asset in kit order", "[game][reg
         std::size_t i = 0;
         for (const game::KitAsset& asset : kit.assets()) {
             INFO(asset.name << " (" << asset.file << ")");
-            // Three indices per triangle; the kit column is what json2kit read from the same file.
+            // Three indices per triangle; the kit column is kit.txt's count for the same file.
             CHECK(registry.mesh(i).indexCount() == 3 * asset.triangles);
             kitTotal += static_cast<std::size_t>(asset.triangles);
             ++i;
         }
         CHECK(registry.triangleCount() == kitTotal);
-        CHECK(registry.triangleCount() == 11614); // tools/json2kit.py's total, see test_kit
+        CHECK(registry.triangleCount() == 11614); // kit.txt's total, see test_kit
     }
 
     SECTION("a moved registry keeps its meshes and ids") {

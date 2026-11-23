@@ -1,8 +1,7 @@
-// M4.11b: the skyline mask, assets/images/skyline.bmp, as tools/skyline.py makes it from the
-// picture in docs/skyline/. Three masks in one 24-bit file: red is everything built, green
-// the near row of temples alone, blue the lit windows of the far row's towers. The strip is 90
-// degrees of horizon by 15 up, repeats round with no seam, and is empty at its top. What the
-// sky shader makes of it is the pass's own test.
+// M4.11b: the skyline mask, assets/images/skyline.bmp. Three masks in one 24-bit file: red is
+// everything built, green the near row of temples alone, blue the lit windows of the far row's
+// towers. The strip is 90 degrees of horizon by 15 up, repeats round with no seam, and is empty
+// at its top. What the sky shader makes of it is the pass's own test.
 
 #include "engine/data/bmp.hpp"
 #include "engine/data/image.hpp"

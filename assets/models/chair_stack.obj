@@ -1,5 +1,4 @@
 # 42run kit - chair_stack
-mtllib palette.mtl
 o chair_stack
 usemtl palette
 v 0.14000 0.00000 0.24249

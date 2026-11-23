@@ -1,5 +1,4 @@
 # 42run kit - pillar_42
-mtllib palette.mtl
 o pillar_42
 usemtl palette
 v -0.40000 3.00000 0.40000

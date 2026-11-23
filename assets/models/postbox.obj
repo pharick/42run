@@ -1,5 +1,4 @@
 # 42run kit - postbox
-mtllib palette.mtl
 o postbox
 usemtl palette
 v -0.22000 0.15000 0.22000

@@ -1,5 +1,4 @@
 # 42run kit - cone_bar
-mtllib palette.mtl
 o cone_bar
 usemtl palette
 v -0.83000 0.04000 0.18000

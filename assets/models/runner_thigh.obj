@@ -1,5 +1,4 @@
 # 42run kit - runner_thigh
-mtllib palette.mtl
 o runner_thigh
 usemtl palette
 v 0.03933 0.10806 0.01377

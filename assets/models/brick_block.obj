@@ -1,5 +1,4 @@
 # 42run kit - brick_block
-mtllib palette.mtl
 o brick_block
 usemtl palette
 v -3.00000 9.00000 0.30000

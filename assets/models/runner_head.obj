@@ -1,5 +1,4 @@
 # 42run kit - runner_head
-mtllib palette.mtl
 o runner_head
 usemtl palette
 v 0.10657 0.04000 0.12657

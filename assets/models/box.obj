@@ -1,5 +1,4 @@
 # 42run kit - box
-mtllib palette.mtl
 o box
 usemtl palette
 v -0.35000 0.49500 0.30000

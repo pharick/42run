@@ -1,5 +1,4 @@
 # 42run kit - ring_light
-mtllib palette.mtl
 o ring_light
 usemtl palette
 v 0.92388 -0.08000 0.38268

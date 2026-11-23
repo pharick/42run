@@ -1,5 +1,4 @@
 # 42run kit - kitten_shank
-mtllib palette.mtl
 o kitten_shank
 usemtl palette
 v 0.00787 0.02161 0.00275

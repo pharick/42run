@@ -1,5 +1,4 @@
 # 42run kit - truss_frame
-mtllib palette.mtl
 o truss_frame
 usemtl palette
 v -3.47346 0.00000 0.18478
