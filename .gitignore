@@ -19,11 +19,6 @@ compile_commands.json
 # Stray screenshots at the repo root
 /*.bmp
 
-# Python tooling
-__pycache__/
-*.pyc
-.venv/
-
 # Editors / OS
 .DS_Store
 .vscode/*

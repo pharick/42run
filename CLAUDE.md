@@ -5,11 +5,11 @@
   describe the maths, never write the GLSL unless asked for that shader in so many words.
 - "help ..." and "lets ..." ask for a brief, guidance or a review. A body is written only on an
   explicit order: "write X for me", "finish X for me", "implement the step for me".
-- Allowed to write: CMake, CI, Python tooling, docs, and **all tests**: Catch2 v3 (vendored in
+- Allowed to write: CMake, docs, and **all tests**: Catch2 v3 (vendored in
   third_party/catch2), one `tests/test_<topic>.cpp` per topic, wired with `run_add_test`, run via ctest.
 - C++20, no exceptions in hot paths, no raw new/delete, warnings are errors.
 - OpenGL 4.1 core profile only (macOS ceiling); every GL call goes through the GL loader in src/engine/gl/.
-- Conventions: Y up, track runs toward -Z, lanes at x = -2/0/+2, 1 unit = 1 m (see assets/README.md).
+- Conventions: Y up, track runs toward -Z, lanes at x = -2/0/+2, 1 unit = 1 m.
 - Init style: vectors use C++20 parenthesised aggregate init, `math::Vec3(x, y, z)` (clang-tidy accepts
   it; brace-without-designators does not). Every other aggregate uses designated initializers.
   A *member* cannot be declared with parentheses (it parses as a function), so write
@@ -18,7 +18,6 @@
   (source = file path, else the subsystem: main, cocoa, win32, x11, fs). Lower-case message, OS reason in
   parentheses, no trailing period. Returned error strings use the same format. std::cout only for output
   the user asked for (stats line, shader and tuning reload). Don't print a failure a lower layer already printed.
-- Python tooling: `uv run ...`; code must pass `uv run ruff format --check tools`, `uv run ruff check tools` and `uv run pyright`.
 - Review mode: diff-level comments, cite the line, suggest the smallest fix.
 - Comments on declarations: `/** ... */` in the header, directly above the declaration, never
   repeated on the definition (`.cpp` anonymous-namespace helpers get theirs above the definition).
@@ -37,9 +36,10 @@
 
 ## Context
 
-- Plan with milestones and "done when" checks: PLAN.md. Tick boxes there as steps finish and
-  keep each entry true to the code. How a step was really built, or why it left its plan line,
-  is a dated note in docs/HISTORY.md under the step's number, not in the plan.
+- Prepared for the evaluation on 2026-11-23: PLAN.md (milestones, subject checklist),
+  docs/HISTORY.md (as-built notes), docs/ images, tools/ (the Python asset generators and their
+  inputs) and CI left the tree; all of it is in the tag `dev-final`. README.md is written for
+  the evaluators only: no milestones, tooling or developer notes.
 - Layering: game -> engine -> platform -> OS. game/ and engine/ never include OS headers;
   src/main.cpp is the only TU that sees all three layers. src/app/ (command line, stats line,
   best distance file) is the executable's own testable logic: it sees engine only, never
@@ -51,14 +51,12 @@
 
 ## Routine
 
-- Commit only when the user says "commit": straight to `main`, then push. Never push while a CI
-  run is in flight: the workflow cancels the run in progress. Watch the run, then read every
-  job's full log, green or not. clang-tidy runs only in the Windows build, and a finding fails
-  it (`cmake/tidy.cmake`, since 2026-11-15); the runner's clang-tidy is newer than the local 21
-  and knows more checks.
-- Before a commit: the build and `ctest`; `make lint` (ruff and pyright on `tools/`,
-  `uvx 'clang-format>=21,<22'` on the C++, since the system binary aligns trailing comments
-  differently from CI, and `tools/assets.py --check`); clang-tidy 21 on the changed C++
-  (`make tidy` does the whole debug build).
+- Commit only when the user says "commit": straight to `main`, then push. There is no CI since
+  2026-11-23: the routine below is the whole check.
+- Before a commit: the build and `ctest`; `uvx 'clang-format>=21,<22' --dry-run -Werror` on the
+  C++ (the system binary aligns trailing comments differently); clang-tidy 21 on the changed C++:
+  `uvx --from 'clang-tidy>=21,<22' clang-tidy -p build/<preset> --warnings-as-errors='*'`, on
+  macOS with `--extra-arg=-isysroot --extra-arg=$(xcrun --show-sdk-path)` and
+  `'--extra-arg=-DINFINITY=__builtin_inff()'`.
 - MSVC: `near`, `far` and `small` are macros in every file that reaches `glcorearb.h`; a
   statement after Catch2's `FAIL` is warning C4702, an error here.

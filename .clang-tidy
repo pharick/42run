@@ -38,9 +38,8 @@ Checks: >
   -performance-no-int-to-ptr,
   -bugprone-exception-escape,
   -clang-analyzer-optin.core.EnumCastOutOfRange
-# Findings are warnings here, so the editor does not paint them as errors while typing. The build
-# that runs clang-tidy (RUN_CLANG_TIDY=ON, the Windows preset and CI) makes them errors: see
-# cmake/tidy.cmake.
+# Findings are warnings here, so the editor does not paint them as errors while typing; a
+# command-line run makes them errors with --warnings-as-errors='*'.
 WarningsAsErrors: ''
 CheckOptions:
   # Backends inherit deleted copy/move from Platform; a user dtor alone is then fine

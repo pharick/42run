@@ -347,7 +347,7 @@ TEST_CASE("parseObj counts the indices after 'usemtl glass' as the blended tail"
 TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
     const fs::path root = platform::fs::assetRoot();
 
-    SECTION("desk.obj: the numbers from PLAN.md and kit.json") {
+    SECTION("desk.obj: its counts, and the bounds kit.txt lists") {
         const auto desk = engine::loadObj(root / "models" / "desk.obj");
         REQUIRE(desk.has_value());
         const MeshData m = desk.value_or(MeshData{});
@@ -360,7 +360,7 @@ TEST_CASE("loadObj reads the kit", "[engine][obj][assets]") {
             CHECK(i < m.vertices.size());
         }
 
-        // kit.json: bounds_min [-0.8, 0, -0.4], bounds_max [0.8, 0.75, 0.4]
+        // kit.txt: min -0.8 0 -0.4, max 0.8 0.75 0.4
         CHECK(m.boundsMin == v3(-0.8F, 0.0F, -0.4F));
         CHECK(m.boundsMax == v3(0.8F, 0.75F, 0.4F));
 

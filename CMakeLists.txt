@@ -10,7 +10,6 @@ project(42run
 # ---------------------------------------------------------------- options
 option(RUN_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(RUN_BUILD_TESTS "Build the ctest suite in tests/" ON)
-option(RUN_CLANG_TIDY "Run clang-tidy on every compiled source (cmake/tidy.cmake)" OFF)
 set(RUN_PLATFORM "auto" CACHE STRING
     "Platform backend: auto (pick from host OS), cocoa, win32, x11, stub")
 set_property(CACHE RUN_PLATFORM PROPERTY STRINGS auto cocoa win32 x11 stub)
@@ -37,7 +36,6 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(compiler)   # stops here when the compiler lacks a C++20 feature the code needs
 include(warnings)   # defines project_warnings (INTERFACE)
 include(backend)    # defines RUN_BACKEND_* from RUN_PLATFORM + host OS
-include(tidy)       # sets CMAKE_CXX_CLANG_TIDY when RUN_CLANG_TIDY is ON
 
 # ---------------------------------------------------------------- third party
 # Khronos spec headers only (glcorearb.h & co.). SYSTEM keeps our warnings out of them.
@@ -50,7 +48,7 @@ target_compile_definitions(khronos_headers INTERFACE
     $<$<PLATFORM_ID:Windows>:NOMINMAX;WIN32_LEAN_AND_MEAN>)
 
 # ---------------------------------------------------------------- layers
-# Dependencies point one way: game -> engine -> platform -> OS (see PLAN.md); app -> engine holds
+# Dependencies point one way: game -> engine -> platform -> OS; app -> engine holds
 # the executable's own helpers (options, stats line) so tests reach them without a window.
 add_subdirectory(src/platform)
 add_subdirectory(src/engine)

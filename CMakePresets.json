@@ -41,7 +41,7 @@
       },
       "architecture": { "value": "x64", "strategy": "external" },
       "toolset": { "value": "host=x64", "strategy": "external" },
-      "cacheVariables": { "CMAKE_CXX_COMPILER": "cl", "RUN_CLANG_TIDY": "ON" }
+      "cacheVariables": { "CMAKE_CXX_COMPILER": "cl" }
     },
     {
       "name": "linux",
@@ -85,15 +85,6 @@
       "name": "linux-release",
       "inherits": ["linux", "release"],
       "displayName": "Linux Release (X11)"
-    },
-    {
-      "name": "linux-asan",
-      "inherits": ["linux", "debug"],
-      "displayName": "Linux Debug + ASan/UBSan",
-      "cacheVariables": {
-        "CMAKE_CXX_FLAGS": "-fsanitize=address,undefined -fno-omit-frame-pointer",
-        "CMAKE_EXE_LINKER_FLAGS": "-fsanitize=address,undefined"
-      }
     }
   ],
 
@@ -103,8 +94,7 @@
     { "name": "windows-debug", "configurePreset": "windows-debug" },
     { "name": "windows-release", "configurePreset": "windows-release" },
     { "name": "linux-debug", "configurePreset": "linux-debug" },
-    { "name": "linux-release", "configurePreset": "linux-release" },
-    { "name": "linux-asan", "configurePreset": "linux-asan" }
+    { "name": "linux-release", "configurePreset": "linux-release" }
   ],
 
   "testPresets": [
@@ -142,11 +132,6 @@
       "name": "linux-release",
       "inherits": "base-test",
       "configurePreset": "linux-release"
-    },
-    {
-      "name": "linux-asan",
-      "inherits": "base-test",
-      "configurePreset": "linux-asan"
     }
   ]
 }

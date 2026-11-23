@@ -1,8 +1,5 @@
 {
   "recommendations": [
-    "charliermarsh.ruff",
-    "ms-python.python",
-    "ms-python.vscode-pylance",
     "llvm-vs-code-extensions.vscode-clangd",
     "ms-vscode.cmake-tools",
     "llvm-vs-code-extensions.lldb-dap"

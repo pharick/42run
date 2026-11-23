@@ -781,7 +781,7 @@ TEST_CASE("GameView::render submits the scene without touching state", "[game][a
     }
 }
 
-TEST_CASE("Game::camera is the runner camera from PLAN.md", "[game][assets]") {
+TEST_CASE("Game::camera is the runner camera", "[game][assets]") {
     fakegl::install();
     Game game = makeGame();
     advance(game, 1); // the camera is placed in update

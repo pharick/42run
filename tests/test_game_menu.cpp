@@ -49,7 +49,7 @@ bool sameCamera(const Camera& a, const Camera& b) {
     return a.position == b.position && a.target == b.target;
 }
 
-// The chase camera as PLAN.md has it, for where the player of `game` stands.
+// The chase camera, for where the player of `game` stands.
 bool isChase(const Game& game) {
     const Camera cam = game.camera();
     const math::Vec3 at = game.player().position();

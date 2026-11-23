@@ -38,20 +38,20 @@ TEST_CASE("assetRoot is the assets/ directory next to the binary", "[platform][f
 TEST_CASE("readFile / readTextFile", "[engine][io][assets]") {
     std::error_code ec;
 
-    SECTION("reads kit.json completely") {
-        const fs::path path = fs::path(platform::fs::assetRoot()) / "kit.json";
+    SECTION("reads kit.txt completely") {
+        const fs::path path = fs::path(platform::fs::assetRoot()) / "kit.txt";
         const auto result = engine::readFile(path, ec);
         REQUIRE(result.has_value());
         CHECK_FALSE(ec);
         // value_or: clang-tidy's unchecked-optional-access does not see REQUIRE as a guard
         const Bytes bytes = result.value_or(Bytes{});
         REQUIRE_FALSE(bytes.empty());
-        CHECK(bytes.front() == '{');
+        CHECK(bytes.front() == '#');
         CHECK(bytes.size() == fs::file_size(path, ec));
     }
 
     SECTION("readTextFile is the same bytes as a string") {
-        const fs::path path = fs::path(platform::fs::assetRoot()) / "kit.json";
+        const fs::path path = fs::path(platform::fs::assetRoot()) / "kit.txt";
         const std::optional<std::string> text = engine::readTextFile(path, ec);
         REQUIRE(text.has_value());
         CHECK_FALSE(ec);
