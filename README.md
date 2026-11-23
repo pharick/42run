@@ -43,8 +43,11 @@ the game reloads it on every save, and `--tuning FILE` points it at another file
 
 ## Build
 
-Requirements: CMake ≥ 3.26, Ninja, a C++20 compiler (and `make` for the wrapper). One configure preset per OS; all of them put
-the binaries in `build/<preset>/bin/` with `assets/` copied alongside.
+Requirements: CMake ≥ 3.22, a C++20 compiler with parenthesised aggregate init (GCC 10, Clang 16,
+MSVC 19.28 or newer), Ninja, and `make` for the wrapper. Without Ninja the wrapper configures Make
+instead; on Linux it also skips a default `c++` that is too old for the first compiler that is not
+(`CXX=...` overrides). One configure preset per OS; all of them put the binaries in
+`build/<preset>/bin/` with `assets/` copied alongside.
 
 ```sh
 make                               # = cmake --preset <os>-release && cmake --build --preset <os>-release
@@ -70,6 +73,7 @@ ctest --preset <preset>            # Catch2 tests
 | macOS | Xcode Command Line Tools, `brew install ninja cmake` | Objective-C++ backend; OpenGL is deprecated by Apple but ships, `GL_SILENCE_DEPRECATION` is set |
 | Windows | Visual Studio 2026 Build Tools ("Desktop development with C++"), Ninja, CMake | Run from an **x64** Developer PowerShell (`Launch-VsDevShell.ps1 -Arch amd64`) or open the folder in Visual Studio, which reads the presets. The Windows presets run clang-tidy at build time (`RUN_CLANG_TIDY=ON`) |
 | Fedora | `sudo dnf install cmake ninja-build gcc-c++ clang-tools-extra libX11-devel libXext-devel libglvnd-devel mesa-libGL-devel glx-utils xorg-x11-server-Xvfb uv` | Other distributions: the X11 and GL development packages under their local names |
+| Ubuntu 22.04, the 42 school's computers | nothing | CMake 3.22, Make, `g++-12` and the X11 and GL headers are installed. `c++` and `g++` are Clang 15, too old, so `make` takes `g++-12`; there is no Ninja, so it configures Make |
 
 Useful CMake options: `-DRUN_CLANG_TIDY=ON` (clang-tidy on every compiled source, reads
 `.clang-tidy`), `-DRUN_WARNINGS_AS_ERRORS=OFF`, `-DRUN_PLATFORM=stub|cocoa|win32|x11`.

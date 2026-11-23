@@ -1,4 +1,6 @@
-cmake_minimum_required(VERSION 3.26)
+# 3.22: what Ubuntu 22.04 ships, the image of the 42 school's computers. CMakePresets.json is at
+# schema version 3 for the same reason.
+cmake_minimum_required(VERSION 3.22)
 
 project(42run
     VERSION 0.2.0
@@ -32,6 +34,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin)
 # root can only be right for one of them.
 
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
+include(compiler)   # stops here when the compiler lacks a C++20 feature the code needs
 include(warnings)   # defines project_warnings (INTERFACE)
 include(backend)    # defines RUN_BACKEND_* from RUN_PLATFORM + host OS
 include(tidy)       # sets CMAKE_CXX_CLANG_TIDY when RUN_CLANG_TIDY is ON
@@ -66,11 +69,11 @@ target_compile_definitions(42run PRIVATE
 
 # assets/ next to the binary, so Platform::assetRoot() finds it on every OS. A target of its own
 # (not a POST_BUILD step) so an asset-only edit still refreshes the copy that the tests and
-# Release builds read; copy_directory_if_different leaves untouched files alone, so the
-# Release game's shader mtime watch does not fire on every build.
+# Release builds read; cmake/copy_assets.cmake leaves untouched files alone, so the Release
+# game's shader mtime watch does not fire on every build.
 add_custom_target(run_assets ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory_if_different
-            ${CMAKE_SOURCE_DIR}/assets $<TARGET_FILE_DIR:42run>/assets
+    COMMAND ${CMAKE_COMMAND} -DFROM=${CMAKE_SOURCE_DIR}/assets -DTO=$<TARGET_FILE_DIR:42run>/assets
+            -P ${CMAKE_SOURCE_DIR}/cmake/copy_assets.cmake
     COMMENT "Copying assets/ next to 42run"
     VERBATIM)
 add_dependencies(42run run_assets)

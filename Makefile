@@ -11,8 +11,9 @@
 #   make lint       what CI's lint job checks: ruff, pyright, clang-format 21, fresh assets
 #   make tidy       clang-tidy 21 on every source of the debug build, findings as errors (slow)
 #
-# Override the preset explicitly with `make PRESET=linux-debug`. The three targets below `re`
-# need uv (https://docs.astral.sh/uv/).
+# Override the preset explicitly with `make PRESET=linux-debug`, the compiler of a new build
+# directory with `CXX=g++-12 make`. The three targets below `re` need uv
+# (https://docs.astral.sh/uv/).
 
 UNAME_S := $(shell uname -s 2>/dev/null)
 ifeq ($(OS),Windows_NT)
@@ -26,6 +27,42 @@ endif
 CONFIG ?= release
 PRESET ?= $(PLATFORM)-$(CONFIG)
 BIN    := build/$(PRESET)/bin/42run
+CACHE  := build/$(PRESET)/CMakeCache.txt
+
+CONFIGURE := cmake --preset $(PRESET)
+BUILD     := cmake --build --preset $(PRESET)
+
+# The presets name Ninja. Where it is missing (the 42 school's Ubuntu 22.04 has none) a new build
+# directory gets Make instead; a configured one keeps what its cache names, as CMake refuses a
+# second generator in the same directory.
+ifneq ($(PLATFORM),windows)
+  ifneq ($(wildcard $(CACHE)),)
+    GENERATOR := $(shell sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' $(CACHE))
+  else ifeq ($(shell command -v ninja),)
+    GENERATOR := Unix Makefiles
+  endif
+  ifeq ($(GENERATOR),Unix Makefiles)
+    CONFIGURE += -G "Unix Makefiles"
+    BUILD     += --parallel $(shell nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+  endif
+endif
+
+# On Linux a new build directory takes the first of these compilers that has C++20 parenthesised
+# aggregate init, unless CXX is set: on the school's Ubuntu c++ and g++ are both Clang 15, which
+# lacks it, and g++-12 sits next to them. cmake/compiler.cmake explains a failure.
+LINUX_CXX := c++ g++ g++-15 g++-14 g++-13 g++-12 g++-11 g++-10 \
+             clang++-21 clang++-20 clang++-19 clang++-18 clang++-17 clang++-16
+PAREN_INIT := struct V { int x; int y; }; int main() { return V(1, 2).y - 2; }
+ifeq ($(PLATFORM)-$(origin CXX),linux-default)
+  ifeq ($(wildcard $(CACHE)),)
+    PICKED_CXX := $(shell for c in $(LINUX_CXX); do \
+        echo '$(PAREN_INIT)' | $$c -std=c++20 -fsyntax-only -x c++ - 2>/dev/null && { echo $$c; break; }; \
+      done)
+    ifneq ($(PICKED_CXX),)
+      export CXX := $(PICKED_CXX)
+    endif
+  endif
+endif
 
 # clang-format and clang-tidy at the version CI's lint job uses, fetched by uv.
 CLANG_FORMAT := uvx 'clang-format>=21,<22'
@@ -41,8 +78,8 @@ endif
 .PHONY: all debug test run clean fclean re assets lint tidy
 
 all:
-	cmake --preset $(PRESET)
-	cmake --build --preset $(PRESET)
+	$(CONFIGURE)
+	$(BUILD)
 
 debug:
 	$(MAKE) CONFIG=debug all
@@ -54,7 +91,7 @@ run: all
 	./$(BIN)
 
 clean:
-	cmake --build --preset $(PRESET) --target clean
+	$(BUILD) --target clean
 
 fclean:
 	rm -rf build
@@ -75,7 +112,6 @@ lint:
 # The C++ sources of this platform's debug build, from its compile database: no third-party
 # code, and no Objective-C++ (CI lints with the Windows build, which has none).
 tidy:
-	cmake --preset $(PLATFORM)-debug
-	cmake --build --preset $(PLATFORM)-debug
+	$(MAKE) PRESET=$(PLATFORM)-debug all
 	uv run python -c "import json; print('\n'.join(e['file'] for e in json.load(open('$(TIDY_BUILD)/compile_commands.json')) if 'third_party' not in e['file'] and e['file'].endswith('.cpp')))" \
 		| xargs -P 8 -n 4 $(CLANG_TIDY) $(TIDY_FLAGS)

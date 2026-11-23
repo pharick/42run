@@ -21,6 +21,12 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-non-const-global-variables)
 // NOLINTBEGIN(misc-use-anonymous-namespace)
 // NOLINTBEGIN(readability-redundant-declaration)
+// GCC 12 at -O2 inlines a delete below into its caller, sees a pointer from operator new reach
+// std::free and calls it a mismatch. This operator new is malloc, so free is its pair.
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
 inline std::size_t g_allocations = 0;
 
 void* operator new(std::size_t size) {
@@ -45,6 +51,9 @@ void operator delete(void* p, std::size_t /*size*/) noexcept {
 void operator delete[](void* p, std::size_t /*size*/) noexcept {
     std::free(p);
 }
+#if defined(__GNUC__) && !defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 // NOLINTEND(readability-redundant-declaration)
 // NOLINTEND(misc-use-anonymous-namespace)
 // NOLINTEND(cppcoreguidelines-avoid-non-const-global-variables)

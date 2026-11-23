@@ -6,6 +6,7 @@
 
 #include "engine/data/mesh_data.hpp"
 #include "engine/gpu/mesh.hpp"
+#include "engine/io/io.hpp"
 #include "engine/math/mat4.hpp"
 #include "engine/math/transform.hpp"
 #include "engine/math/vec.hpp"
@@ -29,11 +30,10 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <iterator>
 #include <optional>
 #include <set>
 #include <string>
+#include <system_error>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -82,6 +82,15 @@ using rendererfake::v3;
 namespace {
 
 // ------------------------------------------------------------------ helpers
+/**
+ * The text of the shipped `assets/shaders/<name>`, empty when it does not read. Through the
+ * engine's reader: GCC 12 at -O2 calls a string built from istreambuf_iterator a null dereference.
+ */
+std::string shaderText(const char* name) {
+    std::error_code ec;
+    return engine::readTextFile(assets::root() / "shaders" / name, ec).value_or(std::string{});
+}
+
 // `opaque` then `blended` triangles in one index buffer, as parseObj leaves a mesh with faces
 // after `usemtl glass` (M4.12).
 MeshData glazed(std::uint32_t opaque, std::uint32_t blended) {
@@ -670,17 +679,12 @@ TEST_CASE("The target keeps each pixel's normal, and the post pass reads it on i
 
 TEST_CASE("The shaders that draw into the target write a normal beside the color",
           "[engine][renderer][assets]") {
-    const fs::path root = platform::fs::assetRoot();
-    const auto textOf = [&](const char* name) {
-        std::ifstream in(root / "shaders" / name);
-        return std::string((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
-    };
     const auto has = [](const std::string& text, std::string_view needle) {
         return text.find(needle) != std::string::npos;
     };
 
     SECTION("objects.frag: two outputs by location, the normal packed, its alpha 0") {
-        const std::string frag = textOf("objects.frag");
+        const std::string frag = shaderText("objects.frag");
         REQUIRE_FALSE(frag.empty());
         CHECK(has(frag, "layout(location = 0) out vec4 fragColor;"));
         CHECK(has(frag, "layout(location = 1) out vec4 fragNormal;"));
@@ -688,14 +692,14 @@ TEST_CASE("The shaders that draw into the target write a normal beside the color
         CHECK(has(frag, "fragNormal = vec4(normal * 0.5 + 0.5, 0.0);"));
     }
     SECTION("sky.frag: the same two outputs, and no surface where there is only sky") {
-        const std::string frag = textOf("sky.frag");
+        const std::string frag = shaderText("sky.frag");
         REQUIRE_FALSE(frag.empty());
         CHECK(has(frag, "layout(location = 0) out vec4 fragColor;"));
         CHECK(has(frag, "layout(location = 1) out vec4 fragNormal;"));
         CHECK(has(frag, "fragNormal = vec4(0.5, 0.5, 0.5, 0.0);")); // the zero vector, packed
     }
     SECTION("post.frag reads them, and the crease line follows the outline's strength") {
-        const std::string frag = textOf("post.frag");
+        const std::string frag = shaderText("post.frag");
         REQUIRE_FALSE(frag.empty());
         CHECK(has(frag, "uniform sampler2D uNormal;"));
         // Strength 0 is the inspect mode and the default: no crease line either.
@@ -710,7 +714,7 @@ TEST_CASE("The shaders that draw into the target write a normal beside the color
         // along the seam. Read alone, each such pixel is a 90 degree crease, and every seam
         // of the floor gets a line that flickers. So the neighbour's normal must go on one
         // pixel further, and this pixel's must be the one behind it.
-        const std::string frag = textOf("post.frag");
+        const std::string frag = shaderText("post.frag");
         CHECK(has(frag, "float creaseToward(ivec2 at, ivec2 toward, vec3 center)"));
         CHECK(has(frag, "normalAt(at + 2 * toward)"));
         CHECK(has(frag, "normalAt(at - toward)"));
@@ -722,8 +726,8 @@ TEST_CASE("The shaders that draw into the target write a normal beside the color
     }
     SECTION("the two shaders that draw onto the window keep their one output") {
         // The interface and the post pass draw to the window, which has one color buffer.
-        CHECK_FALSE(has(textOf("post.frag"), "fragNormal"));
-        CHECK_FALSE(has(textOf("ui.frag"), "fragNormal"));
+        CHECK_FALSE(has(shaderText("post.frag"), "fragNormal"));
+        CHECK_FALSE(has(shaderText("ui.frag"), "fragNormal"));
     }
 }
 
@@ -812,9 +816,7 @@ TEST_CASE("sky.frag declares what SkyPass uploads, and lays the strip out as the
           "[engine][renderer][assets]") {
     // The fake GL resolves any name it knows; the real driver only the uniforms the shader
     // declares. A renamed uniform would upload to location -1 and change nothing, silently.
-    const fs::path root = platform::fs::assetRoot();
-    std::ifstream in(root / "shaders" / "sky.frag");
-    const std::string frag((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string frag = shaderText("sky.frag");
     REQUIRE_FALSE(frag.empty());
     CHECK(frag.find("uniform vec3 uSkyZenith;") != std::string::npos);
     CHECK(frag.find("uniform vec3 uSkyHorizon;") != std::string::npos);
@@ -832,9 +834,7 @@ TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults
           "[engine][renderer][assets]") {
     // The fake GL resolves any name it knows; the real driver only the uniforms the shader
     // declares. A renamed uniform would upload to location -1 and change nothing, silently.
-    const fs::path root = platform::fs::assetRoot();
-    std::ifstream in(root / "shaders" / "post.frag");
-    const std::string frag((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    const std::string frag = shaderText("post.frag");
     REQUIRE_FALSE(frag.empty());
     CHECK(frag.find("uniform sampler2D uScene;") != std::string::npos);
     // Each setting's initialiser is the struct's default, so a renderer that uploads nothing
@@ -866,8 +866,7 @@ TEST_CASE("post.frag declares what Renderer uploads, with PostSettings' defaults
     // The glass pass leaves alpha below 1 in the scene texture: the window gets alpha 1.
     CHECK(frag.find(", 1.0);") != std::string::npos);
 
-    std::ifstream vin(root / "shaders" / "post.vert");
-    const std::string vert((std::istreambuf_iterator<char>(vin)), std::istreambuf_iterator<char>());
+    const std::string vert = shaderText("post.vert");
     // The triangle's uv is Mesh's third attribute, as in every mesh.
     STATIC_CHECK(Mesh::kUvLocation == 2);
     CHECK(vert.find("layout(location = 2) in vec2 aUv;") != std::string::npos);

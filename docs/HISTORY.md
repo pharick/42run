@@ -42,6 +42,22 @@ subdirectory (a real group with its own namespace); every other header/source pa
 root (`engine/shader.hpp`, `engine/renderer.hpp`, ...). Rule: a subdirectory needs three or more related
 files or its own namespace. Dated notes written before this use the old `engine/<name>/<name>.hpp` paths.
 
+**2026-11-23 note (the school's computers):** `make` on the 42 school's Ubuntu 22.04, where
+nothing can be installed, stopped four times in a row. CMake 3.22 read neither the presets
+(schema 6) nor `CMakeLists.txt` (3.26). There is no Ninja. `c++` and `g++` are both Clang 15,
+which lacks parenthesised aggregate init (P0960, Clang 16), so every `math::Vec3(x, y, z)`
+failed. With the `g++-12` installed next to it, the release build's `-O2` turned GCC
+false positives (`-Wnull-dereference`, `-Wmismatched-new-delete`) in six test files into
+errors. Since then: CMake ≥ 3.22 and presets schema 3, with the asset copy in
+`cmake/copy_assets.cmake` (`file(COPY)`, timestamps kept) instead of
+`copy_directory_if_different`. The Makefile configures Make where Ninja is missing, and on
+Linux it gives a new build directory the first compiler that compiles a P0960 probe (`g++-12`
+there). `cmake/compiler.cmake` stops the configure with one message on a compiler without
+P0960. The tests read files through `rdbuf` or `engine::readTextFile`, look a quad up once,
+index with `at()` where GCC imagines an empty vector, and silence the mismatch in
+`alloc_counter.hpp` for GCC only. Checked with CMake 3.22.1 + Make (AppleClang) and Homebrew
+GCC 12.5 in release (stub backend): both build and pass the 56 tests. Not yet tried on a school computer.
+
 ## M0 — Repo, build skeleton, blank window
 
 ### M0.1

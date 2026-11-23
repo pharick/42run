@@ -616,17 +616,19 @@ TEST_CASE("GameView: a screen's panel slides in from the left and the run hud go
     }
     SECTION("Mint's corner does not slide: her face is where it is at both ends and between") {
         game.update(kStep, kEscape); // the pause's line is up from this step on
+        // Each face is looked up once: GCC 12 at -O2 sees a second faceOf return nullptr.
         const std::vector<Quad> first = stage.frame();
-        REQUIRE(faceOf(first) != nullptr);
-        const float left = faceOf(first)->left();
-        const float bottom = faceOf(first)->bottom();
+        const Quad* firstFace = faceOf(first);
+        REQUIRE(firstFace != nullptr);
+        const float left = firstFace->left();
+        const float bottom = firstFace->bottom();
         CHECK(left == Catch::Approx(screens::kFaceLeft));
         bool still = true;
         for (int step = 0; step < 60; ++step) {
             game.update(kStep, Input{});
             const std::vector<Quad> quads = stage.frame();
-            still = still && faceOf(quads) != nullptr && faceOf(quads)->left() == left &&
-                    faceOf(quads)->bottom() == bottom;
+            const Quad* face = faceOf(quads);
+            still = still && face != nullptr && face->left() == left && face->bottom() == bottom;
         }
         CHECK(still);
     }

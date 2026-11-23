@@ -82,8 +82,10 @@ std::vector<std::uint8_t> makeBmp(const BmpSpec& spec) {
     const std::size_t offset = 54 + spec.extraHeaderBytes;
     std::vector<std::uint8_t> out(offset + (stride * h), 0);
 
-    out[0] = 'B';
-    out[1] = 'M';
+    // at(): GCC 12 at -O2 follows the path where `out` is empty and calls out[0] a null
+    // dereference.
+    out.at(0) = 'B';
+    out.at(1) = 'M';
     putU32(out, 2, static_cast<std::uint32_t>(out.size()));
     putU32(out, 10, static_cast<std::uint32_t>(offset));
     putU32(out, 14, 40);

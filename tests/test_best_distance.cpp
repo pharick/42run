@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <sstream>
 #include <string>
 #include <string_view>
 
@@ -33,10 +34,13 @@ void write(const fs::path& path, std::string_view text) {
 }
 
 // The file as text: saveBestDistance writes in text mode, so on Windows the newline is CR LF on
-// disk and this read gives it back as the one '\n' the checks compare against.
+// disk and this read gives it back as the one '\n' the checks compare against. Through rdbuf:
+// GCC 12 at -O2 calls a string built from istreambuf_iterator a null dereference.
 std::string read(const fs::path& path) {
     std::ifstream in(path);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::ostringstream text;
+    text << in.rdbuf();
+    return text.str();
 }
 
 } // namespace

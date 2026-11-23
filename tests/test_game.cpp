@@ -381,7 +381,10 @@ std::optional<std::uint32_t> seedWithFourthSlot(std::string_view name) {
         std::ranges::sort(slots, [](const game::PlacedChunk* a, const game::PlacedChunk* b) {
             return a->zStart > b->zStart;
         });
-        if (slots[3]->prefab != nullptr && slots[3]->prefab->name == name) {
+        // at(): GCC 12 at -O2 follows the path where `slots` is empty and calls slots[3] a null
+        // dereference.
+        const game::PlacedChunk* fourth = slots.at(3);
+        if (fourth->prefab != nullptr && fourth->prefab->name == name) {
             return seed;
         }
     }
